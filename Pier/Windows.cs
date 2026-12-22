@@ -32,7 +32,7 @@ public sealed class WindowTracker : IDisposable
     public event Action<IntPtr>? Minimizing, Shown;
     public event Action? ForegroundChanged;  // active app or full-screen state changed
 
-    private readonly Native.WinEventProc _cb, _moved;
+    private readonly Native.WinEventProc _cb, _moved, _named;
     private readonly List<IntPtr> _hooks = new();
     private readonly DispatcherTimer _merge; private List<IntPtr> _small = new();
     private readonly Dictionary<IntPtr, AppEntry?> _apps = new();
@@ -40,7 +40,7 @@ public sealed class WindowTracker : IDisposable
 
     public WindowTracker()
     {
-        _moved = OnMoved; _cb = OnEvent; // held in a field so it isn't collected while Windows still calls it
+        _moved = OnMoved; _named = OnNamed; _cb = OnEvent; // held in a field so it isn't collected while Windows still calls it
         _merge = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(100) };
         _merge.Tick += (_, _) => { _merge.Stop(); Rescan(); };
         foreach (var (a, b) in new (uint, uint)[] { (0x0003, 0x0003), (0x0016, 0x0017), (0x8001, 0x8003), (0x8017, 0x8018) })
@@ -74,17 +74,29 @@ public sealed class WindowTracker : IDisposable
         if (!_moveTimer.IsEnabled) _moveTimer.Start();
     }
 
+    // Some apps show a window first and give it a title later. Titles are watched only for the threads of such windows, and only until they have one.
+    private readonly Dictionary<uint, IntPtr> _nameHooks = new(); private HashSet<IntPtr> _nameless = new();
+    private void WatchNames(HashSet<IntPtr> nameless)
+    {
+        _nameless = nameless; var threads = nameless.Select(h => Native.GetWindowThreadProcessId(h, out _)).Where(t => t != 0).ToHashSet();
+        foreach (var t in _nameHooks.Keys.Where(t => !threads.Contains(t)).ToList()) { Native.UnhookWinEvent(_nameHooks[t]); _nameHooks.Remove(t); }
+        foreach (var t in threads) if (!_nameHooks.ContainsKey(t)) _nameHooks[t] = Native.ListenThread(0x800C, _named, t);
+        if (nameless.Any(h => Native.Text(h).Length > 0) && !_merge.IsEnabled) _merge.Start(); // it came while this was being set up
+    }
+    private void OnNamed(IntPtr hook, uint ev, IntPtr h, int obj, int child, uint thread, uint time) { if (obj == 0 && child == 0 && _nameless.Contains(h) && !_merge.IsEnabled) _merge.Start(); }
+
     /// <summary>Forget which app each window belongs to, after the app list was reloaded.</summary>
     public void Reset() { _apps.Clear(); Rescan(); }
 
     public void Rescan()
     {
-        var found = new List<Win>(); var seen = new HashSet<IntPtr>();
+        var found = new List<Win>(); var seen = new HashSet<IntPtr>(); var nameless = new HashSet<IntPtr>();
         Native.EnumWindows((h, _) =>
         {
-            if (!IsAppWindow(h)) return true;
+            if (!CouldBeApp(h)) return true;
+            if (Native.Text(h).Length == 0) { Native.GetWindowThreadProcessId(h, out var owner); if (owner != _self) nameless.Add(h); return true; }
             seen.Add(h);
-            if (!_apps.TryGetValue(h, out var app))
+            if (!_apps.TryGetValue(h, out var app) || app == null) // one that couldn't be told last time is looked up again
             {
                 Native.GetWindowThreadProcessId(h, out var pid);
                 if (pid == _self) return true;
@@ -93,6 +105,7 @@ public sealed class WindowTracker : IDisposable
             if (app != null) found.Add(new Win(h, app));
             return true;
         }, IntPtr.Zero);
+        WatchNames(nameless);
         foreach (var gone in _apps.Keys.Where(k => !seen.Contains(k) && !Native.IsWindow(k)).ToList()) _apps.Remove(gone);
         // Keep opening order: EnumWindows returns stacking order, which would shuffle the dock on every click.
         var order = Windows.Select((w, i) => (w.Handle, i)).ToDictionary(x => x.Handle, x => x.i);
@@ -134,15 +147,17 @@ public sealed class WindowTracker : IDisposable
             && ((long)Native.GetWindowLongPtrW(h, Native.GWL_STYLE) & 0x00C00000) != 0x00C00000;
     }
 
-    private static bool IsAppWindow(IntPtr h)
+    private static bool IsAppWindow(IntPtr h) => CouldBeApp(h) && Native.Text(h).Length > 0;
+    /// <summary>Everything an app window needs, except perhaps a title.</summary>
+    private static bool CouldBeApp(IntPtr h)
     {
         if (!Native.IsWindowVisible(h)) return false;
         long ex = (long)Native.GetWindowLongPtrW(h, Native.GWL_EXSTYLE);
         if ((ex & Native.WS_EX_TOOLWINDOW) != 0) return false;
         if ((ex & Native.WS_EX_APPWINDOW) == 0 && (Native.GetWindow(h, 4) != IntPtr.Zero || (ex & Native.WS_EX_NOACTIVATE) != 0)) return false;
         if (Native.DwmGetWindowAttribute(h, 14, out int cloaked, 4) == 0 && cloaked != 0) return false; // hidden store app or other desktop
-        return Native.Text(h).Length > 0 && Native.Class(h) is not ("Progman" or "WorkerW" or "Windows.UI.Core.CoreWindow");
+        return Native.Class(h) is not ("Progman" or "WorkerW" or "Windows.UI.Core.CoreWindow");
     }
 
-    public void Dispose() { if (_moveHook != IntPtr.Zero) Native.UnhookWinEvent(_moveHook); _moveTimer?.Stop(); foreach (var h in _hooks) Native.UnhookWinEvent(h); _hooks.Clear(); _merge.Stop(); }
+    public void Dispose() { if (_moveHook != IntPtr.Zero) Native.UnhookWinEvent(_moveHook); _moveTimer?.Stop(); foreach (var h in _nameHooks.Values) Native.UnhookWinEvent(h); _nameHooks.Clear(); foreach (var h in _hooks) Native.UnhookWinEvent(h); _hooks.Clear(); _merge.Stop(); }
 }
