@@ -1,0 +1,186 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+
+namespace Pier;
+
+public sealed class SettingsWindow : Window
+{
+    public static readonly (string, string)[] DockModes = { ("overlay", "Float over windows"), ("smart", "Hide when a window covers it"), ("autohide", "Hide until I point at the edge"), ("desktop", "Show only on the desktop"), ("reserve", "Keep windows clear of it") };
+    private readonly App _app; private bool _ready; private StackPanel _page = null!; private StackPanel? _card; private readonly ScrollViewer _scroll; private readonly TextBlock _title = Ui.Label("", 22); private readonly List<(string Name, RadioButton Tab, StackPanel Page)> _pages = new();
+    private Settings S => _app.Settings;
+
+    public SettingsWindow(App app)
+    {
+        _app = app; Title = L.T("Pier settings"); Width = 800; Height = 640; MinWidth = 640; MinHeight = 420; WindowStartupLocation = WindowStartupLocation.CenterScreen; SetResourceReference(BackgroundProperty, "Page");
+        var tabs = new StackPanel { Width = 176, Margin = new Thickness(12, 14, 12, 12) }; var side = new Border { Child = tabs, BorderThickness = new Thickness(0, 0, 1, 0) }.Themed(Border.BorderBrushProperty, "Line").Themed(Border.BackgroundProperty, "Card");
+        _title.FontWeight = FontWeights.SemiBold; _title.Margin = new Thickness(30, 20, 30, 12); _scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
+        var root = new DockPanel(); DockPanel.SetDock(side, Dock.Left); DockPanel.SetDock(_title, Dock.Top); root.Children.Add(side); root.Children.Add(_title); root.Children.Add(_scroll); Content = root;
+        void Page(string name, string glyph, Action fill)
+        {
+            _page = new StackPanel { Margin = new Thickness(28, 0, 24, 24), MaxWidth = 720 }; _card = null; fill(); int i = _pages.Count;
+            var tab = new RadioButton { Content = L.T(name), Tag = glyph, GroupName = "pages", FontSize = 13, Style = (Style)FindResource("Nav") }; tab.Checked += (_, _) => Open(i); tabs.Children.Add(tab); _pages.Add((name, tab, _page));
+        }
+        Page("Dock", "\uE75B", DockPage); Page("Windows", "\uE737", WindowsPage); Page("Stage Manager", "\uE7C4", StagePage); Page("Top bar", "\uE8FD", BarPage); Page("Launchpad", "\uF0E2", LaunchpadPage); Page("Look", "\uE790", LookPage); Page("Shortcuts", "\uE765", ShortcutsPage); Page("Profiles", "\uE77B", ProfilesPage); Page("General", "\uE713", GeneralPage);
+        SourceInitialized += (_, _) => Frame(); Activated += (_, _) => Frame(); Open(0); _ready = true;
+    }
+    /// <summary>Windows draws the title bar; this only tells it dark or light.</summary>
+    private void Frame() { int dark = Theme.Dark ? 1 : 0; Native.DwmSetWindowAttribute(Ui.Handle(this), 20, ref dark, 4); }
+    internal void Open(string name) => Open(_pages.FindIndex(p => p.Name == name));
+    internal int PageCount => _pages.Count;
+    internal void Open(int i) { if (_scroll.Content == _pages[i].Page) return; _scroll.Content = _pages[i].Page; _scroll.ScrollToTop(); _title.Text = L.T(_pages[i].Name); _pages[i].Tab.IsChecked = true; }
+
+    // ---- controls ------------------------------------------------------------------------------------------
+
+    private void Changed() { if (_ready) _app.ApplySettings(); }
+    /// <summary>Adds a line to the current card, starting a card if there is none.</summary>
+    private void Line(FrameworkElement e)
+    {
+        if (_card == null) { _card = new StackPanel(); _page.Children.Add(new Border { Child = _card, CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, 0, 6) }.Themed(Border.BackgroundProperty, "Card").Themed(Border.BorderBrushProperty, "Line")); }
+        else _card.Children.Add(new Border { Height = 1, Margin = new Thickness(16, 0, 0, 0) }.Themed(Border.BackgroundProperty, "Line"));
+        _card.Children.Add(e);
+    }
+    private void Head(string t) { _card = null; var l = Ui.Label(t, 13.5); l.FontWeight = FontWeights.SemiBold; l.Margin = new Thickness(4, _page.Children.Count == 0 ? 0 : 16, 0, 8); _page.Children.Add(l); }
+    private void Note(string t) { _card = null; var l = Ui.Label(t, 12, "SubText"); l.TextWrapping = TextWrapping.Wrap; l.Margin = new Thickness(6, 2, 6, 8); _page.Children.Add(l); }
+    private void Row(string t, FrameworkElement c)
+    {
+        var l = Ui.Label(t); l.TextWrapping = TextWrapping.Wrap; l.Margin = new Thickness(0, 0, 16, 0); c.VerticalAlignment = VerticalAlignment.Center; var g = new DockPanel { Margin = new Thickness(16, 8, 14, 8), MinHeight = 28 }; System.Windows.Automation.AutomationProperties.SetName(c, L.T(t));
+        DockPanel.SetDock(c, Dock.Right); g.Children.Add(c); g.Children.Add(l); Line(g);
+    }
+    private void Check(string t, bool v, Action<bool> set) { var c = new CheckBox { IsChecked = v }; c.Click += (_, _) => { set(c.IsChecked == true); Changed(); }; Row(t, c); }
+    private void Slide(string t, double min, double max, double step, double v, Action<double> set)
+    {
+        string Show(double x) => step < 1 ? x.ToString("0.0#") : x.ToString("0"); var c = new Slider { Width = 180, Minimum = min, Maximum = max, TickFrequency = step, SmallChange = step, LargeChange = step, IsSnapToTickEnabled = true, IsMoveToPointEnabled = true, Value = v }; var n = Ui.Label(Show(v), 12, "SubText"); n.Width = 40; n.TextAlignment = TextAlignment.Right;
+        c.ValueChanged += (_, _) => { set(c.Value); n.Text = Show(c.Value); Changed(); }; System.Windows.Automation.AutomationProperties.SetName(c, L.T(t)); Row(t, new StackPanel { Orientation = Orientation.Horizontal, Children = { c, n } });
+    }
+    private void Pick(string t, (string Key, string Name)[] all, string v, Action<string> set)
+    {
+        var c = new ComboBox { MinWidth = 230, MaxWidth = 330, ItemsSource = all.Select(a => L.T(a.Name)).ToList(), SelectedIndex = Math.Max(0, Array.FindIndex(all, a => a.Key == v)) };
+        c.SelectionChanged += (_, _) => { if (c.SelectedIndex >= 0) { set(all[c.SelectedIndex].Key); Changed(); } }; Row(t, c);
+    }
+    private void Colours(string t, (string Key, string Name)[] all, string v, Action<string> set)
+    {
+        var row = new StackPanel { Orientation = Orientation.Horizontal };
+        foreach (var (key, name) in all)
+        {
+            var b = new RadioButton { GroupName = "colour", Style = (Style)FindResource("Swatch"), IsChecked = key == v, ToolTip = L.T(name), Tag = key == "windows" ? "\uE7F4" : "", Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(key.StartsWith('#') ? key : key == "windows" ? "#FF6B7078" : Theme.Dark ? "#FF4C9BFF" : "#FF0A66D8")) };
+            System.Windows.Automation.AutomationProperties.SetName(b, L.T(name)); b.Click += (_, _) => { set(key); Changed(); }; row.Children.Add(b);
+        }
+        Row(t, row);
+    }
+    private void Text(string t, string v, Action<string> set) { var c = new TextBox { Width = 230, Text = v }; c.LostFocus += (_, _) => { if (c.Text != v) { v = c.Text; set(v); Changed(); } }; Row(t, c); }
+    private Button Push(string t, Action a) { var b = new Button { Content = L.T(t), Style = (Style)FindResource("RowButton") }; b.Click += (_, _) => a(); Line(b); return b; }
+
+    // ---- pages ---------------------------------------------------------------------------------------------
+
+    private void DockPage()
+    {
+        Pick("Behaviour", DockModes, S.DockMode, v => S.DockMode = v); Check("Hide the dock and Stage Manager while the active window is maximized", S.HideMaximized, v => S.HideMaximized = v);
+        Pick("Position", new[] { ("bottom", "Bottom"), ("left", "Left"), ("right", "Right") }, S.DockEdge, v => S.DockEdge = v);
+        Check("Hide the Windows taskbar while Pier runs", S.HideTaskbar, v => S.HideTaskbar = v);
+        Slide("Wait before a hidden dock appears", 0, 1000, 100, S.ShowDelay, v => S.ShowDelay = v); Check("Show minimized windows as pictures in the dock", S.MinimizedInDock, v => S.MinimizedInDock = v);
+        Head("Icons");
+        Slide("Icon size", 24, 96, 4, S.IconSize, v => S.IconSize = v); Slide("Magnification", 1, 2.2, 0.1, S.Magnify, v => S.Magnify = v); Slide("Space between icons", 0, 30, 2, S.Spacing, v => S.Spacing = v); Slide("Distance from the screen edge", 0, 40, 2, S.EdgeGap, v => S.EdgeGap = v);
+        Check("Lock icons in place", S.LockIcons, v => S.LockIcons = v); Check("Show names", S.Labels, v => S.Labels = v); Check("Show a dot under running apps", S.Dots, v => S.Dots = v); Check("Show running apps that aren't pinned", S.ShowRunning, v => S.ShowRunning = v);
+        Check("Bounce icons when apps open or need attention", S.Bounce, v => S.Bounce = v); Check("List recent files in right-click menus", S.RecentFiles, v => S.RecentFiles = v);
+        if (S.HiddenApps.Count > 0) { Button b = null!; b = Push(L.T("Show {0} hidden apps again", S.HiddenApps.Count), () => { S.HiddenApps.Clear(); b.IsEnabled = false; Changed(); }); }
+        Head("Appearance");
+        Check("Blur what is behind the dock and top bar", S.Glass, v => S.Glass = v); Check("Put every icon on a matching tile", S.Tiles, v => S.Tiles = v); Slide("Background strength", 0.05, 1, 0.05, S.DockOpacity, v => S.DockOpacity = v); Check("Reflect icons in the dock (bottom position)", S.Reflection, v => S.Reflection = v); Check("Fade the dock when not in use", S.IdleFade, v => S.IdleFade = v);
+        Note("Right-click an empty part of the dock to add folders, files, separators, a calendar and more. You can also drag files onto it.");
+    }
+    private void WindowsPage()
+    {
+        Pick("Minimize animation", new[] { ("genie", "Genie"), ("scale", "Scale"), ("windows", "Windows default") }, S.Minimize, v => S.Minimize = v); Slide("Animation speed", 0.4, 2.4, 0.2, S.AnimationSpeed, v => S.AnimationSpeed = v);
+        if (S.NoAnimation.Count > 0) { Button b = null!; b = Push(L.T("Animate {0} apps again", S.NoAnimation.Count), () => { S.NoAnimation.Clear(); b.IsEnabled = false; Changed(); }); }
+        Head("Snapping"); Pick("Dragging a window to a screen edge", new[] { ("", "Windows places it"), ("pier", "Pier places it") }, S.SnapDrag ? "pier" : "", v => S.SnapDrag = v == "pier"); Slide("Space around placed windows", 0, 24, 2, S.SnapGap, v => S.SnapGap = v);
+        Note("With Pier: sides give halves, corners quarters, the top fills the screen and the bottom gives thirds. Windows' own edge snapping is off while Pier runs; Win+arrow keys still work. Shortcut keys are in Shortcuts.");
+        Head("Previews"); Check("Show previews when pointing at an app", S.Previews, v => S.Previews = v); Slide("Preview size", 120, 400, 20, S.PreviewSize, v => S.PreviewSize = v); Slide("Delay before showing", 100, 1500, 100, S.PreviewDelay, v => S.PreviewDelay = v);
+        Head("Hot corners"); var all = new[] { ("", "Nothing") }.Concat(Actions.CornerActions.Select(n => (n, Actions.Names[n]))).ToArray();
+        foreach (var (key, name) in new[] { ("top-left", "Top left"), ("top-right", "Top right"), ("bottom-left", "Bottom left"), ("bottom-right", "Bottom right") }) Pick(name, all, S.Corners.GetValueOrDefault(key, ""), v => { if (v.Length == 0) S.Corners.Remove(key); else S.Corners[key] = v; });
+    }
+    private void StagePage()
+    {
+        Check("One app at a time, the others at the side", S.Stage, v => S.Stage = v);
+        Pick("Side strip", new[] { ("auto", "Slide away when a window needs room"), ("always", "Always show") }, S.StageStrip, v => S.StageStrip = v); Pick("Side", new[] { ("left", "Left"), ("right", "Right") }, S.StageSide, v => S.StageSide = v); Check("Clicking the desktop puts the front app aside", S.StageDesktop, v => S.StageDesktop = v); Slide("Picture size", 120, 280, 20, S.StageSize, v => S.StageSize = v);
+        if (S.StageExcluded.Count > 0) { Button b = null!; b = Push(L.T("Include {0} apps again", S.StageExcluded.Count), () => { S.StageExcluded.Clear(); b.IsEnabled = false; Changed(); }); }
+        Head("Groups"); Note("Drag one picture onto another to keep those apps together. Drag a picture towards the middle of the screen to add it to the apps in front. Right-click a group to split it.");
+        if (S.StageGroups.Count > 0) { Button u = null!; u = Push("Split all groups", () => { S.StageGroups.Clear(); u.IsEnabled = false; Changed(); }); }
+    }
+    private void BarPage()
+    {
+        Check("Show the top bar", S.TopBar, v => S.TopBar = v); Check("Hide it until I point at the top edge", S.TopBarAutoHide, v => S.TopBarAutoHide = v);
+        Head("Show"); Check("CPU and memory use", S.ShowMeters, v => S.ShowMeters = v); Check("Network speed", S.ShowNetSpeed, v => S.ShowNetSpeed = v); Check("Keyboard language", S.ShowKeyboard, v => S.ShowKeyboard = v); Check("Microphone, camera or location in use", S.ShowInUse, v => S.ShowInUse = v); Check("Battery time left", S.ShowBatteryTime, v => S.ShowBatteryTime = v);
+        Head("Pop-ups"); Check("Show Pier's volume and brightness pop-up instead of Windows'", S.Popups, v => S.Popups = v); Check("Tell me when a disk is connected or removed", S.DiskNotices, v => S.DiskNotices = v); Check("Tell me when a Bluetooth device connects or leaves", S.BluetoothNotices, v => S.BluetoothNotices = v);
+        Head("Clock"); Text("Date format", S.DateFormat, v => S.DateFormat = v); Text("Time format", S.TimeFormat, v => S.TimeFormat = v);
+        Pick("First day of the week", new[] { ("", "Match Windows"), ("1", "Monday"), ("0", "Sunday"), ("6", "Saturday") }, S.WeekStart, v => S.WeekStart = v);
+        Note("Examples: ddd d MMM, yyyy-MM-dd, H:mm, h:mm tt, HH:mm:ss. Leave the time empty to follow Windows. Showing seconds uses a little more power.");
+    }
+    private void LaunchpadPage()
+    {
+        Slide("Icon size", 40, 110, 6, S.LaunchpadIcon, v => S.LaunchpadIcon = v); Check("Search file names in my folders", S.SearchFiles, v => S.SearchFiles = v); Note("Search looks in Desktop, Documents, Downloads, Pictures, Music and Videos. Nothing you type is stored. It also does sums, such as 15% of 240 or 5 km to miles."); Note("Drag one app onto another to make a folder. Right-click an app to hide it.");
+        if (S.LaunchpadHidden.Count > 0) { Button b = null!; b = Push(L.T("Show {0} hidden apps again", S.LaunchpadHidden.Count), () => { S.LaunchpadHidden.Clear(); b.IsEnabled = false; Changed(); }); }
+    }
+    private void LookPage()
+    {
+        Pick("Appearance", new[] { ("system", "Match Windows"), ("light", "Light"), ("dark", "Dark") }, S.Appearance, v => S.Appearance = v);
+        Colours("Highlight colour", new[] { ("", "Built in"), ("windows", "Match Windows"), ("#FF4C9BFF", "Blue"), ("#FF9B6BFF", "Purple"), ("#FFF0569B", "Pink"), ("#FFFF5A4F", "Red"), ("#FFFF9A3C", "Orange"), ("#FF3DBE6B", "Green"), ("#FF8E9299", "Grey") }, S.Accent, v => S.Accent = v);
+        Pick("Theme", new[] { ("", "Built in") }.Concat(Theme.Available().Select(t => (t, t))).ToArray(), S.Theme, v => S.Theme = v); Slide("Rounded screen corners", 0, 40, 2, S.ScreenRadius, v => S.ScreenRadius = v);
+        Head("Wallpaper through the day"); var path = Ui.Label(S.WallpaperFolder.Length > 0 ? S.WallpaperFolder : "Off", 12, "SubText"); path.MaxWidth = 320; Row("Folder of pictures", path);
+        Push("Choose a folder of pictures…", () => { var d = new Microsoft.Win32.OpenFolderDialog(); if (d.ShowDialog() == true) { S.WallpaperFolder = path.Text = d.FolderName; Changed(); } });
+        Push("Turn off and restore my wallpaper", () => { S.WallpaperFolder = ""; path.Text = "Off"; Changed(); });
+    }
+    private void ShortcutsPage()
+    {
+        Note("Click a box and press the keys, for example Ctrl+Alt+Space. Press Delete to clear it. Windows tells Pier only about these combinations.");
+        var boxes = new List<(TextBox, string)>();
+        foreach (var (action, name) in Actions.Names.Where(n => n.Key is not ("calendar" or "clock")))
+        {
+            if (action == "snap:left") { Head("Place the active window"); Push("Use the suggested keys", () => { Snapper.UseSuggested(S); Changed(); foreach (var (b, a) in boxes) b.Text = S.Hotkeys.GetValueOrDefault(a, ""); }); Note("Press the same half again for two thirds, then one third."); }
+            var box = new TextBox { Width = 230, IsReadOnly = true, Text = S.Hotkeys.GetValueOrDefault(action, "") };
+            box.PreviewKeyDown += async (_, e) =>
+            {
+                var key = e.Key == Key.System ? e.SystemKey : e.Key; if (key == Key.Tab) return; e.Handled = true;
+                if (key is Key.Delete or Key.Back) { S.Hotkeys.Remove(action); box.Text = ""; Changed(); return; }
+                if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin) return;
+                var m = Keyboard.Modifiers; string text = (m.HasFlag(ModifierKeys.Control) ? "Ctrl+" : "") + (m.HasFlag(ModifierKeys.Alt) ? "Alt+" : "") + (m.HasFlag(ModifierKeys.Shift) ? "Shift+" : "") + (m.HasFlag(ModifierKeys.Windows) ? "Win+" : "") + key;
+                if (!Actions.Parse(text, out var mods, out uint _k) || mods == 4) { box.Text = "Add Ctrl, Alt or Win"; return; }
+                S.Hotkeys[action] = text; box.Text = text; Changed(); await System.Threading.Tasks.Task.Delay(600);
+                if (S.Hotkeys.GetValueOrDefault(action) == text && !_app.KeyWorks(action)) { S.Hotkeys.Remove(action); box.Text = "Already used by another app"; S.Save(); }
+            };
+            Row(name, box); boxes.Add((box, action));
+        }
+    }
+    private void ProfilesPage()
+    {
+        var all = Profiles.All(); Note("Each profile keeps its own dock and settings, for example one for work and one for home. Language and shortcut keys are shared.");
+        if (all.Count > 0)
+        {
+            var use = new ComboBox { MinWidth = 230, MaxWidth = 330, ItemsSource = all, SelectedIndex = all.FindIndex(n => n.Equals(S.Profile, StringComparison.OrdinalIgnoreCase)) }; use.SelectionChanged += (_, _) => { if (use.SelectedItem is string n) Dispatcher.BeginInvoke(() => Profiles.Switch(_app, n)); }; Row("In use now", use);
+        }
+        void Again() { Close(); _app.ShowSettings(); _app.OpenSettings("Profiles"); }
+        var name = new TextBox { Width = 230, MaxLength = 40 }; Row("Name for a new profile", name);
+        Push("Make a profile from the current settings", () => { if (Profiles.Create(_app, name.Text)) Again(); else MessageBox.Show(this, L.T("Type a name that isn't used yet."), "Pier"); });
+        if (all.Count == 0) return;
+        Head("Switch by itself"); var none = new[] { ("", "Don't change") }.Concat(all.Select(n => (n, n))).ToArray();
+        Pick("With one screen", none, S.ProfileOne, v => S.ProfileOne = v); Pick("With more screens", none, S.ProfileMany, v => S.ProfileMany = v);
+        var others = all.Where(n => !n.Equals(S.Profile, StringComparison.OrdinalIgnoreCase)).ToList(); if (others.Count == 0) return;
+        Head("Delete"); foreach (var n in others) Push(L.T("Delete {0}", n), () => { if (MessageBox.Show(this, L.T("Delete the profile {0}?", n), "Pier", MessageBoxButton.OKCancel) == MessageBoxResult.OK) { Profiles.Delete(_app, n); Again(); } });
+    }
+    private void GeneralPage()
+    {
+        Check("Show on every monitor", S.AllMonitors, v => S.AllMonitors = v); Check("Start when I sign in", Startup.Enabled, v => Startup.Enabled = v);
+        Pick("Language", L.Choices(), S.Language, v => S.Language = v); Note("Reopen this window after changing the language.");
+        Head("Power mode"); Pick("When plugged in", PowerMode.Modes, S.PowerPlugged, v => S.PowerPlugged = v); Pick("On battery", PowerMode.Modes, S.PowerBattery, v => S.PowerBattery = v);
+        Push("Run the first setup again", () => { Close(); _app.ShowWelcome(); });
+        Head("Backup");
+        Push("Save my settings to a file…", () => { var d = new Microsoft.Win32.SaveFileDialog { FileName = "pier-settings.json", Filter = "Pier settings|*.json" }; if (d.ShowDialog() == true && !S.Export(d.FileName)) MessageBox.Show("Couldn't write that file.", "Pier"); });
+        Push("Load settings from a file…", () => { var d = new Microsoft.Win32.OpenFileDialog { Filter = "Pier settings|*.json" }; if (d.ShowDialog() != true) return; if (Settings.Import(d.FileName) is { } s) { _app.Replace(s); Close(); } else MessageBox.Show("That file isn't a Pier settings file.", "Pier"); });
+        Push("Reset everything", () => { if (MessageBox.Show("Reset all Pier settings, including pinned apps?", "Pier", MessageBoxButton.OKCancel) == MessageBoxResult.OK) { _app.Replace(new Settings()); Close(); } });
+        Head("Privacy"); Note("Pier never connects to the internet. Everything it saves is in this folder:"); Push("Open settings folder", () => { Directory.CreateDirectory(Settings.ThemesDir); Shell.Open(Settings.Dir); });
+    }
+}

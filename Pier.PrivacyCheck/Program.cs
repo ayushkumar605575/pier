@@ -1,0 +1,88 @@
+// Runs after every build of Pier and fails the build if the app gains a network, hook,
+// injection, clipboard, location or notification API. Native imports are an allowlist:
+// anything not named here is rejected, so new ones need a deliberate edit to this file.
+using System.Reflection.Metadata;
+using System.Reflection.Metadata.Ecma335;
+using System.Reflection.PortableExecutable;
+
+string[] bannedNamespaces =
+{
+    "System.Net", "System.IO.Pipes", "Windows.Web", "Windows.Networking", "Windows.Devices.Geolocation",
+    "Windows.UI.Notifications", "Windows.ApplicationModel.DataTransfer", "Windows.Media.Capture",
+    "Windows.Graphics.Capture", "Windows.Security.Credentials", "Windows.System.UserProfile",
+    "Microsoft.VisualBasic", "System.Reflection.Emit"
+};
+string[] allowedNamespaces = { "Windows.Networking.Connectivity" }; // local connection status only
+string[] bannedTypes =
+{
+    "System.Windows.Clipboard", "System.Windows.Forms.Clipboard", "System.Windows.Controls.WebBrowser",
+    "System.Runtime.InteropServices.NativeLibrary", "System.Windows.Forms.SendKeys", "System.Windows.Navigation.NavigationWindow",
+    "System.Windows.Controls.Frame"
+};
+var allowedImports = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
+{
+    "user32!EnumWindows", "user32!IsWindowVisible", "user32!IsWindow", "user32!IsIconic", "user32!GetWindow",
+    "user32!GetWindowTextW", "user32!GetClassNameW", "user32!GetWindowThreadProcessId", "user32!GetForegroundWindow",
+    "user32!SetForegroundWindow", "user32!ShowWindow", "user32!ShowWindowAsync", "user32!PostMessageW",
+    "user32!GetWindowLongPtrW", "user32!SetWindowLongPtrW", "user32!SetWindowPos", "user32!GetWindowRect",
+    "user32!GetCursorPos", "user32!FindWindowW", "user32!FindWindowExW", "user32!EnumDisplayMonitors",
+    "user32!GetMonitorInfoW", "user32!MonitorFromWindow", "user32!RegisterWindowMessageW", "user32!LockWorkStation",
+    "user32!SetWinEventHook", "user32!UnhookWinEvent", // window events, out-of-context (nothing injected)
+    "user32!GetWindowPlacement", "user32!RegisterHotKey", "user32!UnregisterHotKey", // hot keys: Windows reports only the chosen combination
+    "user32!RegisterShellHookWindow", // "window is flashing" messages; despite the name, no hook is installed
+    "user32!GetKeyboardLayout", "user32!SystemParametersInfoW", "user32!SendMessageTimeoutW",
+    "powrprof!SetSuspendState", "iphlpapi!GetIfTable2", "iphlpapi!FreeMibTable", "kernel32!CreateFileW", "kernel32!DeviceIoControl",
+    "coremessaging!CreateDispatcherQueueController", "user32!SetLayeredWindowAttributes", // glass effect
+    "powrprof!PowerSetActiveOverlayScheme", "powrprof!PowerGetEffectiveOverlayScheme",
+    "advapi32!RegNotifyChangeKeyValue", // wakes Pier when Windows' own list of apps using the microphone or camera changes
+    "user32!GetKeyboardLayoutList",
+    "user32!GetMessageExtraInfo", // tells whether a click in one of Pier's own windows came from a finger
+    "shcore!GetDpiForMonitor",
+    "kernel32!OpenProcess", "kernel32!CloseHandle", "kernel32!QueryFullProcessImageNameW", "kernel32!GetApplicationUserModelId",
+    "kernel32!GetSystemPowerStatus", "kernel32!GetSystemTimes", "kernel32!GlobalMemoryStatusEx",
+    "dwmapi!DwmGetWindowAttribute", "dwmapi!DwmSetWindowAttribute", "dwmapi!DwmRegisterThumbnail",
+    "dwmapi!DwmFlush", "dwmapi!DwmUnregisterThumbnail", "dwmapi!DwmUpdateThumbnailProperties", "dwmapi!DwmQueryThumbnailSourceSize",
+    "shell32!SHAppBarMessage", "shell32!SHCreateItemFromParsingName", "shell32!SHGetPropertyStoreForWindow",
+    "shell32!SHQueryRecycleBinW", "shell32!SHEmptyRecycleBinW", "ole32!PropVariantClear",
+    "gdi32!GetObjectW", "gdi32!GetDIBits", "gdi32!DeleteObject", "gdi32!CreateCompatibleDC", "gdi32!DeleteDC",
+};
+
+if (args.Length != 1) { Console.Error.WriteLine("usage: Pier.PrivacyCheck <assembly>"); return 2; }
+using var pe = new PEReader(File.OpenRead(args[0]));
+var md = pe.GetMetadataReader();
+var problems = new List<string>();
+bool In(string ns, string root) => ns == root || ns.StartsWith(root + ".", StringComparison.Ordinal);
+
+foreach (var h in md.TypeReferences)
+{
+    var t = md.GetTypeReference(h);
+    string ns = md.GetString(t.Namespace), full = ns + "." + md.GetString(t.Name);
+    if (bannedNamespaces.Any(b => In(ns, b)) && !allowedNamespaces.Any(a => In(ns, a))) problems.Add("type " + full);
+    if (bannedTypes.Contains(full)) problems.Add("type " + full);
+}
+int imports = 0;
+foreach (var h in md.MethodDefinitions)
+{
+    var imp = md.GetMethodDefinition(h).GetImport();
+    if (imp.Module.IsNil) continue;
+    imports++;
+    string dll = Path.GetFileNameWithoutExtension(md.GetString(md.GetModuleReference(imp.Module).Name));
+    string name = dll + "!" + md.GetString(imp.Name);
+    if (!allowedImports.Contains(name)) problems.Add("native import " + name);
+}
+// No web addresses may be embedded in code (XAML namespace URIs live in resources, not here).
+for (var h = MetadataTokens_FirstUserString(); !h.IsNil; h = md.GetNextHandle(h))
+{
+    string s = md.GetUserString(h);
+    if (s.Contains("http://", StringComparison.OrdinalIgnoreCase) || s.Contains("https://", StringComparison.OrdinalIgnoreCase) ||
+        s.Contains("ws://", StringComparison.OrdinalIgnoreCase)) problems.Add("web address \"" + s + "\"");
+}
+if (problems.Count > 0)
+{
+    foreach (var p in problems.Distinct()) Console.Error.WriteLine("PrivacyCheck : error PIER001: not allowed: " + p);
+    return 1;
+}
+Console.WriteLine($"PrivacyCheck: OK ({md.TypeReferences.Count} type references, {imports} native imports checked)");
+return 0;
+
+static UserStringHandle MetadataTokens_FirstUserString() => System.Reflection.Metadata.Ecma335.MetadataTokens.UserStringHandle(1);

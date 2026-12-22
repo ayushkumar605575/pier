@@ -1,0 +1,254 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Threading;
+using System.Windows;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Microsoft.Win32;
+
+namespace Pier;
+
+public sealed class App : Application
+{
+    public Settings Settings { get; private set; } = null!;
+    public WindowTracker Tracker { get; private set; } = null!;
+    public Status Status { get; private set; } = null!;
+    public PreviewWindow Preview { get; private set; } = null!;
+    private readonly List<DockWindow> _docks = new(); private readonly List<TopBarWindow> _bars = new(); private readonly List<Window> _extras = new(); private readonly List<StageManager> _stages = new();
+    private readonly Genie _genie = new(); private long _quietUntil; private readonly Dictionary<int, string> _keys = new(); private bool _fullscreen;
+    internal Snapper Snap { get; private set; } = null!; private DispatcherTimer? _screens;
+    private LaunchpadWindow? _launchpad; private SettingsWindow? _settingsWindow; private HwndSource? _listener; private DispatcherTimer? _apply;
+    private static string? _snapshot, _bench;
+
+    [STAThread]
+    public static int Main(string[] args)
+    {
+        for (int i = 0; i + 1 < args.Length; i++)
+        {
+            if (args[i] == "--data") Settings.Dir = Path.GetFullPath(args[i + 1]);
+            if (args[i] == "--bench") _bench = Path.GetFullPath(args[i + 1]); // measures startup and animation cost, writes it to a file and exits
+            if (args[i] == "--render") RenderOptions.ProcessRenderMode = args[i + 1] == "gpu" ? RenderMode.Default : RenderMode.SoftwareOnly;
+            if (args[i] == "--snapshot") _snapshot = Path.GetFullPath(args[i + 1]); // renders our own windows to PNG and exits
+        }
+        if (args.Contains("--restore")) { var s = Settings.Load(); Taskbar.Restore(s); Genie.TakeOver(s, false); Snapper.TakeOver(s, false); return 0; }
+        if (args.Contains("--quit")) { var open = Native.FindWindowW(null, "Pier Listener"); if (open != IntPtr.Zero) Native.PostMessageW(open, Native.RegisterWindowMessageW("PierQuit"), IntPtr.Zero, IntPtr.Zero); return 0; } // used by the installer // brings the taskbar back after a forced kill
+        using var one = new Mutex(true, @"Local\Pier.Dock", out bool first);
+        if (!first) return 0;
+        var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
+        return app.Run();
+    }
+
+    protected override async void OnStartup(StartupEventArgs e)
+    {
+        base.OnStartup(e);
+        Settings = Settings.Load();
+        DispatcherUnhandledException += (_, x) => Fail(x.Exception);
+        AppDomain.CurrentDomain.UnhandledException += (_, x) => Fail(x.ExceptionObject as Exception);
+        if (!Settings.HideTaskbar) Taskbar.Restore(Settings); // left over from a crash
+        if (Settings.Minimize == "windows") Genie.TakeOver(Settings, false);
+        Resources.MergedDictionaries.Add((ResourceDictionary)LoadComponent(new Uri("/Pier;component/Controls.xaml", UriKind.Relative)));
+        L.Load(Settings.Language); Theme.Apply(Settings);
+        await Catalog.RefreshAsync();
+        Tracker = new WindowTracker(); Tracker.Rescan();
+        Status = new Status(Settings); Preview = new PreviewWindow(); Preview.Dismissed += () => _docks.ForEach(d => d.Evaluate()); // a hidden dock waits for its preview to close
+        uint restarted = Native.RegisterWindowMessageW("TaskbarCreated"), shell = Native.RegisterWindowMessageW("SHELLHOOK"), quit = Native.RegisterWindowMessageW("PierQuit"); // Explorer restarted; an app is flashing
+        _listener = new HwndSource(new HwndSourceParameters("Pier Listener") { Width = 0, Height = 0, WindowStyle = 0, ExtendedWindowStyle = (int)Native.WS_EX_TOOLWINDOW });
+        _listener.AddHook((IntPtr h, int m, IntPtr w, IntPtr l, ref bool _) =>
+        {
+            if (m == restarted) Dispatcher.BeginInvoke(() => { _docks.ForEach(d => d.ForgetBar()); _bars.ForEach(b => b.ForgetBar()); Build(); });
+            else if (m == quit) Dispatcher.BeginInvoke(Shutdown);
+            else if (m == shell && (long)w is (4 or 0x8004)) Dispatcher.BeginInvoke(Tracker.UpdateForeground); // another window became active; the ordinary event for this doesn't always come
+            else if (m == shell && (long)w == 0x8006 && Tracker.Windows.FirstOrDefault(x => x.Handle == l) is { } win && Tracker.ActiveApp != win.App) _docks.ForEach(d => d.Bounce(win.App));
+            else if (m == 0x219 && (long)w is 0x8000 or 0x8004 && l != IntPtr.Zero && System.Runtime.InteropServices.Marshal.ReadInt32(l, 4) == 2) DiskChanged((long)w == 0x8000, System.Runtime.InteropServices.Marshal.ReadInt32(l, 12)); // a disk came or went
+            else if (m == 0x312 && _keys.TryGetValue((int)w, out var action)) Dispatcher.BeginInvoke(() => Actions.Run(action));
+            return IntPtr.Zero;
+        });
+        Native.RegisterShellHookWindow(_listener.Handle);
+        Build(); DayWallpaper.Update(Settings); Profiles.Follow(this, Native.Monitors().Count);
+        Status.Minute += () => { if (Settings.WallpaperFolder.Length > 0) DayWallpaper.Update(Settings); };
+        Tracker.Minimizing += h => { if (Animated && !Settings.Stage && Environment.TickCount64 > _quietUntil && Tracker.Windows.FirstOrDefault(w => w.Handle == h) is { } w && !Settings.NoAnimation.Contains(w.App.Id)) Animate(w, false, null); };
+        Tracker.Shown += h => { if (Settings.Popups) Osd.HideNative(h); };
+        Status.VolumeChanged += () => { var a = Status.Audio; if (Settings.Popups && !_fullscreen && !_bars.Any(b => b.PopupOpen)) Osd.Level(a.Muted || a.Level == 0 ? "\uE74F" : a.Level < 0.34 ? "\uE993" : a.Level < 0.67 ? "\uE994" : "\uE995", a.Muted ? 0 : a.Level); };
+        PowerMode.Apply(Settings, true); Notices();
+        Tracker.Moved += () => { _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Reveal()); };
+        Tracker.Changed += () => { _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); };
+        Tracker.MinimizedChanged += () => _docks.ForEach(d => d.OnWindowsChanged());
+        Tracker.ForegroundChanged += () => { _docks.ForEach(d => d.Alert(Tracker.ActiveApp?.Id, false)); if (Settings.Stage && Settings.StageDesktop && Native.Class(Tracker.Foreground) is "Progman" or "WorkerW") _stages.ForEach(s => s.Clear()); Taskbar.Rehide(); _bars.ForEach(b => b.OnActive()); Visibility(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
+        SystemEvents.DisplaySettingsChanged += OnDisplay; SystemEvents.UserPreferenceChanged += OnPreference;
+        Trim();
+        if (Settings.FirstRun && _snapshot == null && _bench == null) ShowWelcome();
+        if (_snapshot != null) await Snapshot(_snapshot);
+        if (_bench != null) await Bench(_bench);
+    }
+
+    /// <summary>Returns memory used by startup or Launchpad to Windows, once, when the app is quiet again.</summary>
+    private async void Trim()
+    {
+        await System.Threading.Tasks.Task.Delay(2000);
+        if (_launchpad == null) GC.Collect(2, GCCollectionMode.Aggressive, true, true);
+    }
+
+    /// <summary>Creates the dock and bar for each chosen monitor.</summary>
+    private void Build()
+    {
+        var aside = _stages.SelectMany(s => s.PutAside).ToList(); if (!Settings.Stage) _stages.ForEach(s => s.BringBack());
+        CloseAll();
+        Genie.TakeOver(Settings, Settings.Minimize != "windows"); Snapper.TakeOver(Settings, Settings.SnapDrag); Snap?.Dispose(); Snap = new Snapper(this); BindKeys();
+        if (Settings.HideTaskbar) Taskbar.Hide(Settings); else Taskbar.Restore(Settings);
+        foreach (var m in Native.Monitors().Where(m => m.Primary || Settings.AllMonitors))
+        {
+            if (Settings.TopBar) { var b = new TopBarWindow(this, m); _bars.Add(b); b.Show(); b.Place(); }
+            if (Settings.Stage) { var s = new StageManager(this, m); s.Adopt(aside); _stages.Add(s); }
+            var d = new DockWindow(this, m); _docks.Add(d); d.Show(); d.Place();
+            foreach (var (corner, action) in Settings.Corners) if (Actions.Names.ContainsKey(action)) { var c = new HotCorner(m, corner, action); _extras.Add(c); c.Show(); }
+            if (Settings.ScreenRadius >= 2) for (int i = 0; i < 4; i++) { var c = new RoundCorner(m, i % 2 == 0, i < 2, Settings.ScreenRadius); _extras.Add(c); c.Show(); }
+        }
+        Visibility();
+    }
+
+    private void CloseAll()
+    {
+        _genie.Stop(); foreach (var d in _docks) d.Close(); foreach (var b in _bars) b.Close(); foreach (var s in _stages) s.Dispose(); foreach (var x in _extras) x.Close();
+        _docks.Clear(); _bars.Clear(); _stages.Clear(); _extras.Clear();
+    }
+
+    /// <summary>Registers the user's shortcut keys. Windows tells Pier only about these exact combinations.</summary>
+    private void BindKeys()
+    {
+        foreach (var id in _keys.Keys) Native.UnregisterHotKey(_listener!.Handle, id); _keys.Clear(); int n = 1;
+        foreach (var (action, text) in Settings.Hotkeys)
+            if (Actions.Names.ContainsKey(action) && Actions.Parse(text, out var mods, out var key) && Native.RegisterHotKey(_listener!.Handle, n, mods | 0x4000, key)) _keys[n++] = action;
+    }
+    public bool KeyWorks(string action) => _keys.ContainsValue(action);
+
+    private BluetoothNotice? _bluetooth;
+    private void Notices() { if (Settings.BluetoothNotices) _bluetooth ??= new BluetoothNotice(Dispatcher); else { _bluetooth?.Dispose(); _bluetooth = null; } }
+    private void DiskChanged(bool added, int mask) => Dispatcher.BeginInvoke(() =>
+    {
+        Status.ReadDisks(); if (!Settings.DiskNotices) return;
+        for (int i = 0; i < 26; i++) if ((mask >> i & 1) != 0) { string root = (char)('A' + i) + ":\\"; if (added) Osd.Message("\uE88E", L.T("{0} connected. Click to open.", root[..2]), () => Shell.Open(root)); else Osd.Message("\uF847", L.T("{0} removed", root[..2]), null); }
+    });
+
+    // ---- minimize animation ---------------------------------------------------------------------------------
+
+    private bool Animated => Settings.Minimize != "windows" && !Power.Read().Saver && !_fullscreen;
+    private void Animate(Win w, bool reverse, Action? done)
+    {
+        var mon = Native.MonitorFromWindow(w.Handle, 2); var dock = _docks.FirstOrDefault(d => d.Monitor == mon); var info = Native.Monitors().Find(m => m.Handle == mon);
+        if (dock == null || info == null || dock.IconRect(w) is not { } icon) { done?.Invoke(); return; }
+        _genie.Play(w.Handle, icon, info, dock.Edge, reverse, Settings.Minimize == "scale", Settings.AnimationSpeed, done);
+        if (!_genie.Busy) done?.Invoke();
+    }
+    /// <summary>Brings a window to the front, with the reverse animation if it was minimized.</summary>
+    public void Restore(Win w) { if (w.Minimized && Animated && !Settings.Stage && !Settings.NoAnimation.Contains(w.App.Id)) Animate(w, true, w.Activate); else w.Activate(); }
+    /// <summary>Runs something that minimizes many windows at once, without animating each one.</summary>
+    public void Quietly(Action a) { _quietUntil = Environment.TickCount64 + 800; a(); }
+    public void ScreenOff() => Native.PostMessageW(_listener!.Handle, 0x112, new IntPtr(0xF170), new IntPtr(2));
+    public void StageNext() => _stages.FirstOrDefault(s => s.Monitor == Native.MonitorFromWindow(Tracker.Foreground, 2))?.Next();
+    public void UpdateStages() => _stages.ForEach(s => s.Update());
+    public void ToggleDock() => _docks.ForEach(d => d.ToggleByUser());
+    public void RebuildDocks() => _docks.ForEach(d => d.Rebuild());
+    public void ResetDocks() => _docks.ForEach(d => d.Reset());
+    public void Replace(Settings s, string? profile = null) { bool open = profile != null && _settingsWindow != null; if (open) _settingsWindow!.Close(); s.Profile = profile ?? Settings.Profile; s.SavedDocking = Settings.SavedDocking; s.SavedTaskbarState = Settings.SavedTaskbarState; s.SavedMinAnimate = Settings.SavedMinAnimate; s.SavedWallpaper = Settings.SavedWallpaper; Settings = s; ApplySettings(); if (open) { ShowSettings(); _settingsWindow!.Open("Profiles"); } }
+    public void ShowWelcome() { var w = new WelcomeWindow(this); w.Show(); w.Activate(); }
+
+    /// <summary>Steps aside for a full-screen app, on that app's monitor only.</summary>
+    public void Recheck() { Tracker.UpdateForeground(); Visibility(); }
+    private void Visibility()
+    {
+        _fullscreen = Tracker.Fullscreen; var full = _fullscreen ? Native.MonitorFromWindow(Tracker.Foreground, 2) : IntPtr.Zero;
+        foreach (var d in _docks) d.SetVisible(d.Monitor != full); foreach (var b in _bars) b.SetVisible(b.Monitor != full);
+        foreach (var s in _stages) s.Show(s.Monitor != full);
+        if (full != IntPtr.Zero) foreach (var x in _extras) x.Hide(); else foreach (var x in _extras) if (!x.IsVisible) x.Show();
+    }
+
+    /// <summary>Applies settings shortly after the last change, so dragging a slider rebuilds once.</summary>
+    public void ApplySettings()
+    {
+        if (_apply == null) { _apply = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) }; _apply.Tick += (_, _) => { _apply.Stop(); Settings.Save(); Theme.Apply(Settings); Status.Configure(Settings); L.Load(Settings.Language); PowerMode.Apply(Settings, true); DayWallpaper.Update(Settings); Notices(); Build(); }; }
+        _apply.Stop(); _apply.Start();
+    }
+
+    public void SetPins(List<string> pins) { Settings.Pins = pins; Settings.Save(); foreach (var d in _docks) d.Rebuild(); }
+    public void TogglePin(string id) { var p = Settings.Pins.ToList(); if (!p.Remove(id)) p.Add(id); SetPins(p); }
+
+    internal async void ToggleLaunchpad(Native.MonitorInfo m)
+    {
+        if (_launchpad != null) { _launchpad.Finish(); return; }
+        Preview.Dismiss();
+        var w = _launchpad = new LaunchpadWindow(this, m);
+        w.Closed += (_, _) => { _launchpad = null; Trim(); };
+        w.Show();
+        int before = Catalog.Apps.Count; await Catalog.RefreshAsync(); // pick up newly installed apps
+        if (Catalog.Apps.Count != before) { Tracker.Reset(); _docks.ForEach(d => d.Rebuild()); }
+    }
+
+    internal void OpenSettings(string page) => _settingsWindow?.Open(page);
+    public void ShowSettings()
+    {
+        if (_settingsWindow == null) { _settingsWindow = new SettingsWindow(this); _settingsWindow.Closed += (_, _) => _settingsWindow = null; _settingsWindow.Show(); }
+        _settingsWindow.Activate();
+    }
+
+    private void OnDisplay(object? s, EventArgs e) => Dispatcher.BeginInvoke(() =>
+    {
+        Build(); if (_screens == null) { _screens = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) }; _screens.Tick += (_, _) => { _screens.Stop(); Profiles.Follow(this, Native.Monitors().Count); }; } // docking a laptop sends several of these
+        _screens.Stop(); _screens.Start();
+    });
+    private void OnPreference(object s, UserPreferenceChangedEventArgs e)
+    {
+        if (e.Category == UserPreferenceCategory.General && Settings.Appearance == "system") Dispatcher.BeginInvoke(() => { bool was = Theme.Dark; Theme.Apply(Settings); if (was != Theme.Dark) _docks.ForEach(d => d.Reset()); });
+    }
+
+    /// <summary>On a crash: put the taskbar back first, then leave a local note. Nothing is sent anywhere.</summary>
+    private void Fail(Exception? x)
+    {
+        try { Taskbar.Restore(Settings); Genie.TakeOver(Settings, false); Snapper.TakeOver(Settings, false); Directory.CreateDirectory(Settings.Dir); File.WriteAllText(Path.Combine(Settings.Dir, "crash.txt"), $"{DateTime.Now}\n{x}"); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+
+    protected override void OnExit(ExitEventArgs e)
+    {
+        SystemEvents.DisplaySettingsChanged -= OnDisplay; SystemEvents.UserPreferenceChanged -= OnPreference;
+        _bluetooth?.Dispose(); _stages.ForEach(s => s.BringBack()); CloseAll(); Snap?.Dispose(); Genie.TakeOver(Settings, false); Snapper.TakeOver(Settings, false);
+        Preview?.Close(); Tracker?.Dispose(); Status?.Dispose(); _listener?.Dispose();
+        Taskbar.Restore(Settings); base.OnExit(e);
+    }
+
+    private async System.Threading.Tasks.Task Bench(string file)
+    {
+        using var p = System.Diagnostics.Process.GetCurrentProcess();
+        double start = (DateTime.Now - p.StartTime).TotalMilliseconds;
+        await System.Threading.Tasks.Task.Delay(3000); p.Refresh(); long ws = p.WorkingSet64, priv = p.PrivateMemorySize64;
+        var c0 = p.TotalProcessorTime; var sw = System.Diagnostics.Stopwatch.StartNew(); int frames = 0;
+        void Tick(object? s, EventArgs e) { frames++; _docks[0].Pose(0.5 + 0.45 * Math.Sin(sw.Elapsed.TotalSeconds * 3)); }
+        CompositionTarget.Rendering += Tick; await System.Threading.Tasks.Task.Delay(8000); CompositionTarget.Rendering -= Tick;
+        p.Refresh(); double sec = sw.Elapsed.TotalSeconds;
+        File.WriteAllText(file, $"start {start:0} ms; memory: working set {ws >> 20} MB, private {priv >> 20} MB; animating: {frames / sec:0} fps, {(p.TotalProcessorTime - c0).TotalSeconds / sec * 100:0.0}% of one core\n");
+        Shutdown();
+    }
+
+    // ---- snapshots of our own windows, for checking the look without capturing the user's screen ------------
+
+    private async System.Threading.Tasks.Task Snapshot(string dir)
+    {
+        Directory.CreateDirectory(dir); await System.Threading.Tasks.Task.Delay(1500);
+        void Save(Window w, string name)
+        {
+            var c = (FrameworkElement)w.Content; w.UpdateLayout(); var dpi = VisualTreeHelper.GetDpi(w);
+            var v = new DrawingVisual(); var r = new Rect(0, 0, w.ActualWidth, w.ActualHeight);
+            using (var dc = v.RenderOpen()) { dc.DrawRectangle(w is DockWindow ? Brushes.SteelBlue : w.Background, null, r); dc.DrawRectangle(new VisualBrush(c) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top, Viewbox = new Rect(-c.Margin.Left, -c.Margin.Top, r.Width, r.Height), ViewboxUnits = BrushMappingMode.Absolute }, null, r); }
+            var b = new RenderTargetBitmap((int)(r.Width * dpi.DpiScaleX), (int)(r.Height * dpi.DpiScaleY), 96 * dpi.DpiScaleX, 96 * dpi.DpiScaleY, PixelFormats.Pbgra32); b.Render(v);
+            var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(b)); using var f = File.Create(Path.Combine(dir, name + ".png")); enc.Save(f);
+        }
+        Save(_docks[0], "dock"); _docks[0].Pose(0.4); Save(_docks[0], "dock-hover");
+        if (_bars.Count > 0) Save(_bars[0], "bar");
+        ShowSettings(); await System.Threading.Tasks.Task.Delay(300); for (int i = 0; i < _settingsWindow!.PageCount; i++) { _settingsWindow.Open(i); await System.Threading.Tasks.Task.Delay(80); Save(_settingsWindow, "settings" + i); } _settingsWindow.Close();
+        ToggleLaunchpad(Native.Monitors().First(m => m.Primary)); var lp = _launchpad; await System.Threading.Tasks.Task.Delay(900); if (lp != null) Save(lp, "launchpad");
+        Shutdown();
+    }
+}

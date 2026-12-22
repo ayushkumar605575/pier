@@ -1,0 +1,396 @@
+using System;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.IO;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+using Windows.Media.Control;
+using Windows.Networking.Connectivity;
+
+namespace Pier;
+
+/// <summary>State shared by every top bar. Each part updates on a Windows event; the clock wakes once a minute.</summary>
+public sealed class Status : IDisposable
+{
+    private readonly Dispatcher _ui = Application.Current.Dispatcher;
+    private readonly DispatcherTimer _clock = new(DispatcherPriority.Background), _meterTimer = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(5) };
+    private readonly Meters _meters = new(); private readonly NetSpeed _net = new(); private Settings _s;
+    private GlobalSystemMediaTransportControlsSessionManager? _media; private GlobalSystemMediaTransportControlsSession? _session;
+    private bool _disposed; private InUse? _inUse;
+    public string UseGlyphs { get; private set; } = ""; public string UseText { get; private set; } = "";
+    private void ReadUse()
+    {
+        var now = InUse.Kinds.Select(k => (k.Glyph, k.Name, Apps: InUse.Read(k.Key))).Where(k => k.Apps.Count > 0).ToList();
+        UseGlyphs = string.Join(" ", now.Select(k => k.Glyph)); UseText = string.Join("\n", now.Select(k => $"{L.T(k.Name)}: {string.Join(", ", k.Apps)}")); Raise();
+    }
+    public Audio Audio { get; }
+    public string MediaTitle { get; private set; } = ""; public bool Playing { get; private set; }
+    public string NetGlyph { get; private set; } = ""; public string NetText { get; private set; } = "";
+    public double Cpu { get; private set; } public double Memory { get; private set; } public double Up { get; private set; } public double Down { get; private set; } public int Sample { get; private set; } public bool HasDisk { get; private set; }
+    public event Action? VolumeChanged;
+    public void ReadDisks() { bool d = Disks.Removable().Any(); if (d != HasDisk) { HasDisk = d; Raise(); } }
+    public event Action? Changed;
+    public event Action? Minute;
+
+    public Status(Settings s)
+    {
+        _s = s;
+        Audio = new Audio(a => _ui.BeginInvoke(a), () => { Raise(); if (!_disposed) VolumeChanged?.Invoke(); });
+        _clock.Tick += (_, _) => { Arm(); Raise(); Minute?.Invoke(); };
+        _meterTimer.Tick += (_, _) => ReadMeters();
+        Arm(); Configure(s);
+        NetworkInformation.NetworkStatusChanged += OnNet; ReadNet();
+        Microsoft.Win32.SystemEvents.PowerModeChanged += OnPower;
+        StartMedia(); ReadDisks();
+    }
+    public void Configure(Settings s)
+    {
+        _s = s; Arm(); if (s.ShowInUse && s.TopBar) { if (_inUse == null) { _inUse = new InUse(a => _ui.BeginInvoke(a), ReadUse); ReadUse(); } } else { _inUse?.Dispose(); _inUse = null; UseGlyphs = UseText = ""; }
+        if ((s.ShowMeters || s.ShowNetSpeed) && s.TopBar) { ReadMeters(); _meterTimer.Start(); }
+        else { _meterTimer.Stop(); Raise(); }
+    }
+    private void Raise() { if (!_disposed) Changed?.Invoke(); }
+    private void Arm() { var n = DateTime.Now; bool seconds = _s.TopBar && _s.TimeFormat.Contains('s'); // wake every second only if seconds are shown
+        _clock.Interval = TimeSpan.FromMilliseconds((seconds ? 1000 : 60_000 - n.Second * 1000) - n.Millisecond + 30); _clock.Start(); }
+    private void ReadMeters()
+    {
+        if (_s.ShowMeters) { var (c, m) = _meters.Read(); Cpu = c / 100.0; Memory = m / 100.0; }
+        if (_s.ShowNetSpeed) (Down, Up) = _net.Read();
+        Sample++; Raise();
+    }
+    private void OnPower(object s, Microsoft.Win32.PowerModeChangedEventArgs e) => _ui.BeginInvoke(() => { Arm(); Raise(); PowerMode.Apply(_s, e.Mode == Microsoft.Win32.PowerModes.Resume); });
+
+    // Asks Windows for the current connection. This is a local call and sends nothing.
+    private void OnNet(object? s) => _ui.BeginInvoke(() => { ReadNet(); Raise(); });
+    private void ReadNet()
+    {
+        try
+        {
+            var p = NetworkInformation.GetInternetConnectionProfile();
+            if (p == null) (NetGlyph, NetText) = ("\uF384", "Not connected");
+            else if (p.IsWlanConnectionProfile) (NetGlyph, NetText) = (p.GetSignalBars() switch { <= 1 => "\uE872", 2 => "\uE873", 3 => "\uE874", _ => "\uE701" }, "Wi-Fi connected");
+            else (NetGlyph, NetText) = ("\uE839", "Connected");
+        }
+        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { (NetGlyph, NetText) = ("", ""); }
+    }
+
+    private async void StartMedia()
+    {
+        try
+        {
+            _media = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
+            _media.CurrentSessionChanged += (_, _) => _ui.BeginInvoke(HookSession);
+            HookSession();
+        }
+        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { }
+    }
+    private void HookSession()
+    {
+        if (_disposed) return;
+        if (_session != null) { _session.MediaPropertiesChanged -= OnMedia; _session.PlaybackInfoChanged -= OnPlayback; }
+        _session = _media?.GetCurrentSession();
+        if (_session != null) { _session.MediaPropertiesChanged += OnMedia; _session.PlaybackInfoChanged += OnPlayback; }
+        ReadMedia();
+    }
+    private void OnMedia(GlobalSystemMediaTransportControlsSession s, MediaPropertiesChangedEventArgs e) => _ui.BeginInvoke(ReadMedia);
+    private void OnPlayback(GlobalSystemMediaTransportControlsSession s, PlaybackInfoChangedEventArgs e) => _ui.BeginInvoke(ReadMedia);
+    private async void ReadMedia()
+    {
+        var s = _session; string title = ""; bool playing = false;
+        try
+        {
+            if (s != null)
+            {
+                playing = s.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
+                var p = await s.TryGetMediaPropertiesAsync();
+                title = p == null ? "" : string.IsNullOrEmpty(p.Artist) ? p.Title : $"{p.Title} – {p.Artist}";
+            }
+        }
+        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { } // the player just closed
+        if (s != _session || (title == MediaTitle && playing == Playing)) return;
+        MediaTitle = title; Playing = playing; Raise();
+    }
+    /// <summary>Title, artist and cover from the player itself, read when the pop-up opens. No online lookup.</summary>
+    internal async System.Threading.Tasks.Task<(string Title, string Artist, ImageSource? Cover)> MediaDetails()
+    {
+        try
+        {
+            if (_session == null || await _session.TryGetMediaPropertiesAsync() is not { } p) return ("", "", null);
+            BitmapImage? cover = null;
+            if (p.Thumbnail != null)
+            {
+                using var from = (await p.Thumbnail.OpenReadAsync()).AsStreamForRead(); using var copy = new MemoryStream(); await from.CopyToAsync(copy); copy.Position = 0;
+                try { cover = new BitmapImage(); cover.BeginInit(); cover.CacheOption = BitmapCacheOption.OnLoad; cover.DecodePixelWidth = 440; cover.StreamSource = copy; cover.EndInit(); cover.Freeze(); } catch (Exception e) when (e is NotSupportedException or IOException or ArgumentException) { cover = null; }
+            }
+            return (p.Title ?? "", p.Artist ?? "", cover);
+        }
+        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or UnauthorizedAccessException or IOException) { return ("", "", null); }
+    }
+    internal (double At, double Length)? MediaPosition()
+    {
+        try { var t = _session?.GetTimelineProperties(); if (t == null || t.EndTime <= t.StartTime) return null; double at = (t.Position - t.StartTime).TotalSeconds + (Playing && t.LastUpdatedTime.Year > 2000 ? (DateTimeOffset.Now - t.LastUpdatedTime).TotalSeconds : 0), len = (t.EndTime - t.StartTime).TotalSeconds; return (Math.Clamp(at, 0, len), len); }
+        catch (System.Runtime.InteropServices.COMException) { return null; }
+    }
+    internal async void MediaSeek(double seconds) { try { if (_session != null) await _session.TryChangePlaybackPositionAsync((long)(seconds * 1e7)); } catch (System.Runtime.InteropServices.COMException) { } }
+    public async void Media(int action)
+    {
+        try
+        {
+            if (_session == null) return;
+            if (action < 0) await _session.TrySkipPreviousAsync(); else if (action > 0) await _session.TrySkipNextAsync(); else await _session.TryTogglePlayPauseAsync();
+        }
+        catch (System.Runtime.InteropServices.COMException) { }
+    }
+    public void Dispose()
+    {
+        _disposed = true; _clock.Stop(); _meterTimer.Stop(); _inUse?.Dispose(); Audio.Dispose();
+        NetworkInformation.NetworkStatusChanged -= OnNet; Microsoft.Win32.SystemEvents.PowerModeChanged -= OnPower;
+        if (_session != null) { _session.MediaPropertiesChanged -= OnMedia; _session.PlaybackInfoChanged -= OnPlayback; }
+    }
+}
+
+public sealed class TopBarWindow : Window
+{
+    private const double BarHeight = 25;
+    private readonly App _app; private readonly Native.MonitorInfo _mon; private readonly IntPtr _hwnd; private readonly AppBar _bar;
+    private readonly TextBlock _active = Ui.Label(""), _title = Ui.Label("", 12.5), _play = Ui.Glyph("", 11),
+        _keys = Ui.Label("", 12), _net = Ui.Glyph(""), _vol = Ui.Glyph(""), _bat = Ui.Glyph("", 16), _batText = Ui.Label("", 12), _clock = Ui.Label("");
+    private readonly StackPanel _mediaBox = new() { Orientation = Orientation.Horizontal }; private readonly Border _batBox, _volBox, _keyBox; private readonly DispatcherTimer _hide = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private readonly TextBlock _use; private readonly Border _useBox; private Slider? _slider; private readonly Glass? _glass; private readonly Graph _cpu = new("CPU"), _mem = new("MEM"); private readonly TextBlock _speed = Ui.Label("", 8.6); private int _sample; private readonly Border _eject;
+
+    internal TopBarWindow(App app, Native.MonitorInfo mon)
+    {
+        _app = app; _mon = mon;
+        Title = "Pier Bar"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; ShowActivated = false; Topmost = true; UseLayoutRounding = true;
+        AllowsTransparency = app.Settings.Glass && Glass.Works; SetResourceReference(BackgroundProperty, "BarFill");
+        _active.FontWeight = FontWeights.SemiBold; _title.MaxWidth = 260;
+
+        var left = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 2, 0, 2) };
+        Border menu = null!; menu = Ui.Button(Ui.Glyph("\uE80F", 13), () => SystemMenu(menu)); left.Children.Add(menu);
+        Border name = null!; name = Ui.Button(_active, () => AppMenu(name)); left.Children.Add(name);
+        Border drives = null!; drives = Ui.Button(Ui.Glyph("\uEDA2", 13), () => DriveMenu(drives)); left.Children.Add(drives);
+
+        var right = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 8, 2) };
+        Border song = null!; song = Ui.Button(_title, () => MediaPopup(song)); _mediaBox.Children.Add(song);
+        _mediaBox.Children.Add(Ui.Button(Ui.Glyph("\uE892", 11), () => _app.Status.Media(-1)));
+        _mediaBox.Children.Add(Ui.Button(_play, () => _app.Status.Media(0)));
+        _mediaBox.Children.Add(Ui.Button(Ui.Glyph("\uE893", 11), () => _app.Status.Media(1)));
+        right.Children.Add(_mediaBox);
+        _speed.LineHeight = 10.5; _speed.LineStackingStrategy = LineStackingStrategy.BlockLineHeight; _speed.TextAlignment = TextAlignment.Right; _speed.MinWidth = 48; _speed.Margin = new Thickness(6, 0, 6, 0); _speed.FontWeight = FontWeights.SemiBold;
+        right.Children.Add(_speed); right.Children.Add(_cpu); right.Children.Add(_mem);
+        _eject = Ui.Button(Ui.Glyph("\uF847", 13), () => EjectMenu(_eject!)); right.Children.Add(_eject);
+        right.Children.Add(_keyBox = Ui.Button(_keys, () => LayoutMenu(_keyBox!)));
+        _use = Ui.Glyph("", 13); _use.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x9A, 0x3C)); right.Children.Add(_useBox = Ui.Button(_use, () => Shell.Open("ms-settings:privacy")));
+        _volBox = Ui.Button(_vol, VolumePopup); right.Children.Add(_volBox);
+        _volBox.MouseWheel += (_, e) => _app.Status.Audio.Level += e.Delta > 0 ? 0.02 : -0.02;
+        right.Children.Add(Ui.Button(_net, () => Shell.Open("ms-settings:network-status")));
+        _batBox = Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { _batText, _bat } }, () => Shell.Open("ms-settings:batterysaver")); _bat.Margin = new Thickness(5, 0, 0, 0);
+        right.Children.Add(_batBox);
+        right.Children.Add(Ui.Button(Ui.Glyph("\uE721", 12), () => _app.ToggleLaunchpad(_mon)));
+        Border quick = null!; quick = Ui.Button(Ui.Glyph("\uE9E9", 13), () => QuickPopup(quick)); right.Children.Add(quick);
+        Border clock = null!; clock = Ui.Button(_clock, () => Popup(clock, new System.Windows.Controls.Calendar { BorderThickness = new Thickness(0), FirstDayOfWeek = int.TryParse(_app.Settings.WeekStart, out int day) && day is >= 0 and < 7 ? (DayOfWeek)day : System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek })); right.Children.Add(clock);
+
+        var dock = new DockPanel(); DockPanel.SetDock(right, Dock.Right); dock.Children.Add(right); dock.Children.Add(left); Content = dock;
+        _hwnd = Ui.Handle(this); Native.MakeOverlay(_hwnd); _bar = new AppBar(_hwnd); if (AllowsTransparency) _glass = Glass.TryCreate(_hwnd);
+        HwndSource.FromHwnd(_hwnd)!.AddHook(Hook);
+        _hide.Tick += (_, _) => { _hide.Stop(); Place(); };
+        _app.Status.Changed += Refresh; Refresh(); OnActive(); Place();
+    }
+
+    private IntPtr Hook(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled)
+    {
+        if (msg == AppBar.Message) { if ((int)w == 1) Dispatcher.BeginInvoke(Place); else if ((int)w == 2) Dispatcher.BeginInvoke(_app.Recheck); /* Windows is often wrong about this, and may never say it is over */ }
+        return IntPtr.Zero;
+    }
+    internal IntPtr Monitor => _mon.Handle;
+    internal bool PopupOpen => _open;
+    public void SetVisible(bool on) { if (on && !IsVisible) { Show(); Place(); } else if (!on && IsVisible) { Hide(); _glass?.Show(false); } }
+    public void Place()
+    {
+        int px = (int)Math.Round(BarHeight * _mon.Scale); var r = _mon.Bounds; r.Bottom = r.Top + px;
+        if (_app.Settings.TopBarAutoHide) { _bar.Release(); if (!IsMouseOver && !_open) r.Bottom = r.Top + 2; } // hidden: a two-pixel strip that brings it back
+        else r = _bar.Reserve(1, _mon.Bounds, px);
+        Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, r.Left, r.Top, r.Width, r.Height, Native.SWP_NOACTIVATE);
+        if (_glass != null) { _glass.Place(r.Left, r.Top, r.Width, r.Height); _glass.Shape(0, 0, r.Width, r.Height, 0); _glass.Show(IsVisible && r.Height > 2); }
+    }
+    private bool _open;
+    protected override void OnMouseEnter(MouseEventArgs e) { _hide.Stop(); if (_app.Settings.TopBarAutoHide) Place(); }
+    protected override void OnMouseLeave(MouseEventArgs e) { if (_app.Settings.TopBarAutoHide) _hide.Start(); }
+    public void OnActive() { Set(_active, _app.Tracker.ActiveApp?.Name ?? "Desktop"); if (_app.Settings.ShowKeyboard) Refresh(); }
+
+    private static void Set(TextBlock t, string s) { if (t.Text != s) t.Text = s; } // unchanged text costs no redraw
+    private void Refresh()
+    {
+        var s = _app.Status; var p = Power.Read();
+        Set(_clock, Clock(_app.Settings)); 
+        var opt = _app.Settings; _cpu.Visibility = _mem.Visibility = opt.ShowMeters ? Visibility.Visible : Visibility.Collapsed; _speed.Visibility = opt.ShowNetSpeed ? Visibility.Visible : Visibility.Collapsed;
+        if (s.Sample != _sample) { _sample = s.Sample; if (opt.ShowMeters) { _cpu.Add(s.Cpu); _mem.Add(s.Memory); } if (opt.ShowNetSpeed) Set(_speed, $"{NetSpeed.Text(s.Up)} ↑\n{NetSpeed.Text(s.Down)} ↓"); }
+        _useBox.Visibility = s.UseGlyphs.Length > 0 ? Visibility.Visible : Visibility.Collapsed; Set(_use, s.UseGlyphs); _useBox.ToolTip = s.UseText;
+        _eject.Visibility = s.HasDisk ? Visibility.Visible : Visibility.Collapsed;
+        _mediaBox.Visibility = s.MediaTitle.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        Set(_title, s.MediaTitle); Set(_play, s.Playing ? "\uE769" : "\uE768");
+        Set(_net, s.NetGlyph); _net.ToolTip = s.NetText;
+        _keyBox.Visibility = _app.Settings.ShowKeyboard ? Visibility.Visible : Visibility.Collapsed; if (_app.Settings.ShowKeyboard) Set(_keys, Layout());
+        double v = s.Audio.Level; _volBox.Visibility = s.Audio.Available ? Visibility.Visible : Visibility.Collapsed;
+        Set(_vol, s.Audio.Muted || v == 0 ? "\uE74F" : v < 0.34 ? "\uE993" : v < 0.67 ? "\uE994" : "\uE995");
+        if (_slider != null && !_slider.IsMouseCaptureWithin) _slider.Value = v * 100;
+        _batBox.Visibility = p.HasBattery ? Visibility.Visible : Visibility.Collapsed;
+        int step = Math.Clamp((int)Math.Round(p.Percent / 10.0), 0, 10);
+        Set(_batText, p.Percent + "%" + (_app.Settings.ShowBatteryTime && !p.Charging && p.Seconds > 0 ? $"  {p.Seconds / 3600}:{p.Seconds / 60 % 60:00}" : ""));
+        Set(_bat, p.Charging ? step switch { 10 => "\uEA93", 9 => "\uE83E", _ => ((char)(0xE85A + step)).ToString() } : step == 10 ? "\uE83F" : ((char)(0xE850 + step)).ToString());
+    }
+
+    internal static string Clock(Settings s)
+    {
+        static string F(string f, string or) { try { return f.Trim().Length == 0 ? or : DateTime.Now.ToString(f.Trim().Length == 1 ? "%" + f.Trim() : f); } catch (FormatException) { return or; } }
+        return (F(s.DateFormat, "") + "  " + F(s.TimeFormat, DateTime.Now.ToShortTimeString())).Trim();
+    }
+    private string Layout()
+    {
+        uint t = Native.GetWindowThreadProcessId(_app.Tracker.Foreground, out _); int id = (int)((long)Native.GetKeyboardLayout(t) & 0xFFFF);
+        try { return System.Globalization.CultureInfo.GetCultureInfo(id).TwoLetterISOLanguageName.ToUpperInvariant(); } catch (System.Globalization.CultureNotFoundException) { return ""; }
+    }
+    private static async void ShowBluetooth(Panel at)
+    {
+        foreach (var (name, battery) in await Bluetooth.ReadAsync()) { var t = Ui.Label(battery is int b ? $"{name}   {b}%" : name, 12, "SubText"); t.Margin = new Thickness(33, 0, 7, 5); at.Children.Add(t); }
+    }
+    private void EjectMenu(UIElement at)
+    {
+        var m = new ContextMenu(); foreach (var d in Disks.Removable()) { string root = d.Name; m.Items.Add(Ui.Item(L.T("Eject {0}", root.TrimEnd('\\')), () => Disks.Eject(root))); }
+        Ui.Open(this, m, at);
+    }
+    private void DriveMenu(UIElement at)
+    {
+        var m = new ContextMenu(); foreach (var (n, p) in new[] { ("Home", Environment.SpecialFolder.UserProfile), ("Desktop", Environment.SpecialFolder.DesktopDirectory), ("Documents", Environment.SpecialFolder.MyDocuments) }) { string path = Environment.GetFolderPath(p); m.Items.Add(Ui.Item(n, () => Shell.Open(path))); }
+        m.Items.Add(Ui.Item("Downloads", () => Shell.Open("shell:Downloads"))); m.Items.Add(new Separator());
+        foreach (var d in System.IO.DriveInfo.GetDrives())
+        {
+            string text = d.Name; try { if (d.IsReady) text = $"{(d.VolumeLabel.Length > 0 ? d.VolumeLabel : d.DriveType == System.IO.DriveType.Removable ? "Removable disk" : "Local disk")} ({d.Name.TrimEnd('\\')})   {d.AvailableFreeSpace / 1e9:0} GB free"; } catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { }
+            m.Items.Add(Ui.Item(text, () => Shell.Open(d.Name)));
+        }
+        Ui.Open(this, m, at);
+    }
+    private void QuickPopup(UIElement at)
+    {
+        var p = new StackPanel { Width = 250 };
+        if (Brightness.Get() is double b)
+        {
+            var s = new Slider { Minimum = 0, Maximum = 100, Value = b * 100, IsMoveToPointEnabled = true, Width = 205, VerticalAlignment = VerticalAlignment.Center }; s.ValueChanged += (_, _) => Brightness.Set(s.Value / 100);
+            var icon = Ui.Glyph("\uE706"); icon.Margin = new Thickness(7, 0, 8, 0); p.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8), Children = { icon, s } });
+        }
+        void Row(string g, string t, Action a) { var icon = Ui.Glyph(g); icon.Width = 26; p.Children.Add(Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { icon, Ui.Label(t) } }, a, new Thickness(7, 6, 7, 6))); }
+        Row("\uE793", Theme.Dark ? "Switch Windows to light" : "Switch Windows to dark", Actions.ToggleDark);
+        Row("\uE7C4", _app.Settings.Stage ? "Turn off Stage Manager" : "Turn on Stage Manager", () => Actions.Run("stage"));
+        Row("\uE701", "Wi-Fi networks", () => Shell.Open("ms-availablenetworks:")); Row("\uE702", "Bluetooth", () => Shell.Open("ms-settings:bluetooth")); var devices = new StackPanel(); p.Children.Add(devices); ShowBluetooth(devices);
+        Row("\uEC61", "Night light", () => Shell.Open("ms-settings:nightlight")); Row("\uE708", "Focus", () => Shell.Open("ms-settings:quiethours")); Row("\uE709", "Airplane mode", () => Shell.Open("ms-settings:network-airplanemode"));
+        var label = Ui.Label("Second screen", 12, "SubText"); label.Margin = new Thickness(7, 8, 0, 2); p.Children.Add(label); var row = new StackPanel { Orientation = Orientation.Horizontal };
+        foreach (var (t, a) in new[] { ("Main only", "/internal"), ("Copy", "/clone"), ("Extend", "/extend"), ("Second", "/external") }) row.Children.Add(Ui.Button(Ui.Label(t, 12), () => Shell.Open(System.IO.Path.Combine(Environment.SystemDirectory, "DisplaySwitch.exe"), a)));
+        p.Children.Add(row); Popup(at, p);
+    }
+
+    private void Popup(UIElement at, UIElement child)
+    {
+        Native.SetForegroundWindow(_hwnd);
+        var box = new Border { Child = child, Padding = new Thickness(12), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1) }.Themed(Border.BackgroundProperty, "Panel").Themed(Border.BorderBrushProperty, "Hover");
+        _open = true; var pop = new Popup { PlacementTarget = at, Placement = PlacementMode.Bottom, StaysOpen = false, AllowsTransparency = true, VerticalOffset = 4, Child = box };
+        pop.Closed += (_, _) => { _open = false; if (_app.Settings.TopBarAutoHide) _hide.Start(); }; pop.IsOpen = true;
+    }
+    private void VolumePopup()
+    {
+        var a = _app.Status.Audio;
+        var s = _slider = new Slider { Width = 180, Minimum = 0, Maximum = 100, Value = a.Level * 100, IsMoveToPointEnabled = true, VerticalAlignment = VerticalAlignment.Center };
+        s.ValueChanged += (_, _) => { if (s.IsMouseCaptureWithin || s.IsMouseOver) a.Level = s.Value / 100; };
+        s.Unloaded += (_, _) => { if (_slider == s) _slider = null; };
+        var all = new StackPanel { Width = 270 }; all.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Children = { Ui.Button(Ui.Glyph("\uE74F"), () => a.Muted = !a.Muted), s, Ui.Button(Ui.Glyph("\uE713"), () => Shell.Open("ms-settings:sound")) } });
+        void List(string title, Audio from)
+        {
+            var devices = from.Devices(); if (devices.Count == 0) return; var head = Ui.Label(title, 12, "SubText"); head.Margin = new Thickness(7, 10, 0, 2); all.Children.Add(head); var ticks = new System.Collections.Generic.List<TextBlock>();
+            foreach (var d in devices)
+            {
+                var tick = Ui.Glyph(d.Current ? "\uE73E" : "", 12); tick.Width = 20; ticks.Add(tick);
+                all.Children.Add(Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { tick, new TextBlock { Text = d.Name, MaxWidth = 225, FontSize = 12.5, TextTrimming = TextTrimming.CharacterEllipsis }.Themed(TextBlock.ForegroundProperty, "Text") } }, () => { if (Audio.Use(d.Id)) foreach (var t in ticks) t.Text = t == tick ? "\uE73E" : ""; }, new Thickness(7, 5, 7, 5)));
+            }
+        }
+        var apps = a.Apps();
+        if (apps.Count > 0)
+        {
+            var head = Ui.Label("Apps", 12, "SubText"); head.Margin = new Thickness(7, 10, 0, 2); all.Children.Add(head); var rows = new StackPanel(); all.Children.Add(new ScrollViewer { MaxHeight = 190, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Content = rows });
+            foreach (var x in apps)
+            {
+                FrameworkElement pic; if (x.App != null) { var im = new Image { Width = 20, Height = 20 }; Fill(im, x.App); pic = im; } else pic = Ui.Glyph("\uE7F5", 15);
+                var off = Ui.Glyph("\uE74F", 10); off.HorizontalAlignment = HorizontalAlignment.Right; off.VerticalAlignment = VerticalAlignment.Bottom; void Show() { pic.Opacity = x.Muted ? 0.35 : 1; off.Visibility = x.Muted ? Visibility.Visible : Visibility.Collapsed; } Show();
+                var mute = Ui.Button(new Grid { Width = 24, Children = { pic, off } }, () => { x.Muted = !x.Muted; Show(); }, new Thickness(5, 4, 5, 4)); mute.ToolTip = x.Name; System.Windows.Automation.AutomationProperties.SetName(mute, x.Name + ", " + L.T("Mute"));
+                var name = Ui.Label("", 12); name.Text = x.Name; name.Width = 84; name.Margin = new Thickness(4, 0, 8, 0); var v = new Slider { Width = 116, Minimum = 0, Maximum = 100, Value = x.Level * 100, IsMoveToPointEnabled = true, VerticalAlignment = VerticalAlignment.Center }; v.ValueChanged += (_, _) => x.Level = v.Value / 100; System.Windows.Automation.AutomationProperties.SetName(v, x.Name);
+                rows.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Children = { mute, name, v } });
+            }
+            async void Fill(Image im, AppEntry e) => im.Source = await Icons.GetAsync(e.ShellPath, e.Name, (int)(20 * VisualTreeHelper.GetDpi(this).DpiScaleX));
+        }
+        List("Output", a); var mic = new Audio(_ => { }, () => { }, true); List("Input", mic);
+        if (mic.Available)
+        {
+            var level = new Slider { Width = 180, Minimum = 0, Maximum = 100, Value = mic.Level * 100, IsMoveToPointEnabled = true, VerticalAlignment = VerticalAlignment.Center }; level.ValueChanged += (_, _) => mic.Level = level.Value / 100; System.Windows.Automation.AutomationProperties.SetName(level, L.T("Input"));
+            TextBlock mark = null!; mark = Ui.Glyph(mic.Muted ? "\uF781" : "\uE720"); all.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0), Children = { Ui.Button(mark, () => { mic.Muted = !mic.Muted; mark.Text = mic.Muted ? "\uF781" : "\uE720"; }), level } });
+        }
+        all.Unloaded += (_, _) => mic.Dispose();
+        Popup(_volBox, all);
+    }
+    private void LayoutMenu(UIElement at)
+    {
+        int n = Native.GetKeyboardLayoutList(0, null); var all = new IntPtr[n]; n = Native.GetKeyboardLayoutList(n, all); var target = _app.Tracker.Foreground; var now = Native.GetKeyboardLayout(Native.GetWindowThreadProcessId(target, out _)); var m = new ContextMenu();
+        foreach (var k in all.Take(n))
+        {
+            string name; try { name = System.Globalization.CultureInfo.GetCultureInfo((int)((long)k & 0xFFFF)).NativeName; } catch (System.Globalization.CultureNotFoundException) { name = $"{(long)k & 0xFFFF:X4}"; }
+            m.Items.Add(Ui.Item(name, () => { Native.SetForegroundWindow(target); Native.PostMessageW(target, 0x50, IntPtr.Zero, k); var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) }; t.Tick += (_, _) => { t.Stop(); Refresh(); }; t.Start(); }, true, k == now));
+        }
+        m.Items.Add(new Separator()); m.Items.Add(Ui.Item("Keyboard settings", () => Shell.Open("ms-settings:regionlanguage"))); Ui.Open(this, m, at);
+    }
+    private async void MediaPopup(UIElement at)
+    {
+        var s = _app.Status; var (title, artist, cover) = await s.MediaDetails(); if (title.Length == 0 || _open) return;
+        TextBlock Line(string t, double size, string color) => new TextBlock { Text = t, FontSize = size, TextTrimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Center }.Themed(TextBlock.ForegroundProperty, color);
+        var p = new StackPanel { Width = 220 }; if (cover != null) p.Children.Add(new Border { Width = 220, Height = 220, CornerRadius = new CornerRadius(10), Margin = new Thickness(0, 0, 0, 10), Background = new ImageBrush(cover) { Stretch = Stretch.UniformToFill } });
+        var name = Line(title, 14, "Text"); name.FontWeight = FontWeights.SemiBold; p.Children.Add(name); p.Children.Add(Line(artist, 12, "SubText"));
+        DispatcherTimer? timer = null;
+        if (s.MediaPosition() is { } pos)
+        {
+            var bar = new Slider { Minimum = 0, Maximum = pos.Length, Value = pos.At, IsMoveToPointEnabled = true, Margin = new Thickness(0, 8, 0, 0) }; System.Windows.Automation.AutomationProperties.SetName(bar, title); bar.PreviewMouseLeftButtonUp += (_, _) => s.MediaSeek(bar.Value); p.Children.Add(bar);
+            timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) }; timer.Tick += (_, _) => { if (!bar.IsMouseCaptureWithin && s.MediaPosition() is { } x) bar.Value = x.At; }; timer.Start(); // only while the pop-up is open
+        }
+        var play = Ui.Glyph(s.Playing ? "\uE769" : "\uE768", 18); void Mark() => Set(play, s.Playing ? "\uE769" : "\uE768"); s.Changed += Mark;
+        p.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 0), Children = { Ui.Button(Ui.Glyph("\uE892", 16), () => s.Media(-1), new Thickness(12, 6, 12, 6)), Ui.Button(play, () => s.Media(0), new Thickness(12, 6, 12, 6)), Ui.Button(Ui.Glyph("\uE893", 16), () => s.Media(1), new Thickness(12, 6, 12, 6)) } });
+        p.Unloaded += (_, _) => { timer?.Stop(); s.Changed -= Mark; }; Popup(at, p);
+    }
+    private void AppMenu(UIElement at)
+    {
+        if (_app.Tracker.ActiveApp is not { } app) return;
+        var h = _app.Tracker.Foreground; var w = new Win(h, app); var m = new ContextMenu();
+        m.Items.Add(Ui.Item("New window", app.Launch)); m.Items.Add(Ui.Item("Minimize", w.Minimize)); m.Items.Add(Ui.Item("Close", w.Close));
+        Ui.Open(this, m, at);
+    }
+    private void SystemMenu(UIElement at)
+    {
+        var m = new ContextMenu();
+        m.Items.Add(Ui.Item("Launchpad", () => _app.ToggleLaunchpad(_mon))); m.Items.Add(Ui.Item("Pier settings…", _app.ShowSettings));
+        m.Items.Add(new Separator());
+        m.Items.Add(Ui.Item("About this PC", () => Shell.Open("ms-settings:about"))); m.Items.Add(Ui.Item("Windows settings", () => Shell.Open("ms-settings:"))); m.Items.Add(Ui.Item("Task Manager", () => Shell.Open("taskmgr.exe"))); m.Items.Add(Ui.Item("App store", () => Shell.Open("ms-windows-store:"))); m.Items.Add(new Separator());
+        m.Items.Add(Ui.Item("Sleep", () => Native.SetSuspendState(false, false, false))); m.Items.Add(Ui.Item("Hibernate…", () => { if (MessageBox.Show("Hibernate now?", "Pier", MessageBoxButton.OKCancel) == MessageBoxResult.OK) Native.SetSuspendState(true, false, false); }));
+        m.Items.Add(Ui.Item("Lock", () => Native.LockWorkStation()));
+        m.Items.Add(Ui.Item("Sign out…", () => Ask("Sign out now?", "/l")));
+        m.Items.Add(Ui.Item("Restart…", () => Ask("Restart this PC now?", "/r /t 0")));
+        m.Items.Add(Ui.Item("Shut down…", () => Ask("Shut down this PC now?", "/s /t 0")));
+        m.Items.Add(new Separator()); m.Items.Add(Ui.Item("Quit Pier", _app.Shutdown));
+        Ui.Open(this, m, at);
+    }
+    private static void Ask(string q, string args)
+    {
+        if (MessageBox.Show(q + " Unsaved work may be lost.", "Pier", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) == MessageBoxResult.OK)
+            Shell.Open(System.IO.Path.Combine(Environment.SystemDirectory, "shutdown.exe"), args);
+    }
+    public void ForgetBar() => _bar.Forget();
+    protected override void OnClosed(EventArgs e) { _app.Status.Changed -= Refresh; _glass?.Dispose(); _bar.Release(); _hide.Stop(); base.OnClosed(e); }
+}

@@ -1,0 +1,54 @@
+# Pier
+
+A macOS-style dock, top bar and app launcher for Windows 10/11. It never connects to the internet.
+
+Two installers on the [Releases page](https://github.com/ayushkumar605575/pier/releases/latest), for Windows 10 (2004 or later) and 11, 64-bit:
+
+- `Pier-Setup-Standalone.exe` (77 MB) includes everything. Choose this one if unsure.
+- `Pier-Setup.exe` (7 MB) needs Microsoft's free .NET 8 Desktop Runtime (x64).
+
+They are not code-signed yet, so Windows may warn about an unknown publisher; `SHA256SUMS.txt` lets you check a download.
+
+Right-click an empty part of the dock for Settings or Quit.
+
+- Settings: `%LOCALAPPDATA%\Pier\settings.json`. A crash writes `crash.txt` in the same folder; nothing is sent.
+- Themes: `%LOCALAPPDATA%\Pier\themes\NAME\theme.json` with any of `DockFill DockEdge BarFill Text SubText Panel Hover Accent Page Card Line Track Off` as `"#AARRGGBB"`, plus optional `icons\APP NAME.png`.
+- Taskbar or Windows minimize animation not back after a forced kill: run `Pier.exe --restore`.
+- While the active window is maximized, the dock and Stage Manager hide; rest the pointer at the screen edge to bring them back (Settings > Dock).
+- The dock floats over windows. Other behaviours (hide when covered, auto-hide, reserve space) are in Settings > Dock.
+- The genie effect turns off Windows' own minimize animation while Pier runs and restores it on exit.
+- Stage Manager (Settings > Stage Manager): one app in front, the others as live 3D pictures at the side. Click one to swap. The strip slides away when a window needs the room; point at the screen edge to bring it back. Right-click a picture to keep that app out.
+  Groups: drop one picture on another to keep up to 4 apps together, or drag a picture towards the middle to add it to the apps in front. Right-click to split.
+- Launchpad search covers apps, open windows, Windows settings, Pier commands and file names in your own folders, and does sums and unit conversions (`15% of 240`, `5 km to miles`). File names are read when you start typing, kept in memory only and dropped when Launchpad closes. Ctrl+Enter shows a file in its folder. Turn file search off in Settings > Launchpad.
+- Window placing: shortcut keys for halves, thirds and quarters (Settings > Shortcuts, "Use the suggested keys"); the same half again gives two thirds, then one third. Settings > Windows can let Pier, instead of Windows, place windows dragged to a screen edge. Windows' own edge snapping is then off until Pier quits. Windows of programs running as administrator can't be moved.
+- Profiles (Settings > Profiles): `%LOCALAPPDATA%\Pier\profiles\NAME.json`. They can switch by themselves with the number of screens.
+- The sound menu has a volume for each app that is using sound.
+- Launchpad pages turn with a finger, a sideways touchpad swipe, or by dragging empty space with the mouse.
+- Glass blur needs Windows 11 and is drawn by Windows itself; Pier never sees the pixels behind it.
+- Languages: `lang\CODE.json` beside Pier.exe, or in `%LOCALAPPDATA%\Pier\lang`. English text is the key. The included translations have not been checked by native speakers.
+- Power mode changes when the charger is plugged in or out only if you choose modes in Settings > General.
+- Folders in the dock open as a grid, fan or list (right-click the folder). `Add > Command or link` puts any command or web link in the dock; links open in your own browser.
+- The orange symbols in the top bar show which app is using the microphone, camera or location. They come from the list behind Windows' own privacy page.
+- Choosing the sound output uses an undocumented Windows interface (the one its own sound page uses). If a future Windows removes it, only that choice stops working.
+
+## Build
+
+    dotnet publish Pier -c Release -r win-x64 --no-self-contained -o ..\Pier-app
+
+`Pier.PrivacyCheck` runs on every build and fails it if the app uses networking, input hooks, clipboard, location or
+notification APIs, contains a web address, or calls a Windows function that isn't on its list.
+
+## Installer
+
+    powershell -ExecutionPolicy Bypass -File make-setup.ps1
+
+builds both installers and their checksums into `..\release`, with the compiler that is part of Windows. They install for the current user only, in `%LOCALAPPDATA%\Programs\Pier`, without administrator rights, and remove only files they wrote. `/quiet`, `/dir=FOLDER`, `/noshortcut`, `/uninstall` and `/removesettings` work from a command line.
+To sign it, add `-Thumbprint ID` (a code-signing certificate you bought, in your own certificate store) and `-TimestampServer ADDRESS` (from the certificate's provider).
+
+## Development options
+
+`--data DIR` separate settings, `--snapshot DIR` pictures of Pier's own windows, `--bench FILE` startup and animation cost.
+
+## License
+
+MIT, see `LICENSE`. The standalone installer also contains Microsoft's .NET runtime; its licence files are installed with it.

@@ -1,0 +1,197 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using System.Windows.Threading;
+
+namespace Pier;
+
+/// <summary>
+/// The minimize effect. Windows' compositor draws thin strips of the window at the positions we give it, so the
+/// app never reads the window's pixels. The helper window exists only while an animation runs.
+/// </summary>
+internal sealed class Genie
+{
+    private const int Strips = 32; // at most. Windows draws each one separately: many more make the movement stutter, many fewer look blocky
+    private HwndSource? _src; private Pacer? _pacer; private int _used; private readonly List<IntPtr> _thumbs = new(); private Action? _done; private Stopwatch _clock = new();
+    private Native.RECT _from, _to; private Native.SIZE _size; private bool _reverse, _scale; private double _seconds; private string _edge = "bottom"; private Native.MonitorInfo _mon = null!;
+    public bool Busy => _src != null;
+
+    public void Play(IntPtr window, Native.RECT icon, Native.MonitorInfo mon, string edge, bool reverse, bool scale, double speed, Action? done)
+    {
+        Stop(); _mon = mon; _from = Local(Native.RestoredRect(window)); _to = Local(icon); _reverse = reverse; _scale = scale; _edge = edge; _seconds = (scale ? 0.22 : 0.38) / speed; _done = done;
+        _src = Layer.Create(mon, "Pier Genie");
+        for (int i = 0; i < (scale ? 1 : Strips); i++) if (Native.DwmRegisterThumbnail(_src.Handle, window, out var t) == 0) _thumbs.Add(t);
+        if (_thumbs.Count < (scale ? 1 : Strips)) { Stop(); return; }
+        Native.DwmQueryThumbnailSourceSize(_thumbs[0], out _size); _used = 0; _clock.Restart(); Draw(0);
+        Native.ShowWindow(_src.Handle, 8 /* show, don't activate */); _pacer ??= new Pacer(Tick); _pacer.Start();
+    }
+
+    private Native.RECT Local(Native.RECT r) => new() { Left = r.Left - _mon.Bounds.Left, Right = r.Right - _mon.Bounds.Left, Top = r.Top - _mon.Bounds.Top, Bottom = r.Bottom - _mon.Bounds.Top };
+    private void Tick() { double t = _clock.Elapsed.TotalSeconds / _seconds; if (t >= 1) Stop(); else Draw(t); }
+    private static double Ease(double x) { x = Math.Clamp(x, 0, 1); return x * x * (3 - 2 * x); }
+    private static double Mix(double a, double b, double t) => a + (b - a) * t;
+
+    private void Draw(double t)
+    {
+        if (_reverse) t = 1 - t;
+        if (_scale)
+        {
+            double e = Ease(t); Put(_thumbs[0], new Rect(new Point(Mix(_from.Left, _to.Left, e), Mix(_from.Top, _to.Top, e)), new Point(Mix(_from.Right, _to.Right, e), Mix(_from.Bottom, _to.Bottom, e))), new Rect(0, 0, _size.W, _size.H), (byte)(255 * (1 - 0.6 * e)));
+            return;
+        }
+        // Work in "travel" (towards the dock) and "cross" axes; the window is pulled through a narrowing funnel.
+        bool side = _edge != "bottom", back = _edge == "left";
+        double a0 = side ? (back ? -_from.Right : _from.Left) : _from.Top, a1 = side ? (back ? -_from.Left : _from.Right) : _from.Bottom;
+        double c0 = side ? _from.Top : _from.Left, c1 = side ? _from.Bottom : _from.Right, k0 = side ? _to.Top : _to.Left, k1 = side ? _to.Bottom : _to.Right;
+        double end = side ? (back ? -_to.Left : _to.Right) : _to.Bottom, bend = Ease(t / 0.45), pull = Ease((t - 0.2) / 0.8) * (end - a0);
+        double span = Math.Max(1, end - a0);
+        (double P, double Lo, double Hi) At(double f) { double p = Mix(a0, a1, f) + pull, b = Ease((p - a0) / span) * bend; return (p, Mix(c0, k0, b), Mix(c1, k1, b)); }
+        // Strips go where the outline bends: each covers the same sideways change, and what is already in the dock gets none.
+        double seen = Math.Clamp((end - pull - a0) / Math.Max(1, a1 - a0), 0, 1); const int Samples = 64; Span<double> sum = stackalloc double[Samples + 1]; var last = At(0); sum[0] = 0;
+        for (int i = 1; i <= Samples; i++) { var q = At(seen * i / Samples); sum[i] = sum[i - 1] + Math.Abs(q.Lo - last.Lo) + Math.Abs(q.Hi - last.Hi) + 0.01; last = q; }
+        int n = seen <= 0 ? 0 : Math.Clamp((int)Math.Ceiling(sum[Samples] / 2 / (6 * _mon.Scale)), 1, Strips), at = 0; double f0 = 0;
+        for (int i = 0; i < n; i++)
+        {
+            double goal = sum[Samples] * (i + 1) / n; while (at < Samples - 1 && sum[at + 1] < goal) at++;
+            double f1 = i == n - 1 ? seen : seen * (at + Math.Clamp((goal - sum[at]) / (sum[at + 1] - sum[at]), 0, 1)) / Samples;
+            var (p0, _, _) = At(f0); var (p1, _, _) = At(f1); var (_, lo, hi) = At((f0 + f1) / 2); Rect dst, src;
+            if (!side) { dst = new(new Point(lo, p0), new Point(hi, p1)); src = new(0, f0 * _size.H, _size.W, (f1 - f0) * _size.H); }
+            else if (back) { dst = new(new Point(-p1, lo), new Point(-p0, hi)); src = new((1 - f1) * _size.W, 0, (f1 - f0) * _size.W, _size.H); }
+            else { dst = new(new Point(p0, lo), new Point(p1, hi)); src = new(f0 * _size.W, 0, (f1 - f0) * _size.W, _size.H); }
+            Put(_thumbs[i], dst, src, 255); f0 = f1;
+        }
+        for (int i = n; i < _used; i++) Hide(_thumbs[i]); _used = n;
+    }
+    private static Native.RECT R(Rect r) => new() { Left = (int)Math.Round(r.Left), Top = (int)Math.Round(r.Top), Right = (int)Math.Round(r.Right), Bottom = (int)Math.Round(r.Bottom) };
+    private static void Put(IntPtr t, Rect dst, Rect src, byte opacity) { var p = new Native.THUMBPROPS { Flags = 1 | 2 | 4 | 8, Dest = R(dst), Source = R(src), Opacity = opacity, Visible = true }; Native.DwmUpdateThumbnailProperties(t, ref p); }
+    private static void Hide(IntPtr t) { var p = new Native.THUMBPROPS { Flags = 8, Visible = false }; Native.DwmUpdateThumbnailProperties(t, ref p); }
+
+    public void Stop()
+    {
+        if (_src == null) return;
+        _pacer?.Stop(); var done = _done; _done = null; done?.Invoke();
+        foreach (var t in _thumbs) Native.DwmUnregisterThumbnail(t); _thumbs.Clear(); _src.Dispose(); _src = null;
+    }
+
+    /// <summary>Windows' own minimize animation is switched off for this session while ours is on, and put back on exit.</summary>
+    public static void TakeOver(Settings s, bool on)
+    {
+        var a = new Native.ANIMATIONINFO { Size = 8 };
+        if (on)
+        {
+            if (s.SavedMinAnimate == null) { Native.SystemParametersInfoW(0x48, 8, ref a, 0); s.SavedMinAnimate = a.MinAnimate; s.Save(); }
+            a.MinAnimate = 0; Native.SystemParametersInfoW(0x49, 8, ref a, 0);
+        }
+        else if (s.SavedMinAnimate is int old) { a.MinAnimate = old; Native.SystemParametersInfoW(0x49, 8, ref a, 0); s.SavedMinAnimate = null; s.Save(); }
+    }
+}
+
+/// <summary>A tiny invisible window in a screen corner. It costs nothing until the pointer touches it.</summary>
+internal sealed class HotCorner : Window
+{
+    public HotCorner(Native.MonitorInfo m, string corner, string action)
+    {
+        Title = "Pier Corner"; WindowStyle = WindowStyle.None; AllowsTransparency = true; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; ShowActivated = false; Topmost = true;
+        Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)); var h = Ui.Handle(this); Native.MakeOverlay(h); const int s = 4;
+        Native.SetWindowPos(h, Native.HWND_TOPMOST, corner.EndsWith("left") ? m.Bounds.Left : m.Bounds.Right - s, corner.StartsWith("top") ? m.Bounds.Top : m.Bounds.Bottom - s, s, s, Native.SWP_NOACTIVATE);
+        var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) }; t.Tick += (_, _) => { t.Stop(); if (IsMouseOver) Actions.Run(action); };
+        MouseEnter += (_, _) => t.Start(); Closed += (_, _) => t.Stop();
+    }
+}
+
+/// <summary>Black rounded screen corner. Clicks pass through it.</summary>
+internal sealed class RoundCorner : Window
+{
+    public RoundCorner(Native.MonitorInfo m, bool left, bool top, double radius)
+    {
+        Title = "Pier Rounding"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; ShowActivated = false; Topmost = true; IsHitTestVisible = false;
+        double r = radius; var g = new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(new Rect(0, 0, r, r)), new EllipseGeometry(new Point(left ? r : 0, top ? r : 0), r, r));
+        Content = new System.Windows.Shapes.Path { Data = g, Fill = Brushes.Black }; var h = Ui.Handle(this); Native.MakeOverlay(h);
+        Native.SetWindowLongPtrW(h, Native.GWL_EXSTYLE, new IntPtr((long)Native.GetWindowLongPtrW(h, Native.GWL_EXSTYLE) | 0x20)); int s = (int)Math.Ceiling(r * m.Scale);
+        Native.SetWindowPos(h, Native.HWND_TOPMOST, left ? m.Bounds.Left : m.Bounds.Right - s, top ? m.Bounds.Top : m.Bounds.Bottom - s, s, s, Native.SWP_NOACTIVATE);
+    }
+}
+
+/// <summary>Contents of a folder pinned to the dock.</summary>
+internal sealed class FolderWindow : Window
+{
+    private bool _closing;
+    public static List<FileSystemInfo> Files(string path, string sort)
+    {
+        try
+        {
+            var all = new DirectoryInfo(path).EnumerateFileSystemInfos().Where(f => (f.Attributes & (FileAttributes.Hidden | FileAttributes.System)) == 0);
+            return (sort switch { "date" => all.OrderByDescending(f => f.LastWriteTimeUtc), "size" => all.OrderByDescending(f => f is FileInfo i ? i.Length : -1), _ => all.OrderByDescending(f => f is DirectoryInfo).ThenBy(f => f.Name, StringComparer.CurrentCultureIgnoreCase) }).Take(60).ToList();
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return new(); }
+    }
+    public FolderWindow(AppEntry folder, List<FileSystemInfo> files, int x, int y, Native.MonitorInfo mon, string edge)
+    {
+        string path = folder.ShellPath; Title = "Pier Folder"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; Topmost = true; SetResourceReference(BackgroundProperty, "Panel");
+        int cols = Math.Clamp((int)Math.Ceiling(Math.Sqrt(files.Count * 1.4)), 3, 8); var grid = new WrapPanel { Width = cols * 96 };
+        foreach (var f in files)
+        {
+            var im = new Image { Width = 48, Height = 48 }; Load(im, f.FullName, (int)(48 * mon.Scale)); var name = Ui.Label(f.Name, 11.5); name.TextAlignment = TextAlignment.Center; name.Margin = new Thickness(0, 5, 0, 0);
+            grid.Children.Add(Ui.Button(new StackPanel { Width = 80, Children = { im, name } }, () => { Finish(); Shell.Open(f.FullName); }, new Thickness(8, 6, 8, 6)));
+        }
+        if (files.Count == 0) grid.Children.Add(Ui.Label("This folder is empty or can't be read."));
+        double height = Math.Min(480, Math.Max(1, Math.Ceiling(files.Count / (double)cols)) * 84); var head = Ui.Label(folder.Name, 14); head.FontWeight = FontWeights.SemiBold;
+        var open = Ui.Button(Ui.Label("Open in Explorer", 12, "Accent"), () => { Finish(); Shell.Open(path); }); var top = new DockPanel { Margin = new Thickness(6, 0, 6, 8) }; DockPanel.SetDock(open, Dock.Right); top.Children.Add(open); top.Children.Add(head);
+        Content = new StackPanel { Margin = new Thickness(12), Children = { top, new ScrollViewer { Height = height, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = grid } } };
+        double k = mon.Scale; int w = (int)((cols * 96 + 42) * k), h = (int)((height + 64) * k), l = edge switch { "left" => x, "right" => x - w, _ => x - w / 2 }, t = edge == "bottom" ? y - h : y - h / 2;
+        var hwnd = Ui.Handle(this); Native.MakeOverlay(hwnd, false); int round = 2; Native.DwmSetWindowAttribute(hwnd, 33, ref round, 4);
+        Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, Math.Clamp(l, mon.Work.Left, Math.Max(mon.Work.Left, mon.Work.Right - w)), Math.Clamp(t, mon.Work.Top, Math.Max(mon.Work.Top, mon.Work.Bottom - h)), w, h, 0);
+        Loaded += (_, _) => Activate(); Deactivated += (_, _) => Finish(); KeyDown += (_, e) => { if (e.Key == Key.Escape) Finish(); };
+    }
+    private static async void Load(Image im, string path, int px) => im.Source = await Icons.GetAsync(path, "", px);
+    private void Finish() { if (!_closing) Close(); }
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e) { _closing = true; base.OnClosing(e); }
+}
+
+/// <summary>Changes one dock icon's name, picture and size.</summary>
+internal sealed class IconWindow : Window
+{
+    public IconWindow(App app, AppEntry a)
+    {
+        var old = app.Settings.Icons.GetValueOrDefault(a.Id); string? image = old?.Image;
+        Title = "Edit icon"; Width = 360; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize; WindowStartupLocation = WindowStartupLocation.CenterScreen; SetResourceReference(BackgroundProperty, "Panel");
+        var name = new TextBox { Text = old?.Name ?? a.Name, Padding = new Thickness(4), Margin = new Thickness(0, 4, 0, 12) }; var file = Ui.Label(image ?? "Original picture", 12, "SubText"); file.Margin = new Thickness(0, 6, 0, 12);
+        var pick = new Button { Content = "Choose picture…", Padding = new Thickness(10, 3, 10, 3), HorizontalAlignment = HorizontalAlignment.Left };
+        pick.Click += (_, _) => { var d = new Microsoft.Win32.OpenFileDialog { Filter = "Pictures|*.png;*.ico;*.jpg;*.jpeg;*.bmp" }; if (d.ShowDialog() == true) { image = d.FileName; file.Text = image; } };
+        var size = new Slider { Minimum = 0.5, Maximum = 1.5, Value = old?.Scale ?? 1, Margin = new Thickness(0, 4, 0, 14) };
+        void Save(IconEdit? e) { if (e == null) app.Settings.Icons.Remove(a.Id); else app.Settings.Icons[a.Id] = e; app.Settings.Save(); app.ResetDocks(); Close(); }
+        var ok = new Button { Content = "Save", IsDefault = true, Padding = new Thickness(16, 3, 16, 3) }; ok.Click += (_, _) => Save(new IconEdit { Name = name.Text.Trim().Length == 0 || name.Text.Trim() == a.Name ? null : name.Text.Trim(), Image = image, Scale = size.Value });
+        var reset = new Button { Content = "Use original", Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(8, 0, 0, 0) }; reset.Click += (_, _) => Save(null);
+        Content = new StackPanel { Margin = new Thickness(20), Children = { Ui.Label("Name"), name, pick, file, Ui.Label("Size"), size, new StackPanel { Orientation = Orientation.Horizontal, Children = { ok, reset } } } };
+    }
+}
+
+/// <summary>Changes the wallpaper through the day using the pictures in a folder, spread evenly over 24 hours.</summary>
+internal static class DayWallpaper
+{
+    private static string _shown = "";
+    public static void Update(Settings s)
+    {
+        if (s.WallpaperFolder.Length == 0) { Restore(s); return; }
+        try
+        {
+            var files = Directory.GetFiles(s.WallpaperFolder).Where(f => System.IO.Path.GetExtension(f).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png" or ".bmp").OrderBy(f => f.Length).ThenBy(f => f, StringComparer.OrdinalIgnoreCase).ToList(); // 2.jpg before 10.jpg
+            if (files.Count == 0) return;
+            string f = files[(int)(DateTime.Now.TimeOfDay.TotalDays * files.Count)]; if (f == _shown) return;
+            if (s.SavedWallpaper == null) { using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop"); s.SavedWallpaper = k?.GetValue("WallPaper") as string ?? ""; s.Save(); }
+            _shown = f; Native.SystemParametersInfoW(20, 0, f, 3);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { }
+    }
+    private static void Restore(Settings s) { if (s.SavedWallpaper == null) return; Native.SystemParametersInfoW(20, 0, s.SavedWallpaper, 3); s.SavedWallpaper = null; _shown = ""; s.Save(); }
+}

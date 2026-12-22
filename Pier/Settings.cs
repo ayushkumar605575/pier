@@ -1,0 +1,150 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Text.Json;
+
+namespace Pier;
+
+public sealed class IconEdit { public string? Name { get; set; } public string? Image { get; set; } public double Scale { get; set; } = 1; }
+public sealed class DockCommand { public string Name { get; set; } = ""; public string Target { get; set; } = ""; public string Args { get; set; } = ""; }
+public sealed class AppFolder { public string Name { get; set; } = "Folder"; public List<string> Apps { get; set; } = new(); }
+
+/// <summary>All state the app keeps, in one readable JSON file.</summary>
+public sealed class Settings
+{
+    public List<string> Pins { get; set; } = new()
+    {
+        "Microsoft.Windows.Explorer", "MSEdge", "Chrome", "Microsoft.WindowsTerminal_8wekyb3d8bbwe!App",
+        "windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel"
+    };
+    public List<AppFolder> Folders { get; set; } = new();
+    public double IconSize { get; set; } = 48;
+    public double Magnify { get; set; } = 1.6;
+    public string DockMode { get; set; } = "overlay"; // overlay (floats over windows), reserve, autohide, smart
+    public string DockEdge { get; set; } = "bottom";  // bottom, left, right
+    public double Spacing { get; set; } = 8;
+    public double EdgeGap { get; set; } = 6;
+    public double DockOpacity { get; set; } = 0.45;
+    public bool Glass { get; set; } = true;            // blur what is behind the dock and top bar
+    public bool Tiles { get; set; } = true;            // put every icon on a rounded tile
+    public bool Popups { get; set; } = true;           // Pier's own volume and brightness pop-up
+    public bool DiskNotices { get; set; } = true;
+    public string PowerPlugged { get; set; } = "";     // power mode to use when plugged in; empty: leave alone
+    public string PowerBattery { get; set; } = "";
+    public string Language { get; set; } = "";         // empty: the Windows language
+    public string Accent { get; set; } = "";           // empty: built in, "windows": the Windows colour, or #RRGGBB
+    public bool MinimizedInDock { get; set; }          // minimized windows stand in the dock as live pictures
+    public double ShowDelay { get; set; }              // milliseconds the pointer must wait before a hidden dock appears
+    public Dictionary<string, DockCommand> Commands { get; set; } = new();
+    public Dictionary<string, string> FolderView { get; set; } = new(); // pinned folder -> grid, fan, list, open
+    public Dictionary<string, string> FolderSort { get; set; } = new(); // pinned folder -> name, date, size
+    public List<string> NoAnimation { get; set; } = new();     // apps that minimize without the animation
+    public bool StageDesktop { get; set; }             // clicking the desktop puts the front app aside too
+    public bool ShowInUse { get; set; } = true;        // microphone, camera and location in use
+    public bool BluetoothNotices { get; set; } = true;
+    public string WeekStart { get; set; } = "";        // empty: the Windows format, or 0 (Sunday) to 6
+    public bool Reflection { get; set; } = true;
+    public bool IdleFade { get; set; }
+    public bool Labels { get; set; } = true;
+    public bool Dots { get; set; } = true;
+    public bool Bounce { get; set; } = true;
+    public bool ShowRunning { get; set; } = true;
+    public bool LockIcons { get; set; }
+    public bool RecentFiles { get; set; } = true;
+    public List<string> HiddenApps { get; set; } = new();      // running apps not shown in the dock
+    public List<string> LaunchpadHidden { get; set; } = new();
+    public Dictionary<string, IconEdit> Icons { get; set; } = new();
+    public bool Previews { get; set; } = true;
+    public double PreviewSize { get; set; } = 208;
+    public double PreviewDelay { get; set; } = 400;
+    public string Minimize { get; set; } = "genie";   // genie, scale, windows
+    public double AnimationSpeed { get; set; } = 1;
+    public double LaunchpadIcon { get; set; } = 72;
+    public Dictionary<string, string> Corners { get; set; } = new(); // "top-left" etc. -> action
+    public Dictionary<string, string> Hotkeys { get; set; } = new(); // action -> "Ctrl+Alt+Space"
+    public bool Stage { get; set; }
+    public string StageSide { get; set; } = "left";    // left, right
+    public bool HideMaximized { get; set; } = true;    // dock and Stage Manager step aside while the active window is maximized
+    public string StageStrip { get; set; } = "auto";   // auto: slides away when a window needs the room; always
+    public double StageSize { get; set; } = 180;
+    public List<List<string>> StageGroups { get; set; } = new(); // apps that share the stage
+    public bool SnapDrag { get; set; }                 // Pier places windows dragged to a screen edge, instead of Windows
+    public double SnapGap { get; set; } = 8;           // space around placed windows
+    public string Profile { get; set; } = "";          // the profile in use; empty until one is made
+    public string ProfileOne { get; set; } = "";       // profile to use with one screen, and with more; empty: leave alone
+    public string ProfileMany { get; set; } = "";
+    public bool SearchFiles { get; set; } = true;      // Launchpad also searches file names
+    public List<string> StageExcluded { get; set; } = new();
+    public double ScreenRadius { get; set; }
+    public string WallpaperFolder { get; set; } = "";
+    public bool TopBarAutoHide { get; set; }
+    public bool ShowNetSpeed { get; set; }
+    public bool ShowKeyboard { get; set; }
+    public bool ShowBatteryTime { get; set; }
+    public string DateFormat { get; set; } = "ddd MMM d";
+    public string TimeFormat { get; set; } = "";       // empty: the Windows format
+    public bool HideTaskbar { get; set; }
+    public bool AllMonitors { get; set; }
+    public bool TopBar { get; set; } = true;
+    public bool ShowMeters { get; set; }
+    public string Appearance { get; set; } = "system"; // system, light, dark
+    public string Theme { get; set; } = "";            // a folder name under themes\
+    public int? SavedDocking { get; set; }
+    public int? SavedMinAnimate { get; set; }          // the user's own Windows settings while ours are applied
+    public string? SavedWallpaper { get; set; }
+    public int? SavedTaskbarState { get; set; }        // the user's own taskbar state while ours is applied
+
+    public static string Dir { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Pier");
+    public static string ThemesDir => Path.Combine(Dir, "themes");
+    private static string FilePath => Path.Combine(Dir, "settings.json");
+
+    /// <summary>True if there was no settings file when Pier started.</summary>
+    public static bool FirstRun { get; private set; }
+
+    public static Settings Load()
+    {
+        FirstRun = !File.Exists(FilePath);
+        try
+        {
+            if (File.Exists(FilePath)) return (JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new()).Clean();
+        }
+        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
+        {
+            // Keep a damaged file for the user instead of overwriting it.
+            try { File.Copy(FilePath, FilePath + ".bad", true); } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { }
+        }
+        return new();
+    }
+
+    private Settings Clean()
+    {
+        IconSize = double.IsFinite(IconSize) ? Math.Clamp(IconSize, 24, 96) : 48;
+        Magnify = double.IsFinite(Magnify) ? Math.Clamp(Magnify, 1, 2.2) : 1.6;
+        static double In(double v, double lo, double hi, double or) => double.IsFinite(v) ? Math.Clamp(v, lo, hi) : or;
+        Spacing = In(Spacing, 0, 30, 8); EdgeGap = In(EdgeGap, 0, 40, 6); DockOpacity = In(DockOpacity, 0.05, 1, 0.45); PreviewSize = In(PreviewSize, 120, 400, 208);
+        PreviewDelay = In(PreviewDelay, 100, 2000, 400); AnimationSpeed = In(AnimationSpeed, 0.3, 3, 1); LaunchpadIcon = In(LaunchpadIcon, 40, 110, 72); ScreenRadius = In(ScreenRadius, 0, 40, 0);
+        StageSize = In(StageSize, 120, 280, 180); StageExcluded ??= new(); StageGroups ??= new(); StageGroups.RemoveAll(g => g == null || g.Count < 2); StageSide ??= "left"; StageStrip ??= "auto"; HiddenApps ??= new(); LaunchpadHidden ??= new(); Icons ??= new(); Corners ??= new(); Hotkeys ??= new(); WallpaperFolder ??= ""; DateFormat ??= ""; TimeFormat ??= "";
+        Accent ??= ""; WeekStart ??= ""; Commands ??= new(); FolderView ??= new(); FolderSort ??= new(); NoAnimation ??= new(); ShowDelay = In(ShowDelay, 0, 1000, 0); PowerPlugged ??= ""; PowerBattery ??= ""; Language ??= ""; DockMode ??= "overlay"; DockEdge ??= "bottom"; Minimize ??= "genie";
+        Profile ??= ""; ProfileOne ??= ""; ProfileMany ??= ""; SnapGap = In(SnapGap, 0, 40, 8); Pins ??= new(); Folders ??= new(); Theme ??= ""; Appearance ??= "system";
+        return this;
+    }
+
+    public bool Export(string file) { try { File.WriteAllText(file, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true })); return true; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; } }
+    public static Settings? Import(string file)
+    {
+        try { return JsonSerializer.Deserialize<Settings>(File.ReadAllText(file))?.Clean(); }
+        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { return null; }
+    }
+
+    public void Save()
+    {
+        try
+        {
+            Directory.CreateDirectory(Dir);
+            string tmp = FilePath + ".tmp";
+            File.WriteAllText(tmp, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true }));
+            File.Move(tmp, FilePath, true);
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+    }
+}

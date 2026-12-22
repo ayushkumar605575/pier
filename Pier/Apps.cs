@@ -1,0 +1,180 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+
+namespace Pier;
+
+public sealed record AppEntry(string Id, string Name, string? Exe)
+{
+    public const string ExePrefix = "exe:";
+    /// <summary>Entries drawn by Pier: sys:calendar, sys:start, sys:tasks, sys:desktop, sep:N.</summary>
+    public bool BuiltIn => Id.StartsWith("sys:") || Id.StartsWith("sep:") || Id.StartsWith("cmd:");
+    public bool IsFolder => Id.StartsWith(ExePrefix) && Directory.Exists(Id[ExePrefix.Length..]);
+    public bool IsProgram => !BuiltIn && !IsFolder && (Exe == null || Exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase));
+    public string ShellPath => Id.StartsWith(ExePrefix) ? Id[ExePrefix.Length..] : "shell:AppsFolder\\" + Id;
+    public void Launch() { if (Id.StartsWith("cmd:")) { if (((App)Application.Current).Settings.Commands.TryGetValue(Id, out var c)) Shell.Open(c.Target, c.Args); } else if (BuiltIn) Actions.Run(Id[4..]); else Shell.Open(ShellPath); }
+}
+
+public static class Shell
+{
+    public static void Open(string target, string args = "", bool admin = false)
+    {
+        try { Process.Start(new ProcessStartInfo(target, args) { UseShellExecute = true, Verb = admin ? "runas" : "" })?.Dispose(); }
+        catch (System.ComponentModel.Win32Exception e) when (e.NativeErrorCode == 1223) { } // the user said no to the Windows prompt
+        catch (Exception e) when (e is System.ComponentModel.Win32Exception or FileNotFoundException or InvalidOperationException)
+        { MessageBox.Show($"Couldn't open this item.\n\n{e.Message}", "Pier"); }
+    }
+}
+
+/// <summary>The Start menu's app list (shell:AppsFolder).</summary>
+public static class Catalog
+{
+    public static IReadOnlyList<AppEntry> Apps { get; private set; } = Array.Empty<AppEntry>();
+    private static Dictionary<string, AppEntry> _byId = new(StringComparer.OrdinalIgnoreCase), _byExe = new(StringComparer.OrdinalIgnoreCase);
+    private static readonly Dictionary<string, AppEntry> _loose = new(StringComparer.OrdinalIgnoreCase);
+
+    public static async Task RefreshAsync()
+    {
+        var list = await Task.Run(Read);
+        Apps = list;
+        _byId = new(StringComparer.OrdinalIgnoreCase); _byExe = new(StringComparer.OrdinalIgnoreCase);
+        foreach (var a in list) { _byId.TryAdd(a.Id, a); if (a.Exe != null) _byExe.TryAdd(a.Exe, a); }
+    }
+
+    public static AppEntry? Find(string id)
+    {
+        if (_byId.TryGetValue(id, out var a)) return a;
+        if (id.StartsWith("sep:")) return new AppEntry(id, "", null);
+        if (id.StartsWith("cmd:")) return ((App)Application.Current).Settings.Commands.TryGetValue(id, out var c) ? new AppEntry(id, c.Name, null) : null;
+        if (id.StartsWith("sys:")) return Actions.Names.TryGetValue(id[4..], out var label) ? new AppEntry(id, L.T(label), null) : null;
+        if (id.StartsWith(AppEntry.ExePrefix) && Path.Exists(id[AppEntry.ExePrefix.Length..])) return Loose(id[AppEntry.ExePrefix.Length..]);
+        return null;
+    }
+
+    /// <summary>The app a window belongs to: by its declared app ID first, then by its program file.</summary>
+    public static AppEntry? Match(string? appId, string? exe)
+    {
+        if (appId != null)
+        {
+            if (_byId.TryGetValue(appId, out var a)) return a;
+            for (int i = appId.LastIndexOf('.'); i > 0; i = appId.LastIndexOf('.', i - 1)) // "Chrome.Profile1" -> "Chrome"
+                if (_byId.TryGetValue(appId[..i], out a)) return a;
+        }
+        if (exe == null) return null;
+        return _byExe.TryGetValue(exe, out var b) ? b : Loose(exe);
+    }
+
+    private static AppEntry Loose(string exe)
+    {
+        if (_loose.TryGetValue(exe, out var a)) return a;
+        string? name = null;
+        try { if (exe.EndsWith(".exe", StringComparison.OrdinalIgnoreCase)) name = FileVersionInfo.GetVersionInfo(exe).FileDescription; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        return _loose[exe] = new AppEntry(AppEntry.ExePrefix + exe, string.IsNullOrWhiteSpace(name) ? (Directory.Exists(exe) ? new DirectoryInfo(exe).Name : Path.GetFileNameWithoutExtension(exe)) : name.Trim(), exe);
+    }
+
+    private static List<AppEntry> Read()
+    {
+        var result = new List<AppEntry>();
+        Guid iid = typeof(Native.IShellItem2).GUID, enumItems = new("94F60519-2850-4924-AA5A-D15E84868039"), iidEnum = typeof(Native.IEnumShellItems).GUID;
+        if (Native.SHCreateItemFromParsingName("shell:AppsFolder", IntPtr.Zero, ref iid, out var root) != 0 || root is not Native.IShellItem2 folder) return result;
+        if (folder.BindToHandler(IntPtr.Zero, ref enumItems, ref iidEnum, out var en) != 0 || en is not Native.IEnumShellItems items) return result;
+        var target = new Native.PROPERTYKEY { Fmt = new Guid("B9B4B3FC-2B51-4A42-B5D8-324146AFCF25"), Pid = 2 }; // shortcut target
+        while (items.Next(1, out var o, out var got) == 0 && got == 1 && o is Native.IShellItem2 it)
+        {
+            if (it.GetDisplayName(0, out var name) == 0 && it.GetDisplayName(0x80018001, out var id) == 0 && !string.IsNullOrEmpty(name) && !string.IsNullOrEmpty(id)
+                && !id.Contains("://")) // skip web links from the Start menu
+            {
+                if (it.GetString(ref target, out var exe) != 0 || string.IsNullOrEmpty(exe)) exe = Path.IsPathRooted(id) ? id : null;
+                result.Add(new AppEntry(id, name, exe));
+            }
+            Marshal.ReleaseComObject(it);
+        }
+        Marshal.ReleaseComObject(items); Marshal.ReleaseComObject(folder);
+        return result.GroupBy(a => a.Id, StringComparer.OrdinalIgnoreCase).Select(g => g.First()).OrderBy(a => a.Name, StringComparer.CurrentCultureIgnoreCase).ToList();
+    }
+}
+
+/// <summary>Loads icons off the UI thread at the exact size needed. Weak cache, so unused icons are freed.</summary>
+public static class Icons
+{
+    private static readonly Dictionary<(string, int), WeakReference<ImageSource>> _cache = new();
+
+    public static async Task<ImageSource?> GetAsync(string path, string name, int px, string? image = null)
+    {
+        string? custom = image ?? Theme.IconOverride(name);
+        var key = (custom ?? path, px);
+        if (_cache.TryGetValue(key, out var w) && w.TryGetTarget(out var hit)) return hit;
+        var img = await Task.Run(() => custom != null ? FromFile(custom, px) ?? FromShell(path, px) : FromShell(path, px));
+        if (img != null) _cache[key] = new(img);
+        if (_cache.Count > 400) foreach (var k in _cache.Where(c => !c.Value.TryGetTarget(out _)).Select(c => c.Key).ToList()) _cache.Remove(k);
+        return img;
+    }
+
+    public static void Forget(string path) { foreach (var k in _cache.Keys.Where(k => k.Item1 == path).ToList()) _cache.Remove(k); }
+
+    private static ImageSource? FromFile(string file, int px)
+    {
+        try
+        {
+            var b = new BitmapImage();
+            b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelWidth = px; b.UriSource = new Uri(file); b.EndInit(); b.Freeze();
+            return b;
+        }
+        catch (Exception e) when (e is IOException or NotSupportedException or UnauthorizedAccessException or ArgumentException) { return null; }
+    }
+
+    /// <summary>Windows centres icons that have no large version inside a thin square outline.</summary>
+    private static bool Framed(byte[] bits, int w, int h)
+    {
+        int A(int x, int y) => bits[(y * w + x) * 4 + 3];
+        for (int i = 4; i < w - 4; i += 4) if (A(i, 0) == 0 || A(i, h - 1) == 0 || (i > 5 && i < w - 6 && (A(i, 5) != 0 || A(i, h - 6) != 0))) return false;
+        return true;
+    }
+
+    private static ImageSource? FromShell(string path, int px)
+    {
+        var iid = typeof(Native.IShellItemImageFactory).GUID;
+        if (Native.SHCreateItemFromParsingName(path, IntPtr.Zero, ref iid, out var o) != 0 || o is not Native.IShellItemImageFactory f) return null;
+        IntPtr bmp = IntPtr.Zero, dc = IntPtr.Zero;
+        try
+        {
+            // "Pending" (0x8000000A) means Windows is still loading the icon; this runs on a worker thread, so wait briefly.
+            for (int t = 0; ; t++)
+            {
+                int hr = f.GetImage(new Native.SIZE { W = px, H = px }, 0x104 /* icon only, scale up */, out bmp);
+                if (hr == 0 && bmp != IntPtr.Zero) break;
+                if (hr != unchecked((int)0x8000000A) || t == 20) return null;
+                System.Threading.Thread.Sleep(50);
+            }
+            Native.GetObjectW(bmp, Marshal.SizeOf<Native.BITMAP>(), out var b);
+            int h = Math.Abs(b.Height), stride = b.Width * 4;
+            var bits = new byte[stride * h];
+            var bi = new Native.BITMAPINFOHEADER { Size = Marshal.SizeOf<Native.BITMAPINFOHEADER>(), Width = b.Width, Height = -h, Planes = 1, BitCount = 32 };
+            dc = Native.CreateCompatibleDC(IntPtr.Zero);
+            if (Native.GetDIBits(dc, bmp, 0, (uint)h, bits, ref bi, 0) == 0) return null;
+            // Icons come back with either kind of alpha; a colour brighter than its alpha means "straight".
+            bool alpha = false, straight = false;
+            for (int i = 0; i < bits.Length; i += 4)
+            {
+                byte a = bits[i + 3]; alpha |= a != 0; straight |= bits[i] > a || bits[i + 1] > a || bits[i + 2] > a;
+            }
+            if (px > 48 && Framed(bits, b.Width, h)) return FromShell(path, 48);
+            var img = BitmapSource.Create(b.Width, h, 96, 96, !alpha ? PixelFormats.Bgr32 : straight ? PixelFormats.Bgra32 : PixelFormats.Pbgra32, null, bits, stride);
+            img.Freeze();
+            return img;
+        }
+        finally
+        {
+            if (dc != IntPtr.Zero) Native.DeleteDC(dc);
+            if (bmp != IntPtr.Zero) Native.DeleteObject(bmp);
+            Marshal.ReleaseComObject(f);
+        }
+    }
+}

@@ -1,0 +1,172 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Input;
+using Microsoft.Win32;
+
+namespace Pier;
+
+/// <summary>Things that hot corners, shortcut keys and built-in dock icons can do.</summary>
+public static class Actions
+{
+    public static readonly Dictionary<string, string> Names = new()
+    {
+        ["launchpad"] = "Launchpad", ["tasks"] = "Show all windows", ["desktop"] = "Show desktop", ["start"] = "Start menu", ["lock"] = "Lock screen",
+        ["screenoff"] = "Turn screen off", ["taskbar"] = "Show or hide taskbar", ["dock"] = "Show or hide dock", ["bar"] = "Show or hide top bar", ["stage"] = "Stage Manager", ["stagenext"] = "Next app in Stage Manager", ["calendar"] = "Calendar", ["clock"] = "Clock", ["icons"] = "Show or hide desktop icons",
+        ["volup"] = "Volume up", ["voldown"] = "Volume down", ["mute"] = "Mute", ["micmute"] = "Mute microphone", ["brightup"] = "Brightness up", ["brightdown"] = "Brightness down", ["profile"] = "Next profile"
+    };
+    static Actions()
+    {
+        foreach (var (k, v) in Snapper.Places) Names["snap:" + k] = v.Name;
+        Names["snap:center"] = "Centre the window"; Names["snap:next"] = "Move to the next screen"; Names["snap:undo"] = "Back to its old place";
+    }
+    private static List<IntPtr> _minimized = new();
+
+    public static void Run(string a)
+    {
+        var app = (App)Application.Current;
+        if (a.StartsWith("snap:")) { app.Snap.Run(a[5..]); return; }
+        switch (a)
+        {
+            case "launchpad": app.ToggleLaunchpad(Native.Monitors().First(m => m.Primary)); break;
+            case "tasks": Shell.Open("shell:::{3080F90E-D7AD-11D9-BD95-0000947B0257}"); break;
+            case "desktop": Desktop(app); break;
+            case "start": Native.PostMessageW(Native.FindWindowW("Shell_TrayWnd", null), 0x112, new IntPtr(0xF130), IntPtr.Zero); break;
+            case "lock": Native.LockWorkStation(); break;
+            case "screenoff": app.ScreenOff(); break;
+            case "taskbar": app.Settings.HideTaskbar = !app.Settings.HideTaskbar; app.ApplySettings(); break;
+            case "dock": app.ToggleDock(); break;
+            case "bar": app.Settings.TopBar = !app.Settings.TopBar; app.ApplySettings(); break;
+            case "stage": app.Settings.Stage = !app.Settings.Stage; app.ApplySettings(); break;
+            case "icons": DesktopIcons(); break;
+            case "clock": Shell.Open("ms-clock:"); break;
+            case "volup": app.Status.Audio.Level += 0.05; break;
+            case "voldown": app.Status.Audio.Level -= 0.05; break;
+            case "mute": app.Status.Audio.Muted = !app.Status.Audio.Muted; break;
+            case "micmute": using (var mic = new Audio(_ => { }, () => { }, true)) if (mic.Available) { mic.Muted = !mic.Muted; Osd.Message(mic.Muted ? "\uF781" : "\uE720", L.T(mic.Muted ? "Microphone off" : "Microphone on"), null); } break;
+            case "brightup": Bright(0.1); break;
+            case "brightdown": Bright(-0.1); break;
+            case "profile": Profiles.Next(app); break;
+            case "stagenext": app.StageNext(); break;
+            case "calendar": Shell.Open("outlookcal:"); break;
+        }
+    }
+
+    private static void Bright(double by) { if (Brightness.Get() is not double b) return; b = Math.Clamp(b + by, 0, 1); Brightness.Set(b); Osd.Level("\uE706", b); }
+
+    /// <summary>Actions that make sense for a screen corner.</summary>
+    public static readonly string[] CornerActions = { "launchpad", "tasks", "desktop", "start", "lock", "screenoff", "taskbar", "dock", "bar", "stage", "icons" };
+
+    /// <summary>The same as right-clicking the desktop and choosing View > Show desktop icons.</summary>
+    private static void DesktopIcons()
+    {
+        var view = Native.FindWindowExW(Native.FindWindowW("Progman", null), IntPtr.Zero, "SHELLDLL_DefView", null);
+        for (var w = IntPtr.Zero; view == IntPtr.Zero && (w = Native.FindWindowExW(IntPtr.Zero, w, "WorkerW", null)) != IntPtr.Zero;) view = Native.FindWindowExW(w, IntPtr.Zero, "SHELLDLL_DefView", null);
+        if (view != IntPtr.Zero) Native.PostMessageW(view, 0x111, new IntPtr(0x7402), IntPtr.Zero);
+    }
+
+    private static void Desktop(App app)
+    {
+        var open = app.Tracker.Windows.Where(w => !w.Minimized).ToList();
+        if (open.Count > 0) { _minimized = open.Select(w => w.Handle).ToList(); app.Quietly(() => open.ForEach(w => w.Minimize())); }
+        else { foreach (var h in Enumerable.Reverse(_minimized)) if (Native.IsWindow(h)) Native.ShowWindowAsync(h, 4); _minimized.Clear(); }
+    }
+
+    /// <summary>Reads "Ctrl+Alt+Space" into the numbers Windows wants.</summary>
+    public static bool Parse(string text, out uint mods, out uint key)
+    {
+        mods = key = 0;
+        foreach (var part in text.Split('+', StringSplitOptions.TrimEntries | StringSplitOptions.RemoveEmptyEntries))
+            switch (part)
+            {
+                case "Alt": mods |= 1; break; case "Ctrl": mods |= 2; break; case "Shift": mods |= 4; break; case "Win": mods |= 8; break;
+                default: if (!Enum.TryParse<Key>(part, out var k)) return false; key = (uint)KeyInterop.VirtualKeyFromKey(k); break;
+            }
+        return key != 0 && mods != 0; // a bare key would be taken away from every other program
+    }
+
+    public static void ToggleDark()
+    {
+        using var k = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
+        int light = k.GetValue("AppsUseLightTheme") is int v && v == 0 ? 1 : 0;
+        k.SetValue("AppsUseLightTheme", light); k.SetValue("SystemUsesLightTheme", light);
+        Native.SendMessageTimeoutW(new IntPtr(0xFFFF), 0x1A, IntPtr.Zero, "ImmersiveColorSet", 2, 200, out _);
+    }
+
+    /// <summary>Files Windows lists as recently opened by an app. Read only when its menu opens, and never stored.</summary>
+    public static List<(string Name, string Path)> Recent(string appId, int max)
+    {
+        var list = new List<(string, string)>();
+        try
+        {
+            var o = (IApplicationDocumentLists)new DocLists(); var iid = typeof(IObjectArray).GUID; var item = typeof(Native.IShellItem2).GUID;
+            if (o.SetAppID(appId) == 0 && o.GetList(0, (uint)max, ref iid, out var a) == 0 && a is IObjectArray arr && arr.GetCount(out var n) == 0)
+                for (uint i = 0; i < n; i++)
+                    if (arr.GetAt(i, ref item, out var x) == 0 && x is Native.IShellItem2 s && s.GetDisplayName(0, out var name) == 0 && s.GetDisplayName(0x80058000, out var path) == 0 && name != null && path != null) list.Add((name, path));
+        }
+        catch (Exception e) when (e is COMException or InvalidCastException) { }
+        return list;
+    }
+    [ComImport, Guid("86BEC222-30F2-47E0-9F25-60D11CD75C28")] private class DocLists { }
+    [ComImport, Guid("3C594F9F-9F30-47A1-979A-C9E83D3D0A06"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IApplicationDocumentLists
+    {
+        [PreserveSig] int SetAppID([MarshalAs(UnmanagedType.LPWStr)] string id);
+        [PreserveSig] int GetList(int type, uint n, ref Guid iid, [MarshalAs(UnmanagedType.IUnknown)] out object? o);
+    }
+    [ComImport, Guid("92CA9DCD-5622-4BBA-A805-5E9F541BD8C9"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IObjectArray { [PreserveSig] int GetCount(out uint n); [PreserveSig] int GetAt(uint i, ref Guid iid, [MarshalAs(UnmanagedType.IUnknown)] out object? o); }
+}
+
+/// <summary>Brightness of a laptop's own screen.</summary>
+public static class Brightness
+{
+    private static T? With<T>(Func<IntPtr, T?> f)
+    {
+        var h = Native.CreateFileW(@"\\.\LCD", 0xC0000000, 3, IntPtr.Zero, 3, 0, IntPtr.Zero);
+        if (h == new IntPtr(-1)) return default;
+        try { return f(h); } finally { Native.CloseHandle(h); }
+    }
+    private static byte[]? Levels(IntPtr h) { var b = new byte[256]; return Native.DeviceIoControl(h, 0x230494, null, 0, b, b.Length, out int n, IntPtr.Zero) && n > 1 ? b[..n] : null; }
+    /// <summary>0 to 1, or null if this PC has no adjustable built-in screen.</summary>
+    public static double? Get() => With<object>(h =>
+    {
+        var l = Levels(h); var b = new byte[3];
+        if (l == null || !Native.DeviceIoControl(h, 0x230498, null, 0, b, 3, out _, IntPtr.Zero)) return null;
+        int i = Array.IndexOf(l, b[0] == 1 ? b[1] : b[2]); return i < 0 ? null : (double)i / (l.Length - 1);
+    }) as double?;
+    public static void Set(double v) => With<object>(h =>
+    {
+        if (Levels(h) is { } l) { byte x = l[(int)Math.Round(Math.Clamp(v, 0, 1) * (l.Length - 1))]; Native.DeviceIoControl(h, 0x23049C, new byte[] { 3, x, x }, 3, null, 0, out _, IntPtr.Zero); }
+        return null;
+    });
+}
+
+/// <summary>Total bytes through real network adapters, from local counters.</summary>
+public sealed class NetSpeed
+{
+    private ulong _in, _out; private long _at;
+    public (double Down, double Up) Read()
+    {
+        if (Native.GetIfTable2(out var t) != 0) return default;
+        ulong i = 0, o = 0;
+        try
+        {
+            long n = Marshal.ReadInt64(t);
+            for (long k = 0; k < n; k++)
+            {
+                var row = t + 8 + (nint)(k * 1352); // MIB_IF_ROW2
+                byte flags = Marshal.ReadByte(row, 1152);
+                if ((flags & 1) == 0 || (flags & 2) != 0 || Marshal.ReadInt32(row, 1156) != 1) continue; // hardware, not a filter, up
+                i += (ulong)Marshal.ReadInt64(row, 1208); o += (ulong)Marshal.ReadInt64(row, 1280);
+            }
+        }
+        finally { Native.FreeMibTable(t); }
+        long now = Environment.TickCount64; double s = (now - _at) / 1000.0;
+        var r = _at == 0 || i < _in || o < _out || s <= 0 ? (0d, 0d) : ((i - _in) / s, (o - _out) / s);
+        _in = i; _out = o; _at = now; return r;
+    }
+    public static string Text(double b) => b < 1000 ? "0 KB/s" : b < 1e6 ? $"{b / 1e3:0} KB/s" : $"{b / 1e6:0.0} MB/s";
+}

@@ -1,0 +1,170 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Media;
+using System.Windows.Threading;
+
+namespace Pier;
+
+/// <summary>
+/// Puts windows into halves, thirds and quarters, by shortcut key or by dragging to a screen edge.
+/// The timer runs only while a window is being dragged.
+/// </summary>
+internal sealed class Snapper : IDisposable
+{
+    /// <summary>Each place as fractions of the free screen area: x, y, width, height.</summary>
+    public static readonly Dictionary<string, (string Name, double X, double Y, double W, double H)> Places = new()
+    {
+        ["left"] = ("Left half", 0, 0, .5, 1), ["right"] = ("Right half", .5, 0, .5, 1), ["top"] = ("Top half", 0, 0, 1, .5), ["bottom"] = ("Bottom half", 0, .5, 1, .5),
+        ["topleft"] = ("Top left quarter", 0, 0, .5, .5), ["topright"] = ("Top right quarter", .5, 0, .5, .5), ["bottomleft"] = ("Bottom left quarter", 0, .5, .5, .5), ["bottomright"] = ("Bottom right quarter", .5, .5, .5, .5),
+        ["third1"] = ("Left third", 0, 0, 1 / 3d, 1), ["third2"] = ("Middle third", 1 / 3d, 0, 1 / 3d, 1), ["third3"] = ("Right third", 2 / 3d, 0, 1 / 3d, 1), ["fill"] = ("Fill the screen", 0, 0, 1, 1)
+    };
+    /// <summary>Shortcuts offered in Settings. None use letters, which Ctrl+Alt needs for typing on some keyboards.</summary>
+    public static readonly (string Action, string Keys)[] Suggested =
+    {
+        ("snap:left", "Ctrl+Alt+Left"), ("snap:right", "Ctrl+Alt+Right"), ("snap:fill", "Ctrl+Alt+Up"), ("snap:center", "Ctrl+Alt+Down"), ("snap:topleft", "Ctrl+Alt+Home"), ("snap:topright", "Ctrl+Alt+PageUp"),
+        ("snap:bottomleft", "Ctrl+Alt+End"), ("snap:bottomright", "Ctrl+Alt+PageDown"), ("snap:undo", "Ctrl+Alt+Back")
+    };
+    public static void UseSuggested(Settings s) { foreach (var (a, k) in Suggested) if (!s.Hotkeys.ContainsKey(a) && !s.Hotkeys.ContainsValue(k)) s.Hotkeys[a] = k; }
+
+    private sealed class Memory { public Native.RECT Before, Placed; public string Place = ""; public int Step; public bool Max; }
+    private readonly App _app; private readonly Dictionary<IntPtr, Memory> _windows = new();
+    private readonly Native.WinEventProc _cb; private IntPtr _hook; private readonly DispatcherTimer _drag = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(20) };
+    private IntPtr _moving; private Native.RECT _start; private bool _wasMax; private string? _zone; private Native.MonitorInfo? _zoneMon; private Window? _hint; private List<Native.MonitorInfo> _mons = new();
+
+    public Snapper(App app)
+    {
+        _app = app; _cb = OnDrag; _drag.Tick += (_, _) => { Native.GetCursorPos(out var p); Follow(p); };
+        if (app.Settings.SnapDrag) _hook = Native.Listen(0x000A, 0x000B, _cb); // a window starts or stops being dragged
+    }
+
+    /// <summary>Turns Windows' own edge snapping off while Pier's is on, for this session only, and puts it back. Win+arrow keys keep working.</summary>
+    public static void TakeOver(Settings s, bool on)
+    {
+        if (on)
+        {
+            if (s.SavedDocking == null) { int v = 0; Native.SystemParametersInfoW(0x90, 0, ref v, 0); s.SavedDocking = v; s.Save(); }
+            Native.SystemParametersInfoW(0x91, 0, IntPtr.Zero, 0);
+        }
+        else if (s.SavedDocking is int old) { Native.SystemParametersInfoW(0x91, (uint)old, IntPtr.Zero, 0); s.SavedDocking = null; s.Save(); }
+    }
+
+    /// <summary>The pixels a place covers, with the same gap around and between windows.</summary>
+    public static Native.RECT Area(double x, double y, double w, double h, Native.RECT work, int gap)
+    {
+        double W = work.Width - gap, H = work.Height - gap; int l = work.Left + gap + (int)Math.Round(x * W), t = work.Top + gap + (int)Math.Round(y * H);
+        return new Native.RECT { Left = l, Top = t, Right = work.Left + (int)Math.Round((x + w) * W), Bottom = work.Top + (int)Math.Round((y + h) * H) };
+    }
+    private int Gap(Native.MonitorInfo m) => (int)Math.Round(_app.Settings.SnapGap * m.Scale);
+
+    // ---- shortcuts ------------------------------------------------------------------------------------------
+
+    public void Run(string what)
+    {
+        var h = _app.Tracker.Foreground; if (_app.Tracker.Fullscreen || !_app.Tracker.Windows.Any(w => w.Handle == h && !w.Minimized)) return;
+        var mons = Native.Monitors(); var mon = mons.Find(m => m.Handle == Native.MonitorFromWindow(h, 2)); if (mon == null) return;
+        Native.GetWindowRect(h, out var now);
+        if (what == "undo") { if (!_windows.Remove(h, out var old)) return; if (old.Max) Native.ShowWindowAsync(h, 3); else Put(h, old.Before, false); return; }
+        if (what == "center")
+        {
+            var f = Frame(h); int w = Math.Min(f.Width, mon.Work.Width), t = Math.Min(f.Height, mon.Work.Height), l = mon.Work.Left + (mon.Work.Width - w) / 2, y = mon.Work.Top + (mon.Work.Height - t) / 2;
+            Remember(h, now, "center", 0); Put(h, new Native.RECT { Left = l, Top = y, Right = l + w, Bottom = y + t }, true); return;
+        }
+        if (what == "next")
+        {
+            if (mons.Count < 2) return; var to = mons[(mons.IndexOf(mon) + 1) % mons.Count]; double fx = (double)to.Work.Width / mon.Work.Width, fy = (double)to.Work.Height / mon.Work.Height;
+            int L(int v) => to.Work.Left + (int)((v - mon.Work.Left) * fx); int T(int v) => to.Work.Top + (int)((v - mon.Work.Top) * fy);
+            Remember(h, now, "next", 0); Put(h, new Native.RECT { Left = L(now.Left), Right = L(now.Right), Top = T(now.Top), Bottom = T(now.Bottom) }, false, true); return;
+        }
+        if (!Places.ContainsKey(what)) return;
+        int step = _windows.TryGetValue(h, out var m) && m.Place == what && Near(now, m.Placed) ? (m.Step + 1) % 3 : 0; // pressed again: half, two thirds, one third
+        Place(h, what, mon, step);
+    }
+
+    private void Place(IntPtr h, string what, Native.MonitorInfo mon, int step = 0)
+    {
+        var (_, x, y, w, t) = Places[what]; double part = step == 0 ? .5 : step == 1 ? 2 / 3d : 1 / 3d;
+        if (what is "left" or "right") { w = part; x = what == "left" ? 0 : 1 - part; } else if (what is "top" or "bottom") { t = part; y = what == "top" ? 0 : 1 - part; }
+        Native.GetWindowRect(h, out var now); Remember(h, _moving == h && !_wasMax ? _start : now, what, step); Put(h, Area(x, y, w, t, mon.Work, Gap(mon)), true, mon.Handle != Native.MonitorFromWindow(h, 2));
+    }
+    private void Remember(IntPtr h, Native.RECT now, string place, int step)
+    {
+        foreach (var gone in _windows.Keys.Where(k => !Native.IsWindow(k)).ToList()) _windows.Remove(gone);
+        bool max = _moving == h ? _wasMax : IsMax(h); if (max) now = Native.NormalRect(h); // its size before it was maximized
+        if (!_windows.TryGetValue(h, out var m)) _windows[h] = m = new Memory { Before = now, Max = max }; else if (max || !Same(now, m.Placed)) { m.Before = now; m.Max = max; } // changed by hand since
+        m.Place = place; m.Step = step;
+    }
+    private static bool IsMax(IntPtr h) => ((long)Native.GetWindowLongPtrW(h, Native.GWL_STYLE) & 0x01000000) != 0;
+    private static bool Near(Native.RECT a, Native.RECT b) => Math.Abs(a.Left - b.Left) + Math.Abs(a.Top - b.Top) + Math.Abs(a.Right - b.Right) + Math.Abs(a.Bottom - b.Bottom) < 8;
+    private static bool Same(Native.RECT a, Native.RECT b) => Math.Abs(a.Width - b.Width) + Math.Abs(a.Height - b.Height) < 8;
+
+    /// <summary>The visible edge of a window. Windows adds an invisible border around it for resizing.</summary>
+    private static Native.RECT Frame(IntPtr h) { if (Native.DwmGetWindowAttribute(h, 9, out Native.RECT r, 16) == 0) return r; Native.GetWindowRect(h, out r); return r; }
+    private async void Put(IntPtr h, Native.RECT to, bool visible, bool otherScreen = false)
+    {
+        const uint Flags = Native.SWP_NOZORDER | Native.SWP_NOACTIVATE | 0x4000; // asynchronous: a hung app can't hold Pier up
+        long style = (long)Native.GetWindowLongPtrW(h, Native.GWL_STYLE);
+        if ((style & 0x01000000) != 0) { Native.ShowWindowAsync(h, 9); for (int i = 0; i < 20 && ((long)Native.GetWindowLongPtrW(h, Native.GWL_STYLE) & 0x01000000) != 0; i++) await Task.Delay(15); }
+        for (int pass = 0; pass < (otherScreen ? 2 : 1); pass++) // a screen with another scale makes Windows resize it once in between
+        {
+            Native.GetWindowRect(h, out var r); var f = visible ? Frame(h) : r; int l = to.Left - (f.Left - r.Left), t = to.Top - (f.Top - r.Top), w = to.Width + r.Width - f.Width, high = to.Height + r.Height - f.Height;
+            if ((style & 0x00040000) == 0) { l = to.Left + (to.Width - r.Width) / 2; t = to.Top + (to.Height - r.Height) / 2; Native.SetWindowPos(h, IntPtr.Zero, l, t, 0, 0, Flags | Native.SWP_NOSIZE); } // can't be resized
+            else Native.SetWindowPos(h, IntPtr.Zero, l, t, w, high, Flags);
+            await Task.Delay(120);
+        }
+        if (_windows.TryGetValue(h, out var m)) Native.GetWindowRect(h, out m.Placed);
+    }
+
+    // ---- dragging -------------------------------------------------------------------------------------------
+
+    private void OnDrag(IntPtr hook, uint ev, IntPtr h, int obj, int child, uint thread, uint time)
+    {
+        if (ev == 0x000A)
+        {
+            if (!_app.Tracker.Windows.Any(w => w.Handle == h)) return;
+            _moving = h; _wasMax = IsMax(h); Native.GetWindowRect(h, out _start); _mons = Native.Monitors(); _zone = null; _drag.Start();
+        }
+        else if (h == _moving && h != IntPtr.Zero) { Native.GetCursorPos(out var p); Drop(p); }
+    }
+    /// <summary>Which place the pointer asks for: sides are halves, corners quarters, top fills, bottom gives thirds.</summary>
+    public static string? Zone(int x, int y, Native.RECT b, double scale)
+    {
+        int edge = (int)(8 * scale), cy = b.Height / 5; bool l = x < b.Left + edge, r = x >= b.Right - edge, t = y < b.Top + edge, d = y >= b.Bottom - edge;
+        if (l || r) return (y < b.Top + cy ? "top" : y >= b.Bottom - cy ? "bottom" : "") + (l ? "left" : "right");
+        if (t) return "fill"; if (d) return "third" + Math.Clamp((x - b.Left) * 3 / b.Width + 1, 1, 3); return null;
+    }
+    private void Follow(Native.POINT p)
+    {
+        Native.GetWindowRect(_moving, out var now); string? zone = null; Native.MonitorInfo? mon = null;
+        if (_wasMax ? now.Left != _start.Left || now.Top != _start.Top : now.Width == _start.Width && now.Height == _start.Height && (now.Left != _start.Left || now.Top != _start.Top)) // moved, not resized
+        { mon = _mons.Find(m => p.X >= m.Bounds.Left && p.X < m.Bounds.Right && p.Y >= m.Bounds.Top && p.Y < m.Bounds.Bottom); if (mon != null) zone = Zone(p.X, p.Y, mon.Bounds, mon.Scale); }
+        if (zone == _zone && mon == _zoneMon) return; _zone = zone; _zoneMon = mon; Hint();
+    }
+    private void Drop(Native.POINT p)
+    {
+        Follow(p); _drag.Stop(); var h = _moving; var zone = _zone; var mon = _zoneMon; _zone = null; Hint(); Native.GetWindowRect(h, out var now);
+        if (zone != null && mon != null) Place(h, zone, mon);
+        else if (_windows.TryGetValue(h, out var m) && Same(now, m.Placed) && !Near(now, m.Placed)) // pulled away: back to its old size under the pointer
+        {
+            _windows.Remove(h); int w = m.Before.Width; double at = now.Width == 0 ? 0 : Math.Clamp((double)(p.X - now.Left) / now.Width, 0, 1); int l = p.X - (int)(at * w); Put(h, new Native.RECT { Left = l, Top = now.Top, Right = l + w, Bottom = now.Top + m.Before.Height }, false);
+        }
+        _moving = IntPtr.Zero;
+    }
+    /// <summary>Shows where the window would go, just behind the window being dragged.</summary>
+    private void Hint()
+    {
+        if (_zone == null || _zoneMon == null) { _hint?.Hide(); return; }
+        if (_hint == null)
+        {
+            _hint = new Window { Title = "Pier Snap", WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = Brushes.Transparent, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, ShowActivated = false, IsHitTestVisible = false };
+            _hint.Content = new Grid { Children = { new Border { CornerRadius = new CornerRadius(10), Opacity = 0.28 }.Themed(Border.BackgroundProperty, "Accent"), new Border { CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(2) }.Themed(Border.BorderBrushProperty, "Accent") } };
+            var own = Ui.Handle(_hint); Native.MakeOverlay(own); Native.SetWindowLongPtrW(own, Native.GWL_EXSTYLE, new IntPtr((long)Native.GetWindowLongPtrW(own, Native.GWL_EXSTYLE) | 0x20)); // clicks go through
+        }
+        var (_, x, y, w, t) = Places[_zone]; var a = Area(x, y, w, t, _zoneMon.Work, Gap(_zoneMon)); _hint.Show(); Native.SetWindowPos(Ui.Handle(_hint), _moving, a.Left, a.Top, a.Width, a.Height, Native.SWP_NOACTIVATE);
+    }
+    public void Dispose() { if (_hook != IntPtr.Zero) Native.UnhookWinEvent(_hook); _hook = IntPtr.Zero; _drag.Stop(); _hint?.Close(); _hint = null; }
+}

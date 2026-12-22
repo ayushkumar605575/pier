@@ -1,0 +1,148 @@
+using System;
+using System.Collections.Generic;
+using System.Linq;
+using System.Windows.Threading;
+
+namespace Pier;
+
+public sealed record Win(IntPtr Handle, AppEntry App)
+{
+    public string Title => Native.Text(Handle);
+    public bool Minimized => Native.IsIconic(Handle);
+    public void Activate() { if (Minimized) Native.ShowWindowAsync(Handle, 9); Native.SetForegroundWindow(Handle); }
+    public void Minimize() => Native.ShowWindowAsync(Handle, 6);
+    /// <summary>Minimizes without Windows moving the focus to some other window.</summary>
+    public void PutAside() => Native.ShowWindowAsync(Handle, 7);
+    public void Close() => Native.PostMessageW(Handle, 0x10, IntPtr.Zero, IntPtr.Zero);
+}
+
+/// <summary>
+/// Follows open windows from system events. There is no polling: a burst of events is merged into one
+/// rescan, and an idle desktop costs nothing.
+/// </summary>
+public sealed class WindowTracker : IDisposable
+{
+    public List<Win> Windows { get; private set; } = new();
+    public IntPtr Foreground { get; private set; }
+    public AppEntry? ActiveApp { get; private set; }
+    public bool Fullscreen { get; private set; }
+    public event Action? Changed;            // set of windows changed
+    public event Action? MinimizedChanged;   // a window was minimized or restored
+    public event Action? Moved;              // the active window moved or changed size
+    public event Action<IntPtr>? Minimizing, Shown;
+    public event Action? ForegroundChanged;  // active app or full-screen state changed
+
+    private readonly Native.WinEventProc _cb, _moved;
+    private readonly List<IntPtr> _hooks = new();
+    private readonly DispatcherTimer _merge; private List<IntPtr> _small = new();
+    private readonly Dictionary<IntPtr, AppEntry?> _apps = new();
+    private readonly uint _self = (uint)Environment.ProcessId;
+
+    public WindowTracker()
+    {
+        _moved = OnMoved; _cb = OnEvent; // held in a field so it isn't collected while Windows still calls it
+        _merge = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(100) };
+        _merge.Tick += (_, _) => { _merge.Stop(); Rescan(); };
+        foreach (var (a, b) in new (uint, uint)[] { (0x0003, 0x0003), (0x0016, 0x0017), (0x8001, 0x8003), (0x8017, 0x8018) })
+            _hooks.Add(Native.Listen(a, b, _cb));
+    }
+
+    private void OnEvent(IntPtr hook, uint ev, IntPtr h, int obj, int child, uint thread, uint time)
+    {
+        if (obj != 0 || child != 0 || h == IntPtr.Zero) return;
+        if (ev == 0x0016) Minimizing?.Invoke(h);
+        if (ev == 0x8002) { Taskbar.OnShown(h); Shown?.Invoke(h); }
+        if (ev == 0x0003) { UpdateForeground(); }
+        else if (ev == 0x8001) { if (!_apps.ContainsKey(h)) return; }
+        else if (ev is 0x8002 or 0x8003 && ((long)Native.GetWindowLongPtrW(h, Native.GWL_STYLE) & 0x40000000) != 0) return; // child control
+        if (!_merge.IsEnabled) _merge.Start();
+    }
+
+    // Move events are watched for the active window's thread only, so other apps' activity never wakes Pier.
+    private IntPtr _moveHook; private uint _moveThread; private DispatcherTimer? _moveTimer;
+    private void WatchMoves(IntPtr h)
+    {
+        uint t = Native.GetWindowThreadProcessId(h, out _);
+        if (t == _moveThread) return;
+        if (_moveHook != IntPtr.Zero) Native.UnhookWinEvent(_moveHook);
+        _moveThread = t; _moveHook = Native.ListenThread(0x800B, _moved, t);
+    }
+    private void OnMoved(IntPtr hook, uint ev, IntPtr h, int obj, int child, uint thread, uint time)
+    {
+        if (obj != 0 || child != 0 || h != Foreground) return;
+        if (_moveTimer == null) { _moveTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(150) }; _moveTimer.Tick += (_, _) => { _moveTimer.Stop(); UpdateForeground(); Moved?.Invoke(); }; }
+        if (!_moveTimer.IsEnabled) _moveTimer.Start();
+    }
+
+    /// <summary>Forget which app each window belongs to, after the app list was reloaded.</summary>
+    public void Reset() { _apps.Clear(); Rescan(); }
+
+    public void Rescan()
+    {
+        var found = new List<Win>(); var seen = new HashSet<IntPtr>();
+        Native.EnumWindows((h, _) =>
+        {
+            if (!IsAppWindow(h)) return true;
+            seen.Add(h);
+            if (!_apps.TryGetValue(h, out var app))
+            {
+                Native.GetWindowThreadProcessId(h, out var pid);
+                if (pid == _self) return true;
+                _apps[h] = app = Catalog.Match(Native.AppId(h) ?? Native.PackagedId(pid), Native.ExePath(pid));
+            }
+            if (app != null) found.Add(new Win(h, app));
+            return true;
+        }, IntPtr.Zero);
+        foreach (var gone in _apps.Keys.Where(k => !seen.Contains(k) && !Native.IsWindow(k)).ToList()) _apps.Remove(gone);
+        // Keep opening order: EnumWindows returns stacking order, which would shuffle the dock on every click.
+        var order = Windows.Select((w, i) => (w.Handle, i)).ToDictionary(x => x.Handle, x => x.i);
+        found = found.OrderBy(w => order.GetValueOrDefault(w.Handle, int.MaxValue)).ToList();
+        bool changed = !found.SequenceEqual(Windows);
+        Windows = found; var small = found.Where(w => w.Minimized).Select(w => w.Handle).ToList(); bool sizes = !small.SequenceEqual(_small); _small = small;
+        UpdateForeground(); // first, so that nobody acts on a new window while the previous app still counts as active
+        if (changed) Changed?.Invoke(); else if (sizes) MinimizedChanged?.Invoke();
+    }
+
+    /// <summary>Is the window being worked in maximized on this screen?</summary>
+    public bool MaximizedOn(IntPtr monitor) => ActiveApp != null && ((long)Native.GetWindowLongPtrW(Foreground, Native.GWL_STYLE) & 0x21000000) == 0x01000000 && Native.MonitorFromWindow(Foreground, 2) == monitor;
+
+    public void UpdateForeground()
+    {
+        var h = Native.GetForegroundWindow();
+        Native.GetWindowThreadProcessId(h, out var pid);
+        if (h == IntPtr.Zero || pid == _self) // keep the last real app while our own menus are open
+        {
+            if (Fullscreen && !(Native.IsWindow(Foreground) && !Native.IsIconic(Foreground) && IsFullscreen(Foreground))) { Fullscreen = false; ForegroundChanged?.Invoke(); } // but not a full-screen one that has gone
+            return;
+        }
+        if (!_apps.ContainsKey(h) && IsAppWindow(h)) { if (!_merge.IsEnabled) _merge.Start(); return; } // just opened: the next rescan finds out whose it is
+        var app = Windows.FirstOrDefault(w => w.Handle == h)?.App;
+        bool full = IsFullscreen(h);
+        if (h == Foreground && app == ActiveApp && full == Fullscreen) return;
+        WatchMoves(h); Foreground = h; ActiveApp = app; Fullscreen = full;
+        ForegroundChanged?.Invoke();
+    }
+
+    private static bool IsFullscreen(IntPtr h)
+    {
+        if (Native.Class(h) is "Progman" or "WorkerW" or "Shell_TrayWnd" or "XamlExplorerHostIslandWindow" or "Windows.UI.Core.CoreWindow") return false;
+        if (!Native.GetWindowRect(h, out var r)) return false;
+        var mon = Native.MonitorFromWindow(h, 2);
+        var m = Native.Monitors().FirstOrDefault(x => x.Handle == mon);
+        // A maximized window has a caption and only covers the work area; a full-screen one has neither limit.
+        return m != null && r.Left <= m.Bounds.Left && r.Top <= m.Bounds.Top && r.Right >= m.Bounds.Right && r.Bottom >= m.Bounds.Bottom
+            && ((long)Native.GetWindowLongPtrW(h, Native.GWL_STYLE) & 0x00C00000) != 0x00C00000;
+    }
+
+    private static bool IsAppWindow(IntPtr h)
+    {
+        if (!Native.IsWindowVisible(h)) return false;
+        long ex = (long)Native.GetWindowLongPtrW(h, Native.GWL_EXSTYLE);
+        if ((ex & Native.WS_EX_TOOLWINDOW) != 0) return false;
+        if ((ex & Native.WS_EX_APPWINDOW) == 0 && (Native.GetWindow(h, 4) != IntPtr.Zero || (ex & Native.WS_EX_NOACTIVATE) != 0)) return false;
+        if (Native.DwmGetWindowAttribute(h, 14, out int cloaked, 4) == 0 && cloaked != 0) return false; // hidden store app or other desktop
+        return Native.Text(h).Length > 0 && Native.Class(h) is not ("Progman" or "WorkerW" or "Windows.UI.Core.CoreWindow");
+    }
+
+    public void Dispose() { if (_moveHook != IntPtr.Zero) Native.UnhookWinEvent(_moveHook); _moveTimer?.Stop(); foreach (var h in _hooks) Native.UnhookWinEvent(h); _hooks.Clear(); _merge.Stop(); }
+}

@@ -1,0 +1,633 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Interop;
+using System.Windows.Media;
+using System.Windows.Media.Animation;
+using System.Windows.Shapes;
+using System.Windows.Threading;
+
+namespace Pier;
+
+/// <summary>
+/// The dock. It floats over windows unless told otherwise. Icons are moved with render transforms (no layout
+/// passes), and the per-frame callback is attached only while something is actually moving.
+/// Positions are kept as "along" the dock and "depth" from the screen edge, so one layout serves all three edges.
+/// </summary>
+public sealed class DockWindow : Window
+{
+    private enum Kind { Launchpad, App, Separator, Window, Trash }
+    private sealed class Slot
+    {
+        public Kind Kind; public AppEntry? App; public bool Pinned; public string Label = ""; public double Zoom = 1;
+        public FrameworkElement Visual = null!; public Win? Win; public Ellipse? Dot, Badge; public readonly TranslateTransform BadgeMove = new(); public Image? Image, Mirror;
+        public readonly ScaleTransform Scale = new(), MirrorScale = new(); public readonly TranslateTransform Move = new(), DotMove = new(), MirrorMove = new();
+        public double RestX, RestW, X, W, S = 1; public long BounceAt;
+    }
+
+    private const double Pad = 8, DotRoom = 8;
+    private const string Trash = "::{645FF040-5081-101B-9F08-00AA002F954E}"; // Recycle Bin
+    private readonly App _app; private Native.MonitorInfo _mon; private readonly AppBar _bar; private readonly IntPtr _hwnd;
+    private readonly Canvas _stage = new(), _mirrors = new() { IsHitTestVisible = false }; private readonly RectangleGeometry _mirrorClip = new(); private readonly TranslateTransform _slide = new();
+    private readonly Border _pill, _tip; private readonly TextBlock _tipText; private readonly Rectangle _strip;
+    private readonly DispatcherTimer _hoverTimer, _hideTimer;
+    private List<Slot> _slots = new();
+    private double _size, _mag, _gap, _edgeGap, _width, _depth, _margin, _unit, _amount, _mouse = double.NaN;
+    private string _edge = "", _look = ""; private int _day;
+    private Pacer? _pacer; private bool _ticking, _hidden, _over, _menuOpen, _saver, _forced; private long _last; private readonly Glass? _glass;
+    private Slot? _hover, _press, _drag; private Point _pressAt;
+
+    private bool Side => _edge != "bottom";
+    private bool Hides => _app.Settings.DockMode is "autohide" or "smart" or "desktop";
+    private bool Yields => _app.Settings.HideMaximized && _app.Settings.DockMode != "reserve"; private bool Yielding => Yields && _app.Tracker.MaximizedOn(_mon.Handle);
+    private DockShots? _shots; private readonly HashSet<string> _alerts = new(); private readonly DispatcherTimer _showTimer = new(); private int _atX, _atY;
+
+    internal DockWindow(App app, Native.MonitorInfo mon)
+    {
+        _app = app; _mon = mon; _edge = app.Settings.DockEdge is "left" or "right" ? app.Settings.DockEdge : "bottom";
+        Title = "Pier Dock"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent;
+        ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; ShowActivated = false; Topmost = true; UseLayoutRounding = true; AllowDrop = true;
+        _pill = new Border { CornerRadius = new CornerRadius(18), BorderThickness = new Thickness(1) }.Themed(Border.BackgroundProperty, "DockFill").Themed(Border.BorderBrushProperty, "DockEdge");
+        _tipText = Ui.Label("", 12.5);
+        _tip = new Border { Child = _tipText, Padding = new Thickness(10, 4, 10, 5), CornerRadius = new CornerRadius(7), Visibility = Visibility.Collapsed, IsHitTestVisible = false }.Themed(Border.BackgroundProperty, "Panel");
+        _strip = new Rectangle { Fill = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)), Visibility = Hides || Yields ? Visibility.Visible : Visibility.Collapsed }; // catches the pointer at the screen edge
+        _strip.HorizontalAlignment = _edge switch { "left" => HorizontalAlignment.Left, "right" => HorizontalAlignment.Right, _ => HorizontalAlignment.Center };
+        _strip.VerticalAlignment = Side ? VerticalAlignment.Center : VerticalAlignment.Bottom;
+        _mirrors.Clip = _mirrorClip; _stage.RenderTransform = _slide; if (_app.Settings.IdleFade) _stage.Opacity = 0.45;
+        Content = new Grid { Children = { _stage, _strip } };
+        _hwnd = Ui.Handle(this); Native.MakeOverlay(_hwnd); _bar = new AppBar(_hwnd);
+        HwndSource.FromHwnd(_hwnd)!.AddHook(Hook);
+        _hoverTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(app.Settings.PreviewDelay) };
+        _hoverTimer.Tick += (_, _) => { _hoverTimer.Stop(); ShowPreview(); };
+        _hideTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
+        _hideTimer.Tick += (_, _) => { _hideTimer.Stop(); if (WantsHidden) Slide(true); };
+        _showTimer.Tick += (_, _) => { _showTimer.Stop(); if (_over && _hidden) Slide(false); };
+        if (app.Settings.Glass) _glass = Glass.TryCreate(_hwnd);
+        _app.Status.Minute += CheckTime;
+        Rebuild(); Place();
+    }
+
+    private IntPtr Hook(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled)
+    {
+        if (msg == AppBar.Message)
+        {
+            if ((int)w == 1) Dispatcher.BeginInvoke(Place);
+            else if ((int)w == 2) SetVisible(l == IntPtr.Zero);
+        }
+        return IntPtr.Zero;
+    }
+
+    public void SetVisible(bool on) { if (on && !IsVisible && !_forced) { Show(); Place(); _shots?.Show(!_hidden); } else if (!on && IsVisible) { _app.Preview.Dismiss(); Hide(); _glass?.Show(false); _shots?.Show(false); } }
+    public void ToggleByUser() { _forced = IsVisible; SetVisible(!_forced); }
+    internal IntPtr Monitor => _mon.Handle;
+
+    // ---- content -------------------------------------------------------------------------------------------
+
+    /// <summary>Rebuilds the row, reusing the visuals of icons that are still there.</summary>
+    public void Rebuild()
+    {
+        if (_drag != null) return;
+        var s = _app.Settings; string look = $"{s.IconSize} {s.Magnify} {s.Reflection}"; bool fresh = look != _look;
+        _look = look; _size = s.IconSize; _mag = s.Magnify; _gap = s.Spacing; _edgeGap = s.EdgeGap;
+        var old = fresh ? new() : _slots.Where(x => x.App != null).GroupBy(x => x.App!.Id).ToDictionary(g => g.Key, g => g.First());
+        var list = new List<Slot> { !fresh && _slots.Count > 0 ? _slots[0] : Make(Kind.Launchpad, null) };
+        foreach (var id in s.Pins) if (Catalog.Find(id) is { } a) list.Add(Take(a, true));
+        var extra = Extra().ToList();
+        if (extra.Count > 0) { list.Add(Make(Kind.Separator, null)); foreach (var a in extra) list.Add(Take(a, false)); }
+        list.Add(Make(Kind.Separator, null)); var small = Small();
+        foreach (var w in small) { var x = _slots.FirstOrDefault(o => !fresh && o.Win?.Handle == w.Handle) ?? Make(Kind.Window, null); x.Win = w; x.Label = w.Title; list.Add(x); }
+        if (small.Count > 0) { _shots ??= new DockShots(_hwnd, _mon); _shots.Keep(small.Select(w => w.Handle)); _shots.Show(IsVisible && !_hidden); } else { _shots?.Dispose(); _shots = null; }
+        list.Add(!fresh && _slots.Count > 0 ? _slots[^1] : Make(Kind.Trash, null));
+        Slot Take(AppEntry a, bool pinned) { var x = old.TryGetValue(a.Id, out var o) ? o : Make(a.Id.StartsWith("sep:") ? Kind.Separator : Kind.App, a); x.Pinned = pinned; return x; }
+
+        _slots = list; _press = null; SetHover(null);
+        _stage.Children.Clear(); _mirrors.Children.Clear(); _stage.Children.Add(_pill); _stage.Children.Add(_mirrors);
+        foreach (var x in _slots) { if (x.Mirror != null) _mirrors.Children.Add(x.Mirror); _stage.Children.Add(x.Visual); if (x.Dot != null) _stage.Children.Add(x.Dot); if (x.Badge != null) _stage.Children.Add(x.Badge); }
+        _stage.Children.Add(_tip);
+        Arrange(); UpdateDots();
+        if (IsVisible) Place();
+    }
+
+    /// <summary>Minimized windows to show as pictures. Stage Manager has its own place for them.</summary>
+    private List<Win> Small() => !_app.Settings.MinimizedInDock || _app.Settings.Stage ? new() : _app.Tracker.Windows.Where(w => w.Minimized && Native.MonitorFromWindow(w.Handle, 2) == _mon.Handle).Take(8).ToList();
+
+    /// <summary>Running apps that aren't pinned.</summary>
+    private IEnumerable<AppEntry> Extra() => !_app.Settings.ShowRunning ? Enumerable.Empty<AppEntry>()
+        : _app.Tracker.Windows.Select(w => w.App).Distinct().Where(a => !_app.Settings.Pins.Contains(a.Id) && !_app.Settings.HiddenApps.Contains(a.Id));
+
+    /// <summary>Drops loaded icons, after a theme or icon change.</summary>
+    public void Reset() { _slots.Clear(); Rebuild(); }
+
+    private Slot Make(Kind k, AppEntry? app)
+    {
+        IconEdit? edit = app != null ? _app.Settings.Icons.GetValueOrDefault(app.Id) : null;
+        var x = new Slot { Kind = k, App = app, Zoom = Math.Clamp(edit?.Scale ?? 1, 0.4, 1.5), Label = k switch { Kind.Launchpad => "Launchpad", Kind.Trash => L.T("Recycle Bin"), _ => edit?.Name ?? app?.Name ?? "" } };
+        if (k == Kind.Separator) x.Visual = new Rectangle { Width = Side ? _size * 0.75 : 1, Height = Side ? 1 : _size * 0.75 }.Themed(Shape.FillProperty, "SubText");
+        else if (k == Kind.Window) x.Visual = new Border { Width = _size, Height = _size };
+        else
+        {
+            x.Image = new Image { Width = _size, Height = _size, Stretch = Stretch.Uniform, RenderTransformOrigin = new Point(0.5, 0.5) };
+            RenderOptions.SetBitmapScalingMode(x.Image, BitmapScalingMode.HighQuality); x.Visual = x.Image;
+            if (_app.Settings.Reflection && !Side)
+            {
+                x.Mirror = new Image { Width = _size, Height = _size, Stretch = Stretch.Uniform, IsHitTestVisible = false, RenderTransform = new TransformGroup { Children = { x.MirrorScale, x.MirrorMove } } };
+                x.Mirror.OpacityMask = new LinearGradientBrush(Color.FromArgb(0, 0, 0, 0), Color.FromArgb(0x70, 0, 0, 0), new Point(0, 0.72), new Point(0, 1)); // drawn flipped, so it fades downwards
+            }
+            LoadIcon(x, edit?.Image);
+        }
+        x.Visual.IsHitTestVisible = false;
+        x.Visual.RenderTransformOrigin = new Point(0, 0);
+        x.Visual.RenderTransform = new TransformGroup { Children = { x.Scale, x.Move } };
+        if (k == Kind.App) x.Badge = new Ellipse { Width = 11, Height = 11, Fill = new SolidColorBrush(Color.FromRgb(0xFF, 0x45, 0x3A)), Stroke = Brushes.White, StrokeThickness = 1.2, RenderTransform = x.BadgeMove, IsHitTestVisible = false, Visibility = _alerts.Contains(app!.Id) ? Visibility.Visible : Visibility.Collapsed };
+        if (k == Kind.App) x.Dot = new Ellipse { Width = 4, Height = 4, RenderTransform = x.DotMove, IsHitTestVisible = false }.Themed(Shape.FillProperty, "Text");
+        return x;
+    }
+
+    private async void LoadIcon(Slot x, string? image)
+    {
+        ImageSource? img;
+        if (image == null && x.Kind == Kind.Launchpad) img = Drawn.Launchpad();
+        else if (image == null && x.App is { BuiltIn: true } b) img = Drawn.For(b.Id);
+        else
+        {
+            int px = (int)Math.Ceiling(_size * _mag * _mon.Scale); string path = x.App?.ShellPath ?? Trash; bool tile = _app.Settings.Tiles && x.App is { IsFolder: false };
+            img = await Icons.GetAsync(path, x.Label, px, image);
+            if (tile && img is System.Windows.Media.Imaging.BitmapSource raw) img = Drawn.OnTile(raw, px);
+        }
+        if (x.Image == null || img == null) return;
+        x.Image.Source = img; if (x.Mirror != null) x.Mirror.Source = Drawn.Soft(img); // a tiny copy, stretched: soft and nearly free
+    }
+    private void CheckTime()
+    {
+        foreach (var x in _slots) if (x.App?.Id == "sys:clock" && IsVisible && !_hidden) LoadIcon(x, _app.Settings.Icons.GetValueOrDefault("sys:clock")?.Image);
+        if (_day == DateTime.Now.Day) return;
+        _day = DateTime.Now.Day; foreach (var x in _slots) if (x.App?.Id == "sys:calendar") LoadIcon(x, _app.Settings.Icons.GetValueOrDefault("sys:calendar")?.Image);
+    }
+
+    private void UpdateDots()
+    {
+        var running = _app.Settings.Dots ? _app.Tracker.Windows.Select(w => w.App.Id).ToHashSet() : new();
+        foreach (var x in _slots) if (x.Dot != null) x.Dot.Visibility = running.Contains(x.App!.Id) ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    public void OnWindowsChanged()
+    {
+        if (_slots.Where(x => x.App != null && !x.Pinned).Select(x => x.App!.Id).SequenceEqual(Extra().Select(a => a.Id)) && _slots.Where(x => x.Win != null).Select(x => x.Win!.Handle).SequenceEqual(Small().Select(w => w.Handle))) UpdateDots(); else Rebuild();
+        Evaluate();
+    }
+
+    private readonly Dictionary<string, long> _called = new();
+    /// <summary>An app wants attention. At most once in 10 seconds each, so one that keeps flashing doesn't keep the dock animating.</summary>
+    public void Bounce(AppEntry app)
+    {
+        Alert(app.Id, true);
+        long now = Environment.TickCount64; if (_called.TryGetValue(app.Id, out var t) && now - t < 10000) return; _called[app.Id] = now;
+        if (_app.Settings.Bounce && _slots.FirstOrDefault(s => s.App == app) is { } x) { x.BounceAt = Stopwatch.GetTimestamp(); Wake(); }
+    }
+
+    /// <summary>A red badge that stays until the app is opened.</summary>
+    public void Alert(string? id, bool on)
+    {
+        if (id == null || !(on ? _alerts.Add(id) : _alerts.Remove(id))) return;
+        foreach (var x in _slots) if (x.App?.Id == id && x.Badge != null) x.Badge.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+    }
+
+    // ---- geometry ------------------------------------------------------------------------------------------
+
+    private void Arrange()
+    {
+        // Shrink icons rather than run off the screen when many apps are open.
+        double sep = _gap + 5, k = _mon.Scale, max = (Side ? _mon.Bounds.Height : _mon.Bounds.Width) / k - (Side ? 120 : 40);
+        int icons = _slots.Count(x => x.Kind != Kind.Separator);
+        double fixedPart = 2 * Pad + (_slots.Count - icons) * sep + icons * _gap;
+        _unit = Math.Min(_size, Math.Max(16, (max - fixedPart) / icons));
+        _margin = (_mag - 1) * _unit * 2.6 + (Side ? 20 : 90); // room for magnified icons and long labels at the ends
+        double at = _margin + Pad;
+        foreach (var x in _slots) { x.RestW = x.Kind == Kind.Separator ? sep : _unit + _gap; x.RestX = at; at += x.RestW; }
+        _width = at + Pad + _margin; _depth = _unit * _mag + DotRoom + 2 * Pad + _edgeGap + (Side ? 240 : 34);
+        _stage.Width = Side ? _depth : _width; _stage.Height = Side ? _width : _depth;
+        double run = _width - 2 * _margin; _strip.Width = Side ? 2 : run; _strip.Height = Side ? run : 2;
+        LayoutIcons();
+    }
+
+    public void Place()
+    {
+        var fresh = Native.Monitors().FirstOrDefault(m => m.Handle == _mon.Handle); if (fresh == null) return; // unplugged; a rebuild follows
+        _mon = fresh; double k = _mon.Scale; uint side = _edge switch { "left" => 0u, "right" => 2u, _ => 3u };
+        Native.RECT area;
+        if (_app.Settings.DockMode == "reserve") area = _bar.Reserve(side, _mon.Bounds, (int)Math.Round((_unit + DotRoom + 2 * Pad + _edgeGap) * k));
+        else { _bar.Release(); area = _app.Settings.HideTaskbar ? _mon.Bounds : _mon.Work; } // floats, but never over a visible taskbar
+        int w = (int)Math.Ceiling((Side ? _depth : _width) * k), h = (int)Math.Ceiling((Side ? _width : _depth) * k);
+        int x = _edge switch { "left" => area.Left, "right" => area.Right - w, _ => _mon.Bounds.Left + (_mon.Bounds.Width - w) / 2 };
+        int y = Side ? _mon.Work.Top + (_mon.Work.Height - h) / 2 : area.Bottom - h;
+        Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, x, y, w, h, Native.SWP_NOACTIVATE);
+        _atX = x; _atY = y; DrawShots(); _glass?.Place(x, y, w, h); if (_hidden || !IsVisible) _glass?.Show(false);
+        Evaluate();
+    }
+
+    private Point Map(double along, double depth, double size) => _edge switch { "left" => new(depth, along), "right" => new(_depth - depth - size, along), _ => new(along, _depth - depth - size) };
+
+    private void LayoutIcons()
+    {
+        double range = _unit * 2.6, grow = (_mag - 1) * _amount, total = 0;
+        double lo = _slots[0].RestX, hi = _slots[^1].RestX + _slots[^1].RestW, m = double.IsNaN(_mouse) ? (lo + hi) / 2 : Math.Clamp(_mouse, lo, hi), at = 0;
+        foreach (var x in _slots)
+        {
+            double d = Math.Abs(x.RestX + x.RestW / 2 - m), c = d >= range ? 0 : Math.Cos(d / range * Math.PI / 2);
+            x.S = x.Kind == Kind.Separator ? 1 : 1 + grow * c * c;
+            x.W = x.Kind == Kind.Separator ? x.RestW : _unit * x.S + _gap;
+            if (m >= x.RestX) at = total + Math.Min(1, (m - x.RestX) / x.RestW) * x.W;
+            total += x.W;
+        }
+        double left = m - at, floor = _edgeGap + Pad + DotRoom, fit = _unit / _size; // the point under the pointer stays put
+        double pillAt = left - Pad, thick = _unit + DotRoom + 2 * Pad; long now = Stopwatch.GetTimestamp();
+        foreach (var x in _slots)
+        {
+            x.X = left; left += x.W;
+            if (x.Kind == Kind.Separator)
+            {
+                var s = Map(x.X + x.W / 2, floor + _unit * 0.125, _unit * 0.75); x.Move.X = s.X; x.Move.Y = s.Y;
+                if (Side) x.Scale.ScaleX = fit; else x.Scale.ScaleY = fit;
+                continue;
+            }
+            double lift = 0;
+            if (x.BounceAt != 0)
+            {
+                double t = (now - x.BounceAt) / (double)Stopwatch.Frequency / 0.8;
+                if (t >= 1) x.BounceAt = 0; else lift = Math.Abs(Math.Sin(t * 2 * Math.PI)) * _unit * 0.35 * (1 - t);
+            }
+            double full = _unit * x.S, px = full * x.Zoom, inset = (full - px) / 2;
+            var p = Map((x == _drag ? _mouse - full / 2 : x.X + _gap / 2) + inset, floor + lift + inset, px);
+            x.Scale.ScaleX = x.Scale.ScaleY = x.S * fit * x.Zoom; x.Move.X = p.X; x.Move.Y = p.Y;
+            if (x.Mirror != null) { x.MirrorScale.ScaleX = x.Scale.ScaleX; x.MirrorScale.ScaleY = -x.Scale.ScaleY; x.MirrorMove.X = p.X; x.MirrorMove.Y = p.Y + 2 * px + 2 * lift; }
+            if (x.Badge != null) { x.BadgeMove.X = p.X + px - 11; x.BadgeMove.Y = p.Y + 1; }
+            var dot = Map(x.X + x.W / 2 - 2, floor - 7, 4); x.DotMove.X = dot.X; x.DotMove.Y = dot.Y;
+        }
+        double length = left + Pad - pillAt; var o = Map(pillAt, _edgeGap, thick);
+        _pill.Width = Side ? thick : length; _pill.Height = Side ? length : thick; Canvas.SetLeft(_pill, o.X); Canvas.SetTop(_pill, o.Y);
+        if (_mirrors.Children.Count > 0) _mirrorClip.Rect = new Rect(o.X, o.Y, length, thick - 1);
+        DrawShots();
+        if (_glass != null) { double k = _mon.Scale; _glass.Shape(o.X * k, o.Y * k, _pill.Width * k, _pill.Height * k, 18 * k); }
+        if (_hover != null && _tip.Visibility == Visibility.Visible)
+        {
+            double mid = _hover.X + _hover.W / 2, tw = _tip.ActualWidth, th = _tip.ActualHeight, d = floor + _unit * _hover.S + 8;
+            if (Side) { Canvas.SetLeft(_tip, _edge == "left" ? d : _depth - d - tw); Canvas.SetTop(_tip, mid - th / 2); }
+            else { Canvas.SetLeft(_tip, Math.Clamp(mid - tw / 2, 0, Math.Max(0, _width - tw))); Canvas.SetTop(_tip, _depth - d - th + 4); }
+        }
+    }
+
+    private void DrawShots()
+    {
+        if (_shots == null) return; double k = _mon.Scale;
+        foreach (var x in _slots) if (x.Win != null) _shots.Draw(x.Win.Handle, _atX + x.Move.X * k, _atY + x.Move.Y * k, _unit * x.S * k);
+    }
+
+    /// <summary>Screen position, in pixels, of an app's icon. Used by the minimize animation.</summary>
+    internal Native.RECT? IconRect(Win w)
+    {
+        var x = _slots.FirstOrDefault(s => s.Win?.Handle == w.Handle) ?? (_app.Settings.MinimizedInDock ? _slots[^1] : _slots.FirstOrDefault(s => s.App == w.App)) ?? _slots[^1]; Native.GetWindowRect(_hwnd, out var r); double k = _mon.Scale;
+        var p = Map(x.X + _gap / 2, _edgeGap + Pad + DotRoom, _unit * x.S); int s = (int)(_unit * x.S * k), l = r.Left + (int)(p.X * k), t = r.Top + (int)(p.Y * k);
+        return IsVisible ? new Native.RECT { Left = l, Top = t, Right = l + s, Bottom = t + s } : null;
+    }
+    internal string Edge => _edge;
+
+    // ---- animation and hiding ------------------------------------------------------------------------------
+
+    private void Wake()
+    {
+        if (_ticking) return;
+        _ticking = true; _last = Stopwatch.GetTimestamp(); (_pacer ??= new Pacer(Tick)).Start();
+    }
+    private void Tick()
+    {
+        long now = Stopwatch.GetTimestamp(); double dt = (now - _last) / (double)Stopwatch.Frequency;
+        _last = now;
+        double goal = _over && _drag == null && _mag > 1 && !_saver ? 1 : 0;
+        _amount += (goal - _amount) * (1 - Math.Exp(-dt / 0.055));
+        bool settled = Math.Abs(goal - _amount) < 0.004;
+        if (settled) _amount = goal;
+        LayoutIcons();
+        if (settled && _slots.All(x => x.BounceAt == 0)) { _ticking = false; _pacer!.Stop(); }
+    }
+
+    private bool WantsHidden => !_over && !_menuOpen && !_app.Preview.IsShown && (Yielding || Hides && _app.Settings.DockMode switch { "autohide" => true, "desktop" => _app.Tracker.Windows.Any(w => !w.Minimized && Native.MonitorFromWindow(w.Handle, 2) == _mon.Handle), _ => Covered() });
+
+    /// <summary>Smart hiding: is any window on this screen under the dock?</summary>
+    private bool Covered()
+    {
+        double k = _mon.Scale; Native.GetWindowRect(_hwnd, out var r); int m = (int)(_margin * k), d = (int)((_unit + DotRoom + 2 * Pad + _edgeGap) * k);
+        if (_edge == "bottom") { r.Left += m; r.Right -= m; r.Top = r.Bottom - d; } else { r.Top += m; r.Bottom -= m; if (_edge == "left") r.Right = r.Left + d; else r.Left = r.Right - d; }
+        return _app.Tracker.Windows.Any(w => !w.Minimized && Native.GetWindowRect(w.Handle, out var x) && x.Left < r.Right && x.Right > r.Left && x.Top < r.Bottom && x.Bottom > r.Top);
+    }
+
+    /// <summary>Decides again whether to hide. Called when windows move, open, close or change focus.</summary>
+    public void Evaluate()
+    {
+        if (!Hides && !Yielding) { _hideTimer.Stop(); if (_hidden) Slide(false); return; }
+        if (WantsHidden) { if (!_hidden) _hideTimer.Start(); } else { _hideTimer.Stop(); Slide(false); }
+    }
+
+    private void Slide(bool hide)
+    {
+        if (_hidden == hide) return;
+        _hidden = hide;
+        if (hide) { SetHover(null); _glass?.Show(false); _shots?.Show(false); }
+        double far = _unit * _mag + DotRoom + 2 * Pad + _edgeGap + 8;
+        var move = new DoubleAnimation(hide ? (_edge == "left" ? -far : far) : 0, TimeSpan.FromMilliseconds(180)) { EasingFunction = new QuadraticEase() };
+        if (!hide) move.Completed += (_, _) => { if (!_hidden && IsVisible) { _glass?.Show(true); _shots?.Show(true); } };
+        _slide.BeginAnimation(Side ? TranslateTransform.XProperty : TranslateTransform.YProperty, move);
+    }
+    private void Fade(bool active) { if (_app.Settings.IdleFade) _stage.BeginAnimation(OpacityProperty, new DoubleAnimation(active ? 1 : 0.45, TimeSpan.FromMilliseconds(200))); }
+
+    // ---- mouse ---------------------------------------------------------------------------------------------
+
+    private double Along(Point p) => Side ? p.Y : p.X;
+    private double Depth(Point p) => _edge switch { "left" => p.X, "right" => _depth - p.X, _ => _depth - p.Y };
+    private Slot? At(double x) => _slots.FirstOrDefault(s => x >= s.X && x < s.X + s.W && s.Kind != Kind.Separator);
+    private Slot? SeparatorAt(double x) => _slots.FirstOrDefault(s => x >= s.X && x < s.X + s.W && s.Kind == Kind.Separator && s.App != null);
+
+    protected override void OnMouseEnter(MouseEventArgs e)
+    {
+        _over = true; _hideTimer.Stop(); Fade(true);
+        var power = Power.Read(); _saver = power.Saver; // battery saver: no magnify animation
+        if (_hidden) { double wait = Yielding ? Math.Max(200, _app.Settings.ShowDelay) : _app.Settings.ShowDelay; /* brushing the edge while working doesn't count */ if (wait < 1) Slide(false); else { _showTimer.Interval = TimeSpan.FromMilliseconds(wait); _showTimer.Start(); } }
+        UpdateTrash(_slots[^1]);
+        _mouse = Along(e.GetPosition(_stage)); Wake();
+    }
+    protected override void OnMouseLeave(MouseEventArgs e)
+    {
+        if (_drag != null) return;
+        _showTimer.Stop(); _over = false; SetHover(null); _app.Preview.DismissSoon(); Fade(false); Wake(); Evaluate();
+    }
+    protected override void OnMouseMove(MouseEventArgs e)
+    {
+        var p = e.GetPosition(_stage); _mouse = Along(p);
+        if (_press != null && _drag == null && e.LeftButton == MouseButtonState.Pressed && (p - _pressAt).Length > 6 && _press.Pinned && !_app.Settings.LockIcons)
+        { _drag = _press; _app.Preview.Dismiss(); CaptureMouse(); }
+        if (_drag != null) DragTo(p); else SetHover(At(_mouse));
+        Wake();
+    }
+    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e) { _pressAt = e.GetPosition(_stage); _press = At(Along(_pressAt)); }
+    protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
+    {
+        var p = e.GetPosition(_stage); var hit = _press; _press = null;
+        if (_drag != null)
+        {
+            var d = _drag; _drag = null; ReleaseMouseCapture();
+            var pins = _slots.Where(x => x.Pinned).Select(x => x.App!.Id).ToList();
+            if (Depth(p) > _unit * 2.2 + _edgeGap) pins.Remove(d.App!.Id); // dragged well away from the dock: unpin
+            // Pins for apps that aren't installed right now stay in the list.
+            _app.SetPins(pins.Concat(_app.Settings.Pins.Where(i => Catalog.Find(i) == null)).ToList());
+            _over = IsMouseOver; Wake(); return;
+        }
+        if (hit != null && hit == At(Along(p))) Click(hit);
+        if (Ui.ByTouch(e)) Dispatcher.BeginInvoke(() => OnMouseLeave(e)); // a lifted finger leaves no pointer behind
+    }
+    protected override void OnLostMouseCapture(MouseEventArgs e)
+    {
+        if (_drag == null) return;
+        _drag = null; _over = IsMouseOver; Rebuild(); Wake(); // interrupted: put things back
+    }
+
+    private void DragTo(Point p)
+    {
+        double u = Along(p); int from = _slots.IndexOf(_drag!), to = _slots.FindIndex(x => x.Pinned && u >= x.X && u < x.X + x.W);
+        if (to < 0 || to == from) return;
+        double x0 = _slots[0].RestX; _slots.RemoveAt(from); _slots.Insert(to, _drag!);
+        foreach (var x in _slots) { x.RestX = x0; x0 += x.RestW; }
+    }
+
+    // Files dragged from Explorer: onto an app opens them with it, anywhere else pins them.
+    protected override void OnDragOver(DragEventArgs e)
+    {
+        bool files = e.Data.GetDataPresent(DataFormats.FileDrop); e.Effects = files ? DragDropEffects.Link : DragDropEffects.None; e.Handled = true;
+        if (files) { _over = true; _mouse = Along(e.GetPosition(_stage)); SetHover(At(_mouse)); _hoverTimer.Stop(); Wake(); }
+    }
+    protected override void OnDragLeave(DragEventArgs e) { _over = false; SetHover(null); Wake(); }
+    protected override void OnDrop(DragEventArgs e)
+    {
+        _over = false; SetHover(null); Wake();
+        if (e.Data.GetData(DataFormats.FileDrop) is string[] files) DropFiles(files, At(Along(e.GetPosition(_stage))));
+    }
+    private void DropFiles(string[] files, Slot? on)
+    {
+        bool pinnable = files.All(f => f.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase));
+        if (on?.App is { Exe: { } exe, IsProgram: true } && !pinnable) { Shell.Open(exe, string.Join(" ", files.Select(f => $"\"{f.TrimEnd('\\')}\""))); return; }
+        _app.SetPins(_app.Settings.Pins.Concat(files.Select(f => AppEntry.ExePrefix + f)).Distinct().ToList());
+    }
+
+    private void SetHover(Slot? x)
+    {
+        if (x == _hover) return;
+        _hover = x; _hoverTimer.Stop();
+        if (x == null) { _tip.Visibility = Visibility.Collapsed; return; }
+        _tipText.Text = x.Label; _tip.Visibility = _app.Settings.Labels ? Visibility.Visible : Visibility.Collapsed; _tip.UpdateLayout();
+        if (_app.Settings.Previews && x.App != null && _app.Tracker.Windows.Any(w => w.App == x.App)) { if (_app.Preview.IsShown) ShowPreview(); else _hoverTimer.Start(); }
+        else _app.Preview.DismissSoon();
+    }
+
+    /// <summary>Screen point just past an icon, where popups attach.</summary>
+    private (int X, int Y) Anchor(Slot x)
+    {
+        Native.GetWindowRect(_hwnd, out var r); double k = _mon.Scale, mid = x.X + x.W / 2, d = _edgeGap + Pad + DotRoom + _unit * (_saver ? 1 : _mag) + 10;
+        return _edge switch { "left" => (r.Left + (int)(d * k), r.Top + (int)(mid * k)), "right" => (r.Right - (int)(d * k), r.Top + (int)(mid * k)), _ => (r.Left + (int)(mid * k), r.Bottom - (int)(d * k)) };
+    }
+
+    private void ShowPreview()
+    {
+        if (_hover?.App == null || _menuOpen || _drag != null) return;
+        var wins = _app.Tracker.Windows.Where(w => w.App == _hover.App).ToList();
+        if (wins.Count == 0) return;
+        _tip.Visibility = Visibility.Collapsed;
+        var (x, y) = Anchor(_hover); _app.Preview.ShowFor(wins, x, y, _mon, _edge, _app.Settings.PreviewSize);
+    }
+
+    private void Click(Slot x)
+    {
+        _hoverTimer.Stop(); _app.Preview.Dismiss();
+        if (x.Kind == Kind.Launchpad) { _app.ToggleLaunchpad(_mon); return; }
+        if (x.Kind == Kind.Trash) { Shell.Open("shell:RecycleBinFolder"); return; }
+        if (x.Win != null) { _app.Restore(x.Win); return; }
+        if (x.App!.IsFolder) { OpenFolder(x); return; }
+        var wins = _app.Tracker.Windows.Where(w => w.App == x.App).ToList();
+        if (wins.Count == 0 || Keyboard.Modifiers == ModifierKeys.Shift) { if (!x.App.BuiltIn && _app.Settings.Bounce) { x.BounceAt = Stopwatch.GetTimestamp(); Wake(); } x.App.Launch(); return; }
+        int front = wins.FindIndex(w => w.Handle == Native.GetForegroundWindow());
+        if (front < 0) _app.Restore(wins.FirstOrDefault(w => !w.Minimized) ?? wins[0]);
+        else if (wins.Count == 1) wins[0].Minimize();
+        else _app.Restore(wins[(front + 1) % wins.Count]); // several windows: step through them
+    }
+
+    private void OpenFolder(Slot x)
+    {
+        string id = x.App!.Id, path = x.App.ShellPath, view = _app.Settings.FolderView.GetValueOrDefault(id, "grid"); var (ax, ay) = Anchor(x);
+        if (view == "open") { Shell.Open(path); return; }
+        var files = FolderWindow.Files(path, _app.Settings.FolderSort.GetValueOrDefault(id, view == "fan" ? "date" : "name"));
+        if (view == "fan" && !Side) new FanWindow(x.App, files, ax, ay, _mon).Show();
+        else if (view == "list")
+        {
+            var m = new ContextMenu(); foreach (var f in files.Take(30)) m.Items.Add(Ui.Item(f.Name, () => Shell.Open(f.FullName))); if (files.Count > 0) m.Items.Add(new Separator()); m.Items.Add(Ui.Item("Open in Explorer", () => Shell.Open(path)));
+            _menuOpen = true; m.Closed += (_, _) => { _menuOpen = false; Evaluate(); }; Ui.Open(this, m);
+        }
+        else new FolderWindow(x.App, files, ax, ay, _mon, _edge).Show();
+    }
+    /// <summary>A submenu where one of several choices is ticked.</summary>
+    private static MenuItem Choose(string title, (string Key, string Name)[] all, string now, Action<string> set) { var m = new MenuItem { Header = L.T(title) }; foreach (var (key, name) in all) m.Items.Add(Ui.Item(name, () => set(key), true, key == now)); return m; }
+
+    protected override void OnMouseRightButtonUp(MouseButtonEventArgs e)
+    {
+        double at = Along(e.GetPosition(_stage)); _hoverTimer.Stop(); _app.Preview.Dismiss(); var m = BuildMenu(At(at), SeparatorAt(at));
+        _menuOpen = true; m.Closed += (_, _) => { _menuOpen = false; Evaluate(); };
+        Ui.Open(this, m);
+    }
+
+    private ContextMenu BuildMenu(Slot? x, Slot? separator)
+    {
+        var m = new ContextMenu(); void Add(object o) => m.Items.Add(o);
+        if (x?.Win is { } one) { Add(Ui.Item("Open", () => _app.Restore(one))); Add(Ui.Item("Close", one.Close)); }
+        else if (x?.App is { } a)
+        {
+            var wins = _app.Tracker.Windows.Where(w => w.App == a).ToList();
+            foreach (var w in wins) { string t = w.Title; Add(Ui.Item(t.Length > 60 ? t[..57] + "…" : t, () => _app.Restore(w))); }
+            if (wins.Count > 0) Add(new Separator());
+            var recent = _app.Settings.RecentFiles && a.IsProgram ? Actions.Recent(a.Id.StartsWith(AppEntry.ExePrefix) ? a.Exe! : a.Id, 8) : new();
+            if (recent.Count > 0) { var sub = new MenuItem { Header = L.T("Recent files") }; foreach (var (n, p) in recent) sub.Items.Add(Ui.Item(n, () => Shell.Open(p))); Add(sub); }
+            Add(Ui.Item(wins.Count > 0 ? "Open new" : "Open", a.Launch));
+            if (a.IsProgram && Private(a.Exe) is { } flag) Add(Ui.Item("New private window", () => Shell.Open(a.Exe!, flag)));
+            if (a.IsFolder)
+            {
+                string view = _app.Settings.FolderView.GetValueOrDefault(a.Id, "grid");
+                Add(Choose("Show contents as", new[] { ("grid", "Grid"), ("fan", "Fan"), ("list", "List"), ("open", "Open directly") }, view, v => { _app.Settings.FolderView[a.Id] = v; _app.Settings.Save(); }));
+                Add(Choose("Sort by", new[] { ("name", "Name"), ("date", "Newest first"), ("size", "Largest first") }, _app.Settings.FolderSort.GetValueOrDefault(a.Id, view == "fan" ? "date" : "name"), v => { _app.Settings.FolderSort[a.Id] = v; _app.Settings.Save(); }));
+            }
+            if (a.IsProgram && a.Exe != null)
+            {
+                Add(Ui.Item("Run as administrator", () => Shell.Open(a.Exe, "", true)));
+                Add(Ui.Item("Show in Explorer", () => Shell.Open("explorer.exe", $"/select,\"{a.Exe}\"")));
+            }
+            Add(Ui.Item("Keep in dock", () => _app.TogglePin(a.Id), true, x.Pinned));
+            if (!x.Pinned) Add(Ui.Item("Never show this app here", () => { _app.Settings.HiddenApps.Add(a.Id); _app.Settings.Save(); _app.RebuildDocks(); }));
+            if (_app.Settings.Stage && _app.Settings.StageGroups.Any(g => g.Contains(a.Id))) Add(Ui.Item("Leave Stage Manager group", () => StageManager.Leave(_app, a.Id)));
+            if (a.IsProgram && _app.Settings.Minimize != "windows") Add(Ui.Item("Minimize without animation", () => { if (!_app.Settings.NoAnimation.Remove(a.Id)) _app.Settings.NoAnimation.Add(a.Id); _app.Settings.Save(); }, true, _app.Settings.NoAnimation.Contains(a.Id)));
+            Add(Ui.Item("Edit icon…", () => new IconWindow(_app, a).Show()));
+            if (wins.Count > 0)
+            {
+                Add(new Separator()); Add(Ui.Item(wins.Count > 1 ? "Minimize all" : "Minimize", () => wins.ForEach(w => w.Minimize())));
+                Add(Ui.Item(wins.Count > 1 ? L.T("Close {0} windows", wins.Count) : "Close", () => wins.ForEach(w => w.Close())));
+            }
+        }
+        else if (x?.Kind == Kind.Trash)
+        {
+            Add(Ui.Item("Open", () => Shell.Open("shell:RecycleBinFolder")));
+            Add(Ui.Item("Empty Recycle Bin…", () => { Native.SHEmptyRecycleBinW(IntPtr.Zero, null, 0); UpdateTrash(x); }, TrashCount() > 0)); // Windows asks to confirm
+        }
+        else
+        {
+            if (separator?.App is { } sep) Add(Ui.Item("Remove this separator", () => _app.TogglePin(sep.Id)));
+            var add = new MenuItem { Header = L.T("Add") };
+            add.Items.Add(Ui.Item("App or file…", () => { var d = new Microsoft.Win32.OpenFileDialog { Multiselect = true }; if (d.ShowDialog() == true) DropFiles(d.FileNames, null); }));
+            add.Items.Add(Ui.Item("Folder…", () => { var d = new Microsoft.Win32.OpenFolderDialog(); if (d.ShowDialog() == true) DropFiles(new[] { d.FolderName }, null); }));
+            add.Items.Add(Ui.Item("Command or link…", () => new CommandWindow(_app).Show()));
+            add.Items.Add(Ui.Item("Separator", () => _app.TogglePin("sep:" + Guid.NewGuid().ToString("N")[..8]))); add.Items.Add(new Separator());
+            foreach (var id in new[] { "calendar", "clock", "start", "tasks", "desktop" }) { string pin = "sys:" + id; add.Items.Add(Ui.Item(Actions.Names[id], () => _app.TogglePin(pin), true, _app.Settings.Pins.Contains(pin))); }
+            Add(add);
+            var mode = new MenuItem { Header = L.T("Dock behaviour") };
+            foreach (var (key, name) in SettingsWindow.DockModes) mode.Items.Add(Ui.Item(name, () => { _app.Settings.DockMode = key; _app.ApplySettings(); }, true, _app.Settings.DockMode == key));
+            Add(mode);
+            Add(Ui.Item("Lock icons", () => { _app.Settings.LockIcons ^= true; _app.Settings.Save(); }, true, _app.Settings.LockIcons));
+            Add(Ui.Item(_app.Settings.HideTaskbar ? "Show Windows taskbar" : "Hide Windows taskbar", () => Actions.Run("taskbar")));
+            Add(new Separator()); Add(Ui.Item("Settings…", _app.ShowSettings)); Add(Ui.Item("Quit Pier", _app.Shutdown));
+        }
+        return m;
+    }
+
+    private static string? Private(string? exe) => System.IO.Path.GetFileNameWithoutExtension(exe)?.ToLowerInvariant() switch { "chrome" or "brave" or "vivaldi" => "--incognito", "msedge" => "--inprivate", "firefox" => "-private-window", _ => null };
+
+    private static long TrashCount()
+    {
+        var i = new Native.SHQUERYRBINFO { Size = Marshal.SizeOf<Native.SHQUERYRBINFO>() };
+        return Native.SHQueryRecycleBinW(null, ref i) == 0 ? i.Items : 0;
+    }
+    private long _trash = -1;
+    private void UpdateTrash(Slot x)
+    {
+        long n = Math.Min(1, TrashCount());
+        if (n == _trash) return;
+        if (_trash >= 0) { Icons.Forget(Trash); LoadIcon(x, null); }
+        _trash = n;
+    }
+
+    /// <summary>For snapshots: pretend the pointer is over the dock at a fraction of its width.</summary>
+    internal void Pose(double at) { _over = true; _amount = 1; _mouse = _margin + at * (_width - 2 * _margin); LayoutIcons(); SetHover(At(_mouse)); _hoverTimer.Stop(); LayoutIcons(); }
+
+    public void ForgetBar() => _bar.Forget();
+    protected override void OnClosed(EventArgs e)
+    {
+        _pacer?.Stop();
+        _showTimer.Stop(); _shots?.Dispose(); _glass?.Dispose(); _app.Status.Minute -= CheckTime; _hoverTimer.Stop(); _hideTimer.Stop(); _bar.Release(); base.OnClosed(e);
+    }
+}
+
+/// <summary>Icons Pier draws itself.</summary>
+internal static class Drawn
+{
+    public static ImageSource For(string id) => id == "sys:calendar" ? Calendar() : id == "sys:clock" ? Clock() : id.StartsWith("cmd:") ? Tile("\uE756") : Tile(id switch { "sys:start" => "", "sys:tasks" => "\uE7C4", _ => "\uE7F4" });
+
+    private static ImageSource Draw(Action<DrawingContext> f) { var g = new DrawingGroup(); using (var dc = g.Open()) { dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, 100, 100)); f(dc); } g.Freeze(); var i = new DrawingImage(g); i.Freeze(); return i; }
+    private static FormattedText Text(string s, double size, Brush b, FontFamily f, FontWeight w) => new(s, System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface(f, FontStyles.Normal, w, FontStretches.Normal), size, b, 1);
+    private static void Centre(DrawingContext dc, FormattedText t, double y) => dc.DrawText(t, new Point(50 - t.Width / 2, y));
+
+    public static ImageSource Launchpad() => Draw(dc =>
+    {
+        dc.DrawRoundedRectangle(new LinearGradientBrush(Color.FromRgb(0x8E, 0x9A, 0xAB), Color.FromRgb(0x5A, 0x64, 0x74), 90), null, new Rect(5, 5, 90, 90), 20, 20);
+        string[] c = { "#FF5F57", "#FEBC2E", "#28C840", "#4C9BFF", "#B57BFF", "#FF7AB6", "#40D0C8", "#FF9F43", "#F2F2F2" };
+        for (int i = 0; i < 9; i++) dc.DrawRoundedRectangle(new SolidColorBrush((Color)ColorConverter.ConvertFromString(c[i])), null, new Rect(20 + i % 3 * 22, 20 + i / 3 * 22, 16, 16), 4, 4);
+    });
+    private static ImageSource Calendar() => Draw(dc =>
+    {
+        var font = new FontFamily("Segoe UI"); dc.DrawRoundedRectangle(Brushes.White, null, new Rect(5, 5, 90, 90), 20, 20);
+        Centre(dc, Text(DateTime.Now.ToString("MMM").ToUpper(), 19, new SolidColorBrush(Color.FromRgb(0xE5, 0x39, 0x35)), font, FontWeights.SemiBold), 10);
+        Centre(dc, Text(DateTime.Now.Day.ToString(), 50, new SolidColorBrush(Color.FromRgb(0x22, 0x24, 0x28)), font, FontWeights.Light), 24);
+    });
+    private static ImageSource Clock() => Draw(dc =>
+    {
+        dc.DrawRoundedRectangle(new SolidColorBrush(Color.FromRgb(0x2A, 0x2B, 0x2F)), null, new Rect(5, 5, 90, 90), 20, 20); dc.DrawEllipse(Brushes.White, null, new Point(50, 50), 39, 39);
+        void Hand(double turn, double from, double to, double w, Color c) { double a = turn * 2 * Math.PI; var d = new Vector(Math.Sin(a), -Math.Cos(a)); dc.DrawLine(new Pen(new SolidColorBrush(c), w) { StartLineCap = PenLineCap.Round, EndLineCap = PenLineCap.Round }, new Point(50, 50) + d * from, new Point(50, 50) + d * to); }
+        var ink = Color.FromRgb(0x22, 0x24, 0x28); for (int i = 0; i < 12; i++) Hand(i / 12.0, i % 3 == 0 ? 30 : 33, 35, i % 3 == 0 ? 3 : 1.6, ink);
+        var n = DateTime.Now; Hand((n.Hour % 12 + n.Minute / 60.0) / 12, 0, 20, 4.5, ink); Hand(n.Minute / 60.0, 0, 30, 3, ink); dc.DrawEllipse(new SolidColorBrush(Color.FromRgb(0xE5, 0x39, 0x35)), null, new Point(50, 50), 3, 3);
+    });
+
+    /// <summary>Gives an icon the same rounded-square outline as the others. Icons that already fill a square are only trimmed.</summary>
+    public static ImageSource OnTile(System.Windows.Media.Imaging.BitmapSource s, int px)
+    {
+        int w = s.PixelWidth, h = s.PixelHeight; if (w < 8 || h < 8 || s.Format.BitsPerPixel != 32) return s;
+        var b = new byte[w * h * 4]; s.CopyPixels(b, w * 4, 0); int l = w, t = h, r = -1, d = -1, solid = 0;
+        for (int y = 0; y < h; y++) for (int x = 0; x < w; x++) { if (b[(y * w + x) * 4 + 3] < 40) continue; solid++; if (x < l) l = x; if (x > r) r = x; if (y < t) t = y; if (y > d) d = y; }
+        if (r < 0) return s;
+        double bw = r - l + 1, bh = d - t + 1, fill = solid / (bw * bh); bool square = fill > 0.9 && bw / bh is > 0.93 and < 1.07;
+        var v = new DrawingVisual(); double m = px * 0.05, side = px - 2 * m; var tile = new Rect(m, m, side, side); double radius = side * 0.225;
+        RenderOptions.SetBitmapScalingMode(v, BitmapScalingMode.HighQuality);
+        using (var dc = v.RenderOpen())
+        {
+            var part = new System.Windows.Media.Imaging.CroppedBitmap(s, new Int32Rect(l, t, (int)bw, (int)bh));
+            dc.PushClip(new RectangleGeometry(tile, radius, radius)); dc.DrawRectangle((Brush)Application.Current.Resources["Tile"], null, tile);
+            double room = square ? side : side * 0.78, f = room / Math.Max(bw, bh), iw = bw * f, ih = bh * f; dc.DrawImage(part, new Rect(px / 2.0 - iw / 2, px / 2.0 - ih / 2, iw, ih));
+        }
+        return Render(v, px);
+    }
+    /// <summary>A very small copy, used for the blurred reflection.</summary>
+    public static ImageSource Soft(ImageSource s) { var v = new DrawingVisual(); RenderOptions.SetBitmapScalingMode(v, BitmapScalingMode.HighQuality); using (var dc = v.RenderOpen()) dc.DrawImage(s, new Rect(0, 0, 14, 14)); return Render(v, 14); }
+    private static ImageSource Render(Visual v, int px) { var o = new System.Windows.Media.Imaging.RenderTargetBitmap(px, px, 96, 96, PixelFormats.Pbgra32); o.Render(v); o.Freeze(); return o; }
+
+    private static ImageSource Tile(string glyph) => Draw(dc =>
+    {
+        dc.DrawRoundedRectangle(new LinearGradientBrush(Color.FromRgb(0x4C, 0x9B, 0xFF), Color.FromRgb(0x1F, 0x5F, 0xD0), 90), null, new Rect(5, 5, 90, 90), 20, 20);
+        if (glyph.Length == 0) { for (int i = 0; i < 4; i++) dc.DrawRectangle(Brushes.White, null, new Rect(28 + i % 2 * 23, 28 + i / 2 * 23, 21, 21)); return; }
+        var t = Text(glyph, 48, Brushes.White, Ui.Glyphs, FontWeights.Normal); Centre(dc, t, 50 - t.Height / 2);
+    });
+}

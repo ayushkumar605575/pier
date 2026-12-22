@@ -1,0 +1,32 @@
+<Project Sdk="Microsoft.NET.Sdk">
+  <PropertyGroup>
+    <OutputType>WinExe</OutputType>
+    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <UseWPF>true</UseWPF>
+    <Nullable>enable</Nullable>
+    <ImplicitUsings>disable</ImplicitUsings>
+    <ApplicationManifest>app.manifest</ApplicationManifest>
+    <AllowUnsafeBlocks>false</AllowUnsafeBlocks>
+    <ConcurrentGarbageCollection>false</ConcurrentGarbageCollection>
+    <TieredPGO>false</TieredPGO>
+    <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
+    <PublishReadyToRun Condition="'$(RuntimeIdentifier)' != ''">true</PublishReadyToRun>
+    <SelfContained>false</SelfContained>
+    <Version>0.3.0</Version>
+    <PathMap>$(MSBuildProjectDirectory)=Pier</PathMap>
+    <ApplicationIcon>pier.ico</ApplicationIcon>
+    <Product>Pier</Product>
+  </PropertyGroup>
+  <ItemGroup>
+    <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="7" />
+  </ItemGroup>
+  <ItemGroup>
+    <ProjectReference Include="..\Pier.PrivacyCheck\Pier.PrivacyCheck.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishDir" />
+  </ItemGroup>
+  <Target Name="DropChecker" AfterTargets="Publish"><Delete Files="$(PublishDir)Pier.PrivacyCheck.exe;$(PublishDir)Pier.PrivacyCheck.deps.json;$(PublishDir)Pier.PrivacyCheck.runtimeconfig.json" /></Target>
+  <!-- The build fails if the app references anything outside its privacy rules. -->
+  <Target Name="PrivacyCheck" AfterTargets="Build">
+    <Exec Command="&quot;$(NetCoreRoot)dotnet&quot; &quot;$(MSBuildProjectDirectory)\..\Pier.PrivacyCheck\bin\$(Configuration)\net8.0\Pier.PrivacyCheck.dll&quot; &quot;$(TargetPath)&quot;" />
+  </Target>
+  <ItemGroup><None Include="lang\*.json" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
+</Project>

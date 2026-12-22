@@ -1,0 +1,268 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Windows;
+using System.Windows.Controls;
+using System.Windows.Controls.Primitives;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Shapes;
+
+namespace Pier;
+
+/// <summary>Full-screen app grid. Only the visible page has icons loaded, and closing it frees everything.</summary>
+public sealed class LaunchpadWindow : Window
+{
+    private readonly int Cols, Rows; private readonly double IconDip;
+    private readonly App _app; private readonly Native.MonitorInfo _mon;
+    private readonly StackPanel _list = new() { Width = 660 }; private readonly ScrollViewer _results; private List<Found> _found = new(); private readonly List<Border> _rows = new();
+    private FileNames? _files; private readonly System.Threading.CancellationTokenSource _stop = new(); private bool _reading;
+    private readonly TextBox _search; private readonly UniformGrid _grid = new();
+    private readonly StackPanel _dots = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
+    private readonly Grid _root = new(); private readonly Image _ghost = new() { IsHitTestVisible = false, Opacity = 0.8, Visibility = Visibility.Collapsed };
+    private List<object> _items = new(); private int _page, _selected; private bool _closing, _busy; private int _wheel;
+    private Point? _from; private bool _swiping, _turned, _finger; private long _wheelAt; private readonly TranslateTransform _slide = new();
+    private Border? _overlay; private AppEntry? _press; private Point _pressAt; private bool _dragging;
+
+    internal LaunchpadWindow(App app, Native.MonitorInfo mon)
+    {
+        _app = app; _mon = mon; IconDip = app.Settings.LaunchpadIcon;
+        Cols = Math.Clamp((int)((mon.Bounds.Width / mon.Scale - 120) / (IconDip + 100)), 4, 12); Rows = Math.Clamp((int)((mon.Bounds.Height / mon.Scale - 160) / (IconDip + 66)), 3, 8);
+        _grid.RenderTransform = _slide; _grid.Columns = Cols; _grid.Rows = Rows; _ghost.Width = _ghost.Height = IconDip;
+        Title = "Launchpad"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; Topmost = true; UseLayoutRounding = true; Background = new SolidColorBrush(Color.FromRgb(0x20, 0x24, 0x2C));
+        if (Wallpaper() is { } wall) _root.Children.Add(new Image { Source = wall, Stretch = Stretch.UniformToFill });
+        _root.Children.Add(new Rectangle { Fill = new SolidColorBrush(Color.FromArgb(0x78, 0x10, 0x12, 0x18)) });
+        _search = new TextBox { Width = 420, FontSize = 16, Padding = new Thickness(8, 5, 8, 5), Foreground = Brushes.White, CaretBrush = Brushes.White, Background = new SolidColorBrush(Color.FromArgb(0x38, 255, 255, 255)), BorderThickness = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 44, 0, 16) };
+        System.Windows.Automation.AutomationProperties.SetName(_search, "Search apps");
+        _search.TextChanged += (_, _) => { _page = _selected = 0; Filter(); };
+        var hint = new TextBlock { Text = L.T("Search"), FontSize = 15, Foreground = Brushes.White, Opacity = 0.65, IsHitTestVisible = false, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 28, 0, 0) };
+        _search.TextChanged += (_, _) => hint.Visibility = _search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+        var panel = new DockPanel { Margin = new Thickness(60, 0, 60, 40) }; var head = new Grid { Children = { _search, hint } };
+        DockPanel.SetDock(head, Dock.Top); DockPanel.SetDock(_dots, Dock.Bottom);
+        panel.Children.Add(head); panel.Children.Add(_dots); _results = new ScrollViewer { Content = _list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Visibility = Visibility.Collapsed, Focusable = false }; panel.Children.Add(new Grid { Children = { _grid, _results } });
+        _root.Children.Add(panel); var top = new Canvas { IsHitTestVisible = false }; top.Children.Add(_ghost); _root.Children.Add(top); Panel.SetZIndex(top, 10);
+        Content = _root;
+        var h = Ui.Handle(this); Native.MakeOverlay(h, false);
+        Native.SetWindowPos(h, Native.HWND_TOPMOST, mon.Bounds.Left, mon.Bounds.Top, mon.Bounds.Width, mon.Bounds.Height, 0);
+        System.Windows.Interop.HwndSource.FromHwnd(h)!.AddHook((IntPtr _, int m, IntPtr w, IntPtr _, ref bool done) => { if (m == 0x20E) { done = true; Scroll(-(short)((long)w >> 16)); } return IntPtr.Zero; }); // sideways swipe on a touchpad
+        Loaded += (_, _) => { Activate(); _search.Focus(); };
+        Deactivated += (_, _) => { if (!_busy) Finish(); };
+        MouseLeftButtonUp += (_, _) => { if (!_dragging && _press == null) { if (_overlay != null) CloseFolder(); else Finish(); } };
+        Filter();
+    }
+
+    /// <summary>A tiny decode of the wallpaper, stretched: looks blurred and costs a few KB.</summary>
+    private static ImageSource? Wallpaper()
+    {
+        try
+        {
+            using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop");
+            if (k?.GetValue("WallPaper") is not string f || !File.Exists(f)) return null;
+            var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelWidth = 40; b.UriSource = new Uri(f); b.EndInit(); b.Freeze();
+            return b;
+        }
+        catch (Exception e) when (e is IOException or NotSupportedException or UnauthorizedAccessException or ArgumentException or UriFormatException or System.Runtime.InteropServices.COMException) { return null; }
+    }
+
+    public void Finish() { if (_closing) return; _closing = true; _app.Settings.Save(); Close(); }
+
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e) { _closing = true; _stop.Cancel(); base.OnClosing(e); } // losing focus while closing must not close twice
+
+    // ---- grid ----------------------------------------------------------------------------------------------
+
+    private void Filter()
+    {
+        string q = _search.Text.Trim(); var folders = _app.Settings.Folders;
+        bool searching = q.Length > 0; _results.Visibility = searching ? Visibility.Visible : Visibility.Collapsed; _grid.Visibility = _dots.Visibility = searching ? Visibility.Collapsed : Visibility.Visible;
+        if (searching) { ReadFiles(); Results(q); return; }
+        _found = new(); _list.Children.Clear(); _rows.Clear();
+        {
+            var filed = folders.SelectMany(f => f.Apps).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            _items = folders.Cast<object>().Concat(Catalog.Apps.Where(a => !filed.Contains(a.Id) && !_app.Settings.LaunchpadHidden.Contains(a.Id))).ToList();
+        }
+        Draw();
+    }
+
+    /// <summary>File names are read once, on another thread, when the first search starts.</summary>
+    private async void ReadFiles()
+    {
+        if (_reading || !_app.Settings.SearchFiles) return; _reading = true; var stop = _stop.Token; var files = await System.Threading.Tasks.Task.Run(() => FileNames.Read(stop)); if (_closing) return;
+        _files = files; if (_search.Text.Trim().Length > 0) Results(_search.Text.Trim());
+    }
+    private void Results(string q)
+    {
+        _found = Search.Run(_app, q, _files); _selected = Math.Clamp(_selected, 0, Math.Max(0, _found.Count - 1)); _list.Children.Clear(); _rows.Clear(); string section = "";
+        TextBlock Line(string t, double size, double strength) => new() { Text = t, Foreground = Brushes.White, FontSize = size, Opacity = strength, TextTrimming = TextTrimming.CharacterEllipsis };
+        foreach (var f in _found)
+        {
+            if (f.Section != section) { section = f.Section; var head = Line(L.T(section), 12, 0.65); head.Margin = new Thickness(12, _rows.Count == 0 ? 0 : 12, 0, 4); _list.Children.Add(head); }
+            bool sum = f.Section == "Calculator"; FrameworkElement pic;
+            if (f.App != null || f.Path != null) { var im = new Image { Width = 32, Height = 32 }; if (f.App != null) Load(im, f.App, 32); else LoadFile(im, f.Path!); pic = im; } else pic = new TextBlock { Text = f.Glyph, FontFamily = Ui.Glyphs, FontSize = 20, Width = 32, Foreground = Brushes.White, TextAlignment = TextAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+            pic.Margin = new Thickness(0, 0, 14, 0); var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { Line((sum ? "= " : "") + f.Title, sum ? 24 : 14.5, 1) } }; if (f.Detail.Length > 0 && !sum) text.Children.Add(Line(f.Detail, 11.5, 0.6));
+            var row = new DockPanel(); DockPanel.SetDock(pic, Dock.Left); row.Children.Add(pic); row.Children.Add(text);
+            var box = new Border { Child = row, Padding = new Thickness(12, 7, 12, 7), CornerRadius = new CornerRadius(10), Background = Brushes.Transparent }; System.Windows.Automation.AutomationProperties.SetName(box, f.Title); int i = _rows.Count;
+            box.MouseMove += (_, _) => { if (_selected != i) { _selected = i; Mark(false); } }; box.MouseLeftButtonUp += (_, e) => { e.Handled = true; Choose(i, false); };
+            if (f.App != null && f.Section == "Apps") box.MouseRightButtonUp += (_, e) => { e.Handled = true; Menu(f.App, null); };
+            _rows.Add(box); _list.Children.Add(box);
+        }
+        if (_found.Count == 0) { var none = Line(L.T(_reading && _files == null && _app.Settings.SearchFiles ? "Searching…" : "Nothing found"), 14, 0.7); none.TextAlignment = TextAlignment.Center; none.Margin = new Thickness(0, 30, 0, 0); _list.Children.Add(none); }
+        Mark(true);
+    }
+    private void Mark(bool scroll) { for (int i = 0; i < _rows.Count; i++) _rows[i].Background = i == _selected ? new SolidColorBrush(Color.FromArgb(0x38, 255, 255, 255)) : Brushes.Transparent; if (scroll && _selected < _rows.Count) { if (_selected == 0) _results.ScrollToTop(); else _rows[_selected].BringIntoView(); } }
+    private void Choose(int i, bool folder)
+    {
+        if (i >= _found.Count) return; var f = _found[i];
+        if (f.Run == null) { _search.Text = f.Title.Split(' ')[0]; _search.SelectAll(); return; } // a result goes into the box, ready to continue with or copy
+        Finish(); if (folder && f.Path != null) Shell.Open("explorer.exe", $"/select,\"{f.Path}\""); else f.Run();
+    }
+    private async void LoadFile(Image im, string path) { var s = await Icons.GetAsync(path, "", (int)Math.Ceiling(32 * _mon.Scale)); if (!_closing) im.Source = s; }
+
+    private int Pages => Math.Max(1, (_items.Count + Cols * Rows - 1) / (Cols * Rows));
+    private void Draw()
+    {
+        _page = Math.Clamp(_page, 0, Pages - 1); _grid.Children.Clear(); _dots.Children.Clear();
+        int i = _page * Cols * Rows;
+        foreach (var it in _items.Skip(i).Take(Cols * Rows)) _grid.Children.Add(Tile(it, false));
+        for (int p = 0; p < Pages && Pages > 1; p++)
+        {
+            int n = p; var d = new Border { Padding = new Thickness(6), Background = Brushes.Transparent, Child = new Ellipse { Width = 8, Height = 8, Fill = Brushes.White, Opacity = p == _page ? 1 : 0.4 } };
+            d.MouseLeftButtonUp += (_, e) => { e.Handled = true; Turn(n - _page); }; _dots.Children.Add(d);
+        }
+    }
+
+    private FrameworkElement Tile(object item, bool selected, AppFolder? inside = null)
+    {
+        FrameworkElement pic; string name;
+        if (item is AppFolder f)
+        {
+            name = f.Name; var mini = new UniformGrid { Columns = 3, Rows = 3, Margin = new Thickness(7) };
+            foreach (var id in f.Apps.Take(9)) if (Catalog.Find(id) is { } a) { var im = new Image { Margin = new Thickness(1.5) }; Load(im, a, 18); mini.Children.Add(im); }
+            pic = new Border { Width = IconDip, Height = IconDip, CornerRadius = new CornerRadius(16), Background = new SolidColorBrush(Color.FromArgb(0x40, 255, 255, 255)), Child = mini };
+        }
+        else { var a = (AppEntry)item; name = a.Name; var im = new Image { Width = IconDip, Height = IconDip }; Load(im, a, IconDip); pic = im; }
+        var label = new TextBlock { Text = name, Foreground = Brushes.White, FontSize = 12.5, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 120, Margin = new Thickness(0, 7, 0, 0) };
+        var t = new Border { Tag = item, Background = selected ? new SolidColorBrush(Color.FromArgb(0x38, 255, 255, 255)) : Brushes.Transparent, CornerRadius = new CornerRadius(12), Padding = new Thickness(8), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Child = new StackPanel { Children = { pic, label } } };
+        t.MouseLeftButtonDown += (_, e) => { _press = item as AppEntry; _pressAt = e.GetPosition(_root); if (_press != null) t.CaptureMouse(); };
+        t.MouseMove += (_, e) =>
+        {
+            if (_press == null || inside != null || _swiping || _finger || _search.Text.Length > 0 || e.LeftButton != MouseButtonState.Pressed) return;
+            var p = e.GetPosition(_root);
+            if (!_dragging && (p - _pressAt).Length < 8) return;
+            if (!_dragging) { _dragging = true; _ghost.Source = (pic as Image)?.Source; _ghost.Visibility = Visibility.Visible; t.Opacity = 0.3; }
+            Canvas.SetLeft(_ghost, p.X - IconDip / 2); Canvas.SetTop(_ghost, p.Y - IconDip / 2);
+        };
+        t.MouseLeftButtonUp += (_, e) =>
+        {
+            e.Handled = true; var app = _press; bool drag = _dragging; _press = null; _dragging = false; t.ReleaseMouseCapture(); _ghost.Visibility = Visibility.Collapsed; t.Opacity = 1;
+            if (drag) { if (app != null) DropOn(app, TargetAt(e.GetPosition(_root))); }
+            else if (item is AppFolder folder) OpenFolder(folder);
+            else Run((AppEntry)item);
+        };
+        t.MouseRightButtonUp += (_, e) => { e.Handled = true; Menu(item, inside); };
+        return t;
+    }
+
+    private async void Load(Image im, AppEntry a, double dip) { var s = await Icons.GetAsync(a.ShellPath, a.Name, (int)Math.Ceiling(dip * _mon.Scale)); if (!_closing) im.Source = s; }
+    private void Run(AppEntry a) { Finish(); a.Launch(); }
+
+    private object? TargetAt(Point p)
+    {
+        for (var v = _root.InputHitTest(p) as DependencyObject; v != null; v = VisualTreeHelper.GetParent(v)) if (v is Border { Tag: not null } b) return b.Tag;
+        return null;
+    }
+    private void DropOn(AppEntry app, object? target)
+    {
+        if (target is AppFolder f) f.Apps.Add(app.Id);
+        else if (target is AppEntry other && other != app) _app.Settings.Folders.Add(new AppFolder { Apps = { other.Id, app.Id } });
+        else return;
+        _app.Settings.Save(); Filter();
+    }
+    private void Menu(object item, AppFolder? inside)
+    {
+        var m = new ContextMenu(); _busy = true; m.Closed += (_, _) => _busy = false;
+        if (item is AppEntry a)
+        {
+            m.Items.Add(Ui.Item("Open", () => Run(a))); m.Items.Add(Ui.Item("Keep in dock", () => _app.TogglePin(a.Id), true, _app.Settings.Pins.Contains(a.Id)));
+            if (a.Exe != null) m.Items.Add(Ui.Item("Run as administrator", () => { Finish(); Shell.Open(a.Exe, "", true); }));
+            if (inside == null) m.Items.Add(Ui.Item("Hide from Launchpad (search still finds it)", () => { _app.Settings.LaunchpadHidden.Add(a.Id); _app.Settings.Save(); Filter(); }));
+            if (inside != null) m.Items.Add(Ui.Item("Remove from folder", () => { inside.Apps.Remove(a.Id); if (inside.Apps.Count == 0) { _app.Settings.Folders.Remove(inside); CloseFolder(); } else OpenFolder(inside); _app.Settings.Save(); Filter(); }));
+        }
+        else if (item is AppFolder f) { m.Items.Add(Ui.Item("Open", () => OpenFolder(f))); m.Items.Add(Ui.Item("Ungroup", () => { _app.Settings.Folders.Remove(f); _app.Settings.Save(); Filter(); })); }
+        m.IsOpen = true;
+    }
+
+    // ---- folders -------------------------------------------------------------------------------------------
+
+    private void OpenFolder(AppFolder f)
+    {
+        CloseFolder();
+        var name = new TextBox { Text = f.Name, FontSize = 20, Foreground = Brushes.White, CaretBrush = Brushes.White, Background = Brushes.Transparent, BorderThickness = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 14) };
+        name.TextChanged += (_, _) => f.Name = name.Text.Trim().Length > 0 ? name.Text.Trim() : "Folder";
+        var wrap = new WrapPanel { Width = 5 * 140 }; foreach (var id in f.Apps) if (Catalog.Find(id) is { } a) { var t = Tile(a, false, f); t.Width = 136; t.Margin = new Thickness(2, 6, 2, 6); wrap.Children.Add(t); }
+        var box = new StackPanel { Children = { name, new ScrollViewer { MaxHeight = 460, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = wrap } } };
+        _overlay = new Border { Child = box, Padding = new Thickness(24), CornerRadius = new CornerRadius(26), Background = new SolidColorBrush(Color.FromArgb(0xF0, 0x3A, 0x40, 0x4C)), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        _overlay.MouseLeftButtonUp += (_, e) => e.Handled = true;
+        _root.Children.Add(_overlay);
+    }
+    private void CloseFolder() { if (_overlay == null) return; _root.Children.Remove(_overlay); _overlay = null; _app.Settings.Save(); Filter(); _search.Focus(); }
+
+    // ---- keyboard and wheel (only while this window is open and focused) ------------------------------------
+
+    protected override void OnPreviewKeyDown(KeyEventArgs e)
+    {
+        switch (e.Key)
+        {
+            case Key.Escape: if (_overlay != null) CloseFolder(); else if (_search.Text.Length > 0) _search.Text = ""; else Finish(); break;
+            case Key.Enter when _overlay == null && _rows.Count > 0: Choose(_selected, Keyboard.Modifiers == ModifierKeys.Control); break; // Ctrl+Enter shows a file in its folder
+            case Key.PageDown or Key.PageUp when _rows.Count == 0: Turn(e.Key == Key.PageDown ? 1 : -1); break;
+            case Key.Down or Key.Up when _overlay == null && _rows.Count > 0: _selected = Math.Clamp(_selected + (e.Key == Key.Down ? 1 : -1), 0, _rows.Count - 1); Mark(true); break;
+            default: base.OnPreviewKeyDown(e); return;
+        }
+        e.Handled = true;
+    }
+    protected override void OnMouseWheel(MouseWheelEventArgs e)
+    {
+        if (_overlay != null || _search.Text.Trim().Length > 0) return;
+        if (Keyboard.Modifiers == ModifierKeys.Control) { _wheel += e.Delta; if (_wheel >= 120) Finish(); return; } // two fingers spreading on a touchpad
+        Scroll(e.Delta);
+    }
+
+    // ---- swiping: a finger or pen anywhere, the mouse on empty space, or two fingers on a touchpad ----------
+
+    /// <summary>A mouse wheel turns one page per notch; a touchpad sends many small steps, and one swipe turns one page.</summary>
+    private void Scroll(int delta)
+    {
+        if (_overlay != null || _rows.Count > 0) return; long now = Environment.TickCount64; if (now - _wheelAt > 180) { _wheel = 0; _turned = false; } _wheelAt = now;
+        bool notch = delta % 120 == 0; _wheel += delta; if (Math.Abs(_wheel) < 120 || (_turned && !notch)) return; int by = _wheel < 0 ? 1 : -1; _wheel = 0; _turned = true; Turn(by);
+    }
+    private void Turn(int by)
+    {
+        int to = Math.Clamp(_page + by, 0, Pages - 1); double from = _slide.X, wide = Math.Max(400, _grid.ActualWidth); if (to != _page) { by = to - _page; _page = to; _selected = 0; Draw(); from += Math.Sign(by) * wide * 0.55; }
+        Slide(from);
+    }
+    private void Slide(double from)
+    {
+        var ease = new System.Windows.Media.Animation.CubicEase(); var time = TimeSpan.FromMilliseconds(260); _slide.BeginAnimation(TranslateTransform.XProperty, new System.Windows.Media.Animation.DoubleAnimation(from, 0, time) { EasingFunction = ease, FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop }); _slide.X = 0;
+        if (Math.Abs(from) > 200) _grid.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0.2, 1, time) { FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop });
+    }
+    protected override void OnPreviewMouseLeftButtonDown(MouseButtonEventArgs e)
+    {
+        _swiping = false; _finger = Ui.ByTouch(e); _from = _overlay == null && _rows.Count == 0 && Pages > 1 && !_search.IsMouseOver && (_finger || TargetAt(e.GetPosition(_root)) == null) ? e.GetPosition(_root) : null; base.OnPreviewMouseLeftButtonDown(e);
+    }
+    protected override void OnPreviewMouseMove(MouseEventArgs e)
+    {
+        if (_from is { } f && e.LeftButton == MouseButtonState.Pressed)
+        {
+            var d = e.GetPosition(_root) - f; if (!_swiping && Math.Abs(d.X) > 14 && Math.Abs(d.X) > Math.Abs(d.Y)) { _swiping = true; _press = null; _slide.BeginAnimation(TranslateTransform.XProperty, null); }
+            if (_swiping) { bool end = d.X > 0 ? _page == 0 : _page == Pages - 1; _slide.X = end ? d.X * 0.25 : d.X; e.Handled = true; }
+        }
+        base.OnPreviewMouseMove(e);
+    }
+    protected override void OnPreviewMouseLeftButtonUp(MouseButtonEventArgs e)
+    {
+        if (_swiping && _from is { } f) { double dx = e.GetPosition(_root).X - f.X; _swiping = false; _from = null; _press = null; Mouse.Capture(null); e.Handled = true; Turn(Math.Abs(dx) < 70 ? 0 : dx < 0 ? 1 : -1); return; }
+        _from = null; base.OnPreviewMouseLeftButtonUp(e);
+    }
+}
