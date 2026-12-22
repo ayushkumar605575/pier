@@ -64,10 +64,11 @@ public sealed class App : Application
             else if (m == shell && (long)w is (4 or 0x8004)) Dispatcher.BeginInvoke(Tracker.UpdateForeground); // another window became active; the ordinary event for this doesn't always come
             else if (m == shell && (long)w == 0x8006 && Tracker.Windows.FirstOrDefault(x => x.Handle == l) is { } win && Tracker.ActiveApp != win.App) _docks.ForEach(d => d.Bounce(win.App));
             else if (m == 0x219 && (long)w is 0x8000 or 0x8004 && l != IntPtr.Zero && System.Runtime.InteropServices.Marshal.ReadInt32(l, 4) == 2) DiskChanged((long)w == 0x8000, System.Runtime.InteropServices.Marshal.ReadInt32(l, 12)); // a disk came or went
+            else if (m == 0x218 && (long)w == 0x8013 && System.Runtime.InteropServices.Marshal.PtrToStructure<Guid>(l) == BrightnessSetting) { int percent = System.Runtime.InteropServices.Marshal.ReadInt32(l, 20); Dispatcher.BeginInvoke(() => BrightnessChanged(percent)); }
             else if (m == 0x312 && _keys.TryGetValue((int)w, out var action)) Dispatcher.BeginInvoke(() => Actions.Run(action));
             return IntPtr.Zero;
         });
-        Native.RegisterShellHookWindow(_listener.Handle);
+        Native.RegisterShellHookWindow(_listener.Handle); var bright = BrightnessSetting; Native.RegisterPowerSettingNotification(_listener.Handle, ref bright, 0);
         Build(); DayWallpaper.Update(Settings); Profiles.Follow(this, Native.Monitors().Count);
         Status.Minute += () => { if (Settings.WallpaperFolder.Length > 0) DayWallpaper.Update(Settings); };
         Tracker.Minimizing += h => { if (Animated && !Settings.Stage && Environment.TickCount64 > _quietUntil && Tracker.Windows.FirstOrDefault(w => w.Handle == h) is { } w && !Settings.NoAnimation.Contains(w.App.Id)) Animate(w, false, null); };
@@ -83,6 +84,14 @@ public sealed class App : Application
         if (Settings.FirstRun && _snapshot == null && _bench == null) ShowWelcome();
         if (_snapshot != null) await Snapshot(_snapshot);
         if (_bench != null) await Bench(_bench);
+    }
+
+    private static readonly Guid BrightnessSetting = new("aded5e82-b909-4619-9949-f5d71dac0bcb"); private int _percent = -1; private bool _charging;
+    /// <summary>Shows the brightness when it changes, in place of Windows' pop-up. Windows also reports it once at the start, and when the charger comes or goes.</summary>
+    private void BrightnessChanged(int percent)
+    {
+        bool charging = Power.Read().Charging, show = _percent >= 0 && percent != _percent && charging == _charging; _percent = percent; _charging = charging;
+        if (show && Settings.Popups && !_fullscreen && !_bars.Any(b => b.PopupOpen)) Osd.Level("\uE706", percent / 100.0);
     }
 
     /// <summary>Returns memory used by startup or Launchpad to Windows, once, when the app is quiet again.</summary>

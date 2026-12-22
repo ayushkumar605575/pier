@@ -153,6 +153,8 @@ internal static class Native
     // Local adapter byte counters, for the network speed display. Reads statistics; opens no connection.
     [DllImport("iphlpapi", ExactSpelling = true)] public static extern int GetIfTable2(out IntPtr table);
     [DllImport("iphlpapi", ExactSpelling = true)] public static extern void FreeMibTable(IntPtr table);
+    // Asks Windows to tell Pier when the screen's brightness changes.
+    [DllImport("user32", ExactSpelling = true)] public static extern IntPtr RegisterPowerSettingNotification(IntPtr h, ref Guid setting, int flags);
     // Laptop screen brightness only (\\.\LCD).
     [DllImport("kernel32", ExactSpelling = true, CharSet = CharSet.Unicode)] public static extern IntPtr CreateFileW(string name, uint access, uint share, IntPtr sec, uint how, uint flags, IntPtr template);
     [DllImport("kernel32", ExactSpelling = true)] public static extern bool DeviceIoControl(IntPtr h, uint code, byte[]? input, int inSize, byte[]? output, int outSize, out int got, IntPtr overlapped);
