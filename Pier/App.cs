@@ -79,6 +79,7 @@ public sealed class App : Application
         Tracker.Changed += () => { _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); };
         Tracker.MinimizedChanged += () => { _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); }; // a window that took a moment to come back
         Tracker.ForegroundChanged += () => { Remember(); _docks.ForEach(d => d.Alert(Tracker.ActiveApp?.Id, false)); if (Settings.Stage && Settings.StageDesktop && Native.Class(Tracker.Foreground) is "Progman" or "WorkerW") _stages.ForEach(s => s.Clear()); Taskbar.Rehide(); _bars.ForEach(b => b.OnActive()); Visibility(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
+        Tracker.Raised += CornersOnTop; // a taskbar that was clicked, for example
         SystemEvents.DisplaySettingsChanged += OnDisplay; SystemEvents.UserPreferenceChanged += OnPreference;
         Trim();
         if (Settings.FirstRun && _snapshot == null && _bench == null) ShowWelcome();
@@ -111,9 +112,9 @@ public sealed class App : Application
         if (Settings.HideTaskbar) Taskbar.Hide(Settings); else Taskbar.Restore(Settings);
         foreach (var m in Native.Monitors().Where(m => m.Primary || Settings.AllMonitors))
         {
-            if (Settings.TopBar) { var b = new TopBarWindow(this, m); _bars.Add(b); b.Show(); b.Place(); }
+            if (Settings.TopBar) { var b = new TopBarWindow(this, m); _bars.Add(b); b.Show(); b.Place(); KeepUnderCorners(b); }
             if (Settings.Stage) { var s = new StageManager(this, m); s.Adopt(aside); _stages.Add(s); }
-            var d = new DockWindow(this, m); _docks.Add(d); d.Show(); d.Place();
+            var d = new DockWindow(this, m); _docks.Add(d); d.Show(); d.Place(); KeepUnderCorners(d);
             foreach (var (corner, action) in Settings.Corners) if (Actions.Names.ContainsKey(action)) { var c = new HotCorner(m, corner, action); _extras.Add(c); c.Show(); }
             if (Settings.ScreenRadius >= 2) for (int i = 0; i < 4; i++) { var c = new RoundCorner(m, i % 2 == 0, i < 2, Settings.ScreenRadius); _extras.Add(c); c.Show(); }
         }
@@ -175,6 +176,20 @@ public sealed class App : Application
     public void RebuildDocks() => _docks.ForEach(d => d.Rebuild());
     public void ResetDocks() => _docks.ForEach(d => d.Reset());
     public void Replace(Settings s, string? profile = null) { bool open = profile != null && _settingsWindow != null; if (open) _settingsWindow!.Close(); s.Profile = profile ?? Settings.Profile; s.SavedDocking = Settings.SavedDocking; s.SavedTaskbarState = Settings.SavedTaskbarState; s.SavedMinAnimate = Settings.SavedMinAnimate; s.SavedWallpaper = Settings.SavedWallpaper; Settings = s; ApplySettings(); if (open) { ShowSettings(); _settingsWindow!.Open("Profiles"); } }
+    private bool _raising;
+    /// <summary>Puts the rounded and the hot corners back on top. A window that was clicked or placed since then would cover them.</summary>
+    private void CornersOnTop()
+    {
+        if (_raising || _extras.Count == 0) return; _raising = true;
+        Dispatcher.BeginInvoke(DispatcherPriority.Render, () => { _raising = false; foreach (var x in _extras) Native.SetWindowPos(Ui.Handle(x), Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOACTIVATE | Native.SWP_NOMOVE | Native.SWP_NOSIZE); });
+    }
+    /// <summary>Windows' events leave out Pier's own windows, so the bar and the dock tell when they moved up.</summary>
+    private void KeepUnderCorners(Window w) => System.Windows.Interop.HwndSource.FromHwnd(Ui.Handle(w))?.AddHook((IntPtr h, int m, IntPtr p, IntPtr l, ref bool _) =>
+    {
+        if (m == 0x47 && (System.Runtime.InteropServices.Marshal.ReadInt32(l, 32) & 4) == 0) CornersOnTop(); // position changed, stacking order included
+        return IntPtr.Zero;
+    });
+
     public void ShowWelcome() { var w = new WelcomeWindow(this); w.Show(); w.Activate(); }
 
     /// <summary>Steps aside for a full-screen app, on that app's monitor only.</summary>
