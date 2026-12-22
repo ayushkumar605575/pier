@@ -2,12 +2,26 @@
 
 A macOS-style dock, top bar and app launcher for Windows 10/11. It never connects to the internet.
 
+![The dock, top bar and two open windows](screenshots/desktop.png)
+
+**Stage Manager** keeps one app in front and the others at the side as live pictures.
+
+![Stage Manager with three apps at the side](screenshots/stage-manager.png)
+
+| Launchpad | Settings |
+|---|---|
+| ![Launchpad showing installed apps](screenshots/launchpad.png) | ![The Dock page in Settings](screenshots/settings.png) |
+
+## Install
+
 Two installers on the [Releases page](https://github.com/ayushkumar605575/pier/releases/latest), for Windows 10 (2004 or later) and 11, 64-bit:
 
 - `Pier-Setup-Standalone.exe` (77 MB) includes everything. Choose this one if unsure.
 - `Pier-Setup.exe` (7 MB) needs Microsoft's free .NET 8 Desktop Runtime (x64).
 
 They are not code-signed yet, so Windows may warn about an unknown publisher; `SHA256SUMS.txt` lets you check a download.
+
+## Good to know
 
 Right-click an empty part of the dock for Settings or Quit.
 
