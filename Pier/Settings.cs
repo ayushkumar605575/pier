@@ -79,6 +79,9 @@ public sealed class Settings
     public string WallpaperFolder { get; set; } = "";
     public bool TopBarAutoHide { get; set; }
     public bool ShowNetSpeed { get; set; }
+    public bool ShowFocus { get; set; } = true;        // the focus timer's symbol in the top bar
+    public double FocusMinutes { get; set; } = 25;
+    public bool FocusDim { get; set; } = true;         // darken everything but the window in use while it runs
     public bool ShowKeyboard { get; set; }
     public bool ShowBatteryTime { get; set; }
     public string DateFormat { get; set; } = "ddd MMM d";
@@ -125,7 +128,7 @@ public sealed class Settings
         PreviewDelay = In(PreviewDelay, 100, 2000, 400); AnimationSpeed = In(AnimationSpeed, 0.3, 3, 1); LaunchpadIcon = In(LaunchpadIcon, 40, 110, 72); ScreenRadius = In(ScreenRadius, 0, 40, 0);
         StageSize = In(StageSize, 120, 280, 180); StageExcluded ??= new(); StageGroups ??= new(); StageGroups.RemoveAll(g => g == null || g.Count < 2); StageSide ??= "left"; StageStrip ??= "auto"; HiddenApps ??= new(); LaunchpadHidden ??= new(); Icons ??= new(); Corners ??= new(); Hotkeys ??= new(); WallpaperFolder ??= ""; DateFormat ??= ""; TimeFormat ??= "";
         Accent ??= ""; WeekStart ??= ""; Commands ??= new(); FolderView ??= new(); FolderSort ??= new(); NoAnimation ??= new(); ShowDelay = In(ShowDelay, 0, 1000, 0); PowerPlugged ??= ""; PowerBattery ??= ""; Language ??= ""; DockMode ??= "overlay"; DockEdge ??= "bottom"; Minimize ??= "genie";
-        Profile ??= ""; ProfileOne ??= ""; ProfileMany ??= ""; SnapGap = In(SnapGap, 0, 40, 8); Pins ??= new(); Folders ??= new(); Theme ??= ""; Appearance ??= "system";
+        FocusMinutes = In(FocusMinutes, 1, 180, 25); Profile ??= ""; ProfileOne ??= ""; ProfileMany ??= ""; SnapGap = In(SnapGap, 0, 40, 8); Pins ??= new(); Folders ??= new(); Theme ??= ""; Appearance ??= "system";
         return this;
     }
 

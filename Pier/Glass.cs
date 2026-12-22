@@ -30,23 +30,30 @@ internal sealed class Glass : IDisposable
         catch (Exception e) when (e is COMException or InvalidCastException or NotSupportedException or TypeInitializationException or DllNotFoundException) { _failed = true; return null; }
     }
 
+    /// <summary>Windows' drawing engine, shared by everything here that uses it.</summary>
+    internal static Compositor Compositor()
+    {
+        if (_compositor != null) return _compositor;
+        if (Windows.System.DispatcherQueue.GetForCurrentThread() == null)
+            Marshal.ThrowExceptionForHR(Native.CreateDispatcherQueueController(new Native.QUEUEOPTIONS { Size = 12, Thread = 2, Apartment = 0 }, out _queue));
+        return _compositor = new Compositor();
+    }
+    internal static DesktopWindowTarget Target(IntPtr window)
+    {
+        Marshal.ThrowExceptionForHR(Compositor().As<ICompositorDesktopInterop>().CreateDesktopWindowTarget(window, false, out var t));
+        var target = DesktopWindowTarget.FromAbi(t); Marshal.Release(t); return target;
+    }
+
     private Glass(IntPtr owner)
     {
-        if (_compositor == null)
-        {
-            if (Windows.System.DispatcherQueue.GetForCurrentThread() == null)
-                Marshal.ThrowExceptionForHR(Native.CreateDispatcherQueueController(new Native.QUEUEOPTIONS { Size = 12, Thread = 2, Apartment = 0 }, out _queue));
-            _compositor = new Compositor();
-        }
-        _owner = owner;
+        var c = Compositor(); _owner = owner;
         _src = new HwndSource(new HwndSourceParameters("Pier Glass") { Width = 1, Height = 1, WindowStyle = unchecked((int)0x80000000), ExtendedWindowStyle = (int)(Native.WS_EX_TOPMOST | Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE | 0x200000) });
         Layer.ClickThrough(_src);
         Native.SetWindowLongPtrW(owner, -8, _src.Handle); // an owned window always stays above its owner, so the glass can never cover it
         int on = 1; Native.DwmSetWindowAttribute(_src.Handle, 17 /* allow host backdrop */, ref on, 4);
-        Marshal.ThrowExceptionForHR(_compositor.As<ICompositorDesktopInterop>().CreateDesktopWindowTarget(_src.Handle, false, out var t));
-        _target = DesktopWindowTarget.FromAbi(t); Marshal.Release(t);
-        _pane = _compositor.CreateSpriteVisual(); _pane.Brush = _compositor.CreateHostBackdropBrush();
-        _shape = _compositor.CreateRoundedRectangleGeometry(); _pane.Clip = _compositor.CreateGeometricClip(_shape); _target.Root = _pane;
+        _target = Target(_src.Handle);
+        _pane = c.CreateSpriteVisual(); _pane.Brush = c.CreateHostBackdropBrush();
+        _shape = c.CreateRoundedRectangleGeometry(); _pane.Clip = c.CreateGeometricClip(_shape); _target.Root = _pane;
     }
 
     /// <summary>Covers the same area as its owner, just beneath it.</summary>

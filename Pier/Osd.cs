@@ -16,7 +16,7 @@ namespace Pier;
 /// <summary>Small pop-up for volume, brightness and connected disks. Created when needed, gone afterwards.</summary>
 internal sealed class Osd : Window
 {
-    private static Osd? _now;
+    private static Osd? _now, _note;
     private readonly TextBlock _icon = Ui.Glyph("", 20), _text = Ui.Label("", 13); private readonly Border _fill, _track; private readonly DispatcherTimer _timer = new(); private Action? _click;
 
     private Osd()
@@ -30,10 +30,18 @@ internal sealed class Osd : Window
         Content = box; Native.MakeOverlay(Ui.Handle(this)); _timer.Tick += (_, _) => { if (!IsMouseOver) Finish(); };
         Closed += (_, _) => { _timer.Stop(); if (_now == this) _now = null; };
     }
-    private void Finish() { _timer.Stop(); if (_now == this) _now = null; var a = new DoubleAnimation(0, TimeSpan.FromMilliseconds(160)); a.Completed += (_, _) => Close(); BeginAnimation(OpacityProperty, a); }
+    private void Finish() { _timer.Stop(); if (_now == this) _now = null; if (_note == this) _note = null; var a = new DoubleAnimation(0, TimeSpan.FromMilliseconds(160)); a.Completed += (_, _) => Close(); BeginAnimation(OpacityProperty, a); }
 
     public static void Level(string glyph, double value) { var o = Open(glyph, $"{Math.Round(value * 100)}%", 1400, null); o._track.Visibility = Visibility.Visible; o._fill.Width = 190 * Math.Clamp(value, 0, 1); }
     public static void Message(string glyph, string text, Action? click) { var o = Open(glyph, text, 4500, click); o._track.Visibility = Visibility.Collapsed; o._text.Margin = new Thickness(12, 0, 0, 0); }
+
+    /// <summary>A reminder. It waits at the top of the screen until it is clicked; another one is added below it.</summary>
+    public static void Stay(string glyph, string text)
+    {
+        var o = _note; if (o != null) { o._text.Text += "\n" + text; return; }
+        o = _note = new Osd(); o._icon.Text = glyph; o._track.Visibility = Visibility.Collapsed; o._text.Text = text; o._text.MaxWidth = 420; o._text.TextWrapping = TextWrapping.Wrap; o._text.Margin = new Thickness(12, 0, 16, 0); ((StackPanel)o._text.Parent).Children.Add(Ui.Glyph("\uE711", 10));
+        o.Closed += (_, _) => { if (_note == o) _note = null; }; o.SizeChanged += (_, _) => { if (Native.Monitors().FirstOrDefault(x => x.Primary) is { } m) Native.SetWindowPos(Ui.Handle(o), Native.HWND_TOPMOST, m.Bounds.Left + (int)(m.Bounds.Width - o.ActualWidth * m.Scale) / 2, m.Bounds.Top + (int)(48 * m.Scale), 0, 0, Native.SWP_NOACTIVATE | Native.SWP_NOSIZE); }; o.Show();
+    }
 
     private static Osd Open(string glyph, string text, int ms, Action? click)
     {

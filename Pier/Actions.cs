@@ -14,7 +14,7 @@ public static class Actions
     public static readonly Dictionary<string, string> Names = new()
     {
         ["launchpad"] = "Launchpad", ["tasks"] = "Show all windows", ["desktop"] = "Show desktop", ["start"] = "Start menu", ["lock"] = "Lock screen",
-        ["screenoff"] = "Turn screen off", ["taskbar"] = "Show or hide taskbar", ["dock"] = "Show or hide dock", ["bar"] = "Show or hide top bar", ["stage"] = "Stage Manager", ["stagenext"] = "Next app in Stage Manager", ["calendar"] = "Calendar", ["clock"] = "Clock", ["icons"] = "Show or hide desktop icons",
+        ["screenoff"] = "Turn screen off", ["taskbar"] = "Show or hide taskbar", ["dock"] = "Show or hide dock", ["bar"] = "Show or hide top bar", ["stage"] = "Stage Manager", ["stagenext"] = "Next app in Stage Manager", ["stageswitch"] = "Switch apps in Stage Manager", ["minimize"] = "Minimize the active window", ["focus"] = "Start or stop the focus timer", ["calendar"] = "Calendar", ["clock"] = "Clock", ["icons"] = "Show or hide desktop icons",
         ["volup"] = "Volume up", ["voldown"] = "Volume down", ["mute"] = "Mute", ["micmute"] = "Mute microphone", ["brightup"] = "Brightness up", ["brightdown"] = "Brightness down", ["profile"] = "Next profile"
     };
     static Actions()
@@ -49,6 +49,9 @@ public static class Actions
             case "brightup": Bright(0.1); break;
             case "brightdown": Bright(-0.1); break;
             case "profile": Profiles.Next(app); break;
+            case "stageswitch": app.StageSwitch(false); break;
+            case "minimize": app.MinimizeActive(); break;
+            case "focus": app.Focus.Toggle(); break;
             case "stagenext": app.StageNext(); break;
             case "calendar": Shell.Open("outlookcal:"); break;
         }

@@ -85,32 +85,60 @@ internal sealed class BluetoothNotice : IDisposable
     public void Dispose() { _closed = true; foreach (var w in _watch) if (w.Status is DeviceWatcherStatus.Started or DeviceWatcherStatus.EnumerationCompleted) w.Stop(); _watch.Clear(); }
 }
 
-/// <summary>Newest items of a folder, fanning out from its dock icon.</summary>
+/// <summary>
+/// A stack: the newest items of a folder, fanning out from its dock icon. Photos and documents show their own picture. Arrow keys and
+/// Enter work, and an item can be dragged into another app.
+/// </summary>
 internal sealed class FanWindow : Window
 {
-    private bool _closing;
-    public FanWindow(AppEntry folder, List<FileSystemInfo> files, int x, int y, Native.MonitorInfo mon)
+    private const double Step = 60, Pic = 48, Label = 290; private bool _closing, _leaving, _dragging; private int _at = -1; private readonly List<(Border Label, Action Open)> _rows = new(); private readonly Canvas _canvas = new();
+    /// <summary>Downloads that aren't finished yet are left out.</summary>
+    internal static bool Finished(FileSystemInfo f) => f is DirectoryInfo || f.Extension.ToLowerInvariant() is not (".crdownload" or ".part" or ".partial" or ".download" or ".opdownload" or ".tmp");
+    public FanWindow(AppEntry folder, List<FileSystemInfo> all, int x, int y, Native.MonitorInfo mon, string edge = "bottom")
     {
-        Title = "Pier Fan"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; Topmost = true;
-        double k = mon.Scale; const double Step = 58, Wide = 420, Foot = 330; int n = Math.Clamp((int)((y - mon.Bounds.Top) / k / Step) - 2, 1, 10); var shown = files.Take(n).ToList(); double high = (shown.Count + 1) * Step + 20;
-        var canvas = new Canvas(); Content = canvas;
-        void Add(int i, string text, FrameworkElement pic, Action open)
+        Title = "Pier Fan"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; Topmost = true; Content = _canvas;
+        double k = mon.Scale, above = (y - mon.Work.Top) / k, below = (mon.Work.Bottom - y) / k; bool side = edge != "bottom", down = side && below > above; int sign = edge == "right" ? -1 : 1; bool labelsRight = edge == "left"; // names stand away from the dock's own edge
+        var files = all.Where(Finished).ToList(); int n = Math.Clamp((int)((down ? below : above) / Step) - 1, 1, 10); var shown = files.Take(n).ToList(); double high = (shown.Count + 1) * Step + 24, bow = Math.Pow(shown.Count, 2) * 0.85 + 34;
+        double leftRoom = (labelsRight ? 40 : Label + Pic) + (sign < 0 ? bow : 0), rightRoom = (labelsRight ? Label + Pic : 40) + (sign > 0 ? bow : 0), centre = leftRoom; if (side) x += (int)(sign * 38 * k);
+        void Add(int i, string text, string about, FrameworkElement pic, Action open, string? path)
         {
-            var label = new Border { Child = Ui.Label(text, 12.5), Padding = new Thickness(9, 3, 9, 4), CornerRadius = new CornerRadius(8), Margin = new Thickness(0, 0, 10, 0), MaxWidth = 250, VerticalAlignment = VerticalAlignment.Center }.Themed(Border.BackgroundProperty, "Panel");
-            pic.Width = pic.Height = 46; var row = new DockPanel { Width = 310, Background = Brushes.Transparent, LastChildFill = false, Cursor = Cursors.Hand }; DockPanel.SetDock(pic, Dock.Right); DockPanel.SetDock(label, Dock.Right); row.Children.Add(pic); row.Children.Add(label);
-            System.Windows.Automation.AutomationProperties.SetName(row, text); row.MouseLeftButtonUp += (_, e) => { e.Handled = true; Finish(); open(); };
-            double bend = i * i * 0.85, end = high - (i + 1) * Step; var move = new TranslateTransform(); row.RenderTransform = new TransformGroup { Children = { new RotateTransform(i * 0.9, 287, 23), move } };
-            Canvas.SetLeft(row, Foot - 287 - 23 + bend); Canvas.SetTop(row, end); canvas.Children.Add(row);
-            var time = TimeSpan.FromMilliseconds(150 + i * 22); var ease = new BackEase { Amplitude = 0.25, EasingMode = EasingMode.EaseOut };
-            move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(high - end, 0, time) { EasingFunction = ease }); move.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(-bend, 0, time) { EasingFunction = ease }); row.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, time));
+            var words = new StackPanel { Children = { Ui.Label("", 12.5) } }; ((TextBlock)words.Children[0]).Text = text; if (about.Length > 0) words.Children.Add(Ui.Label(about, 10.5, "SubText"));
+            var label = new Border { Child = words, Padding = new Thickness(9, 3, 9, 4), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1.5), BorderBrush = Brushes.Transparent, Margin = new Thickness(10, 0, 10, 0), MaxWidth = Label - 20, VerticalAlignment = VerticalAlignment.Center }.Themed(Border.BackgroundProperty, "Panel"); int me = _rows.Count; _rows.Add((label, open));
+            pic.Width = pic.Height = Pic; var row = new DockPanel { Width = Label + Pic, Height = Step - 4, Background = Brushes.Transparent, LastChildFill = false, Cursor = Cursors.Hand }; var where = labelsRight ? Dock.Left : Dock.Right; DockPanel.SetDock(pic, where); DockPanel.SetDock(label, where); row.Children.Add(pic); row.Children.Add(label);
+            System.Windows.Automation.AutomationProperties.SetName(row, text); row.MouseLeftButtonUp += (_, e) => { e.Handled = true; Finish(); open(); }; row.MouseEnter += (_, _) => Select(me); Point press = default; row.MouseLeftButtonDown += (_, e) => press = e.GetPosition(this);
+            if (path != null)
+            {
+                row.MouseMove += (_, e) => { if (e.LeftButton != MouseButtonState.Pressed || _dragging || (e.GetPosition(this) - press).Length < 8) return; _dragging = true; try { DragDrop.DoDragDrop(row, new DataObject(DataFormats.FileDrop, new[] { path }), DragDropEffects.Copy | DragDropEffects.Link); } finally { _dragging = false; Finish(); } }; // never a move, so a slip can't lose a file
+                row.MouseRightButtonUp += (_, e) => { e.Handled = true; Finish(); Shell.Open("explorer.exe", $"/select,\"{path}\""); }; row.ToolTip = L.T("Right-click: show in Explorer");
+            }
+            double bend = sign * i * i * 0.85, py = down ? 12 + (i + 0.5) * Step : high - 12 - (i + 0.5) * Step, home = down ? 12 : high - 12; var move = new TranslateTransform(); double pivot = labelsRight ? Pic / 2 : Label + Pic / 2;
+            row.RenderTransform = new TransformGroup { Children = { new RotateTransform(sign * (down ? -1 : 1) * i * 0.9, pivot, (Step - 4) / 2), move } }; Canvas.SetLeft(row, centre - pivot + bend); Canvas.SetTop(row, py - (Step - 4) / 2); _canvas.Children.Add(row);
+            if (Power.Read().Saver) return; var time = TimeSpan.FromMilliseconds((170 + i * 20) / ((App)Application.Current).Settings.AnimationSpeed); var ease = new BackEase { Amplitude = 0.25, EasingMode = EasingMode.EaseOut };
+            move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(home - py, 0, time) { EasingFunction = ease }); move.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(-bend, 0, time) { EasingFunction = ease }); row.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, time));
         }
-        for (int i = 0; i < shown.Count; i++) { var f = shown[i]; var im = new Image(); Load(im, f.FullName, (int)(46 * k)); Add(i, f.Name, im, () => Shell.Open(f.FullName)); }
-        Add(shown.Count, L.T(files.Count == 0 ? "This folder is empty or can't be read." : "Open in Explorer"), new Border { CornerRadius = new CornerRadius(23), Child = new TextBlock { Text = "\uE838", FontFamily = Ui.Glyphs, FontSize = 18, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }.Themed(TextBlock.ForegroundProperty, "Text") }.Themed(Border.BackgroundProperty, "Panel"), () => Shell.Open(folder.ShellPath));
-        var h = Ui.Handle(this); Native.MakeOverlay(h, false); Native.SetWindowPos(h, Native.HWND_TOPMOST, x - (int)(Foot * k), y - (int)(high * k), (int)(Wide * k), (int)(high * k), 0);
-        Loaded += (_, _) => Activate(); Deactivated += (_, _) => Finish(); KeyDown += (_, e) => { if (e.Key == Key.Escape) Finish(); }; MouseLeftButtonUp += (_, _) => Finish();
+        for (int i = 0; i < shown.Count; i++) { var f = shown[i]; var im = new Image(); RenderOptions.SetBitmapScalingMode(im, BitmapScalingMode.HighQuality); Load(im, f.FullName, (int)(Pic * k)); Add(i, f.Name, About(f), im, () => Shell.Open(f.FullName), f.FullName); }
+        int more = files.Count - shown.Count; string rest = all.Count == 0 ? L.T("This folder is empty or can't be read.") : more > 0 && all.Count < 60 ? L.T("{0} more in Explorer", more) : L.T("Open in Explorer");
+        Add(shown.Count, rest, "", new Border { CornerRadius = new CornerRadius(Pic / 2), Child = new TextBlock { Text = "\uE838", FontFamily = Ui.Glyphs, FontSize = 18, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }.Themed(TextBlock.ForegroundProperty, "Text") }.Themed(Border.BackgroundProperty, "Panel"), () => Shell.Open(folder.ShellPath), null);
+        var h = Ui.Handle(this); Native.MakeOverlay(h, false); Native.SetWindowPos(h, Native.HWND_TOPMOST, x - (int)(centre * k), down ? y - (int)((12 + Step / 2) * k) : y - (int)((side ? high - 12 - Step / 2 : high) * k), (int)((leftRoom + rightRoom) * k), (int)(high * k), 0);
+        Loaded += (_, _) => { Activate(); Focus(); }; Deactivated += (_, _) => { if (!_dragging) Finish(); }; PreviewKeyDown += (_, e) => { e.Handled = true; Press(e.Key, down); }; MouseLeftButtonUp += (_, _) => Finish();
     }
-    private static async void Load(Image im, string path, int px) => im.Source = await Icons.GetAsync(path, "", px);
-    private void Finish() { if (!_closing) Close(); }
+    private static string About(FileSystemInfo f)
+    {
+        try { string when = f.LastWriteTime.Date == DateTime.Today ? f.LastWriteTime.ToString("t") : f.LastWriteTime.ToString("d"); return f is FileInfo i ? $"{when}  ·  {(i.Length >= 1 << 20 ? $"{i.Length / 1048576.0:0.0} MB" : $"{Math.Max(1, i.Length >> 10)} KB")}" : when; }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return ""; }
+    }
+    private void Press(Key key, bool down)
+    {
+        if (key == Key.Escape) Finish(); else if (key == Key.Enter && _at >= 0) { Finish(); _rows[_at].Open(); }
+        else if (key is Key.Up or Key.Down or Key.Tab) Select(_at < 0 ? 0 : (_at + (key == Key.Tab || key == Key.Down == down ? 1 : -1) + _rows.Count) % _rows.Count);
+    }
+    private void Select(int i) { if (_at >= 0) _rows[_at].Label.BorderBrush = Brushes.Transparent; _at = i; _rows[i].Label.SetResourceReference(Border.BorderBrushProperty, "Accent"); }
+    private static async void Load(Image im, string path, int px) => im.Source = await Icons.PictureAsync(path, px);
+    private void Finish()
+    {
+        if (_closing || _leaving) return; _leaving = true; IsHitTestVisible = false; if (Power.Read().Saver) { Close(); return; }
+        var a = new DoubleAnimation(0, TimeSpan.FromMilliseconds(110)); a.Completed += (_, _) => { if (!_closing) Close(); }; _canvas.BeginAnimation(OpacityProperty, a);
+    }
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e) { _closing = true; base.OnClosing(e); }
 }
 

@@ -99,6 +99,20 @@ public static class Power
         if (!Native.GetSystemPowerStatus(out var p)) return default;
         return ((p.BatteryFlag & 128) == 0 && p.Percent <= 100, p.Percent, p.AcLine == 1, p.Status == 1, p.LifeTime);
     }
+
+    /// <summary>The battery level of the last day, one point a minute. It is in memory only, and gone when Pier closes.</summary>
+    public static readonly List<(DateTime At, int Percent, bool Plugged)> History = new();
+    public static void Sample()
+    {
+        var p = Read(); if (!p.HasBattery) return; var now = DateTime.Now; if (History.Count > 0 && History[^1].Plugged == p.Charging && (now - History[^1].At).TotalSeconds is >= 0 and < 50) return;
+        History.Add((now, p.Percent, p.Charging)); History.RemoveAll(x => x.At < now.AddHours(-24) || x.At > now);
+    }
+    /// <summary>What the battery itself reports: watts in (or out, below zero), what it holds now, when full and when it was new. Zero: not told.</summary>
+    public static (double Watts, double Now, double Full, double New) Detail()
+    {
+        try { var r = Windows.Devices.Power.Battery.AggregateBattery.GetReport(); return ((r.ChargeRateInMilliwatts ?? 0) / 1000.0, (r.RemainingCapacityInMilliwattHours ?? 0) / 1000.0, (r.FullChargeCapacityInMilliwattHours ?? 0) / 1000.0, (r.DesignCapacityInMilliwattHours ?? 0) / 1000.0); }
+        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or UnauthorizedAccessException or InvalidOperationException) { return default; }
+    }
 }
 
 public sealed class Meters

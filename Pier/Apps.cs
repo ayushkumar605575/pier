@@ -117,6 +117,15 @@ public static class Icons
         return img;
     }
 
+    /// <summary>A file's own picture (a photo, a page, a video frame) if Windows has one, otherwise its icon. Files that are only online are left there.</summary>
+    public static async Task<ImageSource?> PictureAsync(string path, int px)
+    {
+        FileAttributes at; long when; try { at = File.GetAttributes(path); when = File.GetLastWriteTimeUtc(path).Ticks; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+        if ((at & (FileAttributes.Directory | FileAttributes.Offline | (FileAttributes)0x440000 /* fetched when opened or read */)) != 0) return await GetAsync(path, "", px);
+        var key = (path + "|" + when, px); if (_cache.TryGetValue(key, out var w) && w.TryGetTarget(out var hit)) return hit;
+        var img = await Task.Run(() => FromShell(path, px, true)); if (img != null) _cache[key] = new(img); return img;
+    }
+
     public static void Forget(string path) { foreach (var k in _cache.Keys.Where(k => k.Item1 == path).ToList()) _cache.Remove(k); }
 
     private static ImageSource? FromFile(string file, int px)
@@ -138,7 +147,7 @@ public static class Icons
         return true;
     }
 
-    private static ImageSource? FromShell(string path, int px)
+    private static ImageSource? FromShell(string path, int px, bool picture = false)
     {
         var iid = typeof(Native.IShellItemImageFactory).GUID;
         if (Native.SHCreateItemFromParsingName(path, IntPtr.Zero, ref iid, out var o) != 0 || o is not Native.IShellItemImageFactory f) return null;
@@ -148,7 +157,7 @@ public static class Icons
             // "Pending" (0x8000000A) means Windows is still loading the icon; this runs on a worker thread, so wait briefly.
             for (int t = 0; ; t++)
             {
-                int hr = f.GetImage(new Native.SIZE { W = px, H = px }, 0x104 /* icon only, scale up */, out bmp);
+                int hr = f.GetImage(new Native.SIZE { W = px, H = px }, picture ? 0x100 : 0x104 /* icon only, scale up */, out bmp);
                 if (hr == 0 && bmp != IntPtr.Zero) break;
                 if (hr != unchecked((int)0x8000000A) || t == 20) return null;
                 System.Threading.Thread.Sleep(50);
@@ -165,7 +174,7 @@ public static class Icons
             {
                 byte a = bits[i + 3]; alpha |= a != 0; straight |= bits[i] > a || bits[i + 1] > a || bits[i + 2] > a;
             }
-            if (px > 48 && Framed(bits, b.Width, h)) return FromShell(path, 48);
+            if (!picture && px > 48 && Framed(bits, b.Width, h)) return FromShell(path, 48);
             var img = BitmapSource.Create(b.Width, h, 96, 96, !alpha ? PixelFormats.Bgr32 : straight ? PixelFormats.Bgra32 : PixelFormats.Pbgra32, null, bits, stride);
             img.Freeze();
             return img;

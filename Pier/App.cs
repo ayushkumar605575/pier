@@ -54,7 +54,7 @@ public sealed class App : Application
         L.Load(Settings.Language); Theme.Apply(Settings);
         await Catalog.RefreshAsync();
         Tracker = new WindowTracker(); Tracker.Rescan();
-        Status = new Status(Settings); Preview = new PreviewWindow(); Preview.Dismissed += () => _docks.ForEach(d => d.Evaluate()); // a hidden dock waits for its preview to close
+        Status = new Status(Settings); Focus = new FocusTimer(this); Preview = new PreviewWindow(); Preview.Dismissed += () => _docks.ForEach(d => d.Evaluate()); // a hidden dock waits for its preview to close
         uint restarted = Native.RegisterWindowMessageW("TaskbarCreated"), shell = Native.RegisterWindowMessageW("SHELLHOOK"), quit = Native.RegisterWindowMessageW("PierQuit"); // Explorer restarted; an app is flashing
         _listener = new HwndSource(new HwndSourceParameters("Pier Listener") { Width = 0, Height = 0, WindowStyle = 0, ExtendedWindowStyle = (int)Native.WS_EX_TOOLWINDOW });
         _listener.AddHook((IntPtr h, int m, IntPtr w, IntPtr l, ref bool _) =>
@@ -65,7 +65,7 @@ public sealed class App : Application
             else if (m == shell && (long)w == 0x8006 && Tracker.Windows.FirstOrDefault(x => x.Handle == l) is { } win && Tracker.ActiveApp != win.App) _docks.ForEach(d => d.Bounce(win.App));
             else if (m == 0x219 && (long)w is 0x8000 or 0x8004 && l != IntPtr.Zero && System.Runtime.InteropServices.Marshal.ReadInt32(l, 4) == 2) DiskChanged((long)w == 0x8000, System.Runtime.InteropServices.Marshal.ReadInt32(l, 12)); // a disk came or went
             else if (m == 0x218 && (long)w == 0x8013 && System.Runtime.InteropServices.Marshal.PtrToStructure<Guid>(l) == BrightnessSetting) { int percent = System.Runtime.InteropServices.Marshal.ReadInt32(l, 20); Dispatcher.BeginInvoke(() => BrightnessChanged(percent)); }
-            else if (m == 0x312 && _keys.TryGetValue((int)w, out var action)) Dispatcher.BeginInvoke(() => Actions.Run(action));
+            else if (m == 0x312 && _keys.TryGetValue((int)w, out var action)) Dispatcher.BeginInvoke(() => { if (action == "stageswitch") StageSwitch(true); else Actions.Run(action); });
             return IntPtr.Zero;
         });
         Native.RegisterShellHookWindow(_listener.Handle); var bright = BrightnessSetting; Native.RegisterPowerSettingNotification(_listener.Handle, ref bright, 0);
@@ -79,6 +79,7 @@ public sealed class App : Application
         Tracker.Changed += () => { _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); };
         Tracker.MinimizedChanged += () => { _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); }; // a window that took a moment to come back
         Tracker.ForegroundChanged += () => { Remember(); _docks.ForEach(d => d.Alert(Tracker.ActiveApp?.Id, false)); if (Settings.Stage && Settings.StageDesktop && Native.Class(Tracker.Foreground) is "Progman" or "WorkerW") _stages.ForEach(s => s.Clear()); Taskbar.Rehide(); _bars.ForEach(b => b.OnActive()); Visibility(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
+        Status.Minute += () => { Power.Sample(); Notes.Remind(); }; Power.Sample(); Notes.Remind(); Tracker.Raised += Focus.Follow; Tracker.ForegroundChanged += Focus.Follow; Tracker.Changed += Focus.Follow;
         Tracker.Raised += () => { CornersOnTop(); CornersAgain(); }; // a taskbar that was clicked, for example
         SystemEvents.DisplaySettingsChanged += OnDisplay; SystemEvents.UserPreferenceChanged += OnPreference;
         Trim();
@@ -128,11 +129,11 @@ public sealed class App : Application
     }
 
     /// <summary>Registers the user's shortcut keys. Windows tells Pier only about these exact combinations.</summary>
-    private void BindKeys()
+    internal void BindKeys(string? only = null)
     {
         foreach (var id in _keys.Keys) Native.UnregisterHotKey(_listener!.Handle, id); _keys.Clear(); int n = 1;
         foreach (var (action, text) in Settings.Hotkeys)
-            if (Actions.Names.ContainsKey(action) && Actions.Parse(text, out var mods, out var key) && Native.RegisterHotKey(_listener!.Handle, n, mods | 0x4000, key)) _keys[n++] = action;
+            if ((only == null || action == only) && Actions.Names.ContainsKey(action) && Actions.Parse(text, out var mods, out var key) && Native.RegisterHotKey(_listener!.Handle, n, mods | 0x4000, key)) _keys[n++] = action;
     }
     public bool KeyWorks(string action) => _keys.ContainsValue(action);
 
@@ -163,6 +164,10 @@ public sealed class App : Application
     /// <summary>The same just before the front app's last window is minimized: Windows' animation would freeze the screen for a moment, or show the window twice.</summary>
     public void Going(IntPtr h) { if (_stages.Any(s => s.Flies(h))) Genie.Hush(Settings, 1200); }
     private MinimizePress? _press;
+    /// <summary>Minimizes the window in use. Unlike Windows' own keys this is known beforehand, so the flight to the strip is always clean.</summary>
+    public void MinimizeActive() { var h = Native.GetForegroundWindow(); if (Tracker.Windows.FirstOrDefault(w => w.Handle == h) is { Minimized: false } w) { Going(h); w.Minimize(); } }
+    public void StageSwitch(bool byKey) { var at = Native.MonitorFromWindow(Tracker.Foreground, 2); Switcher.Open(this, _stages.FirstOrDefault(s => s.Monitor == at) ?? _stages.FirstOrDefault(), byKey); }
+    public FocusTimer Focus { get; private set; } = null!;
     public void ScreenOff() => Native.PostMessageW(_listener!.Handle, 0x112, new IntPtr(0xF170), new IntPtr(2));
     public void StageNext() => _stages.FirstOrDefault(s => s.Monitor == Native.MonitorFromWindow(Tracker.Foreground, 2))?.Next();
     /// <summary>Is the window being worked in maximized on this screen, or placed so that it fills a part of it?</summary>
@@ -246,7 +251,7 @@ public sealed class App : Application
 
     private void OnDisplay(object? s, EventArgs e) => Dispatcher.BeginInvoke(() =>
     {
-        Build(); if (_screens == null) { _screens = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) }; _screens.Tick += (_, _) => { _screens.Stop(); Profiles.Follow(this, Native.Monitors().Count); }; } // docking a laptop sends several of these
+        Build(); Focus.Rebuild(); if (_screens == null) { _screens = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) }; _screens.Tick += (_, _) => { _screens.Stop(); Profiles.Follow(this, Native.Monitors().Count); }; } // docking a laptop sends several of these
         _screens.Stop(); _screens.Start();
     });
     private void OnPreference(object s, UserPreferenceChangedEventArgs e)
@@ -265,7 +270,7 @@ public sealed class App : Application
     {
         SystemEvents.DisplaySettingsChanged -= OnDisplay; SystemEvents.UserPreferenceChanged -= OnPreference;
         _bluetooth?.Dispose(); _stages.ForEach(s => s.BringBack()); CloseAll(); _press?.Dispose(); Snap?.Dispose(); Genie.TakeOver(Settings, false); Snapper.TakeOver(Settings, false);
-        Preview?.Close(); Tracker?.Dispose(); Status?.Dispose(); _listener?.Dispose();
+        Focus?.Dispose(); Preview?.Close(); Tracker?.Dispose(); Status?.Dispose(); _listener?.Dispose();
         Taskbar.Restore(Settings); base.OnExit(e);
     }
 

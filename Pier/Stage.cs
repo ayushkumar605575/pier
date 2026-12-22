@@ -181,7 +181,7 @@ internal sealed class StageManager : IDisposable
         _zone.Visibility = _inside && _cards.Count > 0 ? Visibility.Visible : Visibility.Collapsed; // keeps the strip open between pictures
         for (int i = 0; i < _cards.Count; i++) Send(_cards[i], i, _cards.Count, _shown);
     }
-    private bool Yielding => _app.Settings.HideMaximized && _app.Tracker.MaximizedOn(_mon.Handle);
+    private bool Yielding => _app.Settings.HideMaximized && _app.Tracker.MaximizedOn(_mon.Handle) || _app.Focus.Dimming;
     private bool Covered()
     {
         int l = Right ? _mon.Bounds.Right - (int)Strip : _mon.Bounds.Left, r = l + (int)Strip;
@@ -244,6 +244,19 @@ internal sealed class StageManager : IDisposable
     private Card? _flying;
     /// <summary>Brings out the app at the top of the strip; repeated use walks through all of them.</summary>
     public void Next() { if (_cards.Count > 0) Switch(_cards[^1]); }
+
+    internal bool HasFront => _front != null;
+    /// <summary>What the keyboard switcher offers: the front app, then the strip from top to bottom.</summary>
+    internal List<Switcher.Choice> Choices()
+    {
+        var here = Here(); var keys = _cards.Select(c => c.Key).ToList(); if (_front != null) keys.Insert(0, _front);
+        return keys.Select(k => { var wins = here.Where(w => Key(w.App) == k).ToList(); return new Switcher.Choice(k, wins.Select(w => w.App).Distinct().ToList(), Pick(wins)); }).Where(c => c.Wins.Count > 0).ToList();
+    }
+    internal async void Choose(string key)
+    {
+        for (int i = 0; i < 25 && _busy; i++) await System.Threading.Tasks.Task.Delay(30); // the last switch is just landing
+        if (_closed) return; if (_cards.Find(c => c.Key == key) is { } card) Switch(card); else if (key == _front) Here().FirstOrDefault(w => Key(w.App) == key && !w.Minimized)?.Activate();
+    }
 
     // ---- cards ------------------------------------------------------------------------------------------------
 

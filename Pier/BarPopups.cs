@@ -14,15 +14,17 @@ namespace Pier;
 /// <summary>One month in Pier's own colours. The arrows or the mouse wheel change the month; its name leads back to today.</summary>
 internal sealed class Month : StackPanel
 {
-    private readonly DayOfWeek _first; private DateTime _month; private readonly TextBlock _name = Ui.Label("", 14); private readonly System.Windows.Controls.Primitives.UniformGrid _days = new() { Columns = 7, Rows = 7 };
+    private readonly DayOfWeek _first; private DateTime _month; private readonly TextBlock _name = Ui.Label("", 14); private readonly DayNotes _notes; private DateTime _day = DateTime.Today; private readonly System.Windows.Controls.Primitives.UniformGrid _days = new() { Columns = 7, Rows = 7 };
     public Month(DayOfWeek first)
     {
         _first = first; Width = 266; _name.FontWeight = FontWeights.SemiBold; Background = Brushes.Transparent;
         Border Arrow(string glyph, int by, string name) { var b = Ui.Button(Ui.Glyph(glyph, 11), () => Go(by), new Thickness(9, 6, 9, 6)); AutomationProperties.SetName(b, L.T(name)); return b; }
         var top = new DockPanel { Margin = new Thickness(0, 0, 0, 6) }; var next = Arrow("\uE76C", 1, "Next month"); var last = Arrow("\uE76B", -1, "Previous month"); DockPanel.SetDock(next, Dock.Right); DockPanel.SetDock(last, Dock.Right);
-        top.Children.Add(next); top.Children.Add(last); var title = Ui.Button(_name, () => { _month = default; Go(0); }, new Thickness(9, 4, 9, 4)); title.HorizontalAlignment = HorizontalAlignment.Left; top.Children.Add(title);
-        Children.Add(top); Children.Add(_days); MouseWheel += (_, e) => { e.Handled = true; Go(e.Delta > 0 ? -1 : 1); }; Go(0);
+        top.Children.Add(next); top.Children.Add(last); var title = Ui.Button(_name, () => { _month = default; Choose(DateTime.Today); }, new Thickness(9, 4, 9, 4)); title.HorizontalAlignment = HorizontalAlignment.Left; top.Children.Add(title);
+        _notes = new DayNotes(() => Go(0)); _notes.Show(_day);
+        Children.Add(top); Children.Add(_days); Children.Add(_notes); MouseWheel += (_, e) => { e.Handled = true; Go(e.Delta > 0 ? -1 : 1); }; Go(0);
     }
+    private void Choose(DateTime day) { _day = day; if (_month != default) _month = new DateTime(day.Year, day.Month, 1); _notes.Show(day); Go(0); }
     private void Go(int by)
     {
         var today = DateTime.Today; if (_month == default) _month = new DateTime(today.Year, today.Month, 1);
@@ -33,9 +35,12 @@ internal sealed class Month : StackPanel
         var day = _month.AddDays(-(((int)_month.DayOfWeek - (int)_first + 7) % 7));
         for (int i = 0; i < 42; i++, day = day.AddDays(1))
         {
-            var t = Cell(day.Day.ToString(c), day.Month == _month.Month ? "Text" : "SubText"); if (day.Month != _month.Month) t.Opacity = 0.55; var cell = new Grid { Height = 32, ToolTip = day.ToString("D", c) };
+            var t = Cell(day.Day.ToString(c), day.Month == _month.Month ? "Text" : "SubText"); if (day.Month != _month.Month) t.Opacity = 0.55; var cell = new Grid { Height = 32, ToolTip = day.ToString("D", c), Background = Brushes.Transparent }; var d = day; cell.MouseLeftButtonUp += (_, e) => { e.Handled = true; Choose(d); };
+            var notes = Notes.On(day); if (notes.Count > 0) cell.ToolTip += "\n" + string.Join("\n", notes.Take(5).Select(n => n.Text));
+            if (day == _day && day != today) cell.Children.Add(new System.Windows.Shapes.Ellipse { Width = 29, Height = 29, StrokeThickness = 1.5 }.Themed(System.Windows.Shapes.Shape.StrokeProperty, "Accent"));
             if (day == today) { cell.Children.Add(new System.Windows.Shapes.Ellipse { Width = 29, Height = 29 }.Themed(System.Windows.Shapes.Shape.FillProperty, "Accent")); t.Foreground = Brushes.White; t.FontWeight = FontWeights.SemiBold; }
-            cell.Children.Add(t); _days.Children.Add(cell);
+            cell.Children.Add(t); if (notes.Count > 0) { var dot = new System.Windows.Shapes.Ellipse { Width = 4, Height = 4, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 4) }; if (day == today) dot.Fill = Brushes.White; else dot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "Accent"); cell.Children.Add(dot); }
+            _days.Children.Add(cell);
         }
     }
 }
@@ -52,6 +57,27 @@ internal sealed class Chart : FrameworkElement
         Point At(int i) => new(w - (_v.Count - 1 - i) * w / (Room - 1), h - 2 - _v[i] * (h - 4)); var ink = (Brush)FindResource("Accent");
         StreamGeometry Shape(bool filled) { var g = new StreamGeometry(); using (var c = g.Open()) { c.BeginFigure(At(0), filled, filled); for (int i = 1; i < _v.Count; i++) c.LineTo(At(i), true, true); if (filled) { c.LineTo(new Point(w, h), false, false); c.LineTo(new Point(At(0).X, h), false, false); } } g.Freeze(); return g; }
         dc.PushClip(new RectangleGeometry(new Rect(0, 0, w, h), 5, 5)); dc.PushOpacity(0.25); dc.DrawGeometry(ink, null, Shape(true)); dc.Pop(); dc.DrawGeometry(null, new Pen(ink, 1.5), Shape(false)); dc.Pop();
+    }
+}
+
+/// <summary>The battery level over the last hours. Times plugged in are green; a gap means the PC was asleep or off.</summary>
+internal sealed class BatteryChart : FrameworkElement
+{
+    private static readonly Brush Green = new SolidColorBrush(Color.FromRgb(0x3D, 0xBE, 0x6B)); private readonly List<(DateTime At, int Percent, bool Plugged)> _p = Power.History.ToList(); public DateTime From { get; } public DateTime To { get; } = DateTime.Now;
+    public BatteryChart() { Height = 84; Margin = new Thickness(7, 6, 7, 2); double h = _p.Count == 0 ? 1 : Math.Clamp(Math.Ceiling((To - _p[0].At).TotalHours), 1, 24); From = To.AddHours(-h); }
+    protected override void OnRender(DrawingContext dc)
+    {
+        double w = ActualWidth, h = ActualHeight, span = (To - From).TotalSeconds; var line = (Brush)FindResource("Hover"); dc.PushClip(new RectangleGeometry(new Rect(0, 0, w, h), 5, 5)); dc.DrawRectangle(line, null, new Rect(0, 0, w, h));
+        for (int i = 1; i < 4; i++) dc.DrawRectangle(line, null, new Rect(0, Math.Round(h * i / 4), w, 1));
+        Point At((DateTime At, int Percent, bool Plugged) p) => new((p.At - From).TotalSeconds / span * w, h - 2 - p.Percent / 100.0 * (h - 4)); var ink = (Brush)FindResource("Accent");
+        for (int i = 0; i < _p.Count;)
+        {
+            int j = i; while (j + 1 < _p.Count && _p[j + 1].Plugged == _p[i].Plugged && (_p[j + 1].At - _p[j].At).TotalMinutes < 5) j++; // one stretch of the same kind
+            var pts = Enumerable.Range(i, j - i + 1).Select(n => At(_p[n])).ToList(); if (j + 1 < _p.Count && (_p[j + 1].At - _p[j].At).TotalMinutes < 5) pts.Add(At(_p[j + 1])); if (pts.Count == 1) pts.Add(new Point(pts[0].X + 1.5, pts[0].Y));
+            StreamGeometry Shape(bool filled) { var g = new StreamGeometry(); using (var c = g.Open()) { c.BeginFigure(pts[0], filled, false); c.PolyLineTo(pts.Skip(1).ToList(), true, true); if (filled) { c.LineTo(new Point(pts[^1].X, h), false, false); c.LineTo(new Point(pts[0].X, h), false, false); } } g.Freeze(); return g; }
+            var b = _p[i].Plugged ? Green : ink; dc.PushOpacity(0.22); dc.DrawGeometry(b, null, Shape(true)); dc.Pop(); dc.DrawGeometry(null, new Pen(b, 1.8), Shape(false)); i = j + 1;
+        }
+        dc.Pop();
     }
 }
 
@@ -130,6 +156,60 @@ public sealed partial class TopBarWindow
         async void Again() { if (closed) return; s = await Task.Run(Wifi.Read); if (!closed) Draw(); }
         string seen = _app.Status.NetGlyph + _app.Status.NetText; void Changed() { string now = _app.Status.NetGlyph + _app.Status.NetText; if (now != seen) { seen = now; if (busy.Length == 0) Again(); } }
         Draw(); _app.Status.Changed += Changed; p.Unloaded += (_, _) => { closed = true; _app.Status.Changed -= Changed; }; Popup(_netBox, p);
+    }
+
+    private static string Span(double hours) { int m = Math.Max(1, (int)Math.Round(hours * 60)); return m < 60 ? L.T("{0} min", m) : L.T("{0} h", m / 60) + (m % 60 > 0 ? " " + L.T("{0} min", m % 60) : ""); }
+    /// <summary>One line on how things stand: how long it lasts, or when it is full.</summary>
+    internal static string BatteryState((bool HasBattery, int Percent, bool Charging, bool Saver, int Seconds) p, (double Watts, double Now, double Full, double New) d)
+    {
+        if (!p.Charging)
+        {
+            double h = p.Seconds > 0 ? p.Seconds / 3600.0 : d.Watts < -0.1 && d.Now > 0 ? d.Now / -d.Watts : 0; // Windows needs a few minutes before it says; until then, by the present use
+            return h is > 0 and < 100 ? L.T("{0} left", Span(h)) : L.T("On battery");
+        }
+        if (p.Percent >= 100) return L.T("Fully charged"); if (d.Watts > 0.1 && d.Full > d.Now) { double h = (d.Full - d.Now) / d.Watts; if (h < 24) return L.T("Full in {0}", Span(h)); }
+        return L.T("Plugged in");
+    }
+    private void BatteryPopup()
+    {
+        var p = new StackPanel { Width = 280 }; var big = Text("", 24); big.FontWeight = FontWeights.SemiBold; var state = Text("", 12.5, "SubText"); p.Children.Add(Ends(big, state)); var graph = new ContentControl { Focusable = false }; p.Children.Add(graph); var rows = new StackPanel { Margin = new Thickness(0, 6, 0, 0) }; p.Children.Add(rows);
+        void Fill()
+        {
+            Power.Sample(); var now = Power.Read(); var d = Power.Detail(); big.Text = now.Percent + "%"; state.Text = BatteryState(now, d); var c = new BatteryChart(); AutomationProperties.SetName(c, L.T("Battery level"));
+            var from = Text(c.From.ToString("t"), 11, "SubText"); var ends = Ends(from, Ui.Label("Now", 11, "SubText")); graph.Content = new StackPanel { Children = { c, ends } }; rows.Children.Clear();
+            void Line(string name, string value) { var r = Ends(Ui.Label(name, 12), Text(value, 12, "SubText")); r.Height = 22; rows.Children.Add(r); }
+            if (Math.Abs(d.Watts) > 0.1) Line(d.Watts < 0 ? "Power in use" : "Charging with", $"{Math.Abs(d.Watts):0.0} W");
+            var hour = Power.History.Where(x => x.At >= DateTime.Now.AddMinutes(-61)).ToList(); if (hour.Count > 1 && (hour[^1].At - hour[0].At).TotalMinutes >= 10) Line("Last hour", $"{hour[^1].Percent - hour[0].Percent:+0;-0;0}%");
+            if (d.Full > 0 && d.New > 0) Line("Holds, compared to new", $"{Math.Min(100, d.Full / d.New * 100):0}%");
+            if (Power.History.Count == 0 || (DateTime.Now - Power.History[0].At).TotalMinutes < 5) { var n = Ui.Label("The graph fills while Pier runs. It is never saved.", 11.5, "SubText"); n.TextWrapping = TextWrapping.Wrap; n.Margin = new Thickness(7, 4, 7, 2); rows.Children.Add(n); }
+        }
+        p.Children.Add(new Border { Height = 1, Margin = new Thickness(7, 8, 7, 4) }.Themed(Border.BackgroundProperty, "Hover"));
+        void Link(string glyph, string t, string to) { var g = Ui.Glyph(glyph); g.Width = 26; p.Children.Add(Named(Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { g, Ui.Label(t) } }, () => Shell.Open(to), new Thickness(7, 6, 7, 6)), L.T(t))); }
+        Link("\uE9D9", "Battery use by app", "ms-settings:batterysaver-usagedetails"); Link("\uE713", "Battery settings", "ms-settings:batterysaver");
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) }; timer.Tick += (_, _) => Fill(); timer.Start(); p.Unloaded += (_, _) => timer.Stop(); Fill(); Popup(_batBox, p); // read again only while it is open
+    }
+
+    private void FocusPopup()
+    {
+        var p = new StackPanel { Width = 250 }; var f = _app.Focus; var s = _app.Settings; var timer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(500) }; TextBlock? left = null;
+        Border Do(string t, Action a) => Named(Ui.Button(Ui.Label(t, 12.5), a, new Thickness(10, 6, 10, 6)), L.T(t));
+        void Fill()
+        {
+            p.Children.Clear(); left = null; var title = Ui.Label("Focus timer", 13); title.FontWeight = FontWeights.SemiBold; title.Margin = new Thickness(7, 0, 7, 6); p.Children.Add(title);
+            if (f.Running)
+            {
+                left = Text("", 30); left.HorizontalAlignment = HorizontalAlignment.Center; left.Margin = new Thickness(0, 2, 0, 6); p.Children.Add(left); Tell();
+                p.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Children = { Do(f.Paused ? "Continue" : "Pause", () => { f.Pause(); Fill(); }), Do("5 more minutes", () => { f.Add(5); Tell(); }), Do("Stop", () => { f.Stop(); Fill(); }) } });
+            }
+            else
+            {
+                var min = Text(L.T("{0} min", (int)s.FocusMinutes), 13); var length = new Slider { Minimum = 5, Maximum = 120, Value = s.FocusMinutes, TickFrequency = 5, IsSnapToTickEnabled = true, IsMoveToPointEnabled = true, Width = 165, VerticalAlignment = VerticalAlignment.Center }; AutomationProperties.SetName(length, L.T("Length"));
+                length.ValueChanged += (_, _) => { s.FocusMinutes = length.Value; min.Text = L.T("{0} min", (int)length.Value); }; p.Children.Add(Ends(length, min)); var go = Do("Start", () => { s.Save(); f.Start(s.FocusMinutes); Fill(); }); go.HorizontalAlignment = HorizontalAlignment.Center; go.Margin = new Thickness(0, 8, 0, 2); ((TextBlock)go.Child).SetResourceReference(TextBlock.ForegroundProperty, "Accent"); ((TextBlock)go.Child).FontWeight = FontWeights.SemiBold; p.Children.Add(go);
+            }
+            if (Glass.Works) { var dim = new CheckBox { IsChecked = s.FocusDim }; AutomationProperties.SetName(dim, L.T("Darken everything but the window in use")); dim.Click += (_, _) => { s.FocusDim = dim.IsChecked == true; s.Save(); f.Follow(); }; var text = Ui.Label("Darken everything but the window in use", 12); text.TextWrapping = TextWrapping.Wrap; text.Margin = new Thickness(0, 0, 8, 0); var row = Ends(text, dim); row.Margin = new Thickness(7, 8, 7, 2); p.Children.Add(row); }
+        }
+        void Tell() { if (left == null) return; if (!f.Running) { Fill(); return; } var t = f.Left; left.Text = $"{(int)t.TotalMinutes}:{t.Seconds:00}"; }
+        timer.Tick += (_, _) => Tell(); timer.Start(); p.Unloaded += (_, _) => { timer.Stop(); s.Save(); }; Fill(); Popup(_focusBox, p);
     }
 
     private void UsagePopup()

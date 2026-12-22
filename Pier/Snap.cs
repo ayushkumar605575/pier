@@ -27,7 +27,8 @@ internal sealed class Snapper : IDisposable
     public static readonly (string Action, string Keys)[] Suggested =
     {
         ("snap:left", "Ctrl+Alt+Left"), ("snap:right", "Ctrl+Alt+Right"), ("snap:fill", "Ctrl+Alt+Up"), ("snap:center", "Ctrl+Alt+Down"), ("snap:topleft", "Ctrl+Alt+Home"), ("snap:topright", "Ctrl+Alt+PageUp"),
-        ("snap:bottomleft", "Ctrl+Alt+End"), ("snap:bottomright", "Ctrl+Alt+PageDown"), ("snap:undo", "Ctrl+Alt+Back")
+        ("snap:bottomleft", "Ctrl+Alt+End"), ("snap:bottomright", "Ctrl+Alt+PageDown"), ("snap:undo", "Ctrl+Alt+Back"),
+        ("stageswitch", "Ctrl+Alt+Space"), ("minimize", "Ctrl+Alt+M")
     };
     public static void UseSuggested(Settings s) { foreach (var (a, k) in Suggested) if (!s.Hotkeys.ContainsKey(a) && !s.Hotkeys.ContainsValue(k)) s.Hotkeys[a] = k; }
 

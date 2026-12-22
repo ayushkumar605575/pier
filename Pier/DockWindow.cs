@@ -469,7 +469,7 @@ public sealed class DockWindow : Window
         string id = x.App!.Id, path = x.App.ShellPath, view = _app.Settings.FolderView.GetValueOrDefault(id, "grid"); var (ax, ay) = Anchor(x);
         if (view == "open") { Shell.Open(path); return; }
         var files = FolderWindow.Files(path, _app.Settings.FolderSort.GetValueOrDefault(id, view == "fan" ? "date" : "name"));
-        if (view == "fan" && !Side) new FanWindow(x.App, files, ax, ay, _mon).Show();
+        if (view == "fan") new FanWindow(x.App, files, ax, ay, _mon, _edge).Show();
         else if (view == "list")
         {
             var m = new ContextMenu(); foreach (var f in files.Take(30)) m.Items.Add(Ui.Item(f.Name, () => Shell.Open(f.FullName))); if (files.Count > 0) m.Items.Add(new Separator()); m.Items.Add(Ui.Item("Open in Explorer", () => Shell.Open(path)));
@@ -533,6 +533,8 @@ public sealed class DockWindow : Window
             var add = new MenuItem { Header = L.T("Add") };
             add.Items.Add(Ui.Item("App or file…", () => { var d = new Microsoft.Win32.OpenFileDialog { Multiselect = true }; if (d.ShowDialog() == true) DropFiles(d.FileNames, null); }));
             add.Items.Add(Ui.Item("Folder…", () => { var d = new Microsoft.Win32.OpenFolderDialog(); if (d.ShowDialog() == true) DropFiles(new[] { d.FolderName }, null); }));
+            string downloads = System.IO.Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.UserProfile), "Downloads"), stack = AppEntry.ExePrefix + downloads;
+            if (System.IO.Directory.Exists(downloads)) add.Items.Add(Ui.Item("Downloads, fanned out", () => { _app.Settings.FolderView[stack] = "fan"; _app.TogglePin(stack); }, true, _app.Settings.Pins.Contains(stack)));
             add.Items.Add(Ui.Item("Command or link…", () => new CommandWindow(_app).Show()));
             add.Items.Add(Ui.Item("Separator", () => _app.TogglePin("sep:" + Guid.NewGuid().ToString("N")[..8]))); add.Items.Add(new Separator());
             foreach (var id in new[] { "calendar", "clock", "start", "tasks", "desktop" }) { string pin = "sys:" + id; add.Items.Add(Ui.Item(Actions.Names[id], () => _app.TogglePin(pin), true, _app.Settings.Pins.Contains(pin))); }

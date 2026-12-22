@@ -31,7 +31,8 @@ internal sealed class MinimizePress : IDisposable
         bool on;
         if (Native.DwmGetWindowAttribute(h, 5 /* where its three buttons are drawn */, out Native.RECT b, 16) == 0 && b.Width > 0 && p.X >= r.Left + b.Left && p.X < r.Left + b.Right && p.Y < r.Top + b.Bottom)
             // An ordinary window answers for a layout from before Windows 10. One that draws its own buttons, like Chrome, knows better: it also says so in the middle of the first button.
-            on = p.X < r.Left + b.Left + b.Width / 3 || Says(p.X, p.Y) && Says(r.Left + b.Left + b.Width / 6, r.Top + (b.Top + b.Bottom) / 2);
+            // Each button is 46 wide, counted from the right: the space Windows reports begins a little before the first one.
+            on = p.X < r.Left + b.Right - (int)(92 * dpi / 96) || Says(p.X, p.Y) && Says(r.Left + b.Left + b.Width / 6, r.Top + (b.Top + b.Bottom) / 2);
         else on = Says(p.X, p.Y);
         if (on) _pressed(h);
     }
@@ -185,7 +186,7 @@ internal sealed class FolderWindow : Window
         Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, Math.Clamp(l, mon.Work.Left, Math.Max(mon.Work.Left, mon.Work.Right - w)), Math.Clamp(t, mon.Work.Top, Math.Max(mon.Work.Top, mon.Work.Bottom - h)), w, h, 0);
         Loaded += (_, _) => Activate(); Deactivated += (_, _) => Finish(); KeyDown += (_, e) => { if (e.Key == Key.Escape) Finish(); };
     }
-    private static async void Load(Image im, string path, int px) => im.Source = await Icons.GetAsync(path, "", px);
+    private static async void Load(Image im, string path, int px) => im.Source = await Icons.PictureAsync(path, px);
     private void Finish() { if (!_closing) Close(); }
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e) { _closing = true; base.OnClosing(e); }
 }

@@ -33,17 +33,21 @@ Right-click an empty part of the dock for Settings or Quit.
 - The genie and scale effects turn off Windows' own window animations while Pier runs, and restore them on exit. With Stage Manager on, Windows' animations stay on, and are paused only for the moments when Pier moves windows itself.
 - Stage Manager (Settings > Stage Manager): one app in front, the others as live 3D pictures at the side. Click one to swap. The strip slides away when a window needs the room; point at the screen edge to bring it back. Right-click a picture to keep that app out.
   Groups: drop one picture on another to keep up to 4 apps together, or drag a picture towards the middle to add it to the apps in front. Right-click to split.
+  Keyboard: hold the keys for "Switch apps in Stage Manager" (suggested: Ctrl+Alt+Space), move with the arrow keys and let go. "Minimize the active window" (Ctrl+Alt+M) always gives the clean flight to the strip. Settings > Shortcuts sets both with one click. The button of some apps, such as Windows Terminal, tells Pier nothing beforehand, so there the picture can pause for a moment.
 - Launchpad search covers apps, open windows, Windows settings, Pier commands and file names in your own folders, and does sums and unit conversions (`15% of 240`, `5 km to miles`). File names are read when you start typing, kept in memory only and dropped when Launchpad closes. Ctrl+Enter shows a file in its folder. Turn file search off in Settings > Launchpad.
 - Window placing: shortcut keys for halves, thirds and quarters (Settings > Shortcuts, "Use the suggested keys"); the same half again gives two thirds, then one third. Settings > Windows can let Pier, instead of Windows, place windows dragged to a screen edge. Windows' own edge snapping is then off until Pier quits. Windows of programs running as administrator can't be moved.
 - Profiles (Settings > Profiles): `%LOCALAPPDATA%\Pier\profiles\NAME.json`. They can switch by themselves with the number of screens.
 - The sound menu has a volume for each app that is using sound.
 - The network menu turns Wi-Fi on and off, shows the current network and connects to saved ones. Windows treats a list of nearby networks as reading this PC's location, so Pier never asks for it; "Other networks" opens Windows' own list.
+- Click a day in the calendar to add a note; with a time, Pier reminds you, also later if the PC was off or asleep. Notes are in `%LOCALAPPDATA%\Pier\notes.json`, apart from the settings, so an exported profile never contains them.
+- The stopwatch in the top bar is a focus timer. It can darken everything but the window in use (Windows 11). Quitting Pier ends it.
+- Click the battery for the time left, the power in use and a graph of the last hours. The graph is kept in memory only.
 - Click the CPU and memory meters for their recent history and the apps using the most. Apps are looked at only while that menu is open. Turn the meters off in Settings > Top bar.
 - Launchpad pages turn with a finger, a sideways touchpad swipe, or by dragging empty space with the mouse.
 - Glass blur needs Windows 11 and is drawn by Windows itself; Pier never sees the pixels behind it.
 - Languages: `lang\CODE.json` beside Pier.exe, or in `%LOCALAPPDATA%\Pier\lang`. English text is the key. The included translations have not been checked by native speakers.
 - Power mode changes when the charger is plugged in or out only if you choose modes in Settings > General.
-- Folders in the dock open as a grid, fan or list (right-click the folder). `Add > Command or link` puts any command or web link in the dock; links open in your own browser.
+- Folders in the dock open as a grid, fan or list (right-click the folder). `Add > Downloads, fanned out` gives a stack of the newest downloads with their own pictures; drag one into another app to copy it, or right-click it to find it in Explorer. `Add > Command or link` puts any command or web link in the dock; links open in your own browser.
 - The orange symbols in the top bar show which app is using the microphone, camera or location. They come from the list behind Windows' own privacy page.
 - Choosing the sound output uses an undocumented Windows interface (the one its own sound page uses). If a future Windows removes it, only that choice stops working.
 

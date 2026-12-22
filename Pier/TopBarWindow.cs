@@ -63,7 +63,7 @@ public sealed class Status : IDisposable
         if (_s.ShowNetSpeed) (Down, Up) = _net.Read();
         Sample++; Raise();
     }
-    private void OnPower(object s, Microsoft.Win32.PowerModeChangedEventArgs e) => _ui.BeginInvoke(() => { Arm(); Raise(); PowerMode.Apply(_s, e.Mode == Microsoft.Win32.PowerModes.Resume); });
+    private void OnPower(object s, Microsoft.Win32.PowerModeChangedEventArgs e) => _ui.BeginInvoke(() => { Power.Sample(); Arm(); Raise(); PowerMode.Apply(_s, e.Mode == Microsoft.Win32.PowerModes.Resume); });
 
     // Asks Windows for the current connection. This is a local call and sends nothing.
     private void OnNet(object? s) => _ui.BeginInvoke(() => { ReadNet(); Raise(); });
@@ -160,7 +160,7 @@ public sealed partial class TopBarWindow : Window
     private readonly App _app; private readonly Native.MonitorInfo _mon; private readonly IntPtr _hwnd; private readonly AppBar _bar;
     private readonly TextBlock _active = Ui.Label(""), _title = Ui.Label("", 12.5), _play = Ui.Glyph("", 11),
         _keys = Ui.Label("", 12), _net = Ui.Glyph(""), _vol = Ui.Glyph(""), _bat = Ui.Glyph("", 16), _batText = Ui.Label("", 12), _clock = Ui.Label("");
-    private readonly StackPanel _mediaBox = new() { Orientation = Orientation.Horizontal }; private readonly Border _batBox, _volBox, _keyBox, _netBox, _meterBox; private readonly DispatcherTimer _hide = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private readonly StackPanel _mediaBox = new() { Orientation = Orientation.Horizontal }; private readonly TextBlock _focusText = Ui.Label("", 12); private readonly Border _focusBox, _batBox, _volBox, _keyBox, _netBox, _meterBox; private readonly DispatcherTimer _hide = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private readonly TextBlock _use; private readonly Border _useBox; private Slider? _slider; private readonly Glass? _glass; private readonly Graph _cpu = new("CPU"), _mem = new("MEM"); private readonly TextBlock _speed = Ui.Label("", 8.6); private int _sample; private readonly Border _eject;
 
     internal TopBarWindow(App app, Native.MonitorInfo mon)
@@ -183,13 +183,14 @@ public sealed partial class TopBarWindow : Window
         right.Children.Add(_mediaBox);
         _speed.LineHeight = 10.5; _speed.LineStackingStrategy = LineStackingStrategy.BlockLineHeight; _speed.TextAlignment = TextAlignment.Right; _speed.MinWidth = 48; _speed.Margin = new Thickness(6, 0, 6, 0); _speed.FontWeight = FontWeights.SemiBold;
         right.Children.Add(_speed); right.Children.Add(_meterBox = Named(Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { _cpu, _mem } }, UsagePopup, new Thickness(2, 2, 2, 2)), L.T("CPU and memory use")));
+        _focusText.Margin = new Thickness(5, 0, 0, 0); _focusText.FontWeight = FontWeights.SemiBold; right.Children.Add(_focusBox = Named(Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { Ui.Glyph("\uE916", 13), _focusText } }, FocusPopup), L.T("Focus timer")));
         _eject = Ui.Button(Ui.Glyph("\uF847", 13), () => EjectMenu(_eject!)); right.Children.Add(_eject);
         right.Children.Add(_keyBox = Ui.Button(_keys, () => LayoutMenu(_keyBox!)));
         _use = Ui.Glyph("", 13); _use.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x9A, 0x3C)); right.Children.Add(_useBox = Ui.Button(_use, () => Shell.Open("ms-settings:privacy")));
         _volBox = Ui.Button(_vol, VolumePopup); right.Children.Add(_volBox);
         _volBox.MouseWheel += (_, e) => _app.Status.Audio.Level += e.Delta > 0 ? 0.02 : -0.02;
         right.Children.Add(_netBox = Named(Ui.Button(_net, WifiPopup), L.T("Network")));
-        _batBox = Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { _batText, _bat } }, () => Shell.Open("ms-settings:batterysaver")); _bat.Margin = new Thickness(5, 0, 0, 0);
+        _batBox = Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { _batText, _bat } }, BatteryPopup); Named(_batBox, L.T("Battery")); _bat.Margin = new Thickness(5, 0, 0, 0);
         right.Children.Add(_batBox);
         right.Children.Add(Ui.Button(Ui.Glyph("\uE721", 12), () => _app.ToggleLaunchpad(_mon)));
         Border quick = null!; quick = Ui.Button(Ui.Glyph("\uE9E9", 13), () => QuickPopup(quick)); right.Children.Add(quick);
@@ -199,7 +200,7 @@ public sealed partial class TopBarWindow : Window
         _hwnd = Ui.Handle(this); Native.MakeOverlay(_hwnd); _bar = new AppBar(_hwnd, _mon.Device); if (AllowsTransparency) _glass = Glass.TryCreate(_hwnd);
         HwndSource.FromHwnd(_hwnd)!.AddHook(Hook);
         _hide.Tick += (_, _) => { _hide.Stop(); Place(); };
-        _app.Status.Changed += Refresh; Refresh(); OnActive(); Place();
+        _app.Status.Changed += Refresh; _app.Focus.Changed += ShowFocus; ShowFocus(); Refresh(); OnActive(); Place();
     }
 
     private IntPtr Hook(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled)
@@ -224,6 +225,7 @@ public sealed partial class TopBarWindow : Window
     public void OnActive() { Set(_active, _app.Tracker.ActiveApp?.Name ?? "Desktop"); if (_app.Settings.ShowKeyboard) Refresh(); }
 
     private static void Set(TextBlock t, string s) { if (t.Text != s) t.Text = s; } // unchanged text costs no redraw
+    private void ShowFocus() { var f = _app.Focus; Set(_focusText, f.Text); _focusText.Opacity = f.Paused ? 0.5 : 1; _focusText.Visibility = f.Running ? Visibility.Visible : Visibility.Collapsed; _focusBox.Visibility = f.Running || _app.Settings.ShowFocus ? Visibility.Visible : Visibility.Collapsed; }
     private void Refresh()
     {
         var s = _app.Status; var p = Power.Read();
@@ -400,5 +402,5 @@ public sealed partial class TopBarWindow : Window
         if (MessageBox.Show(q + " Unsaved work may be lost.", "Pier", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) == MessageBoxResult.OK)
             Shell.Open(System.IO.Path.Combine(Environment.SystemDirectory, "shutdown.exe"), args);
     }
-    protected override void OnClosed(EventArgs e) { _app.Status.Changed -= Refresh; _glass?.Dispose(); _bar.Release(); _hide.Stop(); base.OnClosed(e); }
+    protected override void OnClosed(EventArgs e) { _app.Status.Changed -= Refresh; _app.Focus.Changed -= ShowFocus; _glass?.Dispose(); _bar.Release(); _hide.Stop(); base.OnClosed(e); }
 }
