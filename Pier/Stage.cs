@@ -340,7 +340,8 @@ internal sealed class StageManager : IDisposable
         if (_closed) return; _closed = true; _pacer?.Stop();
         _leave.Stop(); _enter.Stop(); _peek.Stop(); if (_flying != null) Release(_flying); foreach (var c in _cards.ToList()) Remove(c); _input.Close(); _layer.Dispose();
     }
-    public void BringBack() { foreach (var h in _put) if (Native.IsWindow(h) && Native.IsIconic(h)) Native.ShowWindowAsync(h, 4); _put.Clear(); if (_front != null) _app.Tracker.Windows.FirstOrDefault(w => Key(w.App) == _front && !w.Minimized)?.Activate(); }
+    /// <summary>Shows everything set aside again, then the front app, unless Pier's own Settings window is being used.</summary>
+    public void BringBack(bool front = true) { foreach (var h in _put) if (Native.IsWindow(h) && Native.IsIconic(h)) Native.ShowWindowAsync(h, 4); _put.Clear(); if (front && _front != null) _app.Tracker.Windows.FirstOrDefault(w => Key(w.App) == _front && !w.Minimized)?.Activate(); }
     internal IEnumerable<IntPtr> PutAside => _put;
     internal void Adopt(IEnumerable<IntPtr> windows) { foreach (var h in windows) _put.Add(h); }
 }

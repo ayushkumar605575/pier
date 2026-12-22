@@ -61,7 +61,7 @@ public sealed class DockWindow : Window
         _strip.VerticalAlignment = Side ? VerticalAlignment.Center : VerticalAlignment.Bottom;
         _mirrors.Clip = _mirrorClip; _stage.RenderTransform = _slide; if (_app.Settings.IdleFade) _stage.Opacity = 0.45;
         Content = new Grid { Children = { _stage, _strip } };
-        _hwnd = Ui.Handle(this); Native.MakeOverlay(_hwnd); _bar = new AppBar(_hwnd);
+        _hwnd = Ui.Handle(this); Native.MakeOverlay(_hwnd); _bar = new AppBar(_hwnd, _mon.Device);
         HwndSource.FromHwnd(_hwnd)!.AddHook(Hook);
         _hoverTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(app.Settings.PreviewDelay) };
         _hoverTimer.Tick += (_, _) => { _hoverTimer.Stop(); ShowPreview(); };
@@ -565,7 +565,6 @@ public sealed class DockWindow : Window
     /// <summary>For snapshots: pretend the pointer is over the dock at a fraction of its width.</summary>
     internal void Pose(double at) { _over = true; _amount = 1; _mouse = _margin + at * (_width - 2 * _margin); LayoutIcons(); SetHover(At(_mouse)); _hoverTimer.Stop(); LayoutIcons(); }
 
-    public void ForgetBar() => _bar.Forget();
     protected override void OnClosed(EventArgs e)
     {
         _pacer?.Stop();

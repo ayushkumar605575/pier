@@ -1,31 +1,58 @@
 using System;
 using System.Collections.Generic;
+using System.Linq;
 using System.Runtime.InteropServices;
+using System.Windows.Interop;
 
 namespace Pier;
 
-/// <summary>Reserves a strip of screen (0 left, 1 top, 2 right, 3 bottom) for the top bar, and for the dock only if chosen.</summary>
+/// <summary>Reserves a strip of screen (0 left, 1 top, 2 right, 3 bottom) for the top bar, and for the dock only if chosen.
+/// The strip belongs to a small hidden window that outlives the bar or dock using it. Rebuilding those after a settings change
+/// therefore leaves the free area alone; giving the strip up and taking it again would resize every maximized window twice.</summary>
 public sealed class AppBar
 {
+    private sealed class Strip { public HwndSource Host = null!; public AppBar? User; public bool On; public Native.RECT Rect; }
     public static readonly uint Message = Native.RegisterWindowMessageW("PierAppBar");
-    private readonly IntPtr _hwnd; private bool _on;
-    public AppBar(IntPtr hwnd) => _hwnd = hwnd;
+    private static readonly Dictionary<(string Screen, uint Edge), Strip> Strips = new();
+    private static bool _rebuilding;
+    private readonly IntPtr _hwnd; private readonly string _screen; private (string, uint)? _key;
+    public AppBar(IntPtr hwnd, string screen) { _hwnd = hwnd; _screen = screen; }
 
-    private Native.APPBARDATA Data() => new() { Size = Marshal.SizeOf<Native.APPBARDATA>(), Hwnd = _hwnd, Callback = Message };
+    private static Native.APPBARDATA Data(Strip s) => new() { Size = Marshal.SizeOf<Native.APPBARDATA>(), Hwnd = s.Host.Handle, Callback = Message };
 
     /// <summary>Reserves the strip and returns where Windows actually put it.</summary>
     internal Native.RECT Reserve(uint edge, Native.RECT screen, int px)
     {
-        var d = Data();
-        if (!_on) { Native.SHAppBarMessage(0, ref d); _on = true; }
+        var key = (_screen, edge); if (_key is { } old && old != key) Release(); _key = key;
+        if (!Strips.TryGetValue(key, out var s))
+        {
+            var made = s = Strips[key] = new Strip { Host = new HwndSource(new HwndSourceParameters("Pier Space") { Width = 0, Height = 0, WindowStyle = unchecked((int)0x80000000), ExtendedWindowStyle = 0x08000080 }) };
+            made.Host.AddHook((IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled) => { if (msg == Message && made.User is { } u) Native.PostMessageW(u._hwnd, Message, w, l); return IntPtr.Zero; });
+        }
+        s.User = this; var d = Data(s); bool added = !s.On;
+        if (added) { Native.SHAppBarMessage(0, ref d); s.On = true; }
         d.Edge = edge; d.Rect = screen; Trim(ref d.Rect);
         Native.SHAppBarMessage(2, ref d); Trim(ref d.Rect);
         void Trim(ref Native.RECT r) { switch (edge) { case 0: r.Right = r.Left + px; break; case 1: r.Bottom = r.Top + px; break; case 2: r.Left = r.Right - px; break; default: r.Top = r.Bottom - px; break; } }
-        Native.SHAppBarMessage(3, ref d);
-        return d.Rect;
+        if (added || !d.Rect.Equals(s.Rect)) Native.SHAppBarMessage(3, ref d);
+        return s.Rect = d.Rect;
     }
-    public void Release() { if (!_on) return; var d = Data(); Native.SHAppBarMessage(1, ref d); _on = false; }
-    public void Forget() => _on = false; // Explorer restarted and dropped every registration
+    /// <summary>Gives the strip up, or during a rebuild leaves it for the next bar or dock.</summary>
+    public void Release()
+    {
+        if (_key is not { } key) return; _key = null;
+        if (!Strips.TryGetValue(key, out var s) || s.User != this) return;
+        s.User = null; if (!_rebuilding) Drop(key, s);
+    }
+    private static void Drop((string, uint) key, Strip s) { if (s.On) { var d = Data(s); Native.SHAppBarMessage(1, ref d); } s.Host.Dispose(); Strips.Remove(key); }
+
+    /// <summary>Closes the old bars and docks, keeping the strips the new ones will use.</summary>
+    internal static void Rebuild(Action close, Func<string, uint, bool> wanted)
+    {
+        _rebuilding = true; try { close(); } finally { _rebuilding = false; }
+        foreach (var (key, s) in Strips.ToList()) if (s.User == null && !wanted(key.Screen, key.Edge)) Drop(key, s);
+    }
+    public static void Forget() { foreach (var s in Strips.Values) s.On = false; } // Explorer restarted and dropped every registration
 }
 
 /// <summary>Hides the Windows taskbar and puts it back exactly as it was.</summary>

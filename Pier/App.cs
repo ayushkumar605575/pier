@@ -59,7 +59,7 @@ public sealed class App : Application
         _listener = new HwndSource(new HwndSourceParameters("Pier Listener") { Width = 0, Height = 0, WindowStyle = 0, ExtendedWindowStyle = (int)Native.WS_EX_TOOLWINDOW });
         _listener.AddHook((IntPtr h, int m, IntPtr w, IntPtr l, ref bool _) =>
         {
-            if (m == restarted) Dispatcher.BeginInvoke(() => { _docks.ForEach(d => d.ForgetBar()); _bars.ForEach(b => b.ForgetBar()); Build(); });
+            if (m == restarted) Dispatcher.BeginInvoke(() => { AppBar.Forget(); Build(); });
             else if (m == quit) Dispatcher.BeginInvoke(Shutdown);
             else if (m == shell && (long)w is (4 or 0x8004)) Dispatcher.BeginInvoke(Tracker.UpdateForeground); // another window became active; the ordinary event for this doesn't always come
             else if (m == shell && (long)w == 0x8006 && Tracker.Windows.FirstOrDefault(x => x.Handle == l) is { } win && Tracker.ActiveApp != win.App) _docks.ForEach(d => d.Bounce(win.App));
@@ -95,8 +95,9 @@ public sealed class App : Application
     /// <summary>Creates the dock and bar for each chosen monitor.</summary>
     private void Build()
     {
-        var aside = _stages.SelectMany(s => s.PutAside).ToList(); if (!Settings.Stage) _stages.ForEach(s => s.BringBack());
-        CloseAll();
+        var aside = _stages.SelectMany(s => s.PutAside).ToList(); bool own = _settingsWindow?.IsActive == true; if (!Settings.Stage) _stages.ForEach(s => s.BringBack(!own));
+        var screens = Native.Monitors().Where(m => m.Primary || Settings.AllMonitors).Select(m => m.Device).ToHashSet(); uint side = Settings.DockEdge switch { "left" => 0u, "right" => 2u, _ => 3u };
+        AppBar.Rebuild(CloseAll, (screen, edge) => screens.Contains(screen) && (edge == 1 ? Settings.TopBar && !Settings.TopBarAutoHide : edge == side && Settings.DockMode == "reserve"));
         Genie.TakeOver(Settings, Settings.Minimize != "windows"); Snapper.TakeOver(Settings, Settings.SnapDrag); Snap?.Dispose(); Snap = new Snapper(this); BindKeys();
         if (Settings.HideTaskbar) Taskbar.Hide(Settings); else Taskbar.Restore(Settings);
         foreach (var m in Native.Monitors().Where(m => m.Primary || Settings.AllMonitors))
@@ -107,7 +108,7 @@ public sealed class App : Application
             foreach (var (corner, action) in Settings.Corners) if (Actions.Names.ContainsKey(action)) { var c = new HotCorner(m, corner, action); _extras.Add(c); c.Show(); }
             if (Settings.ScreenRadius >= 2) for (int i = 0; i < 4; i++) { var c = new RoundCorner(m, i % 2 == 0, i < 2, Settings.ScreenRadius); _extras.Add(c); c.Show(); }
         }
-        Visibility();
+        Visibility(); if (own) _settingsWindow?.Activate(); // the windows brought back mustn't cover it
     }
 
     private void CloseAll()

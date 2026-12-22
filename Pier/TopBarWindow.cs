@@ -196,7 +196,7 @@ public sealed class TopBarWindow : Window
         Border clock = null!; clock = Ui.Button(_clock, () => Popup(clock, new System.Windows.Controls.Calendar { BorderThickness = new Thickness(0), FirstDayOfWeek = int.TryParse(_app.Settings.WeekStart, out int day) && day is >= 0 and < 7 ? (DayOfWeek)day : System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek })); right.Children.Add(clock);
 
         var dock = new DockPanel(); DockPanel.SetDock(right, Dock.Right); dock.Children.Add(right); dock.Children.Add(left); Content = dock;
-        _hwnd = Ui.Handle(this); Native.MakeOverlay(_hwnd); _bar = new AppBar(_hwnd); if (AllowsTransparency) _glass = Glass.TryCreate(_hwnd);
+        _hwnd = Ui.Handle(this); Native.MakeOverlay(_hwnd); _bar = new AppBar(_hwnd, _mon.Device); if (AllowsTransparency) _glass = Glass.TryCreate(_hwnd);
         HwndSource.FromHwnd(_hwnd)!.AddHook(Hook);
         _hide.Tick += (_, _) => { _hide.Stop(); Place(); };
         _app.Status.Changed += Refresh; Refresh(); OnActive(); Place();
@@ -391,6 +391,5 @@ public sealed class TopBarWindow : Window
         if (MessageBox.Show(q + " Unsaved work may be lost.", "Pier", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) == MessageBoxResult.OK)
             Shell.Open(System.IO.Path.Combine(Environment.SystemDirectory, "shutdown.exe"), args);
     }
-    public void ForgetBar() => _bar.Forget();
     protected override void OnClosed(EventArgs e) { _app.Status.Changed -= Refresh; _glass?.Dispose(); _bar.Release(); _hide.Stop(); base.OnClosed(e); }
 }
