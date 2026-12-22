@@ -27,9 +27,13 @@ internal sealed class MinimizePress : IDisposable
     {
         if (h == IntPtr.Zero || !Native.GetCursorPos(out var p) || !Native.GetWindowRect(h, out var r) || p.X < (r.Left + r.Right) / 2 || p.X >= r.Right || p.Y < r.Top || p.Y > r.Top + 130) return; // buttons are at the top right
         if (Native.GetDpiForMonitor(Native.MonitorFromWindow(h, 2), 0, out uint dpi, out _) != 0 || Native.GetDpiForWindow(h) != dpi) return; // Windows enlarges this old app, and the answer would be for another place
-        if (Native.DwmGetWindowAttribute(h, 5 /* where its three buttons are drawn */, out Native.RECT b, 16) == 0 && b.Width > 0 && p.X >= r.Left + b.Left && p.X < r.Left + b.Right && p.Y < r.Top + b.Bottom) { if (p.X < r.Left + b.Left + b.Width / 3) _pressed(h); return; }
-        // It draws its own frame. (For an ordinary one, this answer would follow a layout from before Windows 10.)
-        if (Native.SendMessageTimeoutW(h, 0x84 /* what is here? */, IntPtr.Zero, (IntPtr)((p.Y << 16) | (p.X & 0xFFFF)), 2, 40, out var part) != IntPtr.Zero && (int)part == 8 /* minimize */) _pressed(h);
+        bool Says(int x, int y) => Native.SendMessageTimeoutW(h, 0x84 /* what is here? */, IntPtr.Zero, (IntPtr)((y << 16) | (x & 0xFFFF)), 2, 40, out var part) != IntPtr.Zero && (int)part == 8 /* minimize */;
+        bool on;
+        if (Native.DwmGetWindowAttribute(h, 5 /* where its three buttons are drawn */, out Native.RECT b, 16) == 0 && b.Width > 0 && p.X >= r.Left + b.Left && p.X < r.Left + b.Right && p.Y < r.Top + b.Bottom)
+            // An ordinary window answers for a layout from before Windows 10. One that draws its own buttons, like Chrome, knows better: it also says so in the middle of the first button.
+            on = p.X < r.Left + b.Left + b.Width / 3 || Says(p.X, p.Y) && Says(r.Left + b.Left + b.Width / 6, r.Top + (b.Top + b.Bottom) / 2);
+        else on = Says(p.X, p.Y);
+        if (on) _pressed(h);
     }
     public void Dispose() { if (_hook != IntPtr.Zero) Native.UnhookWinEvent(_hook); _hook = IntPtr.Zero; }
 }
