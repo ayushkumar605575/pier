@@ -460,7 +460,7 @@ public sealed class DockWindow : Window
         if (wins.Count == 0 || Keyboard.Modifiers == ModifierKeys.Shift) { if (!x.App.BuiltIn && _app.Settings.Bounce) { x.BounceAt = Stopwatch.GetTimestamp(); Wake(); } x.App.Launch(); return; }
         int front = wins.FindIndex(w => w.Handle == Native.GetForegroundWindow());
         if (front < 0) _app.Restore(wins.FirstOrDefault(w => !w.Minimized) ?? wins[0]);
-        else if (wins.Count == 1) wins[0].Minimize();
+        else if (wins.Count == 1) { _app.Going(wins[0].Handle); wins[0].Minimize(); }
         else _app.Restore(wins[(front + 1) % wins.Count]); // several windows: step through them
     }
 
@@ -518,7 +518,7 @@ public sealed class DockWindow : Window
             Add(Ui.Item("Edit icon…", () => new IconWindow(_app, a).Show()));
             if (wins.Count > 0)
             {
-                Add(new Separator()); Add(Ui.Item(wins.Count > 1 ? "Minimize all" : "Minimize", () => wins.ForEach(w => w.Minimize())));
+                Add(new Separator()); Add(Ui.Item(wins.Count > 1 ? "Minimize all" : "Minimize", () => wins.ForEach(w => { _app.Going(w.Handle); w.Minimize(); })));
                 Add(Ui.Item(wins.Count > 1 ? L.T("Close {0} windows", wins.Count) : "Close", () => wins.ForEach(w => w.Close())));
             }
         }

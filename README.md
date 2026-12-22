@@ -30,7 +30,7 @@ Right-click an empty part of the dock for Settings or Quit.
 - Taskbar or Windows minimize animation not back after a forced kill: run `Pier.exe --restore`.
 - While the active window is maximized, the dock and Stage Manager hide; the dock also moves away from windows snapped side by side; rest the pointer at the screen edge to bring them back (Settings > Dock).
 - The dock floats over windows. Other behaviours (hide when covered, auto-hide, reserve space) are in Settings > Dock.
-- The genie effect turns off Windows' own minimize animation while Pier runs and restores it on exit.
+- The genie and scale effects turn off Windows' own window animations while Pier runs, and restore them on exit. With Stage Manager on, Windows' animations stay on, and are paused only for the moments when Pier moves windows itself.
 - Stage Manager (Settings > Stage Manager): one app in front, the others as live 3D pictures at the side. Click one to swap. The strip slides away when a window needs the room; point at the screen edge to bring it back. Right-click a picture to keep that app out.
   Groups: drop one picture on another to keep up to 4 apps together, or drag a picture towards the middle to add it to the apps in front. Right-click to split.
 - Launchpad search covers apps, open windows, Windows settings, Pier commands and file names in your own folders, and does sums and unit conversions (`15% of 240`, `5 km to miles`). File names are read when you start typing, kept in memory only and dropped when Launchpad closes. Ctrl+Enter shows a file in its folder. Turn file search off in Settings > Launchpad.

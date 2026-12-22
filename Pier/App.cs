@@ -71,7 +71,7 @@ public sealed class App : Application
         Native.RegisterShellHookWindow(_listener.Handle); var bright = BrightnessSetting; Native.RegisterPowerSettingNotification(_listener.Handle, ref bright, 0);
         Build(); DayWallpaper.Update(Settings); Profiles.Follow(this, Native.Monitors().Count);
         Status.Minute += () => { if (Settings.WallpaperFolder.Length > 0) DayWallpaper.Update(Settings); };
-        Tracker.Minimizing += h => { if (Animated && !Settings.Stage && Environment.TickCount64 > _quietUntil && Tracker.Windows.FirstOrDefault(w => w.Handle == h) is { } w && !Settings.NoAnimation.Contains(w.App.Id)) Animate(w, false, null); };
+        Tracker.Minimizing += h => { if (Settings.Stage) _stages.ForEach(s => s.Left(h)); else if (Animated && Environment.TickCount64 > _quietUntil && Tracker.Windows.FirstOrDefault(w => w.Handle == h) is { } w && !Settings.NoAnimation.Contains(w.App.Id)) Animate(w, false, null); };
         Tracker.Shown += h => { if (Settings.Popups) Osd.HideNative(h); };
         Status.VolumeChanged += () => { var a = Status.Audio; if (Settings.Popups && !_fullscreen && !_bars.Any(b => b.PopupOpen)) Osd.Level(a.Muted || a.Level == 0 ? "\uE74F" : a.Level < 0.34 ? "\uE993" : a.Level < 0.67 ? "\uE994" : "\uE995", a.Muted ? 0 : a.Level); };
         PowerMode.Apply(Settings, true); Notices();
@@ -108,7 +108,7 @@ public sealed class App : Application
         var aside = _stages.SelectMany(s => s.PutAside).ToList(); bool own = _settingsWindow?.IsActive == true; if (!Settings.Stage) _stages.ForEach(s => s.BringBack(!own));
         var screens = Native.Monitors().Where(m => m.Primary || Settings.AllMonitors).Select(m => m.Device).ToHashSet(); uint side = Settings.DockEdge switch { "left" => 0u, "right" => 2u, _ => 3u };
         AppBar.Rebuild(CloseAll, (screen, edge) => screens.Contains(screen) && (edge == 1 ? Settings.TopBar && !Settings.TopBarAutoHide : edge == side && Settings.DockMode == "reserve"));
-        Genie.TakeOver(Settings, Settings.Minimize != "windows"); Snapper.TakeOver(Settings, Settings.SnapDrag); Snap?.Dispose(); Snap = new Snapper(this); BindKeys();
+        Genie.TakeOver(Settings, Settings.Minimize != "windows" && !Settings.Stage); Snapper.TakeOver(Settings, Settings.SnapDrag); Snap?.Dispose(); Snap = new Snapper(this); BindKeys(); _press?.Dispose(); _press = Settings.Stage ? new MinimizePress(Going) : null;
         if (Settings.HideTaskbar) Taskbar.Hide(Settings); else Taskbar.Restore(Settings);
         foreach (var m in Native.Monitors().Where(m => m.Primary || Settings.AllMonitors))
         {
@@ -158,6 +158,11 @@ public sealed class App : Application
     public void Restore(Win w) { if (w.Minimized && Animated && !Settings.Stage && !Settings.NoAnimation.Contains(w.App.Id)) Animate(w, true, w.Activate); else w.Activate(); }
     /// <summary>Runs something that minimizes many windows at once, without animating each one.</summary>
     public void Quietly(Action a) { _quietUntil = Environment.TickCount64 + 800; a(); }
+    /// <summary>For Stage Manager, which draws its own movement: no Windows animation on top of it.</summary>
+    public void Hush() => Genie.Hush(Settings);
+    /// <summary>The same just before the front app's last window is minimized: Windows' animation would freeze the screen for a moment, or show the window twice.</summary>
+    public void Going(IntPtr h) { if (_stages.Any(s => s.Flies(h))) Genie.Hush(Settings, 1200); }
+    private MinimizePress? _press;
     public void ScreenOff() => Native.PostMessageW(_listener!.Handle, 0x112, new IntPtr(0xF170), new IntPtr(2));
     public void StageNext() => _stages.FirstOrDefault(s => s.Monitor == Native.MonitorFromWindow(Tracker.Foreground, 2))?.Next();
     /// <summary>Is the window being worked in maximized on this screen, or placed so that it fills a part of it?</summary>
@@ -194,6 +199,7 @@ public sealed class App : Application
     /// <summary>Windows' events leave out Pier's own windows, so the bar and the dock tell when they moved up.</summary>
     private void KeepUnderCorners(Window w) => System.Windows.Interop.HwndSource.FromHwnd(Ui.Handle(w))?.AddHook((IntPtr h, int m, IntPtr p, IntPtr l, ref bool _) =>
     {
+        if (m == 0x46 && _extras.Count > 0 && (System.Runtime.InteropServices.Marshal.ReadInt32(l, 32) & 4) == 0) System.Runtime.InteropServices.Marshal.WriteIntPtr(l, 8, Ui.Handle(_extras[0])); // about to move up: only as far as just below the lowest corner, so that they never blink
         if (m == 0x47 && (System.Runtime.InteropServices.Marshal.ReadInt32(l, 32) & 4) == 0) CornersOnTop(); // position changed, stacking order included
         return IntPtr.Zero;
     });
@@ -258,7 +264,7 @@ public sealed class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         SystemEvents.DisplaySettingsChanged -= OnDisplay; SystemEvents.UserPreferenceChanged -= OnPreference;
-        _bluetooth?.Dispose(); _stages.ForEach(s => s.BringBack()); CloseAll(); Snap?.Dispose(); Genie.TakeOver(Settings, false); Snapper.TakeOver(Settings, false);
+        _bluetooth?.Dispose(); _stages.ForEach(s => s.BringBack()); CloseAll(); _press?.Dispose(); Snap?.Dispose(); Genie.TakeOver(Settings, false); Snapper.TakeOver(Settings, false);
         Preview?.Close(); Tracker?.Dispose(); Status?.Dispose(); _listener?.Dispose();
         Taskbar.Restore(Settings); base.OnExit(e);
     }

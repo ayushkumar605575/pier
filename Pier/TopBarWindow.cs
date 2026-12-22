@@ -193,7 +193,7 @@ public sealed partial class TopBarWindow : Window
         right.Children.Add(_batBox);
         right.Children.Add(Ui.Button(Ui.Glyph("\uE721", 12), () => _app.ToggleLaunchpad(_mon)));
         Border quick = null!; quick = Ui.Button(Ui.Glyph("\uE9E9", 13), () => QuickPopup(quick)); right.Children.Add(quick);
-        Border clock = null!; clock = Ui.Button(_clock, () => Popup(clock, new System.Windows.Controls.Calendar { BorderThickness = new Thickness(0), FirstDayOfWeek = int.TryParse(_app.Settings.WeekStart, out int day) && day is >= 0 and < 7 ? (DayOfWeek)day : System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek })); right.Children.Add(clock);
+        Border clock = null!; clock = Ui.Button(_clock, () => Popup(clock, new Month(int.TryParse(_app.Settings.WeekStart, out int day) && day is >= 0 and < 7 ? (DayOfWeek)day : System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek))); right.Children.Add(clock);
 
         var dock = new DockPanel(); DockPanel.SetDock(right, Dock.Right); dock.Children.Add(right); dock.Children.Add(left); Content = dock;
         _hwnd = Ui.Handle(this); Native.MakeOverlay(_hwnd); _bar = new AppBar(_hwnd, _mon.Device); if (AllowsTransparency) _glass = Glass.TryCreate(_hwnd);
@@ -302,10 +302,11 @@ public sealed partial class TopBarWindow : Window
 
     private void Popup(UIElement at, UIElement child)
     {
+        if (Ui.JustShut(at)) return;
         Native.SetForegroundWindow(_hwnd);
         var box = new Border { Child = child, Padding = new Thickness(12), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1) }.Themed(Border.BackgroundProperty, "Panel").Themed(Border.BorderBrushProperty, "Hover");
         _open = true; var pop = new Popup { PlacementTarget = at, Placement = PlacementMode.Bottom, StaysOpen = false, AllowsTransparency = true, VerticalOffset = 4, Child = box };
-        pop.Closed += (_, _) => { _open = false; if (_app.Settings.TopBarAutoHide) _hide.Start(); }; pop.IsOpen = true;
+        pop.Closed += (_, _) => { _open = false; Ui.Shut(at); if (_app.Settings.TopBarAutoHide) _hide.Start(); }; pop.IsOpen = true; Ui.Opened(at, () => pop.IsOpen);
     }
     private void VolumePopup()
     {

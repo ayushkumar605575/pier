@@ -30,12 +30,27 @@ internal static class Ui
         return m;
     }
 
+    private static UIElement? _button; private static System.Func<bool>? _isOpen; private static long _shutAt;
+    /// <summary>A click on the button of an open menu closes the menu on the way down. This remembers the menu, so that the way up doesn't open it again.</summary>
+    public static void Opened(UIElement? button, System.Func<bool> isOpen) { _button = button; _isOpen = isOpen; _shutAt = 0; }
+    public static void Shut(UIElement? button)
+    {
+        if (button == null || button != _button) return;
+        bool over = button.IsVisible && Native.GetCursorPos(out var p) && new Rect(button.RenderSize).Contains(button.PointFromScreen(new Point(p.X, p.Y))); if (over) _shutAt = System.Environment.TickCount64; else _button = null;
+    }
+    public static bool JustShut(UIElement? button)
+    {
+        bool yes = button != null && button == _button && _isOpen?.Invoke() == false && (_shutAt == 0 /* closed, but not reported yet */ || System.Environment.TickCount64 - _shutAt < 500);
+        if (yes) { _button = null; _isOpen = null; } return yes;
+    }
+
     /// <summary>Opens a menu from a window that never takes focus, so that a click elsewhere still closes it.</summary>
     public static void Open(Window owner, ContextMenu m, UIElement? below = null)
     {
+        if (JustShut(below)) return; m.Closed += (_, _) => Shut(below);
         Native.SetForegroundWindow(Handle(owner));
         if (below != null) { m.PlacementTarget = below; m.Placement = PlacementMode.Bottom; } else m.Placement = PlacementMode.MousePoint;
-        m.IsOpen = true;
+        m.IsOpen = true; Opened(below, () => m.IsOpen);
     }
 
     /// <summary>A flat clickable area with a hover tint.</summary>

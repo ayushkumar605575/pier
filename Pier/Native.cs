@@ -99,6 +99,7 @@ internal static class Native
     [DllImport("user32", ExactSpelling = true)] public static extern IntPtr SetWindowLongPtrW(IntPtr h, int i, IntPtr v);
     [DllImport("user32", ExactSpelling = true)] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int hh, uint flags);
     [DllImport("user32", ExactSpelling = true)] public static extern bool GetWindowRect(IntPtr h, out RECT r);
+    [DllImport("user32", ExactSpelling = true)] public static extern uint GetDpiForWindow(IntPtr h);
     [DllImport("user32", ExactSpelling = true)] public static extern bool GetCursorPos(out POINT p);
     [DllImport("user32", ExactSpelling = true, CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string? cls, string? title);
     [DllImport("user32", ExactSpelling = true, CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowExW(IntPtr parent, IntPtr after, string? cls, string? title);
@@ -148,6 +149,7 @@ internal static class Native
     [DllImport("user32", ExactSpelling = true)] public static extern bool SystemParametersInfoW(uint action, uint n, ref int v, uint flags);
     [DllImport("user32", ExactSpelling = true)] public static extern bool SystemParametersInfoW(uint action, uint n, IntPtr v, uint flags);
     [DllImport("user32", ExactSpelling = true, CharSet = CharSet.Unicode)] public static extern bool SystemParametersInfoW(uint action, uint n, string s, uint flags);
+    [DllImport("user32", ExactSpelling = true)] public static extern IntPtr SendMessageTimeoutW(IntPtr h, uint m, IntPtr w, IntPtr l, uint flags, uint ms, out IntPtr result);
     [DllImport("user32", ExactSpelling = true, CharSet = CharSet.Unicode)] public static extern IntPtr SendMessageTimeoutW(IntPtr h, uint m, IntPtr w, string l, uint flags, uint ms, out IntPtr result);
     [DllImport("powrprof", ExactSpelling = true)] public static extern bool SetSuspendState(bool hibernate, bool force, bool disableWake);
     // Local adapter byte counters, for the network speed display. Reads statistics; opens no connection.

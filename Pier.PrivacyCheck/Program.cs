@@ -30,7 +30,7 @@ var allowedImports = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     "user32!SetWinEventHook", "user32!UnhookWinEvent", // window events, out-of-context (nothing injected)
     "user32!IsWindowArranged", "user32!GetWindowPlacement", "user32!RegisterHotKey", "user32!UnregisterHotKey", // hot keys: Windows reports only the chosen combination
     "user32!RegisterShellHookWindow", // "window is flashing" messages; despite the name, no hook is installed
-    "user32!GetKeyboardLayout", "user32!SystemParametersInfoW", "user32!SendMessageTimeoutW",
+    "user32!GetKeyboardLayout", "user32!SystemParametersInfoW", "user32!SendMessageTimeoutW", "user32!GetDpiForWindow",
     "powrprof!SetSuspendState", "user32!RegisterPowerSettingNotification", "iphlpapi!GetIfTable2", "iphlpapi!FreeMibTable", "kernel32!CreateFileW", "kernel32!DeviceIoControl",
     "coremessaging!CreateDispatcherQueueController", "user32!SetLayeredWindowAttributes", // glass effect
     "powrprof!PowerSetActiveOverlayScheme", "powrprof!PowerGetEffectiveOverlayScheme",

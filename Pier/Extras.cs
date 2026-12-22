@@ -16,6 +16,25 @@ using System.Windows.Threading;
 namespace Pier;
 
 /// <summary>
+/// Notices that the mouse is pressed on a window's minimize button, a moment before the window goes. Windows only tells that some window
+/// took the mouse; nothing is read from it, and it is asked just which part of its frame lies under the pointer.
+/// </summary>
+internal sealed class MinimizePress : IDisposable
+{
+    private readonly Native.WinEventProc _cb; private readonly Action<IntPtr> _pressed; private IntPtr _hook;
+    public MinimizePress(Action<IntPtr> pressed) { _pressed = pressed; _cb = OnCapture; _hook = Native.Listen(0x0008, 0x0008, _cb); }
+    private void OnCapture(IntPtr hook, uint ev, IntPtr h, int obj, int child, uint thread, uint time)
+    {
+        if (h == IntPtr.Zero || !Native.GetCursorPos(out var p) || !Native.GetWindowRect(h, out var r) || p.X < (r.Left + r.Right) / 2 || p.X >= r.Right || p.Y < r.Top || p.Y > r.Top + 130) return; // buttons are at the top right
+        if (Native.GetDpiForMonitor(Native.MonitorFromWindow(h, 2), 0, out uint dpi, out _) != 0 || Native.GetDpiForWindow(h) != dpi) return; // Windows enlarges this old app, and the answer would be for another place
+        if (Native.DwmGetWindowAttribute(h, 5 /* where its three buttons are drawn */, out Native.RECT b, 16) == 0 && b.Width > 0 && p.X >= r.Left + b.Left && p.X < r.Left + b.Right && p.Y < r.Top + b.Bottom) { if (p.X < r.Left + b.Left + b.Width / 3) _pressed(h); return; }
+        // It draws its own frame. (For an ordinary one, this answer would follow a layout from before Windows 10.)
+        if (Native.SendMessageTimeoutW(h, 0x84 /* what is here? */, IntPtr.Zero, (IntPtr)((p.Y << 16) | (p.X & 0xFFFF)), 2, 40, out var part) != IntPtr.Zero && (int)part == 8 /* minimize */) _pressed(h);
+    }
+    public void Dispose() { if (_hook != IntPtr.Zero) Native.UnhookWinEvent(_hook); _hook = IntPtr.Zero; }
+}
+
+/// <summary>
 /// The minimize effect. Windows' compositor draws thin strips of the window at the positions we give it, so the
 /// app never reads the window's pixels. The helper window exists only while an animation runs.
 /// </summary>
@@ -83,16 +102,25 @@ internal sealed class Genie
         foreach (var t in _thumbs) Native.DwmUnregisterThumbnail(t); _thumbs.Clear(); _src.Dispose(); _src = null;
     }
 
-    /// <summary>Windows' own minimize animation is switched off for this session while ours is on, and put back on exit.</summary>
+    // What the user chose in Windows. The value in use can't be trusted: an earlier Pier that was ended may have left it off.
+    private static int Chosen() { using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop\WindowMetrics"); return k?.GetValue("MinAnimate") as string == "0" ? 0 : 1; }
+    private static void Use(int v) { var a = new Native.ANIMATIONINFO { Size = 8, MinAnimate = v }; Native.SystemParametersInfoW(0x49, 8, ref a, 0); }
+    private static DispatcherTimer? _hush;
+    /// <summary>Pauses Windows' window animations for a moment, while Stage Manager moves windows with its own.</summary>
+    public static void Hush(Settings s, int ms = 400)
+    {
+        if (s.SavedMinAnimate != null || Chosen() == 0) return; // already off
+        if (_hush == null) { _hush = new DispatcherTimer(); _hush.Tick += (_, _) => Loud(); }
+        Use(0); _hush.Stop(); _hush.Interval = TimeSpan.FromMilliseconds(ms); _hush.Start();
+    }
+    private static void Loud() { if (_hush is not { IsEnabled: true }) return; _hush.Stop(); Use(Chosen()); }
+
+    /// <summary>Windows' own window animations (one switch for all of them) are off for this session while ours is on, and put back on exit.</summary>
     public static void TakeOver(Settings s, bool on)
     {
-        var a = new Native.ANIMATIONINFO { Size = 8 };
-        if (on)
-        {
-            if (s.SavedMinAnimate == null) { Native.SystemParametersInfoW(0x48, 8, ref a, 0); s.SavedMinAnimate = a.MinAnimate; s.Save(); }
-            a.MinAnimate = 0; Native.SystemParametersInfoW(0x49, 8, ref a, 0);
-        }
-        else if (s.SavedMinAnimate is int old) { a.MinAnimate = old; Native.SystemParametersInfoW(0x49, 8, ref a, 0); s.SavedMinAnimate = null; s.Save(); }
+        _hush?.Stop();
+        if (on) { if (s.SavedMinAnimate == null) { s.SavedMinAnimate = Chosen(); s.Save(); } Use(0); }
+        else { Use(Chosen()); if (s.SavedMinAnimate != null) { s.SavedMinAnimate = null; s.Save(); } }
     }
 }
 

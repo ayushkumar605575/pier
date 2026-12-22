@@ -54,7 +54,7 @@ internal sealed class StageManager : IDisposable
     private sealed class Pane { public Win Win = null!; public IntPtr[] Thumbs = Array.Empty<IntPtr>(); public Native.SIZE Size, Source; public Rect From, To, Now; public int Used; }
     private sealed class Card
     {
-        public string Key = ""; public List<AppEntry> Apps = new(); public AppEntry App => Apps[0]; public Vector Pull; public List<Pane> Panes = new(); public double FromTilt, ToTilt, Tilt, Lift; public bool Hover, Flying, Bare, Dirty = true; public long Start; public double Seconds; public Action? Done;
+        public string Key = ""; public List<AppEntry> Apps = new(); public AppEntry App => Apps[0]; public Vector Pull; public List<Pane> Panes = new(); public double FromTilt, ToTilt, Tilt, Lift; public bool Hover, Flying, Soft, Bare, Dirty = true; public long Start; public double Seconds; public Action? Done;
         public Border Hit = null!; public StackPanel Icon = null!; public Border Label = null!;
     }
 
@@ -109,6 +109,33 @@ internal sealed class StageManager : IDisposable
 
     private List<Win> Here() => _app.Tracker.Windows.Where(w => !_app.Settings.StageExcluded.Contains(w.App.Id) && Native.MonitorFromWindow(w.Handle, 2) == _mon.Handle).ToList();
 
+    // While a window is just being minimized, Windows makes a new request for its picture wait up to a third of a second. The few that a
+    // flight needs are therefore held ready, unseen, for the front app's windows.
+    private readonly Dictionary<IntPtr, IntPtr[]> _ready = new();
+    private void Ready(IEnumerable<Win> front)
+    {
+        var want = Pick(front).Select(w => w.Handle).ToHashSet(); foreach (var h in _ready.Keys.Where(h => !want.Contains(h)).ToList()) { foreach (var t in _ready[h]) Native.DwmUnregisterThumbnail(t); _ready.Remove(h); }
+        foreach (var h in want) if (!_ready.ContainsKey(h) && Pictures(h, Few) is { Length: Few } p) _ready[h] = p;
+    }
+    private IntPtr[] Pictures(IntPtr h, int count) { var list = new List<IntPtr>(count); for (int k = 0; k < count; k++) if (Native.DwmRegisterThumbnail(_layer.Handle, h, out var t) == 0) list.Add(t); return list.ToArray(); }
+
+    /// <summary>Would this window, if minimized now, fly to the strip?</summary>
+    public bool Flies(IntPtr h) => _front != null && !_put.Contains(h) && Here().Where(w => Key(w.App) == _front && !w.Minimized).Select(w => w.Handle).SequenceEqual(new[] { h });
+    /// <summary>
+    /// The user minimized a window. If it was the last one of the front app, it flies to the strip: Windows shows no animation of its own
+    /// when only the desktop is left. If it does after all, the flight's slow start covers it.
+    /// </summary>
+    public async void Left(IntPtr h)
+    {
+        if (_front == null || _put.Contains(h)) return;
+        for (int i = 0; i < 12 && !Native.IsIconic(h); i++) await System.Threading.Tasks.Task.Delay(8); // it is announced just before it happens
+        if (_busy || _closed || _drag != null || _front == null || !Native.IsIconic(h)) return;
+        var mine = Here().Where(w => Key(w.App) == _front).ToList(); if (mine.All(w => w.Handle != h) || mine.Any(w => !w.Minimized)) return;
+        var c = NewCard(_front, mine.Select(w => w.App).Distinct().ToList()); c.Soft = true; c.Panes = Pick(mine).Select(w => new Pane { Win = w, Now = Local(_app.Place(w.Handle)) }).ToList();
+        foreach (var p in c.Panes) if (_ready.Remove(p.Win.Handle, out var held)) { p.Thumbs = held; p.Size = p.Source = Measure(p.Win); }
+        _cards.Insert(0, c); while (_cards.Count > Most) Remove(_cards[^1]); _front = null; Peek(); Settle();
+    }
+
     /// <summary>Called when windows open, close, or the active app changes.</summary>
     public void Update()
     {
@@ -122,9 +149,9 @@ internal sealed class StageManager : IDisposable
         foreach (var w in here) if (!starts.ContainsKey(w.Handle) && !w.Minimized) starts[w.Handle] = Local(_app.Place(w.Handle)); // newly set-aside ones fly from the screen
         if (_front != null) _app.Quietly(() =>
         {
-            foreach (var w in here) if (Key(w.App) != _front && !w.Minimized) { _put.Add(w.Handle); w.PutAside(); }
+            foreach (var w in here) if (Key(w.App) != _front && !w.Minimized) { _app.Hush(); _put.Add(w.Handle); w.PutAside(); }
             if (_front == before) return;
-            bool any = false; foreach (var w in here) if (Key(w.App) == _front && w.Minimized && _put.Remove(w.Handle)) { any = true; Native.ShowWindowAsync(w.Handle, 4); } // the rest of the group comes along
+            bool any = false; foreach (var w in here) if (Key(w.App) == _front && w.Minimized && _put.Remove(w.Handle)) { any = true; _app.Hush(); Native.ShowWindowAsync(w.Handle, 4); } // the rest of the group comes along
             if (any) Native.SetWindowPos(_app.Tracker.Foreground, IntPtr.Zero, 0, 0, 0, 0, Native.SWP_NOACTIVATE | Native.SWP_NOMOVE | Native.SWP_NOSIZE);
         });
         _put.RemoveWhere(h => !Native.IsWindow(h));
@@ -140,7 +167,7 @@ internal sealed class StageManager : IDisposable
         }
         _cards.Sort((a, b) => groups.FindIndex(g => g.Key == a.Key) - groups.FindIndex(g => g.Key == b.Key));
         if (_front != before && before != null && _cards.Count > 0) Peek();
-        Settle();
+        Settle(); Ready(here.Where(w => Key(w.App) == _front && !w.Minimized));
     }
 
     /// <summary>Shows the strip for a moment after a switch, so the window is seen arriving.</summary>
@@ -189,7 +216,7 @@ internal sealed class StageManager : IDisposable
     {
         if (_busy || c.Flying) return;
         _busy = true; c.Flying = true; c.Hover = false; Register(c); var old = join ? null : _front; var here = Here(); var mine = here.Where(w => old != null && Key(w.App) == old && !w.Minimized).ToList(); var starts = mine.ToDictionary(w => w.Handle, w => Local(_app.Place(w.Handle)));
-        if (!join) _app.Quietly(() => { foreach (var w in here) if (!c.Apps.Contains(w.App) && !w.Minimized) { _put.Add(w.Handle); w.PutAside(); } });
+        if (!join) _app.Quietly(() => { foreach (var w in here) if (!c.Apps.Contains(w.App) && !w.Minimized) { _app.Hush(); _put.Add(w.Handle); w.PutAside(); } });
         int at = _cards.IndexOf(c); _cards.Remove(c);
         if (old != null && mine.Count > 0)
         {
@@ -201,7 +228,7 @@ internal sealed class StageManager : IDisposable
         _flying = c; foreach (var p in c.Panes) { p.From = p.Now; p.To = Local(_app.Place(p.Win.Handle)); }
         Go(c, 0, 0.36, () =>
         {
-            foreach (var w in here.Where(w => c.Apps.Contains(w.App)).Reverse()) { _put.Remove(w.Handle); w.Activate(); }
+            _app.Hush(); _app.Quietly(() => { foreach (var w in here.Where(w => c.Apps.Contains(w.App)).Reverse()) { _put.Remove(w.Handle); w.Activate(); } });
             var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(70) }; // the real window is up before its picture goes
             t.Tick += (_, _) => { t.Stop(); _flying = null; Remove(c); _busy = false; Peek(); if (!_closed) { _app.Tracker.UpdateForeground(); Settle(); } }; t.Start();
         });
@@ -210,7 +237,7 @@ internal sealed class StageManager : IDisposable
     public void Clear()
     {
         if (_busy || _closed || _front == null) return; var mine = Here().Where(w => Key(w.App) == _front && !w.Minimized).ToList(); if (mine.Count == 0) return;
-        _app.Quietly(() => { foreach (var w in mine) { _put.Add(w.Handle); w.PutAside(); } });
+        _app.Hush(); _app.Quietly(() => { foreach (var w in mine) { _put.Add(w.Handle); w.PutAside(); } });
         var starts = Pick(mine).Select(w => new Pane { Win = w, Now = Local(_app.Place(w.Handle)) }).ToList(); var c = NewCard(_front, mine.Select(w => w.App).Distinct().ToList()); c.Panes = starts; _cards.Insert(0, c); while (_cards.Count > Most) Remove(_cards[^1]);
         _front = null; Peek(); Settle();
     }
@@ -268,8 +295,8 @@ internal sealed class StageManager : IDisposable
         for (int i = c.Panes.Count - 1; i >= 0; i--) // back to front
         {
             var p = c.Panes[i]; if (p.Thumbs.Length > 0) continue;
-            var list = new List<IntPtr>(Columns); for (int k = 0; k < Columns; k++) if (Native.DwmRegisterThumbnail(_layer.Handle, p.Win.Handle, out var t) == 0) list.Add(t);
-            p.Thumbs = list.ToArray(); p.Used = 0; p.Source = p.Size.W > 0 ? p.Size : Measure(p.Win); if (list.Count > 0) { Native.DwmQueryThumbnailSourceSize(list[0], out var s); if (s.W > 0 && s.H > 0) p.Source = s; }
+            p.Thumbs = Pictures(p.Win.Handle, Columns);
+            p.Used = 0; p.Source = p.Size.W > 0 ? p.Size : Measure(p.Win); if (p.Thumbs.Length > 0) { Native.DwmQueryThumbnailSourceSize(p.Thumbs[0], out var s); if (s.W > 0 && s.H > 0) p.Source = s; }
         }
         c.Dirty = true;
     }
@@ -283,13 +310,14 @@ internal sealed class StageManager : IDisposable
     private void Tick()
     {
         long now = Stopwatch.GetTimestamp(); double dt = (now - _last) / (double)Stopwatch.Frequency; _last = now; bool moving = false;
+        if (dt > 0.05) { long lost = now - (long)((dt - 0.011) * Stopwatch.Frequency); foreach (var c in _flying != null ? _cards.Append(_flying) : _cards) c.Start += now - Math.Max(lost, Math.Min(now, c.Start)); dt = 0.011; } // Windows can stop drawing for a quarter of a second: go on from there, don't jump
         foreach (var c in _flying != null ? _cards.Append(_flying).ToList() : _cards.ToList())
         {
             double t = c.Seconds <= 0 ? 1 : (now - c.Start) / (double)Stopwatch.Frequency / c.Seconds, goal = c.Hover && !c.Flying ? 1 : 0;
             bool done = t >= 1, lifted = Math.Abs(goal - c.Lift) < 0.004; c.Lift = lifted ? goal : c.Lift + (goal - c.Lift) * (1 - Math.Exp(-dt / 0.06));
             if (c.Dirty || !done || !lifted || c.Done != null || c.Tilt != c.ToTilt || c.Panes.Any(p => p.Now != p.To))
             {
-                double f = done ? 1 : c.Flying ? Smooth(t) : Spring(t); c.Tilt = done ? c.ToTilt : Math.Clamp(c.FromTilt + (c.ToTilt - c.FromTilt) * Smooth(Math.Min(1, t * 1.15)), 0, 1);
+                if (done && c.Soft) { c.Soft = false; if (c.Done == null) { Release(c); Register(c); } } /* landed: now all of its columns */ double f = done ? 1 : c.Flying || c.Soft ? Smooth(t) : Spring(t); c.Tilt = done ? c.ToTilt : Math.Clamp(c.FromTilt + (c.ToTilt - c.FromTilt) * Smooth(Math.Min(1, t * 1.15)), 0, 1);
                 foreach (var p in c.Panes) p.Now = done ? p.To : new Rect(Mix(p.From.X, p.To.X, f), Mix(p.From.Y, p.To.Y, f), Math.Max(1, Mix(p.From.Width, p.To.Width, f)), Math.Max(1, Mix(p.From.Height, p.To.Height, f)));
                 bool still = done && lifted && c.Pull == default; Draw(c, still && !c.Flying ? Columns : Few); c.Dirty = false; moving |= !done || !lifted;
                 if (done && c.Done is { } act) { c.Done = null; act(); }
@@ -338,7 +366,7 @@ internal sealed class StageManager : IDisposable
     public void Dispose()
     {
         if (_closed) return; _closed = true; _pacer?.Stop();
-        _leave.Stop(); _enter.Stop(); _peek.Stop(); if (_flying != null) Release(_flying); foreach (var c in _cards.ToList()) Remove(c); _input.Close(); _layer.Dispose();
+        _leave.Stop(); _enter.Stop(); _peek.Stop(); if (_flying != null) Release(_flying); foreach (var c in _cards.ToList()) Remove(c); Ready(Array.Empty<Win>()); _input.Close(); _layer.Dispose();
     }
     /// <summary>Shows everything set aside again, then the front app, unless Pier's own Settings window is being used.</summary>
     public void BringBack(bool front = true) { foreach (var h in _put) if (Native.IsWindow(h) && Native.IsIconic(h)) Native.ShowWindowAsync(h, 4); _put.Clear(); if (front && _front != null) _app.Tracker.Windows.FirstOrDefault(w => Key(w.App) == _front && !w.Minimized)?.Activate(); }
