@@ -90,7 +90,7 @@ public sealed class App : Application
     /// <summary>Shows the brightness when it changes, in place of Windows' pop-up. Windows also reports it once at the start, and when the charger comes or goes.</summary>
     private void BrightnessChanged(int percent)
     {
-        bool charging = Power.Read().Charging, show = _percent >= 0 && percent != _percent && charging == _charging; _percent = percent; _charging = charging;
+        bool charging = Power.Read().Charging, show = _percent >= 0 && percent != _percent && charging == _charging; _percent = percent; _charging = charging; _bars.ForEach(b => b.ShowBrightness(percent));
         if (show && Settings.Popups && !_fullscreen && !_bars.Any(b => b.PopupOpen)) Osd.Level("\uE706", percent / 100.0);
     }
 

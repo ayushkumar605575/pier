@@ -275,14 +275,21 @@ public sealed partial class TopBarWindow : Window
         }
         Ui.Open(this, m, at);
     }
+    private Slider? _light; private bool _told;
+    /// <summary>A slider for the built-in screen's brightness, or nothing if it can't be changed.</summary>
+    private StackPanel? BrightnessRow(double width)
+    {
+        if (Brightness.Get() is not double b) return null;
+        var s = _light = new Slider { Minimum = 0, Maximum = 100, Value = b * 100, IsMoveToPointEnabled = true, Width = width, VerticalAlignment = VerticalAlignment.Center };
+        s.ValueChanged += (_, _) => { if (!_told) Brightness.Set(s.Value / 100); }; s.Unloaded += (_, _) => { if (_light == s) _light = null; };
+        var icon = Ui.Glyph("\uE706"); icon.Margin = new Thickness(7, 0, 8, 0); return new StackPanel { Orientation = Orientation.Horizontal, Children = { icon, s } };
+    }
+    /// <summary>Keeps an open menu's slider right when the brightness keys are used.</summary>
+    public void ShowBrightness(int percent) { if (_light is not { IsMouseCaptureWithin: false } s) return; _told = true; s.Value = percent; _told = false; }
     private void QuickPopup(UIElement at)
     {
         var p = new StackPanel { Width = 250 };
-        if (Brightness.Get() is double b)
-        {
-            var s = new Slider { Minimum = 0, Maximum = 100, Value = b * 100, IsMoveToPointEnabled = true, Width = 205, VerticalAlignment = VerticalAlignment.Center }; s.ValueChanged += (_, _) => Brightness.Set(s.Value / 100);
-            var icon = Ui.Glyph("\uE706"); icon.Margin = new Thickness(7, 0, 8, 0); p.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 0, 0, 8), Children = { icon, s } });
-        }
+        if (BrightnessRow(205) is { } light) { light.Margin = new Thickness(0, 0, 0, 8); p.Children.Add(light); }
         void Row(string g, string t, Action a) { var icon = Ui.Glyph(g); icon.Width = 26; p.Children.Add(Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { icon, Ui.Label(t) } }, a, new Thickness(7, 6, 7, 6))); }
         Row("\uE793", Theme.Dark ? "Switch Windows to light" : "Switch Windows to dark", Actions.ToggleDark);
         Row("\uE7C4", _app.Settings.Stage ? "Turn off Stage Manager" : "Turn on Stage Manager", () => Actions.Run("stage"));
@@ -307,6 +314,7 @@ public sealed partial class TopBarWindow : Window
         s.ValueChanged += (_, _) => { if (s.IsMouseCaptureWithin || s.IsMouseOver) a.Level = s.Value / 100; };
         s.Unloaded += (_, _) => { if (_slider == s) _slider = null; };
         var all = new StackPanel { Width = 270 }; all.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Children = { Ui.Button(Ui.Glyph("\uE74F"), () => a.Muted = !a.Muted), s, Ui.Button(Ui.Glyph("\uE713"), () => Shell.Open("ms-settings:sound")) } });
+        if (BrightnessRow(180) is { } light) { light.Margin = new Thickness(0, 6, 0, 4); all.Children.Add(light); }
         void List(string title, Audio from)
         {
             var devices = from.Devices(); if (devices.Count == 0) return; var head = Ui.Label(title, 12, "SubText"); head.Margin = new Thickness(7, 10, 0, 2); all.Children.Add(head); var ticks = new System.Collections.Generic.List<TextBlock>();
