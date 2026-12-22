@@ -98,6 +98,8 @@ internal sealed class Snapper : IDisposable
         if (!_windows.TryGetValue(h, out var m)) _windows[h] = m = new Memory { Before = now, Max = max }; else if (max || !Same(now, m.Placed)) { m.Before = now; m.Max = max; } // changed by hand since
         m.Place = place; m.Step = step;
     }
+    /// <summary>Is this window still where Pier put it?</summary>
+    public bool Holds(IntPtr h) => _windows.TryGetValue(h, out var m) && Places.ContainsKey(m.Place) && Native.GetWindowRect(h, out var r) && Near(r, m.Placed);
     private static bool IsMax(IntPtr h) => ((long)Native.GetWindowLongPtrW(h, Native.GWL_STYLE) & 0x01000000) != 0;
     private static bool Near(Native.RECT a, Native.RECT b) => Math.Abs(a.Left - b.Left) + Math.Abs(a.Top - b.Top) + Math.Abs(a.Right - b.Right) + Math.Abs(a.Bottom - b.Bottom) < 8;
     private static bool Same(Native.RECT a, Native.RECT b) => Math.Abs(a.Width - b.Width) + Math.Abs(a.Height - b.Height) < 8;

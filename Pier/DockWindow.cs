@@ -45,7 +45,7 @@ public sealed class DockWindow : Window
 
     private bool Side => _edge != "bottom";
     private bool Hides => _app.Settings.DockMode is "autohide" or "smart" or "desktop";
-    private bool Yields => _app.Settings.HideMaximized && _app.Settings.DockMode != "reserve"; private bool Yielding => Yields && _app.Tracker.MaximizedOn(_mon.Handle);
+    private bool Yields => _app.Settings.HideMaximized && _app.Settings.DockMode != "reserve"; private bool Yielding => Yields && _app.Fills(_mon.Handle);
     private DockShots? _shots; private readonly HashSet<string> _alerts = new(); private readonly DispatcherTimer _showTimer = new(); private int _atX, _atY;
 
     internal DockWindow(App app, Native.MonitorInfo mon)

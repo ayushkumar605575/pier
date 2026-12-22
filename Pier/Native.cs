@@ -88,6 +88,9 @@ internal static class Native
     [DllImport("user32", ExactSpelling = true, CharSet = CharSet.Unicode)] public static extern int GetClassNameW(IntPtr h, StringBuilder s, int n);
     [DllImport("user32", ExactSpelling = true)] public static extern uint GetWindowThreadProcessId(IntPtr h, out uint pid);
     [DllImport("user32", ExactSpelling = true)] public static extern IntPtr GetForegroundWindow();
+    [DllImport("user32", ExactSpelling = true)] private static extern bool IsWindowArranged(IntPtr h);
+    /// <summary>Did Windows' own snapping place this window? Windows 10 before 1903 can't tell.</summary>
+    public static bool Arranged(IntPtr h) { try { return IsWindowArranged(h); } catch (EntryPointNotFoundException) { return false; } }
     [DllImport("user32", ExactSpelling = true)] public static extern bool SetForegroundWindow(IntPtr h);
     [DllImport("user32", ExactSpelling = true)] public static extern bool ShowWindow(IntPtr h, int cmd);
     [DllImport("user32", ExactSpelling = true)] public static extern bool ShowWindowAsync(IntPtr h, int cmd);

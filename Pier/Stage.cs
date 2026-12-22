@@ -119,7 +119,7 @@ internal sealed class StageManager : IDisposable
         if (_front != null) { _recent.Remove(_front); _recent.Insert(0, _front); }
 
         var starts = _cards.SelectMany(c => c.Panes).ToDictionary(p => p.Win.Handle, p => p.Now); // regrouped windows move from where their picture is
-        foreach (var w in here) if (!starts.ContainsKey(w.Handle) && !w.Minimized) starts[w.Handle] = Local(Native.RestoredRect(w.Handle)); // newly set-aside ones fly from the screen
+        foreach (var w in here) if (!starts.ContainsKey(w.Handle) && !w.Minimized) starts[w.Handle] = Local(_app.Place(w.Handle)); // newly set-aside ones fly from the screen
         if (_front != null) _app.Quietly(() =>
         {
             foreach (var w in here) if (Key(w.App) != _front && !w.Minimized) { _put.Add(w.Handle); w.PutAside(); }
@@ -176,7 +176,7 @@ internal sealed class StageManager : IDisposable
         if (!moved && c.ToTilt == 1) return;
         Go(c, 1, 0.42, visible ? null : () => Release(c));
     }
-    private Native.SIZE Measure(Win w) { var r = Native.RestoredRect(w.Handle); return new Native.SIZE { W = Math.Max(1, r.Width), H = Math.Max(1, r.Height) }; }
+    private Native.SIZE Measure(Win w) { var r = _app.Place(w.Handle); return new Native.SIZE { W = Math.Max(1, r.Width), H = Math.Max(1, r.Height) }; }
     private void Go(Card c, double tilt, double seconds, Action? done)
     {
         c.FromTilt = c.Tilt; c.ToTilt = tilt; c.Start = Stopwatch.GetTimestamp(); c.Seconds = Power.Read().Saver ? 0.001 : seconds / _app.Settings.AnimationSpeed; c.Done = done; Wake();
@@ -188,7 +188,7 @@ internal sealed class StageManager : IDisposable
     private void Switch(Card c, bool join = false)
     {
         if (_busy || c.Flying) return;
-        _busy = true; c.Flying = true; c.Hover = false; Register(c); var old = join ? null : _front; var here = Here(); var mine = here.Where(w => old != null && Key(w.App) == old && !w.Minimized).ToList(); var starts = mine.ToDictionary(w => w.Handle, w => Local(Native.RestoredRect(w.Handle)));
+        _busy = true; c.Flying = true; c.Hover = false; Register(c); var old = join ? null : _front; var here = Here(); var mine = here.Where(w => old != null && Key(w.App) == old && !w.Minimized).ToList(); var starts = mine.ToDictionary(w => w.Handle, w => Local(_app.Place(w.Handle)));
         if (!join) _app.Quietly(() => { foreach (var w in here) if (!c.Apps.Contains(w.App) && !w.Minimized) { _put.Add(w.Handle); w.PutAside(); } });
         int at = _cards.IndexOf(c); _cards.Remove(c);
         if (old != null && mine.Count > 0)
@@ -198,7 +198,7 @@ internal sealed class StageManager : IDisposable
         }
         _front = Key(c.App); _recent.Remove(_front); _recent.Insert(0, _front); if (old != null) { _recent.Remove(old); _recent.Insert(1, old); }
         for (int i = 0; i < _cards.Count; i++) Send(_cards[i], i, _cards.Count, true);
-        _flying = c; foreach (var p in c.Panes) { p.From = p.Now; p.To = Local(Native.RestoredRect(p.Win.Handle)); }
+        _flying = c; foreach (var p in c.Panes) { p.From = p.Now; p.To = Local(_app.Place(p.Win.Handle)); }
         Go(c, 0, 0.36, () =>
         {
             foreach (var w in here.Where(w => c.Apps.Contains(w.App)).Reverse()) { _put.Remove(w.Handle); w.Activate(); }
@@ -211,7 +211,7 @@ internal sealed class StageManager : IDisposable
     {
         if (_busy || _closed || _front == null) return; var mine = Here().Where(w => Key(w.App) == _front && !w.Minimized).ToList(); if (mine.Count == 0) return;
         _app.Quietly(() => { foreach (var w in mine) { _put.Add(w.Handle); w.PutAside(); } });
-        var starts = Pick(mine).Select(w => new Pane { Win = w, Now = Local(Native.RestoredRect(w.Handle)) }).ToList(); var c = NewCard(_front, mine.Select(w => w.App).Distinct().ToList()); c.Panes = starts; _cards.Insert(0, c); while (_cards.Count > Most) Remove(_cards[^1]);
+        var starts = Pick(mine).Select(w => new Pane { Win = w, Now = Local(_app.Place(w.Handle)) }).ToList(); var c = NewCard(_front, mine.Select(w => w.App).Distinct().ToList()); c.Panes = starts; _cards.Insert(0, c); while (_cards.Count > Most) Remove(_cards[^1]);
         _front = null; Peek(); Settle();
     }
     private Card? _flying;

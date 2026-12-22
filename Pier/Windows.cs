@@ -110,7 +110,7 @@ public sealed class WindowTracker : IDisposable
     {
         var h = Native.GetForegroundWindow();
         Native.GetWindowThreadProcessId(h, out var pid);
-        if (h == IntPtr.Zero || pid == _self) // keep the last real app while our own menus are open
+        if (h == IntPtr.Zero || pid == _self || Native.Class(h) is "XamlExplorerHostIslandWindow" or "ForegroundStaging") // keep the last real app while our own menus, or Windows' snapping choices or window switcher, are open
         {
             if (Fullscreen && !(Native.IsWindow(Foreground) && !Native.IsIconic(Foreground) && IsFullscreen(Foreground))) { Fullscreen = false; ForegroundChanged?.Invoke(); } // but not a full-screen one that has gone
             return;

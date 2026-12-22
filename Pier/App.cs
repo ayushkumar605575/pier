@@ -74,10 +74,10 @@ public sealed class App : Application
         Tracker.Shown += h => { if (Settings.Popups) Osd.HideNative(h); };
         Status.VolumeChanged += () => { var a = Status.Audio; if (Settings.Popups && !_fullscreen && !_bars.Any(b => b.PopupOpen)) Osd.Level(a.Muted || a.Level == 0 ? "\uE74F" : a.Level < 0.34 ? "\uE993" : a.Level < 0.67 ? "\uE994" : "\uE995", a.Muted ? 0 : a.Level); };
         PowerMode.Apply(Settings, true); Notices();
-        Tracker.Moved += () => { _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Reveal()); };
+        Tracker.Moved += () => { Remember(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Reveal()); };
         Tracker.Changed += () => { _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); };
-        Tracker.MinimizedChanged += () => _docks.ForEach(d => d.OnWindowsChanged());
-        Tracker.ForegroundChanged += () => { _docks.ForEach(d => d.Alert(Tracker.ActiveApp?.Id, false)); if (Settings.Stage && Settings.StageDesktop && Native.Class(Tracker.Foreground) is "Progman" or "WorkerW") _stages.ForEach(s => s.Clear()); Taskbar.Rehide(); _bars.ForEach(b => b.OnActive()); Visibility(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
+        Tracker.MinimizedChanged += () => { _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); }; // a window that took a moment to come back
+        Tracker.ForegroundChanged += () => { Remember(); _docks.ForEach(d => d.Alert(Tracker.ActiveApp?.Id, false)); if (Settings.Stage && Settings.StageDesktop && Native.Class(Tracker.Foreground) is "Progman" or "WorkerW") _stages.ForEach(s => s.Clear()); Taskbar.Rehide(); _bars.ForEach(b => b.OnActive()); Visibility(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
         SystemEvents.DisplaySettingsChanged += OnDisplay; SystemEvents.UserPreferenceChanged += OnPreference;
         Trim();
         if (Settings.FirstRun && _snapshot == null && _bench == null) ShowWelcome();
@@ -141,7 +141,7 @@ public sealed class App : Application
     {
         var mon = Native.MonitorFromWindow(w.Handle, 2); var dock = _docks.FirstOrDefault(d => d.Monitor == mon); var info = Native.Monitors().Find(m => m.Handle == mon);
         if (dock == null || info == null || dock.IconRect(w) is not { } icon) { done?.Invoke(); return; }
-        _genie.Play(w.Handle, icon, info, dock.Edge, reverse, Settings.Minimize == "scale", Settings.AnimationSpeed, done);
+        _genie.Play(w.Handle, Place(w.Handle), icon, info, dock.Edge, reverse, Settings.Minimize == "scale", Settings.AnimationSpeed, done);
         if (!_genie.Busy) done?.Invoke();
     }
     /// <summary>Brings a window to the front, with the reverse animation if it was minimized.</summary>
@@ -150,6 +150,17 @@ public sealed class App : Application
     public void Quietly(Action a) { _quietUntil = Environment.TickCount64 + 800; a(); }
     public void ScreenOff() => Native.PostMessageW(_listener!.Handle, 0x112, new IntPtr(0xF170), new IntPtr(2));
     public void StageNext() => _stages.FirstOrDefault(s => s.Monitor == Native.MonitorFromWindow(Tracker.Foreground, 2))?.Next();
+    /// <summary>Is the window being worked in maximized on this screen, or placed so that it fills a part of it?</summary>
+    internal bool Fills(IntPtr monitor) => Tracker.MaximizedOn(monitor) || Tracker.ActiveApp != null && Native.MonitorFromWindow(Tracker.Foreground, 2) == monitor && !Native.IsIconic(Tracker.Foreground) && Placed(Tracker.Foreground);
+    private bool Placed(IntPtr h) => Native.Arranged(h) || Snap.Holds(h);
+    private readonly Dictionary<IntPtr, Native.RECT> _spots = new(); // where snapped windows stand; for a minimized one Windows only tells its size from before
+    private void Remember()
+    {
+        foreach (var gone in _spots.Keys.Where(k => !Native.IsWindow(k)).ToList()) _spots.Remove(gone);
+        foreach (var w in Tracker.Windows) if (!w.Minimized) { if (Placed(w.Handle) && Native.GetWindowRect(w.Handle, out var r) && r.Left > -30000) _spots[w.Handle] = r; else _spots.Remove(w.Handle); }
+    }
+    /// <summary>Where a window is, or will be when it comes back.</summary>
+    internal Native.RECT Place(IntPtr h) => Native.IsIconic(h) && _spots.TryGetValue(h, out var r) ? r : Native.RestoredRect(h);
     public void UpdateStages() => _stages.ForEach(s => s.Update());
     public void ToggleDock() => _docks.ForEach(d => d.ToggleByUser());
     public void RebuildDocks() => _docks.ForEach(d => d.Rebuild());

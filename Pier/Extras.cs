@@ -26,9 +26,9 @@ internal sealed class Genie
     private Native.RECT _from, _to; private Native.SIZE _size; private bool _reverse, _scale; private double _seconds; private string _edge = "bottom"; private Native.MonitorInfo _mon = null!;
     public bool Busy => _src != null;
 
-    public void Play(IntPtr window, Native.RECT icon, Native.MonitorInfo mon, string edge, bool reverse, bool scale, double speed, Action? done)
+    public void Play(IntPtr window, Native.RECT place, Native.RECT icon, Native.MonitorInfo mon, string edge, bool reverse, bool scale, double speed, Action? done)
     {
-        Stop(); _mon = mon; _from = Local(Native.RestoredRect(window)); _to = Local(icon); _reverse = reverse; _scale = scale; _edge = edge; _seconds = (scale ? 0.22 : 0.38) / speed; _done = done;
+        Stop(); _mon = mon; _from = Local(place); _to = Local(icon); _reverse = reverse; _scale = scale; _edge = edge; _seconds = (scale ? 0.22 : 0.38) / speed; _done = done;
         _src = Layer.Create(mon, "Pier Genie");
         for (int i = 0; i < (scale ? 1 : Strips); i++) if (Native.DwmRegisterThumbnail(_src.Handle, window, out var t) == 0) _thumbs.Add(t);
         if (_thumbs.Count < (scale ? 1 : Strips)) { Stop(); return; }
