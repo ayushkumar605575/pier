@@ -79,7 +79,7 @@ public sealed class App : Application
         Tracker.Changed += () => { _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); };
         Tracker.MinimizedChanged += () => { _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); }; // a window that took a moment to come back
         Tracker.ForegroundChanged += () => { Remember(); _docks.ForEach(d => d.Alert(Tracker.ActiveApp?.Id, false)); if (Settings.Stage && Settings.StageDesktop && Native.Class(Tracker.Foreground) is "Progman" or "WorkerW") _stages.ForEach(s => s.Clear()); Taskbar.Rehide(); _bars.ForEach(b => b.OnActive()); Visibility(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
-        Tracker.Raised += CornersOnTop; // a taskbar that was clicked, for example
+        Tracker.Raised += () => { CornersOnTop(); CornersAgain(); }; // a taskbar that was clicked, for example
         SystemEvents.DisplaySettingsChanged += OnDisplay; SystemEvents.UserPreferenceChanged += OnPreference;
         Trim();
         if (Settings.FirstRun && _snapshot == null && _bench == null) ShowWelcome();
@@ -182,6 +182,14 @@ public sealed class App : Application
     {
         if (_raising || _extras.Count == 0) return; _raising = true;
         Dispatcher.BeginInvoke(DispatcherPriority.Render, () => { _raising = false; foreach (var x in _extras) Native.SetWindowPos(Ui.Handle(x), Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOACTIVATE | Native.SWP_NOMOVE | Native.SWP_NOSIZE); });
+    }
+    private static readonly int[] Again = { 150, 350, 1000, 2500, 6000 }; private DispatcherTimer? _again; private int _step;
+    /// <summary>Looks again a few times. Opening Start lifts the taskbar above everything, and it comes down later, in front of the corners, without an event.</summary>
+    private void CornersAgain()
+    {
+        if (_extras.Count == 0) return;
+        if (_again == null) { _again = new DispatcherTimer(DispatcherPriority.Background); _again.Tick += (_, _) => { CornersOnTop(); if (++_step < Again.Length) _again.Interval = TimeSpan.FromMilliseconds(Again[_step]); else _again.Stop(); }; }
+        _again.Stop(); _step = 0; _again.Interval = TimeSpan.FromMilliseconds(Again[0]); _again.Start();
     }
     /// <summary>Windows' events leave out Pier's own windows, so the bar and the dock tell when they moved up.</summary>
     private void KeepUnderCorners(Window w) => System.Windows.Interop.HwndSource.FromHwnd(Ui.Handle(w))?.AddHook((IntPtr h, int m, IntPtr p, IntPtr l, ref bool _) =>
