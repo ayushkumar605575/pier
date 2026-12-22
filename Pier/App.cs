@@ -54,7 +54,7 @@ public sealed class App : Application
         L.Load(Settings.Language); Theme.Apply(Settings);
         await Catalog.RefreshAsync();
         Tracker = new WindowTracker(); Tracker.Rescan();
-        Status = new Status(Settings); Focus = new FocusTimer(this); Preview = new PreviewWindow(); Preview.Dismissed += () => _docks.ForEach(d => d.Evaluate()); // a hidden dock waits for its preview to close
+        Status = new Status(Settings); Focus = new FocusTimer(this); Preview = new PreviewWindow(this); Preview.Dismissed += () => _docks.ForEach(d => d.Evaluate()); // a hidden dock waits for its preview to close
         uint restarted = Native.RegisterWindowMessageW("TaskbarCreated"), shell = Native.RegisterWindowMessageW("SHELLHOOK"), quit = Native.RegisterWindowMessageW("PierQuit"); // Explorer restarted; an app is flashing
         _listener = new HwndSource(new HwndSourceParameters("Pier Listener") { Width = 0, Height = 0, WindowStyle = 0, ExtendedWindowStyle = (int)Native.WS_EX_TOOLWINDOW });
         _listener.AddHook((IntPtr h, int m, IntPtr w, IntPtr l, ref bool _) =>
@@ -75,10 +75,10 @@ public sealed class App : Application
         Tracker.Shown += h => { if (Settings.Popups) Osd.HideNative(h); };
         Status.VolumeChanged += () => { var a = Status.Audio; if (Settings.Popups && !_fullscreen && !_bars.Any(b => b.PopupOpen)) Osd.Level(a.Muted || a.Level == 0 ? "\uE74F" : a.Level < 0.34 ? "\uE993" : a.Level < 0.67 ? "\uE994" : "\uE995", a.Muted ? 0 : a.Level); };
         PowerMode.Apply(Settings, true); Notices();
-        Tracker.Moved += () => { Remember(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Reveal()); };
+        Tracker.Moved += () => { _bars.ForEach(b => b.Fit()); Remember(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Reveal()); };
         Tracker.Changed += () => { _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); };
         Tracker.MinimizedChanged += () => { _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); }; // a window that took a moment to come back
-        Tracker.ForegroundChanged += () => { Remember(); _docks.ForEach(d => d.Alert(Tracker.ActiveApp?.Id, false)); if (Settings.Stage && Settings.StageDesktop && Native.Class(Tracker.Foreground) is "Progman" or "WorkerW") _stages.ForEach(s => s.Clear()); Taskbar.Rehide(); _bars.ForEach(b => b.OnActive()); Visibility(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
+        Tracker.ForegroundChanged += () => { Remember(); _docks.ForEach(d => d.Alert(Tracker.ActiveApp?.Id, false)); if (Settings.Stage && Settings.StageDesktop && Native.Class(Tracker.Foreground) is "Progman" or "WorkerW") _stages.ForEach(s => s.Clear()); Taskbar.Rehide(); _bars.ForEach(b => { b.OnActive(); b.Fit(); }); Visibility(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
         Status.Minute += () => { Power.Sample(); Notes.Remind(); }; Power.Sample(); Notes.Remind(); Tracker.Raised += Focus.Follow; Tracker.ForegroundChanged += Focus.Follow; Tracker.Changed += Focus.Follow;
         Tracker.Raised += () => { CornersOnTop(); CornersAgain(); }; // a taskbar that was clicked, for example
         SystemEvents.DisplaySettingsChanged += OnDisplay; SystemEvents.UserPreferenceChanged += OnPreference;
@@ -108,8 +108,8 @@ public sealed class App : Application
     {
         var aside = _stages.SelectMany(s => s.PutAside).ToList(); bool own = _settingsWindow?.IsActive == true; if (!Settings.Stage) _stages.ForEach(s => s.BringBack(!own));
         var screens = Native.Monitors().Where(m => m.Primary || Settings.AllMonitors).Select(m => m.Device).ToHashSet(); uint side = Settings.DockEdge switch { "left" => 0u, "right" => 2u, _ => 3u };
-        AppBar.Rebuild(CloseAll, (screen, edge) => screens.Contains(screen) && (edge == 1 ? Settings.TopBar && !Settings.TopBarAutoHide : edge == side && Settings.DockMode == "reserve"));
-        Genie.TakeOver(Settings, Settings.Minimize != "windows" && !Settings.Stage); Snapper.TakeOver(Settings, Settings.SnapDrag); Snap?.Dispose(); Snap = new Snapper(this); BindKeys(); _press?.Dispose(); _press = Settings.Stage ? new MinimizePress(Going) : null;
+        AppBar.Rebuild(CloseAll, (screen, edge) => screens.Contains(screen) && (edge == 1 ? Settings.TopBar && !Settings.TopBarAutoHide && !(Settings.TopBarHideMaximized && Native.Monitors().Find(m => m.Device == screen) is { } on && Tracker.MaximizedOn(on.Handle)) : edge == side && Settings.DockMode == "reserve"));
+        Genie.TakeOver(Settings, Settings.Minimize != "windows" && !Settings.Stage); Snapper.TakeOver(Settings, Settings.SnapDrag); Snap?.Dispose(); Snap = new Snapper(this); BindKeys(); _press?.Dispose(); _press = Settings.Stage ? new MinimizePress(Going, () => Genie.Hush(Settings, 1200)) : null;
         if (Settings.HideTaskbar) Taskbar.Hide(Settings); else Taskbar.Restore(Settings);
         foreach (var m in Native.Monitors().Where(m => m.Primary || Settings.AllMonitors))
         {
@@ -162,7 +162,9 @@ public sealed class App : Application
     /// <summary>For Stage Manager, which draws its own movement: no Windows animation on top of it.</summary>
     public void Hush() => Genie.Hush(Settings);
     /// <summary>The same just before the front app's last window is minimized: Windows' animation would freeze the screen for a moment, or show the window twice.</summary>
+    public void Close(IEnumerable<Win> wins) { var all = wins.ToList(); if (Settings.Stage && all.Any(w => !w.Minimized && Native.Class(w.Handle) == MinimizePress.Chromium)) Genie.Hush(Settings, 1200); all.ForEach(w => w.Close()); }
     public void Going(IntPtr h) { if (_stages.Any(s => s.Flies(h))) Genie.Hush(Settings, 1200); }
+    // Chrome and apps built on it (VS Code, Edge) often clear their window before Windows has faded it out, which leaves an empty dark frame. Closing them is therefore without the fade.
     private MinimizePress? _press;
     /// <summary>Minimizes the window in use. Unlike Windows' own keys this is known beforehand, so the flight to the strip is always clean.</summary>
     public void MinimizeActive() { var h = Native.GetForegroundWindow(); if (Tracker.Windows.FirstOrDefault(w => w.Handle == h) is { Minimized: false } w) { Going(h); w.Minimize(); } }

@@ -29,6 +29,7 @@ Right-click an empty part of the dock for Settings or Quit.
 - Themes: `%LOCALAPPDATA%\Pier\themes\NAME\theme.json` with any of `DockFill DockEdge BarFill Text SubText Panel Hover Accent Page Card Line Track Off` as `"#AARRGGBB"`, plus optional `icons\APP NAME.png`.
 - Taskbar or Windows minimize animation not back after a forced kill: run `Pier.exe --restore`.
 - While the active window is maximized, the dock and Stage Manager hide; the dock also moves away from windows snapped side by side; rest the pointer at the screen edge to bring them back (Settings > Dock).
+- The top bar takes on the colour of a maximized window. It can also hide while a window is maximized; point at the top edge to bring it back (Settings > Top bar).
 - The dock floats over windows. Other behaviours (hide when covered, auto-hide, reserve space) are in Settings > Dock.
 - The genie and scale effects turn off Windows' own window animations while Pier runs, and restore them on exit. With Stage Manager on, Windows' animations stay on, and are paused only for the moments when Pier moves windows itself.
 - Stage Manager (Settings > Stage Manager): one app in front, the others as live 3D pictures at the side. Click one to swap. The strip slides away when a window needs the room; point at the screen edge to bring it back. Right-click a picture to keep that app out.

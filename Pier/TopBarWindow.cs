@@ -197,7 +197,7 @@ public sealed partial class TopBarWindow : Window
         Border clock = null!; clock = Ui.Button(_clock, () => Popup(clock, new Month(int.TryParse(_app.Settings.WeekStart, out int day) && day is >= 0 and < 7 ? (DayOfWeek)day : System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek))); right.Children.Add(clock);
 
         var dock = new DockPanel(); DockPanel.SetDock(right, Dock.Right); dock.Children.Add(right); dock.Children.Add(left); Content = dock;
-        _hwnd = Ui.Handle(this); Native.MakeOverlay(_hwnd); _bar = new AppBar(_hwnd, _mon.Device); if (AllowsTransparency) _glass = Glass.TryCreate(_hwnd);
+        _hwnd = Ui.Handle(this); Native.MakeOverlay(_hwnd); _bar = new AppBar(_hwnd, _mon.Device); if (AllowsTransparency) _glass = Glass.TryCreate(_hwnd); if (AllowsTransparency && _app.Settings.TopBarTint) _tint = new BarTint(_hwnd);
         HwndSource.FromHwnd(_hwnd)!.AddHook(Hook);
         _hide.Tick += (_, _) => { _hide.Stop(); Place(); };
         _app.Status.Changed += Refresh; _app.Focus.Changed += ShowFocus; ShowFocus(); Refresh(); OnActive(); Place();
@@ -210,18 +210,31 @@ public sealed partial class TopBarWindow : Window
     }
     internal IntPtr Monitor => _mon.Handle;
     internal bool PopupOpen => _open;
-    public void SetVisible(bool on) { if (on && !IsVisible) { Show(); Place(); } else if (!on && IsVisible) { Hide(); _glass?.Show(false); } }
+    public void SetVisible(bool on) { if (on && !IsVisible) { Show(); Place(); } else if (!on && IsVisible) { Hide(); _glass?.Show(false); _tint?.Hide(); } }
+    private bool _hides; private readonly BarTint? _tint;
+    private bool Hides => _app.Settings.TopBarAutoHide || _app.Settings.TopBarHideMaximized && _app.Tracker.MaximizedOn(_mon.Handle);
+    /// <summary>The window in use changed, or its size: hide or come back, and take on its colour if it is maximized.</summary>
+    public void Fit() { if (Hides != _hides) Place(); else Tint(); }
+    private void Tint()
+    {
+        if (_tint == null) return; var h = _app.Tracker.Foreground; bool on = IsVisible && ActualHeight > 2 && _app.Tracker.MaximizedOn(_mon.Handle) && Native.IsWindow(h) && Native.GetWindowRect(_hwnd, out var r) && r.Height > 2 && _tint.Follow(h, r, _hides ? _mon.Bounds.Top : r.Bottom);
+        if (!on) { _tint.Hide(); if (_shade != 0) { _shade = 0; SetResourceReference(BackgroundProperty, "BarFill"); } return; }
+        byte want = _tint.Dark == Theme.Dark ? (byte)0x38 : (byte)0x98; if (_shade == want) return; _shade = want; // a light window under Pier's dark look, or the other way round, needs a stronger shade to keep the text readable
+        if (FindResource("BarFill") is SolidColorBrush b) { var c = b.Color; c.A = want; Background = new SolidColorBrush(c); }
+    }
+    private byte _shade;
     public void Place()
     {
         int px = (int)Math.Round(BarHeight * _mon.Scale); var r = _mon.Bounds; r.Bottom = r.Top + px;
-        if (_app.Settings.TopBarAutoHide) { _bar.Release(); if (!IsMouseOver && !_open) r.Bottom = r.Top + 2; } // hidden: a two-pixel strip that brings it back
+        _hides = Hides; if (_hides) { _bar.Release(); if (!IsMouseOver && !_open) r.Bottom = r.Top + 2; } // hidden: a two-pixel strip that brings it back
         else r = _bar.Reserve(1, _mon.Bounds, px);
         Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, r.Left, r.Top, r.Width, r.Height, Native.SWP_NOACTIVATE);
         if (_glass != null) { _glass.Place(r.Left, r.Top, r.Width, r.Height); _glass.Shape(0, 0, r.Width, r.Height, 0); _glass.Show(IsVisible && r.Height > 2); }
+        Tint();
     }
     private bool _open;
-    protected override void OnMouseEnter(MouseEventArgs e) { _hide.Stop(); if (_app.Settings.TopBarAutoHide) Place(); }
-    protected override void OnMouseLeave(MouseEventArgs e) { if (_app.Settings.TopBarAutoHide) _hide.Start(); }
+    protected override void OnMouseEnter(MouseEventArgs e) { _hide.Stop(); if (_hides) Place(); }
+    protected override void OnMouseLeave(MouseEventArgs e) { if (_hides) _hide.Start(); }
     public void OnActive() { Set(_active, _app.Tracker.ActiveApp?.Name ?? "Desktop"); if (_app.Settings.ShowKeyboard) Refresh(); }
 
     private static void Set(TextBlock t, string s) { if (t.Text != s) t.Text = s; } // unchanged text costs no redraw
@@ -308,7 +321,7 @@ public sealed partial class TopBarWindow : Window
         Native.SetForegroundWindow(_hwnd);
         var box = new Border { Child = child, Padding = new Thickness(12), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1) }.Themed(Border.BackgroundProperty, "Panel").Themed(Border.BorderBrushProperty, "Hover");
         _open = true; var pop = new Popup { PlacementTarget = at, Placement = PlacementMode.Bottom, StaysOpen = false, AllowsTransparency = true, VerticalOffset = 4, Child = box };
-        pop.Closed += (_, _) => { _open = false; Ui.Shut(at); if (_app.Settings.TopBarAutoHide) _hide.Start(); }; pop.IsOpen = true; Ui.Opened(at, () => pop.IsOpen);
+        pop.Closed += (_, _) => { _open = false; Ui.Shut(at); if (_hides) _hide.Start(); }; pop.IsOpen = true; Ui.Opened(at, () => pop.IsOpen);
     }
     private void VolumePopup()
     {
@@ -402,5 +415,34 @@ public sealed partial class TopBarWindow : Window
         if (MessageBox.Show(q + " Unsaved work may be lost.", "Pier", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) == MessageBoxResult.OK)
             Shell.Open(System.IO.Path.Combine(Environment.SystemDirectory, "shutdown.exe"), args);
     }
-    protected override void OnClosed(EventArgs e) { _app.Status.Changed -= Refresh; _app.Focus.Changed -= ShowFocus; _glass?.Dispose(); _bar.Release(); _hide.Stop(); base.OnClosed(e); }
+    protected override void OnClosed(EventArgs e) { _app.Status.Changed -= Refresh; _app.Focus.Changed -= ShowFocus; _tint?.Dispose(); _glass?.Dispose(); _bar.Release(); _hide.Stop(); base.OnClosed(e); }
+}
+
+/// <summary>
+/// Gives the top bar the colour of the maximized window below it. Windows itself stretches a thin line from the top of that window
+/// across the bar, live, so Pier never sees the pixels.
+/// </summary>
+internal sealed class BarTint : IDisposable
+{
+    private readonly HwndSource _src; private readonly IntPtr _bar; private IntPtr _thumb, _window; private bool _shown, _gone;
+    /// <summary>Did the window tell Windows that it is dark?</summary>
+    public bool Dark { get; private set; }
+    public BarTint(IntPtr bar)
+    {
+        _bar = bar; _src = new HwndSource(new HwndSourceParameters("Pier Tint") { Width = 1, Height = 1, WindowStyle = unchecked((int)0x80000000), ExtendedWindowStyle = (int)(Native.WS_EX_TOPMOST | Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE | 0x200000) }); Layer.ClickThrough(_src);
+    }
+    /// <summary>visibleTop: where the window begins on the screen. The edge that Windows keeps outside the screen is skipped.</summary>
+    public bool Follow(IntPtr window, Native.RECT bar, int visibleTop)
+    {
+        if (_gone || !Native.GetWindowRect(window, out var w)) return false;
+        if (window != _window) { Drop(); if (Native.DwmRegisterThumbnail(_src.Handle, window, out _thumb) != 0) { _thumb = IntPtr.Zero; return false; } _window = window; }
+        Dark = Native.DwmGetWindowAttribute(window, 20, out int dark, 4) == 0 && dark != 0; Native.DwmQueryThumbnailSourceSize(_thumb, out var size); if (size.W < 1 || size.H < 60) return false;
+        int skip = Math.Clamp(visibleTop - w.Top, 0, 40), side = Math.Clamp(bar.Left - w.Left, 0, 40);
+        var p = new Native.THUMBPROPS { Flags = 1 | 2 | 4 | 8, Opacity = 255, Visible = true, Dest = new Native.RECT { Left = 0, Top = 0, Right = bar.Width, Bottom = bar.Height }, Source = new Native.RECT { Left = side, Right = size.W - side, Top = skip + 2, Bottom = skip + 4 } };
+        if (Native.DwmUpdateThumbnailProperties(_thumb, ref p) != 0) return false;
+        Native.SetWindowPos(_src.Handle, _bar, bar.Left, bar.Top, bar.Width, bar.Height, Native.SWP_NOACTIVATE | 0x40); _shown = true; return true;
+    }
+    public void Hide() { if (_gone || !_shown) return; _shown = false; Native.ShowWindow(_src.Handle, 0); Drop(); }
+    private void Drop() { if (_thumb != IntPtr.Zero) Native.DwmUnregisterThumbnail(_thumb); _thumb = _window = IntPtr.Zero; }
+    public void Dispose() { if (_gone) return; Drop(); _gone = true; _src.Dispose(); }
 }

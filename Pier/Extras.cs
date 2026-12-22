@@ -21,14 +21,16 @@ namespace Pier;
 /// </summary>
 internal sealed class MinimizePress : IDisposable
 {
-    private readonly Native.WinEventProc _cb; private readonly Action<IntPtr> _pressed; private IntPtr _hook;
-    public MinimizePress(Action<IntPtr> pressed) { _pressed = pressed; _cb = OnCapture; _hook = Native.Listen(0x0008, 0x0008, _cb); }
+    internal const string Chromium = "Chrome_WidgetWin_1"; // Chrome, and apps built on it
+    private readonly Native.WinEventProc _cb; private readonly Action<IntPtr> _pressed; private readonly Action _closing; private IntPtr _hook;
+    public MinimizePress(Action<IntPtr> pressed, Action closing) { _pressed = pressed; _closing = closing; _cb = OnCapture; _hook = Native.Listen(0x0008, 0x0008, _cb); }
     private void OnCapture(IntPtr hook, uint ev, IntPtr h, int obj, int child, uint thread, uint time)
     {
         if (h == IntPtr.Zero || !Native.GetCursorPos(out var p) || !Native.GetWindowRect(h, out var r) || p.X < (r.Left + r.Right) / 2 || p.X >= r.Right || p.Y < r.Top || p.Y > r.Top + 130) return; // buttons are at the top right
         if (Native.GetDpiForMonitor(Native.MonitorFromWindow(h, 2), 0, out uint dpi, out _) != 0 || Native.GetDpiForWindow(h) != dpi) return; // Windows enlarges this old app, and the answer would be for another place
         bool Says(int x, int y) => Native.SendMessageTimeoutW(h, 0x84 /* what is here? */, IntPtr.Zero, (IntPtr)((y << 16) | (x & 0xFFFF)), 2, 40, out var part) != IntPtr.Zero && (int)part == 8 /* minimize */;
         bool on;
+        if (Native.Class(h) == Chromium && p.X >= r.Right - 54 * dpi / 96 && p.Y < r.Top + 48 * dpi / 96) { _closing(); return; } // its close button. No question to the app: it may be gone before it answers
         if (Native.DwmGetWindowAttribute(h, 5 /* where its three buttons are drawn */, out Native.RECT b, 16) == 0 && b.Width > 0 && p.X >= r.Left + b.Left && p.X < r.Left + b.Right && p.Y < r.Top + b.Bottom)
             // An ordinary window answers for a layout from before Windows 10. One that draws its own buttons, like Chrome, knows better: it also says so in the middle of the first button.
             // Each button is 46 wide, counted from the right: the space Windows reports begins a little before the first one.

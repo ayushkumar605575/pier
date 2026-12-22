@@ -113,7 +113,7 @@ public sealed class SettingsWindow : Window
     }
     private void BarPage()
     {
-        Check("Show the top bar", S.TopBar, v => S.TopBar = v); Check("Hide it until I point at the top edge", S.TopBarAutoHide, v => S.TopBarAutoHide = v);
+        Check("Show the top bar", S.TopBar, v => S.TopBar = v); Check("Hide it until I point at the top edge", S.TopBarAutoHide, v => S.TopBarAutoHide = v); Check("Hide it while a window is maximized", S.TopBarHideMaximized, v => S.TopBarHideMaximized = v); Check("Match the colour of a maximized window", S.TopBarTint, v => S.TopBarTint = v);
         Head("Show"); Check("CPU and memory use", S.ShowMeters, v => S.ShowMeters = v); Check("Network speed", S.ShowNetSpeed, v => S.ShowNetSpeed = v); Check("Keyboard language", S.ShowKeyboard, v => S.ShowKeyboard = v); Check("Microphone, camera or location in use", S.ShowInUse, v => S.ShowInUse = v); Check("Battery time left", S.ShowBatteryTime, v => S.ShowBatteryTime = v); Check("Focus timer", S.ShowFocus, v => S.ShowFocus = v);
         Head("Pop-ups"); Check("Show Pier's volume and brightness pop-up instead of Windows'", S.Popups, v => S.Popups = v); Check("Tell me when a disk is connected or removed", S.DiskNotices, v => S.DiskNotices = v); Check("Tell me when a Bluetooth device connects or leaves", S.BluetoothNotices, v => S.BluetoothNotices = v);
         Head("Clock"); Text("Date format", S.DateFormat, v => S.DateFormat = v); Text("Time format", S.TimeFormat, v => S.TimeFormat = v);

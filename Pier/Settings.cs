@@ -78,6 +78,8 @@ public sealed class Settings
     public double ScreenRadius { get; set; }
     public string WallpaperFolder { get; set; } = "";
     public bool TopBarAutoHide { get; set; }
+    public bool TopBarHideMaximized { get; set; }      // hidden only while the window in use is maximized
+    public bool TopBarTint { get; set; } = true;       // takes on the colour of a maximized window
     public bool ShowNetSpeed { get; set; }
     public bool ShowFocus { get; set; } = true;        // the focus timer's symbol in the top bar
     public double FocusMinutes { get; set; } = 25;

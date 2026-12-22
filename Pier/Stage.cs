@@ -107,7 +107,7 @@ internal sealed class StageManager : IDisposable
     /// <summary>Takes one app out of its group.</summary>
     public static void Leave(App app, string id) { foreach (var g in app.Settings.StageGroups) g.Remove(id); app.Settings.StageGroups.RemoveAll(g => g.Count < 2); app.Settings.Save(); app.UpdateStages(); }
 
-    private List<Win> Here() => _app.Tracker.Windows.Where(w => !_app.Settings.StageExcluded.Contains(w.App.Id) && Native.MonitorFromWindow(w.Handle, 2) == _mon.Handle).ToList();
+    private List<Win> Here() => _app.Tracker.Windows.Where(w => Native.IsWindowVisible(w.Handle) /* the list is a moment behind: one just closed must not get a picture */ && !_app.Settings.StageExcluded.Contains(w.App.Id) && Native.MonitorFromWindow(w.Handle, 2) == _mon.Handle).ToList();
 
     // While a window is just being minimized, Windows makes a new request for its picture wait up to a third of a second. The few that a
     // flight needs are therefore held ready, unseen, for the front app's windows.
@@ -275,7 +275,7 @@ internal sealed class StageManager : IDisposable
         c.Hit.MouseRightButtonUp += (_, e) =>
         {
             e.Handled = true; var m = new ContextMenu(); foreach (var p in c.Panes) { var w = p.Win; string t = w.Title; m.Items.Add(Ui.Item(t.Length > 60 ? t[..57] + "…" : t, () => Switch(c))); }
-            m.Items.Add(new Separator()); m.Items.Add(Ui.Item("Close", () => Here().Where(w => c.Apps.Contains(w.App)).ToList().ForEach(w => w.Close())));
+            m.Items.Add(new Separator()); m.Items.Add(Ui.Item("Close", () => _app.Close(Here().Where(w => c.Apps.Contains(w.App)))));
             if (c.Apps.Count > 1) m.Items.Add(Ui.Item("Ungroup", () => { _app.Settings.StageGroups.RemoveAll(g => Name(g) == c.Key); _app.Settings.Save(); Update(); }));
             else m.Items.Add(Ui.Item("Keep out of Stage Manager", () => { _app.Settings.StageExcluded.Add(c.App.Id); _app.Settings.Save(); foreach (var p in c.Panes) Native.ShowWindowAsync(p.Win.Handle, 4); Update(); }));
             _menu = true; m.Closed += (_, _) => { _menu = false; _leave.Start(); }; Ui.Open(_input, m);

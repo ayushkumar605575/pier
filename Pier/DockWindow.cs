@@ -519,7 +519,7 @@ public sealed class DockWindow : Window
             if (wins.Count > 0)
             {
                 Add(new Separator()); Add(Ui.Item(wins.Count > 1 ? "Minimize all" : "Minimize", () => wins.ForEach(w => { _app.Going(w.Handle); w.Minimize(); })));
-                Add(Ui.Item(wins.Count > 1 ? L.T("Close {0} windows", wins.Count) : "Close", () => wins.ForEach(w => w.Close())));
+                Add(Ui.Item(wins.Count > 1 ? L.T("Close {0} windows", wins.Count) : "Close", () => _app.Close(wins)));
             }
         }
         else if (x?.Kind == Kind.Trash)

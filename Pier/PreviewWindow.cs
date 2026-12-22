@@ -17,8 +17,9 @@ public sealed class PreviewWindow : Window
     private readonly DispatcherTimer _timer = new() { Interval = TimeSpan.FromMilliseconds(280) };
     public bool IsShown { get; private set; }
 
-    public PreviewWindow()
-    {
+    private readonly App _app;
+    public PreviewWindow(App app)
+    { _app = app;
         Title = "Pier Preview"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; ShowActivated = false; Topmost = true;
         SetResourceReference(BackgroundProperty, "Panel"); Content = _canvas;
         _hwnd = Ui.Handle(this); Native.MakeOverlay(_hwnd);
@@ -42,7 +43,7 @@ public sealed class PreviewWindow : Window
             var win = wins[i]; double left = Space + i * (TileW + Space);
             var title = Ui.Label(win.Title, 12); title.Width = TileW - 26;
             Canvas.SetLeft(title, left); Canvas.SetTop(title, 5); _canvas.Children.Add(title);
-            var close = Ui.Button(Ui.Glyph("\uE711", 10), () => { win.Close(); Dismiss(); }, new Thickness(5));
+            var close = Ui.Button(Ui.Glyph("\uE711", 10), () => { _app.Close(new[] { win }); Dismiss(); }, new Thickness(5));
             Canvas.SetLeft(close, left + TileW - 21); Canvas.SetTop(close, 3); _canvas.Children.Add(close);
             var body = Ui.Button(new Border { Width = TileW, Height = TileH }, () => { Dismiss(); ((App)Application.Current).Restore(win); }, new Thickness(0));
             Canvas.SetLeft(body, left); Canvas.SetTop(body, Head); _canvas.Children.Add(body);
