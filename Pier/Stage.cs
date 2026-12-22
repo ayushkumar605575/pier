@@ -23,9 +23,23 @@ internal static class Layer
             PositionX = m.Bounds.Left, PositionY = m.Bounds.Top, Width = m.Bounds.Width, Height = m.Bounds.Height - 1 /* covering all of it would make Windows think a full-screen app is open */, WindowStyle = unchecked((int)0x80000000),
             ExtendedWindowStyle = (int)(Native.WS_EX_TOPMOST | Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE | 0x200000)
         });
-        Native.SetWindowLongPtrW(s.Handle, Native.GWL_EXSTYLE, new IntPtr((long)Native.GetWindowLongPtrW(s.Handle, Native.GWL_EXSTYLE) | 0x80020));
+        ClickThrough(s); return s;
+    }
+
+    /// <summary>
+    /// Lets every click pass to the windows underneath. That takes two styles together, and WPF removes one of them
+    /// (WS_EX_LAYERED) from any window it doesn't blend itself, so each style change is corrected before it happens.
+    /// </summary>
+    public static void ClickThrough(HwndSource s)
+    {
+        const int Through = 0x80020; // WS_EX_LAYERED | WS_EX_TRANSPARENT
+        s.AddHook((IntPtr h, int m, IntPtr w, IntPtr l, ref bool done) =>
+        {
+            if (m == 0x7C /* WM_STYLECHANGING */ && (int)(long)w == Native.GWL_EXSTYLE) { System.Runtime.InteropServices.Marshal.WriteInt32(l, 4, System.Runtime.InteropServices.Marshal.ReadInt32(l, 4) | Through); done = true; }
+            return IntPtr.Zero;
+        });
+        Native.SetWindowLongPtrW(s.Handle, Native.GWL_EXSTYLE, new IntPtr((long)Native.GetWindowLongPtrW(s.Handle, Native.GWL_EXSTYLE) | Through));
         Native.SetLayeredWindowAttributes(s.Handle, 0, 255, 2);
-        return s;
     }
 }
 

@@ -40,8 +40,7 @@ internal sealed class Glass : IDisposable
         }
         _owner = owner;
         _src = new HwndSource(new HwndSourceParameters("Pier Glass") { Width = 1, Height = 1, WindowStyle = unchecked((int)0x80000000), ExtendedWindowStyle = (int)(Native.WS_EX_TOPMOST | Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE | 0x200000) });
-        Native.SetWindowLongPtrW(_src.Handle, Native.GWL_EXSTYLE, new IntPtr((long)Native.GetWindowLongPtrW(_src.Handle, Native.GWL_EXSTYLE) | 0x80020)); // click-through
-        Native.SetLayeredWindowAttributes(_src.Handle, 0, 255, 2);
+        Layer.ClickThrough(_src);
         Native.SetWindowLongPtrW(owner, -8, _src.Handle); // an owned window always stays above its owner, so the glass can never cover it
         int on = 1; Native.DwmSetWindowAttribute(_src.Handle, 17 /* allow host backdrop */, ref on, 4);
         Marshal.ThrowExceptionForHR(_compositor.As<ICompositorDesktopInterop>().CreateDesktopWindowTarget(_src.Handle, false, out var t));
