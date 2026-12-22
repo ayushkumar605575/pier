@@ -154,13 +154,13 @@ public sealed class Status : IDisposable
     }
 }
 
-public sealed class TopBarWindow : Window
+public sealed partial class TopBarWindow : Window
 {
     private const double BarHeight = 25;
     private readonly App _app; private readonly Native.MonitorInfo _mon; private readonly IntPtr _hwnd; private readonly AppBar _bar;
     private readonly TextBlock _active = Ui.Label(""), _title = Ui.Label("", 12.5), _play = Ui.Glyph("", 11),
         _keys = Ui.Label("", 12), _net = Ui.Glyph(""), _vol = Ui.Glyph(""), _bat = Ui.Glyph("", 16), _batText = Ui.Label("", 12), _clock = Ui.Label("");
-    private readonly StackPanel _mediaBox = new() { Orientation = Orientation.Horizontal }; private readonly Border _batBox, _volBox, _keyBox; private readonly DispatcherTimer _hide = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private readonly StackPanel _mediaBox = new() { Orientation = Orientation.Horizontal }; private readonly Border _batBox, _volBox, _keyBox, _netBox, _meterBox; private readonly DispatcherTimer _hide = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private readonly TextBlock _use; private readonly Border _useBox; private Slider? _slider; private readonly Glass? _glass; private readonly Graph _cpu = new("CPU"), _mem = new("MEM"); private readonly TextBlock _speed = Ui.Label("", 8.6); private int _sample; private readonly Border _eject;
 
     internal TopBarWindow(App app, Native.MonitorInfo mon)
@@ -182,13 +182,13 @@ public sealed class TopBarWindow : Window
         _mediaBox.Children.Add(Ui.Button(Ui.Glyph("\uE893", 11), () => _app.Status.Media(1)));
         right.Children.Add(_mediaBox);
         _speed.LineHeight = 10.5; _speed.LineStackingStrategy = LineStackingStrategy.BlockLineHeight; _speed.TextAlignment = TextAlignment.Right; _speed.MinWidth = 48; _speed.Margin = new Thickness(6, 0, 6, 0); _speed.FontWeight = FontWeights.SemiBold;
-        right.Children.Add(_speed); right.Children.Add(_cpu); right.Children.Add(_mem);
+        right.Children.Add(_speed); right.Children.Add(_meterBox = Named(Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { _cpu, _mem } }, UsagePopup, new Thickness(2, 2, 2, 2)), L.T("CPU and memory use")));
         _eject = Ui.Button(Ui.Glyph("\uF847", 13), () => EjectMenu(_eject!)); right.Children.Add(_eject);
         right.Children.Add(_keyBox = Ui.Button(_keys, () => LayoutMenu(_keyBox!)));
         _use = Ui.Glyph("", 13); _use.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x9A, 0x3C)); right.Children.Add(_useBox = Ui.Button(_use, () => Shell.Open("ms-settings:privacy")));
         _volBox = Ui.Button(_vol, VolumePopup); right.Children.Add(_volBox);
         _volBox.MouseWheel += (_, e) => _app.Status.Audio.Level += e.Delta > 0 ? 0.02 : -0.02;
-        right.Children.Add(Ui.Button(_net, () => Shell.Open("ms-settings:network-status")));
+        right.Children.Add(_netBox = Named(Ui.Button(_net, WifiPopup), L.T("Network")));
         _batBox = Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { _batText, _bat } }, () => Shell.Open("ms-settings:batterysaver")); _bat.Margin = new Thickness(5, 0, 0, 0);
         right.Children.Add(_batBox);
         right.Children.Add(Ui.Button(Ui.Glyph("\uE721", 12), () => _app.ToggleLaunchpad(_mon)));
@@ -228,7 +228,7 @@ public sealed class TopBarWindow : Window
     {
         var s = _app.Status; var p = Power.Read();
         Set(_clock, Clock(_app.Settings)); 
-        var opt = _app.Settings; _cpu.Visibility = _mem.Visibility = opt.ShowMeters ? Visibility.Visible : Visibility.Collapsed; _speed.Visibility = opt.ShowNetSpeed ? Visibility.Visible : Visibility.Collapsed;
+        var opt = _app.Settings; _meterBox.Visibility = opt.ShowMeters ? Visibility.Visible : Visibility.Collapsed; _speed.Visibility = opt.ShowNetSpeed ? Visibility.Visible : Visibility.Collapsed;
         if (s.Sample != _sample) { _sample = s.Sample; if (opt.ShowMeters) { _cpu.Add(s.Cpu); _mem.Add(s.Memory); } if (opt.ShowNetSpeed) Set(_speed, $"{NetSpeed.Text(s.Up)} ↑\n{NetSpeed.Text(s.Down)} ↓"); }
         _useBox.Visibility = s.UseGlyphs.Length > 0 ? Visibility.Visible : Visibility.Collapsed; Set(_use, s.UseGlyphs); _useBox.ToolTip = s.UseText;
         _eject.Visibility = s.HasDisk ? Visibility.Visible : Visibility.Collapsed;

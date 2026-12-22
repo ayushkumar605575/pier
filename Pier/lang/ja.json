@@ -328,5 +328,22 @@
  "Delete {0}": "{0} を削除",
  "Delete the profile {0}?": "プロファイル {0} を削除しますか？",
  "Run the first setup again": "初期設定をもう一度表示",
- "System sounds": "システム音"
+ "System sounds": "システム音",
+ "Network": "ネットワーク",
+ "Wi-Fi": "Wi-Fi",
+ "Windows didn't allow this": "Windows で許可されませんでした",
+ "Connected": "接続済み",
+ "Not connected": "未接続",
+ "Disconnect": "切断",
+ "Wi-Fi is off": "Wi-Fi はオフです",
+ "Wi-Fi is switched off on the device": "デバイス側で Wi-Fi がオフです",
+ "Saved networks": "保存済みネットワーク",
+ "Connecting…": "接続中…",
+ "Couldn't connect to {0}. It may be out of range.": "{0} に接続できませんでした。圏外の可能性があります。",
+ "Other networks…": "その他のネットワーク…",
+ "Network settings": "ネットワーク設定",
+ "Processor": "プロセッサ",
+ "Memory": "メモリ",
+ "By processor": "プロセッサ順",
+ "By memory": "メモリ順"
 }

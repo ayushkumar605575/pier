@@ -328,5 +328,22 @@
  "Delete {0}": "删除 {0}",
  "Delete the profile {0}?": "删除配置 {0}？",
  "Run the first setup again": "重新运行初始设置",
- "System sounds": "系统声音"
+ "System sounds": "系统声音",
+ "Network": "网络",
+ "Wi-Fi": "Wi-Fi",
+ "Windows didn't allow this": "Windows 不允许此操作",
+ "Connected": "已连接",
+ "Not connected": "未连接",
+ "Disconnect": "断开连接",
+ "Wi-Fi is off": "Wi-Fi 已关闭",
+ "Wi-Fi is switched off on the device": "设备上的 Wi-Fi 开关已关闭",
+ "Saved networks": "已保存的网络",
+ "Connecting…": "正在连接…",
+ "Couldn't connect to {0}. It may be out of range.": "无法连接到 {0}。可能不在范围内。",
+ "Other networks…": "其他网络…",
+ "Network settings": "网络设置",
+ "Processor": "处理器",
+ "Memory": "内存",
+ "By processor": "按处理器",
+ "By memory": "按内存"
 }

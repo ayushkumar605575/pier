@@ -328,5 +328,22 @@
  "Delete {0}": "{0} हटाएँ",
  "Delete the profile {0}?": "प्रोफ़ाइल {0} हटाएँ?",
  "Run the first setup again": "पहला सेटअप फिर चलाएँ",
- "System sounds": "सिस्टम ध्वनियाँ"
+ "System sounds": "सिस्टम ध्वनियाँ",
+ "Network": "नेटवर्क",
+ "Wi-Fi": "वाई-फ़ाई",
+ "Windows didn't allow this": "Windows ने इसकी अनुमति नहीं दी",
+ "Connected": "कनेक्टेड",
+ "Not connected": "कनेक्ट नहीं है",
+ "Disconnect": "डिस्कनेक्ट करें",
+ "Wi-Fi is off": "वाई-फ़ाई बंद है",
+ "Wi-Fi is switched off on the device": "डिवाइस पर वाई-फ़ाई बंद है",
+ "Saved networks": "सहेजे गए नेटवर्क",
+ "Connecting…": "कनेक्ट हो रहा है…",
+ "Couldn't connect to {0}. It may be out of range.": "{0} से कनेक्ट नहीं हो सका। यह सीमा से बाहर हो सकता है।",
+ "Other networks…": "अन्य नेटवर्क…",
+ "Network settings": "नेटवर्क सेटिंग",
+ "Processor": "प्रोसेसर",
+ "Memory": "मेमोरी",
+ "By processor": "प्रोसेसर के अनुसार",
+ "By memory": "मेमोरी के अनुसार"
 }

@@ -34,6 +34,10 @@ var allowedImports = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     "powrprof!SetSuspendState", "iphlpapi!GetIfTable2", "iphlpapi!FreeMibTable", "kernel32!CreateFileW", "kernel32!DeviceIoControl",
     "coremessaging!CreateDispatcherQueueController", "user32!SetLayeredWindowAttributes", // glass effect
     "powrprof!PowerSetActiveOverlayScheme", "powrprof!PowerGetEffectiveOverlayScheme",
+    // Wi-Fi: the switch, saved networks, connecting. Left out on purpose, because Windows counts them as reading the location:
+    // WlanScan, WlanGetAvailableNetworkList, WlanGetNetworkBssList. WlanQueryInterface is only asked for the switch's state.
+    "wlanapi!WlanOpenHandle", "wlanapi!WlanCloseHandle", "wlanapi!WlanFreeMemory", "wlanapi!WlanEnumInterfaces", "wlanapi!WlanGetProfileList",
+    "wlanapi!WlanQueryInterface", "wlanapi!WlanSetInterface", "wlanapi!WlanConnect", "wlanapi!WlanDisconnect",
     "advapi32!RegNotifyChangeKeyValue", // wakes Pier when Windows' own list of apps using the microphone or camera changes
     "user32!GetKeyboardLayoutList",
     "user32!GetMessageExtraInfo", // tells whether a click in one of Pier's own windows came from a finger

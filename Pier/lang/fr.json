@@ -328,5 +328,22 @@
  "Delete {0}": "Supprimer {0}",
  "Delete the profile {0}?": "Supprimer le profil {0} ?",
  "Run the first setup again": "Relancer la configuration initiale",
- "System sounds": "Sons système"
+ "System sounds": "Sons système",
+ "Network": "Réseau",
+ "Wi-Fi": "Wi-Fi",
+ "Windows didn't allow this": "Windows ne l'a pas autorisé",
+ "Connected": "Connecté",
+ "Not connected": "Non connecté",
+ "Disconnect": "Déconnecter",
+ "Wi-Fi is off": "Le Wi-Fi est désactivé",
+ "Wi-Fi is switched off on the device": "Le Wi-Fi est coupé sur l'appareil",
+ "Saved networks": "Réseaux enregistrés",
+ "Connecting…": "Connexion…",
+ "Couldn't connect to {0}. It may be out of range.": "Connexion à {0} impossible. Il est peut-être hors de portée.",
+ "Other networks…": "Autres réseaux…",
+ "Network settings": "Paramètres réseau",
+ "Processor": "Processeur",
+ "Memory": "Mémoire",
+ "By processor": "Par processeur",
+ "By memory": "Par mémoire"
 }

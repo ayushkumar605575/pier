@@ -299,9 +299,10 @@ public sealed class DockWindow : Window
 
     // ---- animation and hiding ------------------------------------------------------------------------------
 
+    private bool _closed;
     private void Wake()
     {
-        if (_ticking) return;
+        if (_ticking || _closed) return; // closing a dock under the pointer still sends it a "mouse left"
         _ticking = true; _last = Stopwatch.GetTimestamp(); (_pacer ??= new Pacer(Tick)).Start();
     }
     private void Tick()
@@ -567,7 +568,7 @@ public sealed class DockWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
-        _pacer?.Stop();
+        _closed = true; _pacer?.Stop();
         _showTimer.Stop(); _shots?.Dispose(); _glass?.Dispose(); _app.Status.Minute -= CheckTime; _hoverTimer.Stop(); _hideTimer.Stop(); _bar.Release(); base.OnClosed(e);
     }
 }

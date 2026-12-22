@@ -86,7 +86,7 @@ public sealed class Settings
     public bool HideTaskbar { get; set; }
     public bool AllMonitors { get; set; }
     public bool TopBar { get; set; } = true;
-    public bool ShowMeters { get; set; }
+    public bool ShowMeters { get; set; } = true;
     public string Appearance { get; set; } = "system"; // system, light, dark
     public string Theme { get; set; } = "";            // a folder name under themes\
     public int? SavedDocking { get; set; }

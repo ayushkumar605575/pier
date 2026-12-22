@@ -328,5 +328,22 @@
  "Delete {0}": "{0} löschen",
  "Delete the profile {0}?": "Profil {0} löschen?",
  "Run the first setup again": "Ersteinrichtung erneut starten",
- "System sounds": "Systemsounds"
+ "System sounds": "Systemsounds",
+ "Network": "Netzwerk",
+ "Wi-Fi": "WLAN",
+ "Windows didn't allow this": "Windows hat dies nicht erlaubt",
+ "Connected": "Verbunden",
+ "Not connected": "Nicht verbunden",
+ "Disconnect": "Trennen",
+ "Wi-Fi is off": "WLAN ist aus",
+ "Wi-Fi is switched off on the device": "WLAN ist am Gerät ausgeschaltet",
+ "Saved networks": "Gespeicherte Netzwerke",
+ "Connecting…": "Verbinden…",
+ "Couldn't connect to {0}. It may be out of range.": "Keine Verbindung zu {0}. Vielleicht ist es außer Reichweite.",
+ "Other networks…": "Andere Netzwerke…",
+ "Network settings": "Netzwerkeinstellungen",
+ "Processor": "Prozessor",
+ "Memory": "Arbeitsspeicher",
+ "By processor": "Nach Prozessor",
+ "By memory": "Nach Speicher"
 }

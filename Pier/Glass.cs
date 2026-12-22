@@ -50,11 +50,13 @@ internal sealed class Glass : IDisposable
     }
 
     /// <summary>Covers the same area as its owner, just beneath it.</summary>
-    public void Place(int x, int y, int w, int h) => Native.SetWindowPos(_src.Handle, _owner, x, y, w, h, Native.SWP_NOACTIVATE | 0x40);
+    public void Place(int x, int y, int w, int h) { if (!_gone) Native.SetWindowPos(_src.Handle, _owner, x, y, w, h, Native.SWP_NOACTIVATE | 0x40); }
     public void Shape(double x, double y, double w, double h, double radius)
     {
+        if (_gone) return;
         _pane.Offset = new Vector3((float)x, (float)y, 0); _pane.Size = _shape.Size = new Vector2((float)w, (float)h); _shape.CornerRadius = new Vector2((float)radius);
     }
-    public void Show(bool on) => Native.ShowWindow(_src.Handle, on ? 8 : 0);
-    public void Dispose() { _pane.Dispose(); _target.Dispose(); _src.Dispose(); }
+    public void Show(bool on) { if (!_gone) Native.ShowWindow(_src.Handle, on ? 8 : 0); }
+    private bool _gone;
+    public void Dispose() { if (_gone) return; _gone = true; _pane.Dispose(); _target.Dispose(); _src.Dispose(); }
 }

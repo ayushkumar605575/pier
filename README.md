@@ -37,6 +37,8 @@ Right-click an empty part of the dock for Settings or Quit.
 - Window placing: shortcut keys for halves, thirds and quarters (Settings > Shortcuts, "Use the suggested keys"); the same half again gives two thirds, then one third. Settings > Windows can let Pier, instead of Windows, place windows dragged to a screen edge. Windows' own edge snapping is then off until Pier quits. Windows of programs running as administrator can't be moved.
 - Profiles (Settings > Profiles): `%LOCALAPPDATA%\Pier\profiles\NAME.json`. They can switch by themselves with the number of screens.
 - The sound menu has a volume for each app that is using sound.
+- The network menu turns Wi-Fi on and off, shows the current network and connects to saved ones. Windows treats a list of nearby networks as reading this PC's location, so Pier never asks for it; "Other networks" opens Windows' own list.
+- Click the CPU and memory meters for their recent history and the apps using the most. Apps are looked at only while that menu is open. Turn the meters off in Settings > Top bar.
 - Launchpad pages turn with a finger, a sideways touchpad swipe, or by dragging empty space with the mouse.
 - Glass blur needs Windows 11 and is drawn by Windows itself; Pier never sees the pixels behind it.
 - Languages: `lang\CODE.json` beside Pier.exe, or in `%LOCALAPPDATA%\Pier\lang`. English text is the key. The included translations have not been checked by native speakers.
