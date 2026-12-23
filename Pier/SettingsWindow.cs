@@ -13,7 +13,7 @@ namespace Pier;
 public sealed partial class SettingsWindow : Window
 {
     public static readonly (string, string)[] DockModes = { ("overlay", "Float over windows"), ("smart", "Hide when a window covers it"), ("autohide", "Hide until I point at the edge"), ("desktop", "Show only on the desktop"), ("reserve", "Keep windows clear of it") };
-    private readonly App _app; private bool _ready; private StackPanel _page = null!; private StackPanel? _card; private readonly ScrollViewer _scroll; private readonly TextBlock _title = Ui.Label("", 22); private readonly List<(string Name, RadioButton Tab, StackPanel Page)> _pages = new();
+    private readonly App _app; private bool _ready; private StackPanel _page = null!; private StackPanel? _card; private readonly ScrollViewer _scroll; private readonly TextBlock _title = Ui.Label("", 22); private readonly List<(string Name, RadioButton Tab, StackPanel Page, Action Fill)> _pages = new();
     private Settings S => _app.Settings;
 
     public SettingsWindow(App app)
@@ -24,17 +24,22 @@ public sealed partial class SettingsWindow : Window
         var root = new DockPanel(); DockPanel.SetDock(side, Dock.Left); DockPanel.SetDock(_title, Dock.Top); root.Children.Add(side); root.Children.Add(_title); root.Children.Add(_scroll); Content = root;
         void Page(string name, string glyph, Action fill)
         {
-            _page = new StackPanel { Margin = new Thickness(28, 0, 24, 24), MaxWidth = 720 }; _card = null; fill(); int i = _pages.Count;
-            var tab = new RadioButton { Content = L.T(name), Tag = glyph, GroupName = "pages", FontSize = 13, Style = (Style)FindResource("Nav") }; tab.Checked += (_, _) => Open(i); tabs.Children.Add(tab); _pages.Add((name, tab, _page));
+            var page = new StackPanel { Margin = new Thickness(28, 0, 24, 24), MaxWidth = 720 }; int i = _pages.Count;
+            var tab = new RadioButton { Content = L.T(name), Tag = glyph, GroupName = "pages", FontSize = 13, Style = (Style)FindResource("Nav") }; tab.Checked += (_, _) => Open(i); tabs.Children.Add(tab); _pages.Add((name, tab, page, fill));
         }
         Page("Dock", "\uE75B", DockPage); Page("Windows", "\uE737", WindowsPage); Page("Stage Manager", "\uE7C4", StagePage); Page("Top bar", "\uE8FD", BarPage); Page("Launchpad", "\uF0E2", LaunchpadPage); Page("Look", "\uE790", LookPage); Page("Shortcuts", "\uE765", ShortcutsPage); Page("Screen time", "\uE9D9", ScreenTimePage); Page("Wellbeing", Wellbeing.Glyph, WellbeingPage); Page("Profiles", "\uE77B", ProfilesPage); Page("General", "\uE713", GeneralPage);
-        SourceInitialized += (_, _) => Frame(); Activated += (_, _) => Frame(); Open(0); _ready = true;
+        SourceInitialized += (_, _) => Frame(); Activated += (_, _) => Frame(); Open(0);
     }
     /// <summary>Windows draws the title bar; this only tells it dark or light.</summary>
     private void Frame() { int dark = Theme.Dark ? 1 : 0; Native.DwmSetWindowAttribute(Ui.Handle(this), 20, ref dark, 4); }
     internal void Open(string name) => Open(_pages.FindIndex(p => p.Name == name));
     internal int PageCount => _pages.Count;
-    internal void Open(int i) { if (_scroll.Content == _pages[i].Page) return; _scroll.Content = _pages[i].Page; _scroll.ScrollToTop(); _title.Text = L.T(_pages[i].Name); _pages[i].Tab.IsChecked = true; }
+    /// <summary>A page is made when it is first opened.</summary>
+    internal void Open(int i)
+    {
+        var page = _pages[i].Page; if (_scroll.Content == page) return; if (page.Children.Count == 0) { _ready = false; Again(page, _pages[i].Fill); _ready = true; }
+        _scroll.Content = page; _scroll.ScrollToTop(); _title.Text = L.T(_pages[i].Name); _pages[i].Tab.IsChecked = true;
+    }
 
     // ---- controls ------------------------------------------------------------------------------------------
 
