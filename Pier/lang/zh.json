@@ -592,5 +592,7 @@
  "Light from": "浅色开始时间",
  "Changes the theme of Windows and of the apps that follow it. A theme you choose yourself stays until the next change, and bedtime mode goes first. Your own theme comes back when you turn this off or close Pier.": "更改 Windows 及跟随它的应用的主题。您自己选择的主题会保留到下一次切换，就寝模式优先。关闭此功能或退出 Pier 后，会恢复您自己的主题。",
  "Switch windows": "切换窗口",
- "Hold the keys for \"Switch windows\" or \"Switch apps in Stage Manager\", move with the arrow keys, and let go to switch.": "按住“切换窗口”或“在 Stage Manager 中切换应用”的按键，用方向键选择，松开即可切换。"
+ "Hold the keys for \"Switch windows\" or \"Switch apps in Stage Manager\", move with the arrow keys, and let go to switch.": "按住“切换窗口”或“在 Stage Manager 中切换应用”的按键，用方向键选择，松开即可切换。",
+ "{0} more": "还有 {0} 个",
+ "Close all in group": "关闭整个组"
 }

@@ -204,7 +204,7 @@ public sealed class App : Application
     public void Quietly(Action a) { _quietUntil = Environment.TickCount64 + 800; a(); }
     /// <summary>For Stage Manager, which draws its own movement: no Windows animation on top of it.</summary>
     public void Hush() => Genie.Hush(Settings);
-    /// <summary>The same just before the front app's last window is minimized: Windows' animation would freeze the screen for a moment, or show the window twice.</summary>
+    /// <summary>The same just before a window in front is minimized: Windows' animation would freeze the screen for a moment, or show the window twice.</summary>
     public void Close(IEnumerable<Win> wins) { var all = wins.ToList(); if (Settings.Stage && all.Any(w => !w.Minimized && Native.Class(w.Handle) == MinimizePress.Chromium)) Genie.Hush(Settings, 1200); all.ForEach(w => w.Close()); }
     public void Going(IntPtr h) { if (_stages.Any(s => s.Flies(h))) Genie.Hush(Settings, 1200); }
     // Chrome and apps built on it (VS Code, Edge) often clear their window before Windows has faded it out, which leaves an empty dark frame. Closing them is therefore without the fade.

@@ -592,5 +592,7 @@
  "Light from": "ライトの開始",
  "Changes the theme of Windows and of the apps that follow it. A theme you choose yourself stays until the next change, and bedtime mode goes first. Your own theme comes back when you turn this off or close Pier.": "Windows と、それに従うアプリのテーマを変えます。自分で選んだテーマは次の切り替えまで続き、おやすみモードが優先されます。オフにするか Pier を終了すると、元のテーマに戻ります。",
  "Switch windows": "ウィンドウを切り替える",
- "Hold the keys for \"Switch windows\" or \"Switch apps in Stage Manager\", move with the arrow keys, and let go to switch.": "「ウィンドウを切り替える」または「Stage Managerでアプリを切り替える」のキーを押したまま矢印キーで選び、離すと切り替わります。"
+ "Hold the keys for \"Switch windows\" or \"Switch apps in Stage Manager\", move with the arrow keys, and let go to switch.": "「ウィンドウを切り替える」または「Stage Managerでアプリを切り替える」のキーを押したまま矢印キーで選び、離すと切り替わります。",
+ "{0} more": "他 {0} 件",
+ "Close all in group": "グループをすべて閉じる"
 }

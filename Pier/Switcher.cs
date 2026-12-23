@@ -115,12 +115,11 @@ internal sealed class WindowSwitcher : KeySwitcher
     protected override void Choose() { var w = _all[At]; if (Native.IsWindow(w.Handle)) Pier.Restore(w); }
 }
 
-/// <summary>The apps of Stage Manager, with a large picture of the chosen one.</summary>
+/// <summary>The windows of Stage Manager, with a large picture of the chosen one.</summary>
 internal sealed class Switcher : KeySwitcher
 {
-    private const double Tile = 128, High = 80, Gap = 10, Edge = 22;
-    internal sealed record Choice(string Key, List<AppEntry> Apps, List<Win> Wins);
-    private readonly StageManager _stage; private readonly List<Choice> _all; private List<(IntPtr Thumb, Rect Place)> _big = new();
+    private const double Tile = 128, High = 80, Gap = 10, Edge = 22, Line = High + 36 + Gap;
+    private readonly StageManager _stage; private readonly List<Win> _all; private readonly int _cols; private IntPtr _big;
     private readonly TextBlock _title = Ui.Label("", 14); private readonly Rect _view; private readonly Pacer _pacer; private readonly Stopwatch _clock = new();
 
     public static void Open(App app, StageManager stage, bool byKey)
@@ -129,33 +128,33 @@ internal sealed class Switcher : KeySwitcher
         new Switcher(app, stage, all, byKey).Start(all.Count > 1 && stage.HasFront ? 1 : 0);
     }
 
-    private Switcher(App app, StageManager stage, List<Choice> all, bool byKey) : base(app, Native.Monitors().First(m => m.Handle == stage.Monitor), "stageswitch", byKey, "Switch apps in Stage Manager")
+    private Switcher(App app, StageManager stage, List<Win> all, bool byKey) : base(app, Native.Monitors().First(m => m.Handle == stage.Monitor), "stageswitch", byKey, "Switch apps in Stage Manager")
     {
-        _stage = stage; _all = all; _pacer = new Pacer(Grow);
-        double row = all.Count * (Tile + Gap) - Gap, bw = Math.Max(Math.Min(Mon.Bounds.Width / K * 0.5, 900), row), bh = Math.Min(bw * 0.6, Mon.Bounds.Height / K - 330), w = bw + 2 * Edge, top = Edge + bh + 44, h = top + High + 46 + Edge; _view = new Rect(Edge * K, Edge * K, bw * K, bh * K);
+        _stage = stage; _pacer = new Pacer(Grow); double room = Mon.Bounds.Height / K - 330; _cols = Math.Max(1, (int)((Mon.Bounds.Width / K * 0.9 - 2 * Edge + Gap) / (Tile + Gap)));
+        int most = Math.Max(1, 1 + (int)((room - 160) / Line)), rows = Math.Min(most, (all.Count + _cols - 1) / _cols); _all = all.Take(rows * _cols).ToList(); // the large picture shrinks for further rows
+        double row = Math.Min(_all.Count, _cols) * (Tile + Gap) - Gap, bw = Math.Max(Math.Min(Mon.Bounds.Width / K * 0.5, 900), row), bh = Math.Min(bw * 0.6, room - (rows - 1) * Line), w = bw + 2 * Edge, top = Edge + bh + 44, h = top + rows * Line - Gap + 10 + Edge; _view = new Rect(Edge * K, Edge * K, bw * K, bh * K);
         var c = new Canvas(); Content = c; _title.Width = bw; _title.TextAlignment = TextAlignment.Center; _title.FontWeight = FontWeights.SemiBold; Canvas.SetLeft(_title, Edge); Canvas.SetTop(_title, Edge + bh + 12); c.Children.Add(_title);
-        double x = (w - row) / 2;
-        for (int i = 0; i < all.Count; i++, x += Tile + Gap)
+        for (int i = 0; i < _all.Count; i++)
         {
-            var a = all[i]; var pics = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center }; foreach (var app1 in a.Apps) { var im = new Image { Width = 18, Height = 18, Margin = new Thickness(0, 0, 5, 0) }; Load(im, app1); pics.Children.Add(im); }
-            var name = Ui.Label(string.Join(" + ", a.Apps.Select(p => p.Name)), 11.5); name.MaxWidth = Tile - 30 * a.Apps.Count + 6; pics.Children.Add(name); pics.VerticalAlignment = VerticalAlignment.Bottom; pics.Margin = new Thickness(0, 0, 0, 5);
-            AddTile(c, pics, name.Text, x - 4, top - 4, Tile + 8, High + 36);
-            if (a.Wins.Count > 0 && Native.DwmRegisterThumbnail(Hwnd, a.Wins[0].Handle, out var t) == 0) { Small.Add(t); PreviewWindow.Fit(t, (x + 3) * K, (top + 3) * K, (Tile - 6) * K, (High - 4) * K); }
+            var a = _all[i]; int line = i / _cols, inLine = Math.Min(_cols, _all.Count - line * _cols); double x = (w - (inLine * (Tile + Gap) - Gap)) / 2 + i % _cols * (Tile + Gap), y = top + line * Line; string title = a.Title;
+            var im = new Image { Width = 18, Height = 18, Margin = new Thickness(0, 0, 5, 0) }; Load(im, a.App); var name = Ui.Label("", 11.5); name.Text = title; name.MaxWidth = Tile - 24;
+            var pics = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 5), Children = { im, name } };
+            AddTile(c, pics, title + ", " + a.App.Name, x - 4, y - 4, Tile + 8, High + 36);
+            if (Native.DwmRegisterThumbnail(Hwnd, a.Handle, out var t) == 0) { Small.Add(t); PreviewWindow.Fit(t, (x + 3) * K, (y + 3) * K, (Tile - 6) * K, (High - 4) * K); }
         }
         Centre(w, h);
     }
 
+    protected override void Row(int by) { int to = At + by * _cols; if (to >= 0 && to < Tiles.Count) Pick(to); else if (by > 0 && At / _cols < (Tiles.Count - 1) / _cols) Pick(Tiles.Count - 1); }
     protected override void Picked()
     {
-        var wins = _all[At].Wins.Take(4).ToList(); _title.Text = wins.Count == 1 ? wins[0].Title : string.Join(" + ", _all[At].Apps.Select(a => a.Name)); var old = _big; _big = new();
-        int cols = wins.Count > 1 ? 2 : 1, rows = wins.Count > 2 ? 2 : 1; double gap = 12 * K, w = (_view.Width - (cols - 1) * gap) / cols, h = (_view.Height - (rows - 1) * gap) / rows;
-        for (int n = 0; n < wins.Count; n++) if (Native.DwmRegisterThumbnail(Hwnd, wins[n].Handle, out var t) == 0) _big.Add((t, new Rect(_view.X + n % cols * (w + gap), _view.Y + n / cols * (h + gap), w, h)));
-        _clock.Restart(); if (Power.Read().Saver) Draw(1); else { Draw(0); _pacer.Start(); } foreach (var (t, _) in old) Native.DwmUnregisterThumbnail(t);
+        var win = _all[At]; _title.Text = win.Title; var old = _big; if (Native.DwmRegisterThumbnail(Hwnd, win.Handle, out _big) != 0) _big = IntPtr.Zero;
+        _clock.Restart(); if (Power.Read().Saver) Draw(1); else { Draw(0); _pacer.Start(); } if (old != IntPtr.Zero) Native.DwmUnregisterThumbnail(old);
     }
     /// <summary>The large picture comes a little towards the viewer.</summary>
     private void Grow() { double t = Math.Min(1, _clock.Elapsed.TotalSeconds * Pier.Settings.AnimationSpeed / 0.16); if (Done || t >= 1) _pacer.Stop(); if (!Done) Draw(t); }
-    private void Draw(double t) { double f = 0.93 + 0.07 * (1 - Math.Pow(1 - t, 3)); foreach (var (thumb, r) in _big) { double w = r.Width * f, h = r.Height * f; PreviewWindow.Fit(thumb, r.X + (r.Width - w) / 2, r.Y + (r.Height - h) / 2, w, h); } }
+    private void Draw(double t) { double f = 0.93 + 0.07 * (1 - Math.Pow(1 - t, 3)), w = _view.Width * f, h = _view.Height * f; if (_big != IntPtr.Zero) PreviewWindow.Fit(_big, _view.X + (_view.Width - w) / 2, _view.Y + (_view.Height - h) / 2, w, h); }
 
-    protected override void Clean() { _pacer.Stop(); foreach (var (t, _) in _big) Native.DwmUnregisterThumbnail(t); }
-    protected override void Choose() => _stage.Choose(_all[At].Key);
+    protected override void Clean() { _pacer.Stop(); if (_big != IntPtr.Zero) Native.DwmUnregisterThumbnail(_big); _big = IntPtr.Zero; }
+    protected override void Choose() => _stage.Choose(_all[At]);
 }

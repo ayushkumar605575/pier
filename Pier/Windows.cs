@@ -14,7 +14,8 @@ public sealed record Win(IntPtr Handle, AppEntry App)
         bool small = Minimized; if (small) Native.ShowWindowAsync(Handle, 9); Native.SetForegroundWindow(Front); if (!small || !Blocked) return;
         var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) }; t.Tick += (_, _) => { t.Stop(); if (Native.GetForegroundWindow() == Handle && Front != Handle) Native.SetForegroundWindow(Front); }; t.Start(); // its dialog comes back a moment after it
     }
-    private bool Blocked => ((long)Native.GetWindowLongPtrW(Handle, Native.GWL_STYLE) & 0x08000000) != 0;
+    /// <summary>A dialog of its own is open and waits for an answer.</summary>
+    internal bool Blocked => ((long)Native.GetWindowLongPtrW(Handle, Native.GWL_STYLE) & 0x08000000) != 0;
     /// <summary>The window itself, or the open dialog that keeps it from being used.</summary>
     private IntPtr Front => Blocked && Native.GetWindow(Handle, 6) is var dialog && dialog != IntPtr.Zero ? dialog : Handle;
     public void Minimize() => Native.ShowWindowAsync(Handle, 6);
