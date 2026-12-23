@@ -207,7 +207,7 @@ public sealed partial class TopBarWindow : Window
         right.Children.Add(_batBox);
         if (_app.Settings.Launchpad) right.Children.Add(Named(Ui.Button(Ui.Glyph("\uE721", 12), () => _app.ToggleLaunchpad(_mon)), L.T("Search")));
         Border quick = null!; quick = Ui.Button(Ui.Glyph("\uE9E9", 13), () => QuickPopup(quick)); right.Children.Add(quick);
-        Border clock = null!; clock = Ui.Button(_clock, () => Popup(clock, new StackPanel { Children = { new Month(int.TryParse(_app.Settings.WeekStart, out int day) && day is >= 0 and < 7 ? (DayOfWeek)day : System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek), new WorldClocks(_app) } })); right.Children.Add(clock);
+        Border clock = null!; clock = Ui.Button(_clock, () => Popup(clock, new StackPanel { Children = { new Month(int.TryParse(_app.Settings.WeekStart, out int day) && day is >= 0 and < 7 ? (DayOfWeek)day : System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek, _app.Settings.WeekNumbers), new WorldClocks(_app) } })); right.Children.Add(clock);
 
         var dock = new DockPanel(); DockPanel.SetDock(right, Dock.Right); dock.Children.Add(right); dock.Children.Add(left); Content = dock;
         _hwnd = Ui.Handle(this); Native.MakeOverlay(_hwnd); _bar = new AppBar(_hwnd, _mon.Device); if (AllowsTransparency) _glass = Glass.TryCreate(_hwnd); if (AllowsTransparency && _app.Settings.TopBarTint) _tint = new BarTint(_glass?.Handle ?? _hwnd);

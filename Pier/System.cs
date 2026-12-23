@@ -223,6 +223,11 @@ public sealed class Audio : IDisposable
         catch (Exception e) when (e is COMException or InvalidCastException) { }
         var all = new List<AppVolume>(found.Values); all.Sort((a, b) => a.Playing != b.Playing ? b.Playing.CompareTo(a.Playing) : string.Compare(a.Name, b.Name, StringComparison.CurrentCultureIgnoreCase)); return all;
     }
+    /// <summary>The output after the one in use, without those left out; -1 if there is none.</summary>
+    internal static int Next(List<(string Id, string Name, bool Current)> all, List<string> skip)
+    {
+        int now = all.FindIndex(d => d.Current); for (int i = 1; i <= all.Count; i++) { int at = (now + i) % all.Count; if (at != now && !skip.Contains(all[at].Id)) return at; } return -1;
+    }
     public static bool Use(string id)
     {
         try { var p = (IPolicy)new Policy(); return p.SetDefaultEndpoint(id, 0) == 0 & p.SetDefaultEndpoint(id, 1) == 0 & p.SetDefaultEndpoint(id, 2) == 0; }

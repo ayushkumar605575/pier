@@ -126,7 +126,7 @@ public sealed partial class SettingsWindow : Window
         Note("Drop files on the island or the top bar to put them on the shelf. Swipe sideways on it to change the song.");
         Head("Pop-ups"); Check("Show Pier's volume and brightness pop-up instead of Windows'", S.Popups, v => S.Popups = v); Check("Tell me when a disk is connected or removed", S.DiskNotices, v => S.DiskNotices = v); Check("Tell me when a Bluetooth device connects or leaves", S.BluetoothNotices, v => S.BluetoothNotices = v);
         Head("Clock"); Text("Date format", S.DateFormat, v => S.DateFormat = v); Text("Time format", S.TimeFormat, v => S.TimeFormat = v);
-        Pick("First day of the week", new[] { ("", "Match Windows"), ("1", "Monday"), ("0", "Sunday"), ("6", "Saturday") }, S.WeekStart, v => S.WeekStart = v);
+        Pick("First day of the week", new[] { ("", "Match Windows"), ("1", "Monday"), ("0", "Sunday"), ("6", "Saturday") }, S.WeekStart, v => S.WeekStart = v); Check("Show week numbers in the calendar", S.WeekNumbers, v => S.WeekNumbers = v);
         Note("Examples: ddd d MMM, yyyy-MM-dd, H:mm, h:mm tt, HH:mm:ss. Leave the time empty to follow Windows. Showing seconds uses a little more power.");
         Head("World clocks"); WorldClockList(); Note("They are shown under the calendar, when you click the clock.");
     }
@@ -163,6 +163,9 @@ public sealed partial class SettingsWindow : Window
         Pick("Appearance", new[] { ("system", "Match Windows"), ("light", "Light"), ("dark", "Dark") }, S.Appearance, v => S.Appearance = v);
         Colours("Highlight colour", new[] { ("", "Built in"), ("windows", "Match Windows"), ("#FF4C9BFF", "Blue"), ("#FF9B6BFF", "Purple"), ("#FFF0569B", "Pink"), ("#FFFF5A4F", "Red"), ("#FFFF9A3C", "Orange"), ("#FF3DBE6B", "Green"), ("#FF8E9299", "Grey") }, S.Accent, v => S.Accent = v);
         Pick("Theme", new[] { ("", "Built in") }.Concat(Theme.Available().Select(t => (t, t))).ToArray(), S.Theme, v => S.Theme = v); Slide("Rounded screen corners", 0, 40, 2, S.ScreenRadius, v => S.ScreenRadius = v);
+        Head("Light and dark through the day"); var page = _page; Check("Switch between light and dark at set times", S.ThemeTimes, v => S.ThemeTimes = v, () => { Changed(); Again(page, LookPage); });
+        if (S.ThemeTimes) { At("Dark from", S.DarkFrom, v => S.DarkFrom = v, Changed); At("Light from", S.LightFrom, v => S.LightFrom = v, Changed); }
+        Note("Changes the theme of Windows and of the apps that follow it. A theme you choose yourself stays until the next change, and bedtime mode goes first. Your own theme comes back when you turn this off or close Pier.");
         Head("Wallpaper through the day"); var path = Ui.Label(S.WallpaperFolder.Length > 0 ? S.WallpaperFolder : "Off", 12, "SubText"); path.MaxWidth = 320; Row("Folder of pictures", path);
         Push("Choose a folder of pictures…", () => { var d = new Microsoft.Win32.OpenFolderDialog(); if (d.ShowDialog() == true) { S.WallpaperFolder = path.Text = d.FolderName; Changed(); } });
         Push("Turn off and restore my wallpaper", () => { S.WallpaperFolder = ""; path.Text = "Off"; Changed(); });
@@ -221,6 +224,8 @@ public sealed partial class SettingsWindow : Window
         Check("Show on every monitor", S.AllMonitors, v => S.AllMonitors = v); Check("Start when I sign in", Startup.Enabled, v => Startup.Enabled = v);
         Pick("Language", L.Choices(), S.Language, v => S.Language = v); Note("Reopen this window after changing the language.");
         Head("External monitors"); Check("Change the brightness of external monitors", S.MonitorBrightness, v => S.MonitorBrightness = v); Note("Adds a slider for each monitor to the quick settings. The brightness keys in Shortcuts then change the screen with the window in use. Not every monitor allows it, and a few react badly, so save your work before the first try. If Windows stops while a monitor is tried, Pier turns this off again.");
+        var outputs = _app.Status.Audio.Devices();
+        if (outputs.Count > 0) { Head("Sound outputs"); foreach (var d in outputs) Check(d.Name, !S.SkipOutputs.Contains(d.Id), on => { S.SkipOutputs.Remove(d.Id); if (!on) S.SkipOutputs.Add(d.Id); }); Note("The key for \"Next sound output\" in Shortcuts goes through the outputs that are on here. Only connected ones are listed."); }
         Head("Power mode"); Pick("When plugged in", PowerMode.Modes, S.PowerPlugged, v => S.PowerPlugged = v); Pick("On battery", PowerMode.Modes, S.PowerBattery, v => S.PowerBattery = v);
         Push("Run the first setup again", () => { Close(); _app.ShowWelcome(); });
         Head("Backup");

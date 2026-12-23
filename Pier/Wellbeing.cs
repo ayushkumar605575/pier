@@ -74,7 +74,7 @@ internal sealed class Wellbeing : IDisposable
     private void Tick() { long m = DateTime.Now.Ticks / TimeSpan.TicksPerMinute; if (m != _minute) { _minute = m; Minute(); } } // the clock may show seconds
     private void Minute()
     {
-        if (_closed || _demo != null) return; var now = DateTime.Now; Bedtime(now); if (_locked) return; Look();
+        if (_closed || _demo != null) return; var now = DateTime.Now; Bedtime(now); Theme(); if (_locked) return; Look();
         if (FocusUntil(now) is { } until && until != _focusTold) { _focusTold = until; Osd.Message(FocusGlyph, L.T("Focus until {0}", until.ToString("t")), null); }
         if (PauseUntil <= now) PauseUntil = null; Breaks(now); if ((now - _saved).TotalMinutes is >= 5 or < 0) { _saved = now; Book.Save(); }
         Changed?.Invoke();
@@ -168,6 +168,8 @@ internal sealed class Wellbeing : IDisposable
         bool want = _byHand || until != null && until != _bedSkip; if (want != BedOn) { BedOn = want; Evening.TakeOver(_app.Settings, want && Rules.BedDark, want && Rules.BedGrey); Changed?.Invoke(); }
         if (!BedOn && Rules.BedRemind > 0 && Rules.Bedtime.Next(now) is { } next && (next - now).TotalMinutes <= Rules.BedRemind && next != _bedTold) { _bedTold = next; Osd.Stay(BedGlyph, L.T("Bedtime mode starts at {0}", next.ToString("t"))); }
     }
+    /// <summary>The theme that follows the time of day. It is looked after here, because bedtime mode has the first say.</summary>
+    public void Theme() { if (!_closed) Daylight.Run(_app.Settings, DateTime.Now, BedOn && Rules.BedDark); }
     public void ToggleBed() { if (BedOn) { _byHand = false; _bedSkip = BedUntil; } else { _byHand = true; _bedSkip = null; } Bedtime(DateTime.Now); }
 
     // ---- changes -------------------------------------------------------------------------------------------
@@ -210,7 +212,7 @@ internal sealed class Wellbeing : IDisposable
 
     public void Dispose()
     {
-        if (_closed) return; _closed = true; _due.Stop(); _meter.Stop(DateTime.Now, Native.Idle()); Book.Save(); _card?.Close(); if (BedOn) Evening.TakeOver(_app.Settings, false, false);
+        if (_closed) return; _closed = true; _due.Stop(); _meter.Stop(DateTime.Now, Native.Idle()); Book.Save(); _card?.Close(); if (BedOn) Evening.TakeOver(_app.Settings, false, false); Daylight.Restore(_app.Settings);
         _app.Tracker.ForegroundChanged -= Look; _app.Tracker.Raised -= Front; _app.Activated -= Mine; _app.Tracker.Changed -= Windows; _app.Status.Minute -= Tick; _app.Focus.Changed -= Look; SystemEvents.SessionSwitch -= OnSession; SystemEvents.PowerModeChanged -= OnPower;
     }
 }
@@ -224,13 +226,14 @@ internal static class Evening
     {
         if (dark && s.SavedLight == null)
         {
-            int apps, system; using (var k = Registry.CurrentUser.OpenSubKey(Key)) { apps = k?.GetValue("AppsUseLightTheme") is int a ? a : 1; system = k?.GetValue("SystemUsesLightTheme") is int b ? b : 1; }
-            if (apps != 0 || system != 0) { s.SavedLight = (apps != 0 ? 1 : 0) | (system != 0 ? 2 : 0); s.Save(); Actions.Light(0, 0); } // written first, so a crash can be undone
+            int now = Read(); if (now != 0) { s.SavedLight = now; s.Save(); Actions.Light(0, 0); } // written first, so a crash can be undone
         }
         else if (!dark && s.SavedLight is int old) { Actions.Light(old & 1, old >> 1 & 1); s.SavedLight = null; s.Save(); }
         if (grey == _grey) return; // Windows itself brings the colours back if Pier is ended, so nothing needs to be remembered
         if (grey) { if (Native.MagInitialize()) { _grey = Paint(0.2126f, 0.7152f, 0.0722f); if (!_grey) Native.MagUninitialize(); } } else { Paint(null); Native.MagUninitialize(); _grey = false; }
     }
+    /// <summary>Windows' theme now: 1 apps light, 2 Windows light.</summary>
+    internal static int Read() { using var k = Registry.CurrentUser.OpenSubKey(Key); return (k?.GetValue("AppsUseLightTheme") is 0 ? 0 : 1) | (k?.GetValue("SystemUsesLightTheme") is 0 ? 0 : 2); }
     private static bool Paint(float? r, float g = 0, float b = 0)
     {
         var m = new float[25]; m[18] = m[24] = 1; for (int i = 0; i < 3; i++) if (r is { } red) { m[i] = red; m[5 + i] = g; m[10 + i] = b; } else m[i * 6] = 1;

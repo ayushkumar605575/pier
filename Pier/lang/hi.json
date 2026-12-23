@@ -579,5 +579,18 @@
  "Change the brightness of external monitors": "बाहरी मॉनिटरों की चमक बदलें",
  "{0}: the brightness can't be changed": "{0}: चमक नहीं बदली जा सकती",
  "Adds a slider for each monitor to the quick settings. The brightness keys in Shortcuts then change the screen with the window in use. Not every monitor allows it, and a few react badly, so save your work before the first try. If Windows stops while a monitor is tried, Pier turns this off again.": "त्वरित सेटिंग में हर मॉनिटर के लिए एक स्लाइडर जोड़ता है। तब शॉर्टकट की चमक वाली कुंजियाँ उस स्क्रीन को बदलती हैं जिसकी विंडो इस्तेमाल में है। हर मॉनिटर इसकी अनुमति नहीं देता और कुछ ठीक से काम नहीं करते, इसलिए पहली बार आज़माने से पहले अपना काम सहेज लें। मॉनिटर आज़माते समय Windows रुक जाए, तो Pier इसे फिर बंद कर देता है।",
- "Brightness of external monitors was turned off, because the PC or Pier stopped while it was being tried.": "बाहरी मॉनिटरों की चमक बंद कर दी गई, क्योंकि इसे आज़माते समय पीसी या Pier रुक गया था।"
+ "Brightness of external monitors was turned off, because the PC or Pier stopped while it was being tried.": "बाहरी मॉनिटरों की चमक बंद कर दी गई, क्योंकि इसे आज़माते समय पीसी या Pier रुक गया था।",
+ "Next sound output": "अगला साउंड आउटपुट",
+ "There is no other sound output to switch to": "बदलने के लिए कोई और साउंड आउटपुट नहीं है",
+ "The sound output couldn't be changed": "साउंड आउटपुट नहीं बदला जा सका",
+ "{0}: no sound to change": "{0}: बदलने के लिए कोई आवाज़ नहीं",
+ "Sound outputs": "साउंड आउटपुट",
+ "The key for \"Next sound output\" in Shortcuts goes through the outputs that are on here. Only connected ones are listed.": "शॉर्टकट में \"अगला साउंड आउटपुट\" की कुंजी यहाँ चालू आउटपुट के बीच बदलती है। केवल जुड़े हुए आउटपुट दिखाए जाते हैं।",
+ "Show week numbers in the calendar": "कैलेंडर में सप्ताह संख्या दिखाएँ",
+ "Week {0}": "सप्ताह {0}",
+ "Light and dark through the day": "दिन भर में हल्का और गहरा",
+ "Switch between light and dark at set times": "तय समय पर हल्के और गहरे के बीच बदलें",
+ "Dark from": "गहरा कब से",
+ "Light from": "हल्का कब से",
+ "Changes the theme of Windows and of the apps that follow it. A theme you choose yourself stays until the next change, and bedtime mode goes first. Your own theme comes back when you turn this off or close Pier.": "Windows और उसका अनुसरण करने वाले ऐप्स की थीम बदलता है। आपकी चुनी हुई थीम अगले बदलाव तक रहती है, और बेडटाइम मोड पहले आता है। इसे बंद करने या Pier बंद करने पर आपकी अपनी थीम वापस आ जाती है।"
 }
