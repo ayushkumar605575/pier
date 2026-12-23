@@ -435,7 +435,7 @@
  "Network connected": "Netzwerk verbunden",
  "Wi-Fi connected": "WLAN verbunden",
  "Record how long each app is used": "Aufzeichnen, wie lange jede App benutzt wird",
- "Pier notes the minutes per hour for each app, how often it was opened and how often you unlocked the PC. It never notes window titles or websites. Everything stays on this PC and is deleted after {0} days.": "Pier notiert für jede App die Minuten pro Stunde, wie oft sie geöffnet und wie oft der PC entsperrt wurde. Fenstertitel und Websites werden nie notiert. Alles bleibt auf diesem PC und wird nach {0} Tagen gelöscht.",
+ "Pier notes when each app was in use, how often it was opened and how often you unlocked the PC. It never notes window titles or websites. Everything stays on this PC and is deleted after {0} days.": "Pier notiert, wann jede App benutzt wurde, wie oft sie geöffnet und wie oft der PC entsperrt wurde. Fenstertitel und Websites werden nie notiert. Alles bleibt auf diesem PC und wird nach {0} Tagen gelöscht.",
  "Previous day": "Vorheriger Tag",
  "Next day": "Nächster Tag",
  "Yesterday": "Gestern",
@@ -527,5 +527,10 @@
  "Turn off": "Ausschalten",
  "Until {0}": "Bis {0}",
  "Remove the limit for {0}": "Limit für {0} entfernen",
- "Limit {0} to {1} a day": "{0} auf {1} pro Tag begrenzen"
+ "Limit {0} to {1} a day": "{0} auf {1} pro Tag begrenzen",
+ "Timeline": "Zeitleiste",
+ "click for a closer look": "klicken zum Vergrößern",
+ "click for the whole day": "klicken für den ganzen Tag",
+ "under a minute": "unter einer Minute",
+ "No exact times were recorded on this day.": "Für diesen Tag wurden keine genauen Zeiten aufgezeichnet."
 }

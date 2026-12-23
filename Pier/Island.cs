@@ -231,13 +231,25 @@ internal sealed partial class IslandWindow : Window
     private static bool Within<T>(object? at) { for (var d = at as DependencyObject; d is Visual; d = VisualTreeHelper.GetParent(d)) if (d is T) return true; return false; }
 
     internal IntPtr Monitor => _mon.Handle;
-    /// <summary>In use by the pointer. A top bar that hides by itself waits for it.</summary>
+    /// <summary>In use by the pointer.</summary>
     internal bool Held => IsVisible && _over;
+    /// <summary>In use, and it would go with the bar. A top bar that hides by itself waits for it.</summary>
+    internal bool NeedsBar => Held && Covers;
     /// <summary>A message is under the pointer, and may be about to be clicked.</summary>
     internal bool Reading => Held && _view?.Key == "note";
     internal bool Ready => _allowed && !_closed;
-    /// <summary>With the bar hidden, or a maximized window below, only what is new or waiting is shown.</summary>
-    private bool Quiet => _bar != null ? _bar.Away : _app.Tracker.MaximizedOn(_mon.Handle);
+    /// <summary>Over the window in use, with no bar around it, only what is new or waiting is shown. Elsewhere the island stays when the bar hides.</summary>
+    private bool Quiet => _bar != null ? _bar.Away && Covers : _app.Tracker.MaximizedOn(_mon.Handle);
+    private const double Reach = 155; // from the middle to the end of the widest resting pill and its circle. Always the same, or the island would come and go with its own width
+    /// <summary>The window in use reaches under the resting island: it is maximized, or placed at the top of the screen.</summary>
+    private bool Covers
+    {
+        get
+        {
+            if (_app.Tracker.MaximizedOn(_mon.Handle)) return true; var h = _app.Tracker.Foreground; if (_app.Tracker.ActiveApp == null || !Native.IsWindow(h) || !Native.IsWindowVisible(h) || Native.IsIconic(h)) return false;
+            var r = Snapper.Frame(h); double mid = _mon.Bounds.Left + _mon.Bounds.Width / 2.0, by = Reach * _mon.Scale; return r.Left < mid + by && r.Right > mid - by && r.Top < _mon.Bounds.Top + _low * _mon.Scale && r.Bottom > _mon.Bounds.Top;
+        }
+    }
 
     public void SetVisible(bool on) { if (on == _allowed) return; _allowed = on; if (on) Decide(); else { Stop(); _w.Rest(); _h.At = 0; _h.V = 0; Leave(); Hide(); Later(); } }
     private double _tall;

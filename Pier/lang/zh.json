@@ -435,7 +435,7 @@
  "Network connected": "网络已连接",
  "Wi-Fi connected": "Wi-Fi 已连接",
  "Record how long each app is used": "记录每个应用的使用时长",
- "Pier notes the minutes per hour for each app, how often it was opened and how often you unlocked the PC. It never notes window titles or websites. Everything stays on this PC and is deleted after {0} days.": "Pier 会记录每个应用每小时的使用分钟数、打开次数以及电脑解锁次数，但绝不记录窗口标题或网站。所有内容都保留在这台电脑上，并在 {0} 天后删除。",
+ "Pier notes when each app was in use, how often it was opened and how often you unlocked the PC. It never notes window titles or websites. Everything stays on this PC and is deleted after {0} days.": "Pier 会记录每个应用的使用时间段、打开次数以及电脑解锁次数，但绝不记录窗口标题或网站。所有内容都保留在这台电脑上，并在 {0} 天后删除。",
  "Previous day": "前一天",
  "Next day": "后一天",
  "Yesterday": "昨天",
@@ -527,5 +527,10 @@
  "Turn off": "关闭",
  "Until {0}": "至 {0}",
  "Remove the limit for {0}": "移除 {0} 的限额",
- "Limit {0} to {1} a day": "将 {0} 限制为每天 {1}"
+ "Limit {0} to {1} a day": "将 {0} 限制为每天 {1}",
+ "Timeline": "时间线",
+ "click for a closer look": "点击放大",
+ "click for the whole day": "点击查看全天",
+ "under a minute": "不到一分钟",
+ "No exact times were recorded on this day.": "这一天没有记录确切时间。"
 }

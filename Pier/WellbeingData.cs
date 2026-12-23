@@ -10,11 +10,25 @@ using System.Text.Json.Serialization;
 // What Screen time and Wellbeing remember and decide. Nothing here touches Windows or the interface, and the time is always handed in, so it can be tried out by itself.
 namespace Pier;
 
-/// <summary>One app on one day: the seconds in each hour, and how often it was opened. Window titles are never kept.</summary>
+/// <summary>One app on one day: the seconds in each hour, when it was in use, and how often it was opened. Window titles are never kept.</summary>
 public sealed class AppUse
 {
     public string Name { get; set; } = ""; public int Opened { get; set; } public int[] Hours { get; set; } = new int[24];
+    /// <summary>From, to, from, to and so on, in seconds since midnight.</summary>
+    public List<int> Times { get; set; } = new();
     [JsonIgnore] public int Seconds => Hours.Sum();
+    /// <summary>A look elsewhere or a use shorter than this isn't told apart.</summary>
+    public const int Brief = 10;
+    internal void Stretch(int from, int to)
+    {
+        if (to <= from) return; int n = Times.Count; if (n > 0 && from >= Times[n - 2] && from - Times[n - 1] <= Brief) { Times[n - 1] = Math.Max(Times[n - 1], to); return; }
+        if (n > 0 && Times[n - 1] - Times[n - 2] < Brief) Times.RemoveRange(n - 2, 2); Times.Add(from); Times.Add(to);
+    }
+    /// <summary>In order and without overlaps, whatever the list held.</summary>
+    internal void Tidy(IEnumerable<int> more)
+    {
+        var all = (Times ?? new()).Chunk(2).Concat(more.Chunk(2)).Where(t => t.Length == 2 && t[0] >= 0 && t[1] > t[0] && t[1] <= 86400).OrderBy(t => t[0]).ToList(); Times = new(); foreach (var t in all) Stretch(t[0], t[1]);
+    }
 }
 
 public sealed class UseDay
@@ -28,12 +42,12 @@ public sealed class UseDay
     internal UseDay Clean()
     {
         var apps = new Dictionary<string, AppUse>(StringComparer.OrdinalIgnoreCase); Unlocks = Math.Max(0, Unlocks);
-        foreach (var (id, a) in Apps ?? new()) if (a?.Hours is { Length: 24 }) { a.Name ??= ""; a.Opened = Math.Max(0, a.Opened); for (int i = 0; i < 24; i++) a.Hours[i] = Math.Clamp(a.Hours[i], 0, 3600); apps[id] = a; }
+        foreach (var (id, a) in Apps ?? new()) if (a?.Hours is { Length: 24 }) { a.Name ??= ""; a.Opened = Math.Max(0, a.Opened); for (int i = 0; i < 24; i++) a.Hours[i] = Math.Clamp(a.Hours[i], 0, 3600); a.Tidy(Array.Empty<int>()); apps[id] = a; }
         Apps = apps; return this;
     }
     internal void Join(UseDay other)
     {
-        Unlocks += other.Unlocks; foreach (var (id, a) in other.Apps) { var mine = Of(id, a.Name); mine.Opened += a.Opened; for (int i = 0; i < 24; i++) mine.Hours[i] = Math.Min(3600, mine.Hours[i] + a.Hours[i]); }
+        Unlocks += other.Unlocks; foreach (var (id, a) in other.Apps) { var mine = Of(id, a.Name); mine.Opened += a.Opened; for (int i = 0; i < 24; i++) mine.Hours[i] = Math.Min(3600, mine.Hours[i] + a.Hours[i]); mine.Tidy(a.Times); }
     }
 }
 
@@ -74,7 +88,7 @@ internal sealed class UseBook
         {
             var next = from.Date.AddHours(from.Hour + 1); var end = next < to ? next : to; Turn(from); var a = Today.Of(id, name);
             double s = (end - from).TotalSeconds + _rest; int whole = (int)Math.Floor(s); _rest = s - whole; // parts of a second are kept for the next time
-            a.Hours[from.Hour] = Math.Min(3600, a.Hours[from.Hour] + whole); _dirty = true; from = end;
+            a.Hours[from.Hour] = Math.Min(3600, a.Hours[from.Hour] + whole); a.Stretch((int)from.TimeOfDay.TotalSeconds, (int)(end - from.Date).TotalSeconds); _dirty = true; from = end;
         }
     }
     public void Opened(string id, string name) { Today.Of(id, name).Opened++; _dirty = true; }
