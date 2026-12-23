@@ -279,11 +279,11 @@ public sealed class App : Application
 
     internal async void ToggleLaunchpad(Native.MonitorInfo m)
     {
-        if (_launchpad != null) { _launchpad.Finish(); return; }
+        if (_launchpad is { Leaving: false }) { _launchpad.Finish(); return; }
         if (!Settings.Launchpad) { Osd.Message("\uF0E2", L.T("Launchpad is off. Click to turn it on."), () => { Settings.Launchpad = true; ApplySettings(); }); return; } // a shortcut key or a hot corner still asked for it
         Preview.Dismiss();
         var w = _launchpad = new LaunchpadWindow(this, m);
-        w.Closed += (_, _) => { _launchpad = null; Trim(); };
+        w.Closed += (_, _) => { if (_launchpad == w) _launchpad = null; Trim(); }; // another may have been opened while this one was leaving
         w.Show();
         int before = Catalog.Apps.Count; await Catalog.UpdateAsync(); // pick up newly installed apps
         if (Catalog.Apps.Count != before) { Tracker.Reset(); _docks.ForEach(d => d.Rebuild()); }

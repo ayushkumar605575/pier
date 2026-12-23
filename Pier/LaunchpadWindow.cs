@@ -25,6 +25,7 @@ public sealed class LaunchpadWindow : Window
     private readonly Grid _root = new(); private readonly Image _ghost = new() { IsHitTestVisible = false, Opacity = 0.8, Visibility = Visibility.Collapsed };
     private List<object> _items = new(); private int _page, _selected; private bool _closing, _busy, _moved; private Point? _pointer; private int _wheel;
     private Point? _from; private bool _swiping, _turned, _finger; private long _wheelAt; private readonly TranslateTransform _slide = new();
+    private readonly IntPtr _before = Native.GetForegroundWindow(); // the window in use when Launchpad was opened
     private Border? _overlay; private AppEntry? _press; private Point _pressAt; private bool _dragging;
 
     internal LaunchpadWindow(App app, Native.MonitorInfo mon)
@@ -76,12 +77,16 @@ public sealed class LaunchpadWindow : Window
         catch (Exception e) when (e is IOException or NotSupportedException or UnauthorizedAccessException or ArgumentException or UriFormatException or System.Runtime.InteropServices.COMException) { return null; }
     }
 
-    public void Finish()
+    /// <summary>True from the moment it leaves the screen; the window itself closes a few frames later.</summary>
+    internal bool Leaving => _closing;
+    public async void Finish()
     {
-        if (_closing) return; _closing = true; if (_overlay != null) _app.Settings.Save(); // a folder may just have been renamed
-        // The full-screen drawing surface (20 MB and more) is given back only when the window is drawn at another size. Otherwise it stays for a while, and the next opening adds another.
-        Content = null; Native.SetWindowPos(Ui.Handle(this), IntPtr.Zero, 0, 0, 1, 1, 0x16);
-        try { Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Loaded); } catch (InvalidOperationException) { } // not possible at this moment; it only costs memory
+        if (_closing) return; _closing = true; _pause.Stop(); if (_overlay != null) _app.Settings.Save(); // a folder may just have been renamed
+        // The graphics driver keeps the full-screen drawing surface (20 MB and more) until the window has been drawn a few times at another size, for as long as Pier runs if it never is.
+        // So it stays for those frames as a single pixel. The window used before gets the keyboard back at once, because commands chosen here act on it. Hiding wouldn't do, because a hidden window isn't drawn.
+        var h = Ui.Handle(this); Content = null; Native.SetWindowPos(h, IntPtr.Zero, 0, 0, 1, 1, 0x16);
+        if (Native.GetForegroundWindow() == h && Native.IsWindowVisible(_before) && !Native.IsIconic(_before)) Native.SetForegroundWindow(_before); // with nothing to go back to, Windows chooses when it closes
+        for (int i = 0; i < 5; i++) { Background = new SolidColorBrush(Color.FromRgb(0, 0, (byte)(i % 2 * 8))); await System.Threading.Tasks.Task.Delay(16); }
         Close();
     }
 
