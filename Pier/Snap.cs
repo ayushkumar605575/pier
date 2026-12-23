@@ -106,7 +106,7 @@ internal sealed class Snapper : IDisposable
     private static bool Same(Native.RECT a, Native.RECT b) => Math.Abs(a.Width - b.Width) + Math.Abs(a.Height - b.Height) < 8;
 
     /// <summary>The visible edge of a window. Windows adds an invisible border around it for resizing.</summary>
-    private static Native.RECT Frame(IntPtr h) { if (Native.DwmGetWindowAttribute(h, 9, out Native.RECT r, 16) == 0) return r; Native.GetWindowRect(h, out r); return r; }
+    internal static Native.RECT Frame(IntPtr h) { if (Native.DwmGetWindowAttribute(h, 9, out Native.RECT r, 16) == 0) return r; Native.GetWindowRect(h, out r); return r; }
     private async void Put(IntPtr h, Native.RECT to, bool visible, bool otherScreen = false)
     {
         const uint Flags = Native.SWP_NOZORDER | Native.SWP_NOACTIVATE | 0x4000; // asynchronous: a hung app can't hold Pier up
