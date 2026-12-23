@@ -592,5 +592,7 @@
  "Light from": "हल्का कब से",
  "Changes the theme of Windows and of the apps that follow it. A theme you choose yourself stays until the next change, and bedtime mode goes first. Your own theme comes back when you turn this off or close Pier.": "Windows और उसका अनुसरण करने वाले ऐप्स की थीम बदलता है। आपकी चुनी हुई थीम अगले बदलाव तक रहती है, और बेडटाइम मोड पहले आता है। इसे बंद करने या Pier बंद करने पर आपकी अपनी थीम वापस आ जाती है।",
  "Switch windows": "विंडो बदलें",
- "Hold the keys for \"Switch windows\" or \"Switch apps in Stage Manager\", move with the arrow keys, and let go to switch.": "\"विंडो बदलें\" या \"Stage Manager में ऐप बदलें\" की कुंजियाँ दबाए रखें, तीर कुंजियों से चुनें और बदलने के लिए छोड़ दें।"
+ "Hold the keys for \"Switch windows\" or \"Switch apps in Stage Manager\", move with the arrow keys, and let go to switch.": "\"विंडो बदलें\" या \"Stage Manager में ऐप बदलें\" की कुंजियाँ दबाए रखें, तीर कुंजियों से चुनें और बदलने के लिए छोड़ दें।",
+ "{0} more": "{0} और",
+ "Close all in group": "समूह की सभी बंद करें"
 }
