@@ -573,5 +573,11 @@
  "Show what I use most first": "Afficher d'abord ce que j'utilise le plus",
  "Pier counts how often you open each app, command and settings page from Launchpad. The counts stay on this PC. What you type and which files you open are never kept.": "Pier compte combien de fois vous ouvrez chaque application, commande et page de paramètres depuis Launchpad. Ces chiffres restent sur ce PC. Ce que vous tapez et les fichiers ouverts ne sont jamais conservés.",
  "Forget what I used": "Oublier ce que j'ai utilisé",
- "Save": "Enregistrer"
+ "Save": "Enregistrer",
+ "External monitors": "Moniteurs externes",
+ "External monitor": "Moniteur externe",
+ "Change the brightness of external monitors": "Régler la luminosité des moniteurs externes",
+ "{0}: the brightness can't be changed": "{0} : impossible de régler la luminosité",
+ "Adds a slider for each monitor to the quick settings. The brightness keys in Shortcuts then change the screen with the window in use. Not every monitor allows it, and a few react badly, so save your work before the first try. If Windows stops while a monitor is tried, Pier turns this off again.": "Ajoute aux réglages rapides un curseur pour chaque moniteur. Les touches de luminosité de Raccourcis règlent alors l'écran de la fenêtre utilisée. Tous les moniteurs ne le permettent pas et quelques-uns réagissent mal : enregistrez votre travail avant le premier essai. Si Windows s'arrête pendant l'essai d'un moniteur, Pier désactive de nouveau cette option.",
+ "Brightness of external monitors was turned off, because the PC or Pier stopped while it was being tried.": "La luminosité des moniteurs externes a été désactivée, car le PC ou Pier s'est arrêté pendant l'essai."
 }

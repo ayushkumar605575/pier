@@ -220,6 +220,7 @@ public sealed partial class SettingsWindow : Window
     {
         Check("Show on every monitor", S.AllMonitors, v => S.AllMonitors = v); Check("Start when I sign in", Startup.Enabled, v => Startup.Enabled = v);
         Pick("Language", L.Choices(), S.Language, v => S.Language = v); Note("Reopen this window after changing the language.");
+        Head("External monitors"); Check("Change the brightness of external monitors", S.MonitorBrightness, v => S.MonitorBrightness = v); Note("Adds a slider for each monitor to the quick settings. The brightness keys in Shortcuts then change the screen with the window in use. Not every monitor allows it, and a few react badly, so save your work before the first try. If Windows stops while a monitor is tried, Pier turns this off again.");
         Head("Power mode"); Pick("When plugged in", PowerMode.Modes, S.PowerPlugged, v => S.PowerPlugged = v); Pick("On battery", PowerMode.Modes, S.PowerBattery, v => S.PowerBattery = v);
         Push("Run the first setup again", () => { Close(); _app.ShowWelcome(); });
         Head("Backup");

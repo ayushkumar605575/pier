@@ -77,6 +77,7 @@ public sealed class Settings
     public string ProfileOne { get; set; } = "";       // profile to use with one screen, and with more; empty: leave alone
     public string ProfileMany { get; set; } = "";
     public bool SearchFiles { get; set; } = true;      // Launchpad also searches file names
+    public bool MonitorBrightness { get; set; }        // also change the brightness of external monitors
     public bool SearchInside { get; set; } = true;     // and asks Windows' index for words inside files
     public bool LearnSearch { get; set; } = true;      // shows what is opened most first (uses.json)
     public Dictionary<string, string> Aliases { get; set; } = new(); // short names for Launchpad: app, "do:" action, "set:" page or layout -> what to type

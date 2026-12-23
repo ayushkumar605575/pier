@@ -325,12 +325,23 @@ public sealed partial class TopBarWindow : Window
         s.ValueChanged += (_, _) => { if (!_told) Brightness.Set(s.Value / 100); }; s.Unloaded += (_, _) => { if (_light == s) _light = null; };
         var icon = Ui.Glyph("\uE706"); icon.Margin = new Thickness(7, 0, 8, 0); return new StackPanel { Orientation = Orientation.Horizontal, Children = { icon, s } };
     }
+    /// <summary>A slider for an external monitor. It wakes up once the monitor has told its brightness.</summary>
+    private static StackPanel MonitorRow(Display d, double width)
+    {
+        string name = d.Name.Length > 0 ? d.Name : L.T("External monitor"); var title = new TextBlock { Text = name, FontSize = 12, Margin = new Thickness(7, 0, 0, 2), TextTrimming = TextTrimming.CharacterEllipsis }.Themed(TextBlock.ForegroundProperty, "SubText");
+        var s = new Slider { Minimum = 0, Maximum = 100, IsMoveToPointEnabled = true, Width = width, VerticalAlignment = VerticalAlignment.Center, IsEnabled = false, Opacity = 0.5 }; System.Windows.Automation.AutomationProperties.SetName(s, name);
+        var icon = Ui.Glyph("\uE706"); icon.Margin = new Thickness(7, 0, 8, 0); var row = new StackPanel { Orientation = Orientation.Horizontal, Children = { icon, s } }; var box = new StackPanel { Margin = new Thickness(0, 0, 0, 8), Children = { title, row } };
+        void Off() { row.Visibility = Visibility.Collapsed; title.Text = L.T("{0}: the brightness can't be changed", name); title.TextWrapping = TextWrapping.Wrap; }
+        async void Fill() { if (await Monitors.Read(d) is not { } now) { Off(); return; } s.Value = now * 100; s.IsEnabled = true; s.Opacity = 1; s.ValueChanged += async (_, _) => { if (!await Monitors.Set(d, s.Value / 100)) Off(); }; }
+        Fill(); return box;
+    }
     /// <summary>Keeps an open menu's slider right when the brightness keys are used.</summary>
     public void ShowBrightness(int percent) { if (_light is not { IsMouseCaptureWithin: false } s) return; _told = true; s.Value = percent; _told = false; }
     private void QuickPopup(UIElement at)
     {
         var p = new StackPanel { Width = 250 };
         if (BrightnessRow(205) is { } light) { light.Margin = new Thickness(0, 0, 0, 8); p.Children.Add(light); }
+        if (_app.Settings.MonitorBrightness) foreach (var d in Monitors.External) p.Children.Add(MonitorRow(d, 205));
         void Row(string g, string t, Action a) { var icon = Ui.Glyph(g); icon.Width = 26; p.Children.Add(Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { icon, Ui.Label(t) } }, a, new Thickness(7, 6, 7, 6))); }
         Row("\uE793", Theme.Dark ? "Switch Windows to light" : "Switch Windows to dark", Actions.ToggleDark);
         Row("\uE7C4", _app.Settings.Stage ? "Turn off Stage Manager" : "Turn on Stage Manager", () => Actions.Run("stage"));

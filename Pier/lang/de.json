@@ -573,5 +573,11 @@
  "Show what I use most first": "Meistgenutztes zuerst zeigen",
  "Pier counts how often you open each app, command and settings page from Launchpad. The counts stay on this PC. What you type and which files you open are never kept.": "Pier zählt, wie oft jede App, jeder Befehl und jede Einstellungsseite im Launchpad geöffnet wird. Die Zahlen bleiben auf diesem PC. Eingaben und geöffnete Dateien werden nie gespeichert.",
  "Forget what I used": "Nutzung vergessen",
- "Save": "Speichern"
+ "Save": "Speichern",
+ "External monitors": "Externe Monitore",
+ "External monitor": "Externer Monitor",
+ "Change the brightness of external monitors": "Helligkeit externer Monitore ändern",
+ "{0}: the brightness can't be changed": "{0}: Die Helligkeit lässt sich nicht ändern",
+ "Adds a slider for each monitor to the quick settings. The brightness keys in Shortcuts then change the screen with the window in use. Not every monitor allows it, and a few react badly, so save your work before the first try. If Windows stops while a monitor is tried, Pier turns this off again.": "Fügt den Schnelleinstellungen einen Regler für jeden Monitor hinzu. Die Helligkeitstasten unter „Tastenkürzel“ ändern dann den Bildschirm mit dem aktiven Fenster. Nicht jeder Monitor erlaubt das, und einige reagieren schlecht; vor dem ersten Versuch daher die Arbeit speichern. Stürzt Windows dabei ab, schaltet Pier dies wieder aus.",
+ "Brightness of external monitors was turned off, because the PC or Pier stopped while it was being tried.": "Die Helligkeit externer Monitore wurde ausgeschaltet, weil der PC oder Pier beim Ausprobieren abgestürzt ist."
 }

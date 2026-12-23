@@ -57,7 +57,7 @@ public sealed class App : Application
         if (!Settings.HideTaskbar) Taskbar.Restore(Settings); // left over from a crash
         if (Settings.Minimize == "windows") Genie.TakeOver(Settings, false);
         Resources.MergedDictionaries.Add((ResourceDictionary)LoadComponent(new Uri("/Pier;component/Controls.xaml", UriKind.Relative)));
-        L.Load(Settings.Language); Theme.Apply(Settings);
+        L.Load(Settings.Language); Theme.Apply(Settings); Monitors.Folder = Settings.Dir; bool monitorCrash = Monitors.Crashed(); if (monitorCrash) { Settings.MonitorBrightness = false; Settings.Save(); }
         await Catalog.RefreshAsync();
         Tracker = new WindowTracker(); Tracker.Rescan();
         Status = new Status(Settings); Focus = new FocusTimer(this); Well = new Wellbeing(this); if (Settings.Appearance == "system" && Theme.Dark != Theme.SystemIsDark()) Theme.Apply(Settings); /* bedtime mode just changed it */ Island = new IslandState(this); Island.Changed += () => _bars.ForEach(b => b.IslandChanged()); Preview = new PreviewWindow(this); Preview.Dismissed += () => _docks.ForEach(d => d.Evaluate()); // a hidden dock waits for its preview to close
@@ -89,7 +89,7 @@ public sealed class App : Application
         Tracker.Raised += Taskbar.Rehide; Tracker.Raised += AboveOnTop;
         Tracker.Raised += () => { CornersOnTop(); CornersAgain(); }; // a taskbar that was clicked, for example
         SystemEvents.DisplaySettingsChanged += OnDisplay; SystemEvents.UserPreferenceChanged += OnPreference;
-        Trim();
+        Trim(); if (monitorCrash) Osd.Stay("\uE706", L.T("Brightness of external monitors was turned off, because the PC or Pier stopped while it was being tried."));
         if (Settings.FirstRun && _snapshot == null && _bench == null) ShowWelcome();
         if (_snapshot != null) await Snapshot(_snapshot);
         if (_bench != null) await Bench(_bench);
@@ -114,7 +114,7 @@ public sealed class App : Application
     /// <summary>Creates the dock and bar for each chosen monitor.</summary>
     private void Build()
     {
-        var aside = _stages.SelectMany(s => s.PutAside).ToList(); bool own = _settingsWindow?.IsActive == true; if (!Settings.Stage) _stages.ForEach(s => s.BringBack(!own));
+        Monitors.Forget(); var aside = _stages.SelectMany(s => s.PutAside).ToList(); bool own = _settingsWindow?.IsActive == true; if (!Settings.Stage) _stages.ForEach(s => s.BringBack(!own));
         var screens = Native.Monitors().Where(m => m.Primary || Settings.AllMonitors).Select(m => m.Device).ToHashSet(); uint side = Settings.DockEdge switch { "left" => 0u, "right" => 2u, _ => 3u };
         AppBar.Rebuild(CloseAll, (screen, edge) => screens.Contains(screen) && (edge == 1 ? Settings.TopBar && !Settings.TopBarAutoHide && !(Settings.TopBarHideMaximized && Native.Monitors().Find(m => m.Device == screen) is { } on && Tracker.MaximizedOn(on.Handle)) : edge == side && Settings.DockMode == "reserve"));
         Genie.TakeOver(Settings, Settings.Minimize != "windows" && !Settings.Stage); Snapper.TakeOver(Settings, Settings.SnapDrag); Snap?.Dispose(); Snap = new Snapper(this); BindKeys(); _press?.Dispose(); _press = Settings.Stage ? new MinimizePress(Going, () => Genie.Hush(Settings, 1200)) : null;
@@ -178,6 +178,13 @@ public sealed class App : Application
         var wins = Tracker.Windows.Where(w => w.App == a).ToList(); if (wins.Count == 0) return; int front = wins.FindIndex(w => w.Handle == Native.GetForegroundWindow());
         if (front < 0) Restore(wins.FirstOrDefault(w => !w.Minimized) ?? wins[0]); else if (wins.Count > 1) Restore(wins[(front + by + wins.Count) % wins.Count]);
     }
+    /// <summary>The external monitor with the window in use, if Pier may change its brightness. Null means the laptop's own screen.</summary>
+    internal Display? MonitorInUse()
+    {
+        if (!Settings.MonitorBrightness) return null; var at = Native.MonitorFromWindow(Tracker.Foreground, 2);
+        return Native.Monitors().Find(m => m.Handle == at) is { } mon ? Monitors.External.FirstOrDefault(d => d.Device == mon.Device) : null;
+    }
+    internal static void NoAnswer(Display d) => Osd.Message("\uE706", L.T("{0}: the brightness can't be changed", d.Name.Length > 0 ? d.Name : L.T("External monitor")), null);
     private long _calmUntil;
     /// <summary>Brings a window up while something is being dragged. Windows may refuse to make it the active one then; it is lifted above the others instead.</summary>
     internal async void Lift(Win w)
@@ -309,7 +316,7 @@ public sealed class App : Application
     {
         SystemEvents.DisplaySettingsChanged -= OnDisplay; SystemEvents.UserPreferenceChanged -= OnPreference;
         _bluetooth?.Dispose(); _stages.ForEach(s => s.BringBack()); CloseAll(); _press?.Dispose(); Snap?.Dispose(); Genie.TakeOver(Settings, false); Snapper.TakeOver(Settings, false);
-        OnTop.Restore(Settings); Awake.Dispose(); Well?.Dispose(); Island?.Dispose(); Focus?.Dispose(); Preview?.Close(); Tracker?.Dispose(); Status?.Dispose(); _listener?.Dispose();
+        OnTop.Restore(Settings); Monitors.Leave(); Awake.Dispose(); Well?.Dispose(); Island?.Dispose(); Focus?.Dispose(); Preview?.Close(); Tracker?.Dispose(); Status?.Dispose(); _listener?.Dispose();
         Taskbar.Restore(Settings); base.OnExit(e);
     }
 

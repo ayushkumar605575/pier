@@ -573,5 +573,11 @@
  "Show what I use most first": "Mostrar primero lo que más uso",
  "Pier counts how often you open each app, command and settings page from Launchpad. The counts stay on this PC. What you type and which files you open are never kept.": "Pier cuenta cuántas veces abres cada aplicación, comando y página de configuración desde Launchpad. Los datos se quedan en este PC. Nunca se guarda lo que escribes ni qué archivos abres.",
  "Forget what I used": "Olvidar lo que he usado",
- "Save": "Guardar"
+ "Save": "Guardar",
+ "External monitors": "Monitores externos",
+ "External monitor": "Monitor externo",
+ "Change the brightness of external monitors": "Cambiar el brillo de los monitores externos",
+ "{0}: the brightness can't be changed": "{0}: no se puede cambiar el brillo",
+ "Adds a slider for each monitor to the quick settings. The brightness keys in Shortcuts then change the screen with the window in use. Not every monitor allows it, and a few react badly, so save your work before the first try. If Windows stops while a monitor is tried, Pier turns this off again.": "Añade un control para cada monitor a los ajustes rápidos. Las teclas de brillo de Atajos cambian entonces la pantalla con la ventana en uso. No todos los monitores lo permiten y algunos reaccionan mal, así que guarda tu trabajo antes de la primera prueba. Si Windows se detiene al probar un monitor, Pier vuelve a desactivarlo.",
+ "Brightness of external monitors was turned off, because the PC or Pier stopped while it was being tried.": "El brillo de los monitores externos se ha desactivado porque el PC o Pier se detuvo mientras se probaba."
 }

@@ -43,6 +43,11 @@ var allowedImports = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     "user32!GetMessageExtraInfo", // tells whether a click in one of Pier's own windows came from a finger
     "user32!GetLastInputInfo", // how long ago the last input was, never what it was: screen time stops counting when nobody is there
     "kernel32!SetThreadExecutionState", // "Keep awake": asks Windows not to go to sleep by itself; reads nothing
+    // Brightness of external monitors. CapabilitiesRequestAndCapabilitiesReply and GetMonitorCapabilities are left out on purpose: reading a
+    // monitor's list of abilities can crash Windows. The display configuration only tells which screen is a laptop's own, and the monitors' names.
+    "dxva2!GetNumberOfPhysicalMonitorsFromHMONITOR", "dxva2!GetPhysicalMonitorsFromHMONITOR", "dxva2!DestroyPhysicalMonitors",
+    "dxva2!GetVCPFeatureAndVCPFeatureReply", "dxva2!SetVCPFeature",
+    "user32!GetDisplayConfigBufferSizes", "user32!QueryDisplayConfig", "user32!DisplayConfigGetDeviceInfo",
     "magnification!MagInitialize", "magnification!MagUninitialize", "magnification!MagSetFullscreenColorEffect", // black and white at bedtime; reads no pixels
     "shcore!GetDpiForMonitor",
     "kernel32!OpenProcess", "kernel32!CloseHandle", "kernel32!QueryFullProcessImageNameW", "kernel32!GetApplicationUserModelId",
