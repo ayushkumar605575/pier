@@ -33,7 +33,18 @@ internal sealed class IslandState : IDisposable
     /// <summary>Everything that is going on, the most pressing first.</summary>
     public List<string> Items()
     {
-        var all = new List<string>(); if (HasTimer) all.Add("timer"); if (_app.Watch.On) all.Add("watch"); if (Loads is { Count: > 0 }) all.Add("down"); if (Next != null) all.Add("next"); if (HasMusic) all.Add("music"); if (_app.Settings.IslandShelf && Shelf.All.Count > 0) all.Add("shelf"); return all;
+        var all = new List<string>(); if (HasTimer) all.Add("timer"); if (Calm != null) all.Add("calm"); if (_app.Watch.On) all.Add("watch"); if (Loads is { Count: > 0 }) all.Add("down"); if (Next != null) all.Add("next"); if (HasMusic) all.Add("music"); if (_app.Settings.IslandShelf && Shelf.All.Count > 0) all.Add("shelf"); return all;
+    }
+    /// <summary>A break from focus, focus at set times, or bedtime mode: what the pill says, what it is, and how to end it.</summary>
+    public (string Glyph, string Text, string Title, string End, Action Stop)? Calm
+    {
+        get
+        {
+            var w = _app.Well; var now = DateTime.Now; if (!_app.Settings.IslandCalm) return null;
+            if (w.PauseUntil is { } p && p > now) return (Wellbeing.FocusGlyph, Wellbeing.Text(Math.Ceiling((p - now).TotalMinutes) * 60), "Break from focus", "End", w.EndRest);
+            if (w.FocusUntil(now) is { } f) return (Wellbeing.FocusGlyph, f.ToString("t"), "Focus", "End", w.SkipFocus);
+            return w.BedOn ? (Wellbeing.BedGlyph, w.BedUntil?.ToString("t") ?? "", "Bedtime mode", "Turn off", w.ToggleBed) : null;
+        }
     }
     /// <summary>Counts up when a song starts, so the window knows when to move the little bars.</summary>
     public int Starts { get; private set; }
@@ -44,7 +55,7 @@ internal sealed class IslandState : IDisposable
         _brief.Tick += (_, _) => { if (Now?.Click != null && _app.IslandReading) return; Dismiss(); }; // one that can be clicked waits for the pointer to leave
         _rest.Tick += (_, _) => { if (_app.IslandHeld) return; _rest.Stop(); _rested = true; Music(); };
         _gap.Tick += (_, _) => { _gap.Stop(); Music(true); };
-        app.Status.Changed += OnStatus; app.Status.MediaChanged += LoadSoon; app.Focus.Changed += Tell; Music();
+        app.Status.Changed += OnStatus; app.Status.MediaChanged += LoadSoon; app.Focus.Changed += Tell; app.Well.Changed += Tell; Music();
         app.Watch.Changed += Tell; app.Status.Minute += Look; Notes.Changed += Look; Shelf.Changed += Tell; _net = app.Status.NetText; _vpn = app.Status.Vpn;
         _settle.Tick += (_, _) => { _settle.Stop(); Network(); }; _away.Tick += (_, _) => { _away.Stop(); if (Hovered) { Hovered = false; Tell(); } };
         _drag.Tick += (_, _) => { if (!Native.IsWindowVisible(_dragged)) Offer(false); }; // in case its end wasn't reported
@@ -153,7 +164,7 @@ internal sealed class IslandState : IDisposable
         _demoLoads = on ? new() { new() { Name = "ubuntu-24.04.iso", Size = 1_834_000_000 }, new() { Name = "Holiday photos.zip", Size = 48_300_000 } } : null; Next = on ? (DateTime.Now.AddMinutes(10), new DayNote { Text = "Call the dentist" }) : null;
         string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows); Shelf.Demo(on ? new() { System.IO.Path.Combine(win, "notepad.exe"), System.IO.Path.Combine(win, "Web"), System.IO.Path.Combine(win, "win.ini"), System.IO.Path.Combine(win, "explorer.exe"), System.IO.Path.Combine(win, "regedit.exe") } : null); Tell();
     }
-    public void Dispose() { _settle.Stop(); _away.Stop(); _drag.Stop(); _downloads?.Dispose(); _app.Watch.Changed -= Tell; _app.Status.Minute -= Look; Notes.Changed -= Look; Shelf.Changed -= Tell; _brief.Stop(); _rest.Stop(); _gap.Stop(); _load++; _app.Status.Changed -= OnStatus; _app.Status.MediaChanged -= LoadSoon; _app.Focus.Changed -= Tell; }
+    public void Dispose() { _settle.Stop(); _away.Stop(); _drag.Stop(); _downloads?.Dispose(); _app.Watch.Changed -= Tell; _app.Status.Minute -= Look; Notes.Changed -= Look; Shelf.Changed -= Tell; _brief.Stop(); _rest.Stop(); _gap.Stop(); _load++; _app.Status.Changed -= OnStatus; _app.Status.MediaChanged -= LoadSoon; _app.Focus.Changed -= Tell; _app.Well.Changed -= Tell; }
 }
 
 /// <summary>
@@ -317,7 +328,7 @@ internal sealed partial class IslandWindow : Window
         else { b.Background = Grey; var note = Ui.Glyph("\uE8D6", b.Width * 0.5); note.HorizontalAlignment = HorizontalAlignment.Center; b.Child = note; }
     }
 
-    private View Make(string key) => key switch { "music" => Song(), "music+" => Switched(Player()), "timer" => Resting(), "timer+" => Switched(Timer()), "level" => Level(), "stay" => Reminder(), "watch" => Watch(), "watch+" => Switched(WatchOpen()), "down" => Loading(), "down+" => Switched(LoadingOpen()), "next" => Soon(), "next+" => Switched(SoonOpen()), "shelf" => Files(), "shelf+" => Switched(ShelfOpen()), "drop" => Dropping(), _ => Note() };
+    private View Make(string key) => key switch { "music" => Song(), "music+" => Switched(Player()), "timer" => Resting(), "timer+" => Switched(Timer()), "calm" => Calm(), "calm+" => Switched(CalmOpen()), "level" => Level(), "stay" => Reminder(), "watch" => Watch(), "watch+" => Switched(WatchOpen()), "down" => Loading(), "down+" => Switched(LoadingOpen()), "next" => Soon(), "next+" => Switched(SoonOpen()), "shelf" => Files(), "shelf+" => Switched(ShelfOpen()), "drop" => Dropping(), _ => Note() };
 
     private View Song()
     {
@@ -351,6 +362,16 @@ internal sealed partial class IslandWindow : Window
         void Tell() { var t = f.Left; Set(left, $"{(int)t.TotalMinutes}:{t.Seconds:00}"); }
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(22, 0, 0, 0), Children = { toggle, add, Do("\uE71A", 16, "Stop", f.Stop) } };
         return new View { Root = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(18, 10, 10, 11), Children = { new StackPanel { Children = { name, left } }, buttons } }, Second = Tell, Fill = () => { Tell(); left.Opacity = f.Paused ? 0.5 : 1; Set(pause, f.Paused ? "\uE768" : "\uE769"); AutomationProperties.SetName(toggle, L.T(f.Paused ? "Continue" : "Pause")); } };
+    }
+    private View Calm()
+    {
+        var icon = Ui.Glyph("", 12); icon.Foreground = Orange; var text = Line(12, 90); text.FontWeight = FontWeights.SemiBold; text.Margin = new Thickness(6, 0, 0, 1);
+        return new View { Root = Row(_low, new Thickness(10, 0, 11, 0), icon, text), Fill = () => { if (_state.Calm is not { } c) return; Set(icon, c.Glyph); Set(text, c.Text); text.Visibility = c.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed; } };
+    }
+    private View CalmOpen()
+    {
+        var icon = Ui.Glyph("", 20); icon.Foreground = Orange; var title = Line(14, 220); title.FontWeight = FontWeights.SemiBold; var until = Line(12.5, 220, "SubText"); var end = Ui.Label("", 13); var stop = Ui.Button(end, () => _state.Calm?.Stop(), new Thickness(12, 8, 12, 8), 17);
+        return new View { Root = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(18, 11, 10, 12), Children = { icon, new StackPanel { Margin = new Thickness(13, 0, 18, 0), VerticalAlignment = VerticalAlignment.Center, Children = { title, until } }, stop } }, Fill = () => { if (_state.Calm is not { } c) return; Set(icon, c.Glyph); Set(title, L.T(c.Title)); Set(until, c.Text.Length == 0 ? "" : c.Title == "Break from focus" ? L.T("{0} left", c.Text) : L.T("Until {0}", c.Text)); until.Visibility = until.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed; Set(end, L.T(c.End)); AutomationProperties.SetName(stop, L.T(c.End)); } };
     }
     private View Level()
     {

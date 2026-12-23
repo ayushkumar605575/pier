@@ -87,11 +87,13 @@ public sealed class Settings
     public bool IslandDownloads { get; set; } = true;
     public bool IslandNext { get; set; } = true;       // a note with a time, half an hour before
     public bool IslandNetwork { get; set; } = true;    // Wi-Fi and VPN coming and going
+    public bool IslandCalm { get; set; } = true;       // focus at set times, and bedtime mode
     public List<string> Clocks { get; set; } = new();  // time zones under the calendar
     public bool ShowNetSpeed { get; set; }
     public bool ShowFocus { get; set; } = true;        // the focus timer's symbol in the top bar
     public double FocusMinutes { get; set; } = 25;
     public bool FocusDim { get; set; } = true;         // darken everything but the window in use while it runs
+    public bool ShowScreenTime { get; set; } = true;   // today's screen time in the top bar, if it is recorded
     public bool ShowKeyboard { get; set; }
     public bool ShowBatteryTime { get; set; }
     public string DateFormat { get; set; } = "ddd MMM d";
@@ -105,6 +107,7 @@ public sealed class Settings
     public int? SavedDocking { get; set; }
     public int? SavedMinAnimate { get; set; }          // the user's own Windows settings while ours are applied
     public string? SavedWallpaper { get; set; }
+    public int? SavedLight { get; set; }               // the user's own Windows theme during bedtime mode: 1 apps light, 2 Windows light
     public int? SavedTaskbarState { get; set; }        // the user's own taskbar state while ours is applied
 
     public static string Dir { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Pier");

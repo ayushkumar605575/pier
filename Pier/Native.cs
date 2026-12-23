@@ -164,6 +164,14 @@ internal static class Native
     [DllImport("advapi32", ExactSpelling = true)] public static extern int RegNotifyChangeKeyValue(IntPtr key, bool subkeys, uint filter, IntPtr signal, bool async);
     [DllImport("user32", ExactSpelling = true)] public static extern int GetKeyboardLayoutList(int n, [Out] IntPtr[]? list);
     [DllImport("user32", ExactSpelling = true)] public static extern IntPtr GetMessageExtraInfo();
+    [StructLayout(LayoutKind.Sequential)] private struct LASTINPUT { public int Size; public uint Time; }
+    [DllImport("user32", ExactSpelling = true)] private static extern bool GetLastInputInfo(ref LASTINPUT i);
+    /// <summary>Seconds since the last key press or mouse movement. Windows tells only when that was, not what it was.</summary>
+    public static double Idle() { var i = new LASTINPUT { Size = 8 }; return GetLastInputInfo(ref i) ? unchecked((uint)Environment.TickCount - i.Time) / 1000.0 : 0; }
+    // The whole screen without colours, for bedtime mode. The matrix has 5 x 5 numbers.
+    [DllImport("magnification", ExactSpelling = true)] public static extern bool MagInitialize();
+    [DllImport("magnification", ExactSpelling = true)] public static extern bool MagUninitialize();
+    [DllImport("magnification", ExactSpelling = true)] public static extern bool MagSetFullscreenColorEffect(float[] matrix);
     [StructLayout(LayoutKind.Sequential)] public struct QUEUEOPTIONS { public int Size, Thread, Apartment; }
     [DllImport("coremessaging", ExactSpelling = true)] public static extern int CreateDispatcherQueueController(QUEUEOPTIONS o, out IntPtr controller);
     [DllImport("user32", ExactSpelling = true)] public static extern bool SetLayeredWindowAttributes(IntPtr h, uint key, byte alpha, uint flags);

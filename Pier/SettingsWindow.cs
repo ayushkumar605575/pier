@@ -9,7 +9,7 @@ using System.Windows.Media;
 
 namespace Pier;
 
-public sealed class SettingsWindow : Window
+public sealed partial class SettingsWindow : Window
 {
     public static readonly (string, string)[] DockModes = { ("overlay", "Float over windows"), ("smart", "Hide when a window covers it"), ("autohide", "Hide until I point at the edge"), ("desktop", "Show only on the desktop"), ("reserve", "Keep windows clear of it") };
     private readonly App _app; private bool _ready; private StackPanel _page = null!; private StackPanel? _card; private readonly ScrollViewer _scroll; private readonly TextBlock _title = Ui.Label("", 22); private readonly List<(string Name, RadioButton Tab, StackPanel Page)> _pages = new();
@@ -26,7 +26,7 @@ public sealed class SettingsWindow : Window
             _page = new StackPanel { Margin = new Thickness(28, 0, 24, 24), MaxWidth = 720 }; _card = null; fill(); int i = _pages.Count;
             var tab = new RadioButton { Content = L.T(name), Tag = glyph, GroupName = "pages", FontSize = 13, Style = (Style)FindResource("Nav") }; tab.Checked += (_, _) => Open(i); tabs.Children.Add(tab); _pages.Add((name, tab, _page));
         }
-        Page("Dock", "\uE75B", DockPage); Page("Windows", "\uE737", WindowsPage); Page("Stage Manager", "\uE7C4", StagePage); Page("Top bar", "\uE8FD", BarPage); Page("Launchpad", "\uF0E2", LaunchpadPage); Page("Look", "\uE790", LookPage); Page("Shortcuts", "\uE765", ShortcutsPage); Page("Profiles", "\uE77B", ProfilesPage); Page("General", "\uE713", GeneralPage);
+        Page("Dock", "\uE75B", DockPage); Page("Windows", "\uE737", WindowsPage); Page("Stage Manager", "\uE7C4", StagePage); Page("Top bar", "\uE8FD", BarPage); Page("Launchpad", "\uF0E2", LaunchpadPage); Page("Look", "\uE790", LookPage); Page("Shortcuts", "\uE765", ShortcutsPage); Page("Screen time", "\uE9D9", ScreenTimePage); Page("Wellbeing", Wellbeing.Glyph, WellbeingPage); Page("Profiles", "\uE77B", ProfilesPage); Page("General", "\uE713", GeneralPage);
         SourceInitialized += (_, _) => Frame(); Activated += (_, _) => Frame(); Open(0); _ready = true;
     }
     /// <summary>Windows draws the title bar; this only tells it dark or light.</summary>
@@ -52,16 +52,16 @@ public sealed class SettingsWindow : Window
         var l = Ui.Label(t); l.TextWrapping = TextWrapping.Wrap; l.Margin = new Thickness(0, 0, 16, 0); c.VerticalAlignment = VerticalAlignment.Center; var g = new DockPanel { Margin = new Thickness(16, 8, 14, 8), MinHeight = 28 }; System.Windows.Automation.AutomationProperties.SetName(c, L.T(t));
         DockPanel.SetDock(c, Dock.Right); g.Children.Add(c); g.Children.Add(l); Line(g);
     }
-    private void Check(string t, bool v, Action<bool> set) { var c = new CheckBox { IsChecked = v }; c.Click += (_, _) => { set(c.IsChecked == true); Changed(); }; Row(t, c); }
-    private void Slide(string t, double min, double max, double step, double v, Action<double> set)
+    private void Check(string t, bool v, Action<bool> set, Action? then = null) { var c = new CheckBox { IsChecked = v }; c.Click += (_, _) => { set(c.IsChecked == true); (then ?? Changed)(); }; Row(t, c); }
+    private void Slide(string t, double min, double max, double step, double v, Action<double> set, Action? then = null)
     {
         string Show(double x) => step < 1 ? x.ToString("0.0#") : x.ToString("0"); var c = new Slider { Width = 180, Minimum = min, Maximum = max, TickFrequency = step, SmallChange = step, LargeChange = step, IsSnapToTickEnabled = true, IsMoveToPointEnabled = true, Value = v }; var n = Ui.Label(Show(v), 12, "SubText"); n.Width = 40; n.TextAlignment = TextAlignment.Right;
-        c.ValueChanged += (_, _) => { set(c.Value); n.Text = Show(c.Value); Changed(); }; System.Windows.Automation.AutomationProperties.SetName(c, L.T(t)); Row(t, new StackPanel { Orientation = Orientation.Horizontal, Children = { c, n } });
+        c.ValueChanged += (_, _) => { set(c.Value); n.Text = Show(c.Value); (then ?? Changed)(); }; System.Windows.Automation.AutomationProperties.SetName(c, L.T(t)); Row(t, new StackPanel { Orientation = Orientation.Horizontal, Children = { c, n } });
     }
-    private void Pick(string t, (string Key, string Name)[] all, string v, Action<string> set)
+    private void Pick(string t, (string Key, string Name)[] all, string v, Action<string> set, Action? then = null)
     {
         var c = new ComboBox { MinWidth = 230, MaxWidth = 330, ItemsSource = all.Select(a => L.T(a.Name)).ToList(), SelectedIndex = Math.Max(0, Array.FindIndex(all, a => a.Key == v)) };
-        c.SelectionChanged += (_, _) => { if (c.SelectedIndex >= 0) { set(all[c.SelectedIndex].Key); Changed(); } }; Row(t, c);
+        c.SelectionChanged += (_, _) => { if (c.SelectedIndex >= 0) { set(all[c.SelectedIndex].Key); (then ?? Changed)(); } }; Row(t, c);
     }
     private void Colours(string t, (string Key, string Name)[] all, string v, Action<string> set)
     {
@@ -116,7 +116,7 @@ public sealed class SettingsWindow : Window
         Check("Show the top bar", S.TopBar, v => S.TopBar = v); Check("Hide it until I point at the top edge", S.TopBarAutoHide, v => S.TopBarAutoHide = v); Check("Hide it while a window is maximized", S.TopBarHideMaximized, v => S.TopBarHideMaximized = v); Check("Match the colour of a maximized window", S.TopBarTint, v => S.TopBarTint = v);
         Head("Show"); Check("CPU and memory use", S.ShowMeters, v => S.ShowMeters = v); Check("Network speed", S.ShowNetSpeed, v => S.ShowNetSpeed = v); Check("Keyboard language", S.ShowKeyboard, v => S.ShowKeyboard = v); Check("Microphone, camera or location in use", S.ShowInUse, v => S.ShowInUse = v); Check("Battery time left", S.ShowBatteryTime, v => S.ShowBatteryTime = v); Check("Focus timer", S.ShowFocus, v => S.ShowFocus = v);
         Head("Island"); Check("Show the island", S.Island, v => S.Island = v); Check("Music", S.IslandMusic, v => S.IslandMusic = v); Check("Focus timer", S.IslandTimer, v => S.IslandTimer = v);
-        Check("File shelf", S.IslandShelf, v => S.IslandShelf = v); Check("Downloads", S.IslandDownloads, v => S.IslandDownloads = v); Check("Next reminder, 30 minutes before", S.IslandNext, v => S.IslandNext = v); Check("Tell me when Wi-Fi or a VPN connects or drops", S.IslandNetwork, v => S.IslandNetwork = v);
+        Check("File shelf", S.IslandShelf, v => S.IslandShelf = v); Check("Downloads", S.IslandDownloads, v => S.IslandDownloads = v); Check("Next reminder, 30 minutes before", S.IslandNext, v => S.IslandNext = v); Check("Tell me when Wi-Fi or a VPN connects or drops", S.IslandNetwork, v => S.IslandNetwork = v); Check("Focus at set times and bedtime mode", S.IslandCalm, v => S.IslandCalm = v);
         Note("A black pill at the top of the main screen. It shows music and the focus timer, and takes the place of Pier's pop-ups. Point at it or click it to open it; it closes when the pointer leaves.");
         Note("Drop files on the island or the top bar to put them on the shelf. Swipe sideways on it to change the song.");
         Head("Pop-ups"); Check("Show Pier's volume and brightness pop-up instead of Windows'", S.Popups, v => S.Popups = v); Check("Tell me when a disk is connected or removed", S.DiskNotices, v => S.DiskNotices = v); Check("Tell me when a Bluetooth device connects or leaves", S.BluetoothNotices, v => S.BluetoothNotices = v);
@@ -144,7 +144,7 @@ public sealed class SettingsWindow : Window
     }
     private void LaunchpadPage()
     {
-        Slide("Icon size", 40, 110, 6, S.LaunchpadIcon, v => S.LaunchpadIcon = v); Check("Search file names in my folders", S.SearchFiles, v => S.SearchFiles = v); Note("Search looks in Desktop, Documents, Downloads, Pictures, Music and Videos. Nothing you type is stored. It also does sums, such as 15% of 240 or 5 km to miles."); Note("You can also type commands: timer 25, stopwatch, dark, light, mute, volume 40, brightness 60, remind 14:30 Call the dentist."); Note("Drag one app onto another to make a folder. Right-click an app to hide it.");
+        Slide("Icon size", 40, 110, 6, S.LaunchpadIcon, v => S.LaunchpadIcon = v); Check("Search file names in my folders", S.SearchFiles, v => S.SearchFiles = v); Note("Search looks in Desktop, Documents, Downloads, Pictures, Music and Videos. Nothing you type is stored. It also does sums, such as 15% of 240 or 5 km to miles."); Note("You can also type commands: timer 25, stopwatch, dark, light, mute, volume 40, brightness 60, remind 14:30 Call the dentist, break, bedtime, limit chrome 45."); Note("Drag one app onto another to make a folder. Right-click an app to hide it.");
         if (S.LaunchpadHidden.Count > 0) { Button b = null!; b = Push(L.T("Show {0} hidden apps again", S.LaunchpadHidden.Count), () => { S.LaunchpadHidden.Clear(); b.IsEnabled = false; Changed(); }); }
     }
     private void LookPage()

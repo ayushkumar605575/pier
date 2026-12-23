@@ -41,6 +41,8 @@ var allowedImports = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     "advapi32!RegNotifyChangeKeyValue", // wakes Pier when Windows' own list of apps using the microphone or camera changes
     "user32!GetKeyboardLayoutList",
     "user32!GetMessageExtraInfo", // tells whether a click in one of Pier's own windows came from a finger
+    "user32!GetLastInputInfo", // how long ago the last input was, never what it was: screen time stops counting when nobody is there
+    "magnification!MagInitialize", "magnification!MagUninitialize", "magnification!MagSetFullscreenColorEffect", // black and white at bedtime; reads no pixels
     "shcore!GetDpiForMonitor",
     "kernel32!OpenProcess", "kernel32!CloseHandle", "kernel32!QueryFullProcessImageNameW", "kernel32!GetApplicationUserModelId",
     "kernel32!GetSystemPowerStatus", "kernel32!GetSystemTimes", "kernel32!GlobalMemoryStatusEx",
