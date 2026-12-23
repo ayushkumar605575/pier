@@ -17,7 +17,7 @@ internal static class Layer
 {
     public static HwndSource Create(Native.MonitorInfo m, string name)
     {
-        // No surface of its own (0x200000), so a full-screen layer costs almost no memory.
+        // Windows keeps no picture of it (0x200000), and WPF's own is given back (ClickThrough): only live pictures of other windows appear here, and Windows draws those.
         var s = new HwndSource(new HwndSourceParameters(name)
         {
             PositionX = m.Bounds.Left, PositionY = m.Bounds.Top, Width = m.Bounds.Width, Height = m.Bounds.Height - 1 /* covering all of it would make Windows think a full-screen app is open */, WindowStyle = unchecked((int)0x80000000),
@@ -29,6 +29,7 @@ internal static class Layer
     /// <summary>
     /// Lets every click pass to the windows underneath. That takes two styles together, and WPF removes one of them
     /// (WS_EX_LAYERED) from any window it doesn't blend itself, so each style change is corrected before it happens.
+    /// Only for windows that Windows draws (live pictures, glass, shade): the picture WPF keeps for its own drawing is given back.
     /// </summary>
     public static void ClickThrough(HwndSource s)
     {
@@ -39,6 +40,7 @@ internal static class Layer
             return IntPtr.Zero;
         });
         Native.SetWindowLongPtrW(s.Handle, Native.GWL_EXSTYLE, new IntPtr((long)Native.GetWindowLongPtrW(s.Handle, Native.GWL_EXSTYLE) | Through));
+        s.CompositionTarget?.Dispose();
         Native.SetLayeredWindowAttributes(s.Handle, 0, 255, 2);
     }
 }

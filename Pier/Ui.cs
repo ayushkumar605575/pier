@@ -11,7 +11,14 @@ internal static class Ui
 {
     public static readonly FontFamily Glyphs = new("Segoe Fluent Icons, Segoe MDL2 Assets");
 
-    public static IntPtr Handle(Window w) => new WindowInteropHelper(w).EnsureHandle();
+    /// <summary>The window's handle, made if needed. Windows gives a window without a size a large one, and WPF reserves a picture of that size (about 10 MB) even if it is never shown;
+    /// so such a window starts with one pixel, and its owner sets the real size with SetWindowPos.</summary>
+    public static IntPtr Handle(Window w)
+    {
+        var h = new WindowInteropHelper(w);
+        if (h.Handle == IntPtr.Zero && w.SizeToContent == SizeToContent.Manual && double.IsNaN(w.Width) && double.IsNaN(w.Height)) w.Width = w.Height = 1;
+        return h.EnsureHandle();
+    }
 
     /// <summary>True if the click being handled came from a finger or pen. Windows marks such clicks, also when it passes them on as mouse input.</summary>
     public static bool ByTouch(System.Windows.Input.MouseEventArgs e) => e.StylusDevice != null || ((long)Native.GetMessageExtraInfo() & 0xFFFFFF00) == 0xFF515700;
