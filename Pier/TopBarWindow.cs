@@ -23,19 +23,23 @@ public sealed class Status : IDisposable
     private GlobalSystemMediaTransportControlsSessionManager? _media; private GlobalSystemMediaTransportControlsSession? _session;
     private bool _disposed; private InUse? _inUse;
     public string UseGlyphs { get; private set; } = ""; public string UseText { get; private set; } = "";
+    internal System.Collections.Generic.List<(string Kind, string Glyph, string Text)> Using { get; private set; } = new();
     private void ReadUse()
     {
-        var now = InUse.Kinds.Select(k => (k.Glyph, k.Name, Apps: InUse.Read(k.Key))).Where(k => k.Apps.Count > 0).ToList();
-        UseGlyphs = string.Join(" ", now.Select(k => k.Glyph)); UseText = string.Join("\n", now.Select(k => $"{L.T(k.Name)}: {string.Join(", ", k.Apps)}")); Raise();
+        var now = InUse.Kinds.Select(k => (k.Key, k.Glyph, k.Name, Apps: InUse.Read(k.Key))).Where(k => k.Apps.Count > 0).ToList();
+        Using = now.Select(k => (k.Key, k.Glyph, $"{L.T(k.Name)}: {string.Join(", ", k.Apps)}")).ToList(); UseGlyphs = string.Join(" ", now.Select(k => k.Glyph)); UseText = string.Join("\n", now.Select(k => $"{L.T(k.Name)}: {string.Join(", ", k.Apps)}")); Raise();
     }
     public Audio Audio { get; }
     public string MediaTitle { get; private set; } = ""; public bool Playing { get; private set; }
+    /// <summary>A VPN is connected. Told from the kind of network adapter; no names are read.</summary>
+    public bool Vpn { get; private set; }
     public string NetGlyph { get; private set; } = ""; public string NetText { get; private set; } = "";
     public double Cpu { get; private set; } public double Memory { get; private set; } public double Up { get; private set; } public double Down { get; private set; } public int Sample { get; private set; } public bool HasDisk { get; private set; }
     public event Action? VolumeChanged;
     public void ReadDisks() { bool d = Disks.Removable().Any(); if (d != HasDisk) { HasDisk = d; Raise(); } }
     public event Action? Changed;
     public event Action? Minute;
+    public event Action? MediaChanged; // the player told something new, perhaps only the picture
 
     public Status(Settings s)
     {
@@ -50,7 +54,7 @@ public sealed class Status : IDisposable
     }
     public void Configure(Settings s)
     {
-        _s = s; Arm(); if (s.ShowInUse && s.TopBar) { if (_inUse == null) { _inUse = new InUse(a => _ui.BeginInvoke(a), ReadUse); ReadUse(); } } else { _inUse?.Dispose(); _inUse = null; UseGlyphs = UseText = ""; }
+        _s = s; Arm(); ReadVpn(); if (s.ShowInUse && (s.TopBar || s.Island)) { if (_inUse == null) { _inUse = new InUse(a => _ui.BeginInvoke(a), ReadUse); ReadUse(); } } else { _inUse?.Dispose(); _inUse = null; UseGlyphs = UseText = ""; Using = new(); }
         if ((s.ShowMeters || s.ShowNetSpeed) && s.TopBar) { ReadMeters(); _meterTimer.Start(); }
         else { _meterTimer.Stop(); Raise(); }
     }
@@ -66,7 +70,7 @@ public sealed class Status : IDisposable
     private void OnPower(object s, Microsoft.Win32.PowerModeChangedEventArgs e) => _ui.BeginInvoke(() => { Power.Sample(); Arm(); Raise(); PowerMode.Apply(_s, e.Mode == Microsoft.Win32.PowerModes.Resume); });
 
     // Asks Windows for the current connection. This is a local call and sends nothing.
-    private void OnNet(object? s) => _ui.BeginInvoke(() => { ReadNet(); Raise(); });
+    private void OnNet(object? s) => _ui.BeginInvoke(() => { ReadNet(); ReadVpn(); Raise(); });
     private void ReadNet()
     {
         try
@@ -77,6 +81,12 @@ public sealed class Status : IDisposable
             else (NetGlyph, NetText) = ("\uE839", "Connected");
         }
         catch (Exception e) when (e is System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { (NetGlyph, NetText) = ("", ""); }
+    }
+
+    private void ReadVpn()
+    {
+        try { Vpn = _s.Island && _s.IslandNetwork && NetworkInformation.GetConnectionProfiles().Any(p => p.GetNetworkConnectivityLevel() != NetworkConnectivityLevel.None && p.NetworkAdapter?.IanaInterfaceType is 23 or 53 or 131); } // PPP, virtual, tunnel
+        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { }
     }
 
     private async void StartMedia()
@@ -97,7 +107,7 @@ public sealed class Status : IDisposable
         if (_session != null) { _session.MediaPropertiesChanged += OnMedia; _session.PlaybackInfoChanged += OnPlayback; }
         ReadMedia();
     }
-    private void OnMedia(GlobalSystemMediaTransportControlsSession s, MediaPropertiesChangedEventArgs e) => _ui.BeginInvoke(ReadMedia);
+    private void OnMedia(GlobalSystemMediaTransportControlsSession s, MediaPropertiesChangedEventArgs e) => _ui.BeginInvoke(() => { ReadMedia(); MediaChanged?.Invoke(); });
     private void OnPlayback(GlobalSystemMediaTransportControlsSession s, PlaybackInfoChangedEventArgs e) => _ui.BeginInvoke(ReadMedia);
     private async void ReadMedia()
     {
@@ -116,7 +126,7 @@ public sealed class Status : IDisposable
         MediaTitle = title; Playing = playing; Raise();
     }
     /// <summary>Title, artist and cover from the player itself, read when the pop-up opens. No online lookup.</summary>
-    internal async System.Threading.Tasks.Task<(string Title, string Artist, ImageSource? Cover)> MediaDetails()
+    internal async System.Threading.Tasks.Task<(string Title, string Artist, ImageSource? Cover)> MediaDetails(int size = 440)
     {
         try
         {
@@ -125,7 +135,7 @@ public sealed class Status : IDisposable
             if (p.Thumbnail != null)
             {
                 using var from = (await p.Thumbnail.OpenReadAsync()).AsStreamForRead(); using var copy = new MemoryStream(); await from.CopyToAsync(copy); copy.Position = 0;
-                try { cover = new BitmapImage(); cover.BeginInit(); cover.CacheOption = BitmapCacheOption.OnLoad; cover.DecodePixelWidth = 440; cover.StreamSource = copy; cover.EndInit(); cover.Freeze(); } catch (Exception e) when (e is NotSupportedException or IOException or ArgumentException) { cover = null; }
+                try { cover = new BitmapImage(); cover.BeginInit(); cover.CacheOption = BitmapCacheOption.OnLoad; cover.DecodePixelWidth = size; cover.StreamSource = copy; cover.EndInit(); cover.Freeze(); } catch (Exception e) when (e is NotSupportedException or IOException or ArgumentException) { cover = null; }
             }
             return (p.Title ?? "", p.Artist ?? "", cover);
         }
@@ -194,13 +204,13 @@ public sealed partial class TopBarWindow : Window
         right.Children.Add(_batBox);
         right.Children.Add(Ui.Button(Ui.Glyph("\uE721", 12), () => _app.ToggleLaunchpad(_mon)));
         Border quick = null!; quick = Ui.Button(Ui.Glyph("\uE9E9", 13), () => QuickPopup(quick)); right.Children.Add(quick);
-        Border clock = null!; clock = Ui.Button(_clock, () => Popup(clock, new Month(int.TryParse(_app.Settings.WeekStart, out int day) && day is >= 0 and < 7 ? (DayOfWeek)day : System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek))); right.Children.Add(clock);
+        Border clock = null!; clock = Ui.Button(_clock, () => Popup(clock, new StackPanel { Children = { new Month(int.TryParse(_app.Settings.WeekStart, out int day) && day is >= 0 and < 7 ? (DayOfWeek)day : System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek), new WorldClocks(_app) } })); right.Children.Add(clock);
 
         var dock = new DockPanel(); DockPanel.SetDock(right, Dock.Right); dock.Children.Add(right); dock.Children.Add(left); Content = dock;
         _hwnd = Ui.Handle(this); Native.MakeOverlay(_hwnd); _bar = new AppBar(_hwnd, _mon.Device); if (AllowsTransparency) _glass = Glass.TryCreate(_hwnd); if (AllowsTransparency && _app.Settings.TopBarTint) _tint = new BarTint(_hwnd);
         HwndSource.FromHwnd(_hwnd)!.AddHook(Hook);
         _hide.Tick += (_, _) => { _hide.Stop(); Place(); };
-        _app.Status.Changed += Refresh; _app.Focus.Changed += ShowFocus; ShowFocus(); Refresh(); OnActive(); Place();
+        _app.Status.Changed += Refresh; _app.Focus.Changed += ShowFocus; ShowFocus(); Refresh(); OnActive(); Place(); Shelf.Accept(this, _app);
     }
 
     private IntPtr Hook(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled)
@@ -212,6 +222,11 @@ public sealed partial class TopBarWindow : Window
     internal bool PopupOpen => _open;
     public void SetVisible(bool on) { if (on && !IsVisible) { Show(); Place(); } else if (!on && IsVisible) { Hide(); _glass?.Show(false); _tint?.Hide(); } }
     private bool _hides; private readonly BarTint? _tint;
+    /// <summary>Hidden just now, apart from the strip that brings it back.</summary>
+    internal bool Away { get; private set; }
+    /// <summary>The pointer left the island, which had kept the bar open.</summary>
+    internal void LetGo() { if (_hides && !IsMouseOver) _hide.Start(); }
+    internal void IslandChanged() { Refresh(); ShowFocus(); }
     private bool Hides => _app.Settings.TopBarAutoHide || _app.Settings.TopBarHideMaximized && _app.Tracker.MaximizedOn(_mon.Handle);
     /// <summary>The window in use changed, or its size: hide or come back, and take on its colour if it is maximized.</summary>
     public void Fit() { if (Hides != _hides) Place(); else Tint(); }
@@ -226,11 +241,11 @@ public sealed partial class TopBarWindow : Window
     public void Place()
     {
         int px = (int)Math.Round(BarHeight * _mon.Scale); var r = _mon.Bounds; r.Bottom = r.Top + px;
-        _hides = Hides; if (_hides) { _bar.Release(); if (!IsMouseOver && !_open) r.Bottom = r.Top + 2; } // hidden: a two-pixel strip that brings it back
+        _hides = Hides; if (_hides) { _bar.Release(); if (!IsMouseOver && !_open && !_app.IslandHeld) r.Bottom = r.Top + 2; } // hidden: a two-pixel strip that brings it back
         else r = _bar.Reserve(1, _mon.Bounds, px);
         Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, r.Left, r.Top, r.Width, r.Height, Native.SWP_NOACTIVATE);
         if (_glass != null) { _glass.Place(r.Left, r.Top, r.Width, r.Height); _glass.Shape(0, 0, r.Width, r.Height, 0); _glass.Show(IsVisible && r.Height > 2); }
-        Tint();
+        Tint(); bool away = _hides && r.Height <= 2; if (away != Away) { Away = away; _app.FitIsland(); }
     }
     private bool _open;
     protected override void OnMouseEnter(MouseEventArgs e) { _hide.Stop(); if (_hides) Place(); }
@@ -238,7 +253,7 @@ public sealed partial class TopBarWindow : Window
     public void OnActive() { Set(_active, _app.Tracker.ActiveApp?.Name ?? "Desktop"); if (_app.Settings.ShowKeyboard) Refresh(); }
 
     private static void Set(TextBlock t, string s) { if (t.Text != s) t.Text = s; } // unchanged text costs no redraw
-    private void ShowFocus() { var f = _app.Focus; Set(_focusText, f.Text); _focusText.Opacity = f.Paused ? 0.5 : 1; _focusText.Visibility = f.Running ? Visibility.Visible : Visibility.Collapsed; _focusBox.Visibility = f.Running || _app.Settings.ShowFocus ? Visibility.Visible : Visibility.Collapsed; }
+    private void ShowFocus() { var f = _app.Focus; if (_app.IslandOn(_mon.Handle) && _app.Island.HasTimer) { _focusBox.Visibility = Visibility.Collapsed; return; } Set(_focusText, f.Text); _focusText.Opacity = f.Paused ? 0.5 : 1; _focusText.Visibility = f.Running ? Visibility.Visible : Visibility.Collapsed; _focusBox.Visibility = f.Running || _app.Settings.ShowFocus ? Visibility.Visible : Visibility.Collapsed; }
     private void Refresh()
     {
         var s = _app.Status; var p = Power.Read();
@@ -247,7 +262,7 @@ public sealed partial class TopBarWindow : Window
         if (s.Sample != _sample) { _sample = s.Sample; if (opt.ShowMeters) { _cpu.Add(s.Cpu); _mem.Add(s.Memory); } if (opt.ShowNetSpeed) Set(_speed, $"{NetSpeed.Text(s.Up)} ↑\n{NetSpeed.Text(s.Down)} ↓"); }
         _useBox.Visibility = s.UseGlyphs.Length > 0 ? Visibility.Visible : Visibility.Collapsed; Set(_use, s.UseGlyphs); _useBox.ToolTip = s.UseText;
         _eject.Visibility = s.HasDisk ? Visibility.Visible : Visibility.Collapsed;
-        _mediaBox.Visibility = s.MediaTitle.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+        _mediaBox.Visibility = s.MediaTitle.Length > 0 && !(_app.IslandOn(_mon.Handle) && _app.Island.HasMusic) ? Visibility.Visible : Visibility.Collapsed;
         Set(_title, s.MediaTitle); Set(_play, s.Playing ? "\uE769" : "\uE768");
         Set(_net, s.NetGlyph); _net.ToolTip = s.NetText;
         _keyBox.Visibility = _app.Settings.ShowKeyboard ? Visibility.Visible : Visibility.Collapsed; if (_app.Settings.ShowKeyboard) Set(_keys, Layout());

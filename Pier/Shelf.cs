@@ -1,0 +1,103 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Text.Json;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+
+namespace Pier;
+
+/// <summary>Files put aside on the island. Only where they are is kept, in shelf.json; the files themselves stay where they were.</summary>
+internal static class Shelf
+{
+    public const int Most = 12; private static List<string>? _all; private static string FilePath => Path.Combine(Settings.Dir, "shelf.json");
+    public static event Action? Changed;
+
+    public static IReadOnlyList<string> All
+    {
+        get
+        {
+            if (_all != null) return _all;
+            try { _all = File.Exists(FilePath) ? (JsonSerializer.Deserialize<List<string>>(File.ReadAllText(FilePath)) ?? new()).Where(p => !string.IsNullOrWhiteSpace(p) && Path.IsPathFullyQualified(p)).Take(Most).ToList() : new(); }
+            catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { _all = new(); }
+            return _all;
+        }
+    }
+    public static void Add(IEnumerable<string> files)
+    {
+        var fresh = files.Where(f => !All.Contains(f, StringComparer.OrdinalIgnoreCase)).ToList(); int room = Most - All.Count;
+        _all!.AddRange(fresh.Take(room)); if (fresh.Count > 0 && room > 0) Save(); if (fresh.Count > room) Osd.Message("\uE783", L.T("The shelf can hold up to {0} files", Most), null);
+    }
+    public static void Remove(string file) { if (All.Contains(file)) { _all!.Remove(file); Save(); } }
+    public static void Clear() { if (All.Count > 0) { _all!.Clear(); Save(); } }
+    /// <summary>Forgets files that were deleted or moved. Looked at on another thread, because a drive may take a while to answer.</summary>
+    public static async void Prune()
+    {
+        var now = All.ToList(); var gone = await Task.Run(() => now.Where(p => Path.GetPathRoot(p) is { } root && Directory.Exists(root) /* an unplugged disk may come back */ && !File.Exists(p) && !Directory.Exists(p)).ToList());
+        if (gone.Count > 0 && _all!.RemoveAll(gone.Contains) > 0) Save();
+    }
+    internal static void Demo(List<string>? files) => _all = files;
+    private static void Save()
+    {
+        try { Directory.CreateDirectory(Settings.Dir); File.WriteAllText(FilePath + ".tmp", JsonSerializer.Serialize(_all, new JsonSerializerOptions { WriteIndented = true })); File.Move(FilePath + ".tmp", FilePath, true); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // it still works until Pier closes
+        Changed?.Invoke();
+    }
+
+    // ---- dropping, on the island and on the top bar --------------------------------------------------------
+
+    /// <summary>Lets a window take files for the shelf. Always as a link, never a move, so that nothing happens to the file itself.</summary>
+    public static void Accept(Window w, App app)
+    {
+        w.AllowDrop = true; bool Fits(DragEventArgs e) => app.Settings.Island && app.Settings.IslandShelf && app.IslandReady && !app.Island.Taking && e.Data.GetDataPresent(DataFormats.FileDrop);
+        void Over(object _, DragEventArgs e) { bool fits = Fits(e); e.Effects = !fits ? DragDropEffects.None : e.AllowedEffects.HasFlag(DragDropEffects.Link) ? DragDropEffects.Link : e.AllowedEffects & DragDropEffects.Copy; e.Handled = true; if (fits) app.Island.Hover(true); }
+        w.DragEnter += Over; w.DragOver += Over; w.DragLeave += (_, _) => app.Island.Hover(false);
+        w.Drop += (_, e) => { bool fits = Fits(e); app.Island.DropDone(); e.Handled = true; if (fits && e.Data.GetData(DataFormats.FileDrop) is string[] files) Add(files); };
+    }
+}
+
+internal sealed partial class IslandWindow
+{
+    private View Files()
+    {
+        var text = Line(12, 120); text.Margin = new Thickness(6, 0, 0, 1);
+        return new View { Root = Row(_low, new Thickness(10, 0, 11, 0), Mark("shelf", 12), text), Fill = () => Set(text, Shelf.All.Count == 1 ? Path.GetFileName(Shelf.All[0].TrimEnd('\\')) : L.T("{0} files", Shelf.All.Count)) };
+    }
+    private View ShelfOpen()
+    {
+        Shelf.Prune(); var tiles = new WrapPanel { ItemWidth = 66, HorizontalAlignment = HorizontalAlignment.Center }; string had = "";
+        var hint = Ui.Label("Drag a file out, or right-click to remove it", 11, "SubText"); hint.TextTrimming = TextTrimming.CharacterEllipsis; var clear = Ui.Button(Ui.Label("Clear", 11.5), Shelf.Clear, new Thickness(9, 4, 9, 4)); AutomationProperties.SetName(clear, L.T("Clear the shelf"));
+        var foot = new DockPanel { Margin = new Thickness(6, 4, 0, 0) }; DockPanel.SetDock(clear, Dock.Right); foot.Children.Add(clear); foot.Children.Add(hint);
+        void Fill()
+        {
+            string now = string.Join("|", Shelf.All); if (now == had) return; had = now; tiles.Children.Clear(); tiles.Width = 66 * Math.Clamp(Shelf.All.Count, 4, 6); foreach (var f in Shelf.All) tiles.Children.Add(Tile(f));
+        }
+        return new View { Root = new StackPanel { Margin = new Thickness(14, 12, 14, 8), Children = { tiles, foot } }, Fill = Fill };
+    }
+    private Border Tile(string path)
+    {
+        string name = Path.GetFileName(path.TrimEnd('\\')); if (name.Length == 0) name = path; var pic = new Image { Width = 40, Height = 40, Stretch = Stretch.Uniform }; RenderOptions.SetBitmapScalingMode(pic, BitmapScalingMode.HighQuality); Load();
+        var text = Line(10.5, 58); text.Text = name; text.HorizontalAlignment = HorizontalAlignment.Center; text.Margin = new Thickness(0, 5, 0, 0); Point? press = null;
+        var b = Ui.Button(new StackPanel { Children = { pic, text } }, () => { if (!_taking) Shell.Open(path); }, new Thickness(2, 6, 2, 5), 8); b.ToolTip = path; AutomationProperties.SetName(b, name);
+        b.MouseLeftButtonDown += (_, e) => { press = e.GetPosition(this); e.Handled = true; }; b.MouseRightButtonUp += (_, e) => { e.Handled = true; Shelf.Remove(path); };
+        b.MouseMove += (_, e) =>
+        {
+            if (e.LeftButton != MouseButtonState.Pressed) { press = null; return; } if (press is not { } from || _taking || (e.GetPosition(this) - from).Length < 8) return;
+            press = null; _taking = _state.Taking = true; try { DragDrop.DoDragDrop(b, new DataObject(DataFormats.FileDrop, new[] { path }), DragDropEffects.Copy | DragDropEffects.Link); } finally { _taking = _state.Taking = false; if (!Pointed) { _leave.Stop(); _leave.Start(); } } // never a move, so a slip can't lose a file
+        };
+        return b; async void Load() => pic.Source = await Icons.PictureAsync(path, (int)Math.Ceiling(40 * _mon.Scale));
+    }
+    private bool _taking;
+    /// <summary>Asked of Windows: after a drag, WPF doesn't know yet where the pointer went.</summary>
+    private bool Pointed => Native.GetCursorPos(out var p) && _shape.Rect.Contains(PointFromScreen(new Point(p.X, p.Y)));
+    private View Dropping()
+    {
+        var text = Ui.Label("Drop files here", 13); text.Margin = new Thickness(11, 0, 0, 1);
+        return new View { Root = Row(46, new Thickness(34, 0, 36, 0), Mark("shelf", 17), text), Fill = () => text.SetResourceReference(TextBlock.ForegroundProperty, _state.Hovered ? "Accent" : "Text") };
+    }
+}

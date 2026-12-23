@@ -22,7 +22,7 @@ public sealed class LaunchpadWindow : Window
     private readonly TextBox _search; private readonly UniformGrid _grid = new();
     private readonly StackPanel _dots = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
     private readonly Grid _root = new(); private readonly Image _ghost = new() { IsHitTestVisible = false, Opacity = 0.8, Visibility = Visibility.Collapsed };
-    private List<object> _items = new(); private int _page, _selected; private bool _closing, _busy; private int _wheel;
+    private List<object> _items = new(); private int _page, _selected; private bool _closing, _busy, _moved; private Point? _pointer; private int _wheel;
     private Point? _from; private bool _swiping, _turned, _finger; private long _wheelAt; private readonly TranslateTransform _slide = new();
     private Border? _overlay; private AppEntry? _press; private Point _pressAt; private bool _dragging;
 
@@ -37,6 +37,7 @@ public sealed class LaunchpadWindow : Window
         _search = new TextBox { Width = 420, FontSize = 16, Padding = new Thickness(8, 5, 8, 5), Foreground = Brushes.White, CaretBrush = Brushes.White, Background = new SolidColorBrush(Color.FromArgb(0x38, 255, 255, 255)), BorderThickness = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 44, 0, 16) };
         System.Windows.Automation.AutomationProperties.SetName(_search, "Search apps");
         _search.TextChanged += (_, _) => { _page = _selected = 0; Filter(); };
+        PreviewMouseMove += (_, e) => { var p = e.GetPosition(this); _moved = _pointer is { } was && was != p; _pointer = p; }; // rows that appear under a resting pointer are reported as a move too, and mustn't take the selection
         var hint = new TextBlock { Text = L.T("Search"), FontSize = 15, Foreground = Brushes.White, Opacity = 0.65, IsHitTestVisible = false, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 28, 0, 0) };
         _search.TextChanged += (_, _) => hint.Visibility = _search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         var panel = new DockPanel { Margin = new Thickness(60, 0, 60, 40) }; var head = new Grid { Children = { _search, hint } };
@@ -103,7 +104,7 @@ public sealed class LaunchpadWindow : Window
             pic.Margin = new Thickness(0, 0, 14, 0); var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { Line((sum ? "= " : "") + f.Title, sum ? 24 : 14.5, 1) } }; if (f.Detail.Length > 0 && !sum) text.Children.Add(Line(f.Detail, 11.5, 0.6));
             var row = new DockPanel(); DockPanel.SetDock(pic, Dock.Left); row.Children.Add(pic); row.Children.Add(text);
             var box = new Border { Child = row, Padding = new Thickness(12, 7, 12, 7), CornerRadius = new CornerRadius(10), Background = Brushes.Transparent }; System.Windows.Automation.AutomationProperties.SetName(box, f.Title); int i = _rows.Count;
-            box.MouseMove += (_, _) => { if (_selected != i) { _selected = i; Mark(false); } }; box.MouseLeftButtonUp += (_, e) => { e.Handled = true; Choose(i, false); };
+            box.MouseMove += (_, _) => { if (_moved && _selected != i) { _selected = i; Mark(false); } }; box.MouseLeftButtonUp += (_, e) => { e.Handled = true; Choose(i, false); };
             if (f.App != null && f.Section == "Apps") box.MouseRightButtonUp += (_, e) => { e.Handled = true; Menu(f.App, null); };
             _rows.Add(box); _list.Children.Add(box);
         }

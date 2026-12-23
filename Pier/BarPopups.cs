@@ -207,6 +207,7 @@ public sealed partial class TopBarWindow
                 length.ValueChanged += (_, _) => { s.FocusMinutes = length.Value; min.Text = L.T("{0} min", (int)length.Value); }; p.Children.Add(Ends(length, min)); var go = Do("Start", () => { s.Save(); f.Start(s.FocusMinutes); Fill(); }); go.HorizontalAlignment = HorizontalAlignment.Center; go.Margin = new Thickness(0, 8, 0, 2); ((TextBlock)go.Child).SetResourceReference(TextBlock.ForegroundProperty, "Accent"); ((TextBlock)go.Child).FontWeight = FontWeights.SemiBold; p.Children.Add(go);
             }
             if (Glass.Works) { var dim = new CheckBox { IsChecked = s.FocusDim }; AutomationProperties.SetName(dim, L.T("Darken everything but the window in use")); dim.Click += (_, _) => { s.FocusDim = dim.IsChecked == true; s.Save(); f.Follow(); }; var text = Ui.Label("Darken everything but the window in use", 12); text.TextWrapping = TextWrapping.Wrap; text.Margin = new Thickness(0, 0, 8, 0); var row = Ends(text, dim); row.Margin = new Thickness(7, 8, 7, 2); p.Children.Add(row); }
+            if (s.Island) { var watch = Do(Actions.Names["stopwatch"], () => Actions.Run("stopwatch")); watch.Margin = new Thickness(-3, 6, 0, 0); p.Children.Add(watch); }
         }
         void Tell() { if (left == null) return; if (!f.Running) { Fill(); return; } var t = f.Left; left.Text = $"{(int)t.TotalMinutes}:{t.Seconds:00}"; }
         timer.Tick += (_, _) => Tell(); timer.Start(); p.Unloaded += (_, _) => { timer.Stop(); s.Save(); }; Fill(); Popup(_focusBox, p);

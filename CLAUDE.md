@@ -44,6 +44,8 @@ Only one instance can run (a mutex, regardless of `--data`): if Pier is already 
 
 **Actions.** `Actions.Names` and `Actions.Run` define everything that hot corners, shortcut keys and built-in dock icons can do; add new commands there.
 
+**Island.** `IslandState` (`Island.cs`) lives as long as `App`; `IslandWindow` is recreated by `Build()`. `Osd.Level`, `Message` and `Stay` offer each pop-up to the island first and fall back to their own window, so callers always use `Osd`. The island window keeps one width and animates a clip shape inside it; its height is set only before and after a movement. `IslandState.Items()` lists what is going on, most pressing first; each item has a small view and an open one (key plus `+`) made in `IslandWindow.Make`. The shelf is in `Shelf.cs` (locations only, `shelf.json`); downloads, stopwatch and world clocks are in `Activities.cs`. `Search.Typed` reads whole commands typed in Launchpad.
+
 **Live window pictures** (previews, Stage Manager, minimized windows in the dock, the minimize animation) are DWM thumbnails drawn by Windows. Pier never reads other windows' pixels.
 
 ## Conventions

@@ -14,7 +14,7 @@ public static class Actions
     public static readonly Dictionary<string, string> Names = new()
     {
         ["launchpad"] = "Launchpad", ["tasks"] = "Show all windows", ["desktop"] = "Show desktop", ["start"] = "Start menu", ["lock"] = "Lock screen",
-        ["screenoff"] = "Turn screen off", ["taskbar"] = "Show or hide taskbar", ["dock"] = "Show or hide dock", ["bar"] = "Show or hide top bar", ["stage"] = "Stage Manager", ["stagenext"] = "Next app in Stage Manager", ["stageswitch"] = "Switch apps in Stage Manager", ["minimize"] = "Minimize the active window", ["focus"] = "Start or stop the focus timer", ["calendar"] = "Calendar", ["clock"] = "Clock", ["icons"] = "Show or hide desktop icons",
+        ["screenoff"] = "Turn screen off", ["taskbar"] = "Show or hide taskbar", ["dock"] = "Show or hide dock", ["bar"] = "Show or hide top bar", ["island"] = "Show or hide the island", ["stage"] = "Stage Manager", ["stagenext"] = "Next app in Stage Manager", ["stageswitch"] = "Switch apps in Stage Manager", ["minimize"] = "Minimize the active window", ["focus"] = "Start or stop the focus timer", ["stopwatch"] = "Start or pause the stopwatch", ["calendar"] = "Calendar", ["clock"] = "Clock", ["icons"] = "Show or hide desktop icons",
         ["volup"] = "Volume up", ["voldown"] = "Volume down", ["mute"] = "Mute", ["micmute"] = "Mute microphone", ["brightup"] = "Brightness up", ["brightdown"] = "Brightness down", ["profile"] = "Next profile"
     };
     static Actions()
@@ -39,6 +39,7 @@ public static class Actions
             case "taskbar": app.Settings.HideTaskbar = !app.Settings.HideTaskbar; app.ApplySettings(); break;
             case "dock": app.ToggleDock(); break;
             case "bar": app.Settings.TopBar = !app.Settings.TopBar; app.ApplySettings(); break;
+            case "island": app.Settings.Island = !app.Settings.Island; app.ApplySettings(); break;
             case "stage": app.Settings.Stage = !app.Settings.Stage; app.ApplySettings(); break;
             case "icons": DesktopIcons(); break;
             case "clock": Shell.Open("ms-clock:"); break;
@@ -52,6 +53,7 @@ public static class Actions
             case "stageswitch": app.StageSwitch(false); break;
             case "minimize": app.MinimizeActive(); break;
             case "focus": app.Focus.Toggle(); break;
+            case "stopwatch": if (app.Settings.Island) app.Watch.Toggle(); else Osd.Message("\uE916", L.T("Turn on the island to use the stopwatch"), app.ShowSettings); break;
             case "stagenext": app.StageNext(); break;
             case "calendar": Shell.Open("outlookcal:"); break;
         }

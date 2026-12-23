@@ -60,7 +60,7 @@ public static class Theme
         }
     }
 
-    private static bool SystemIsDark()
+    internal static bool SystemIsDark()
     {
         using var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
         return k?.GetValue("AppsUseLightTheme") is int v && v == 0;

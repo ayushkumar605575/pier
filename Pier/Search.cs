@@ -18,16 +18,53 @@ internal static class Search
     public static List<Found> Run(App app, string q, FileNames? files)
     {
         var all = new List<Found>();
+        if (Typed(app, q) is { } typed) all.Add(typed);
         if (Calculator.Answer(q) is { } sum) all.Add(new("Calculator", sum, q, "\uE8EF", null, null, null));
         IEnumerable<(T Item, int Score)> Best<T>(IEnumerable<T> from, Func<T, int> score, int max) => from.Select(x => (x, s: score(x))).Where(x => x.s > 0).OrderByDescending(x => x.s).Take(max).Select(x => (x.x, x.s));
 
         all.AddRange(Best(Catalog.Apps, a => Score(a.Name, q), 6).Select(x => new Found("Apps", x.Item.Name, "", "", x.Item, null, x.Item.Launch)));
         all.AddRange(Best(app.Tracker.Windows.Select(w => (Win: w, Title: w.Title)), w => Score(w.Title, q) is var s && s >= 50 ? s : 0, 4).Select(x => new Found("Open windows", x.Item.Title, x.Item.Win.App.Name, "", x.Item.Win.App, null, () => app.Restore(x.Item.Win))));
         all.AddRange(Best(Pages, p => Math.Max(Score(L.T(p.Title), q), Math.Max(Score(p.Title, q), p.Words.Split(' ').Max(w => w.StartsWith(q, StringComparison.OrdinalIgnoreCase) && q.Length > 1 ? 70 : 0))), 4).Select(x => new Found("Settings", L.T(x.Item.Title), "", "\uE713", null, null, () => Shell.Open("ms-settings:" + x.Item.Page))));
-        var commands = Actions.CornerActions.Where(a => a is not ("launchpad" or "start")).Concat(new[] { "mute", "micmute" }).Concat(Actions.Names.Keys.Where(k => k.StartsWith("snap:"))).Select(a => (Name: Actions.Names[a], Do: (Action)(() => Actions.Run(a)))).Concat(new (string Name, Action Do)[] { (Theme.Dark ? "Switch Windows to light" : "Switch Windows to dark", Actions.ToggleDark), ("Sleep", () => Native.SetSuspendState(false, false, false)), ("Pier settings", app.ShowSettings) }).Concat(Profiles.All().Where(p => p != app.Settings.Profile).Select(p => (Name: L.T("Profile: {0}", p), Do: (Action)(() => Profiles.Switch(app, p)))));
-        all.AddRange(Best(commands, c => Math.Max(Score(L.T(c.Name), q), Score(c.Name, q)) is var s && s >= 50 ? s : 0, 3).Select(x => new Found("Commands", L.T(x.Item.Name), "", "\uE756", null, null, x.Item.Do)));
+        var commands = Actions.CornerActions.Where(a => a is not ("launchpad" or "start")).Concat(new[] { "mute", "micmute", "stopwatch" }).Concat(Actions.Names.Keys.Where(k => k.StartsWith("snap:"))).Select(a => (Name: Actions.Names[a], Do: (Action)(() => Actions.Run(a)))).Concat(new (string Name, Action Do)[] { (Theme.Dark ? "Switch Windows to light" : "Switch Windows to dark", Actions.ToggleDark), ("Sleep", () => Native.SetSuspendState(false, false, false)), ("Pier settings", app.ShowSettings) }).Concat(Profiles.All().Where(p => p != app.Settings.Profile).Select(p => (Name: L.T("Profile: {0}", p), Do: (Action)(() => Profiles.Switch(app, p)))));
+        all.AddRange(Best(commands, c => Math.Max(Score(L.T(c.Name), q), Score(c.Name, q)) is var s && s >= 50 ? s : 0, 3).Where(x => all.Count == 0 || all[0].Section != "Commands" || all[0].Title != L.T(x.Item.Name)).Select(x => new Found("Commands", L.T(x.Item.Name), "", "\uE756", null, null, x.Item.Do)));
         if (files != null && q.Length > 1) all.AddRange(files.Find(q, 7).Select(f => new Found("Files", System.IO.Path.GetFileName(f.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) ? f[..^4] : f), f.StartsWith(FileNames.Recent, StringComparison.OrdinalIgnoreCase) ? L.T("Recent") : System.IO.Path.GetDirectoryName(f) ?? "", "", null, f, () => Shell.Open(f))));
         return all;
+    }
+
+    /// <summary>A whole command, such as "timer 25" or "remind 14:30 Call the dentist". It comes first in the list, so that Enter runs it.</summary>
+    internal static Found? Typed(App app, string q)
+    {
+        static Found Do(string title, string glyph, Action run, string detail = "") => new("Commands", title, detail, glyph, null, null, run);
+        var m = Regex.Match(q.Trim(), @"^(timer|stopwatch|dark|light|mute|volume|vol|brightness|remind)(?:\s+(.+))?$", RegexOptions.IgnoreCase); if (!m.Success) return null; string word = m.Groups[1].Value.ToLowerInvariant(), rest = m.Groups[2].Value.Trim();
+        int? percent = Regex.Match(rest, @"^(\d{1,3})\s*%?$") is { Success: true } p && int.Parse(p.Groups[1].Value) is var v and <= 100 ? v : null;
+        switch (word)
+        {
+            case "timer":
+                double minutes = app.Settings.FocusMinutes; if (rest.Length > 0) { var t = Regex.Match(rest, @"^(\d{1,3})\s*(m|min|mins|minutes?|h|hours?)?$", RegexOptions.IgnoreCase); if (!t.Success) return null; minutes = int.Parse(t.Groups[1].Value) * (t.Groups[2].Value.StartsWith("h", StringComparison.OrdinalIgnoreCase) ? 60 : 1); }
+                return minutes is < 1 or > 600 ? null : Do(L.T("Start the focus timer: {0} min", minutes), "\uE916", () => app.Focus.Start(minutes));
+            case "stopwatch": return rest.Length > 0 ? null : Do(L.T(Actions.Names["stopwatch"]), "\uE916", () => Actions.Run("stopwatch"));
+            case "dark": case "light": return rest.Length > 0 || Theme.SystemIsDark() == (word == "dark") ? null : Do(L.T(word == "dark" ? "Switch Windows to dark" : "Switch Windows to light"), "\uE793", Actions.ToggleDark);
+            case "mute": return rest.Length > 0 ? null : Do(L.T("Mute"), "\uE74F", () => Actions.Run("mute"));
+            case "volume": case "vol": return percent == null || !app.Status.Audio.Available ? null : Do(L.T("Volume: {0}%", percent), "\uE995", () => { var a = app.Status.Audio; if (a.Muted && percent > 0) a.Muted = false; a.Level = percent.Value / 100.0; });
+            case "brightness": return percent == null || Brightness.Get() == null ? null : Do(L.T("Brightness: {0}%", percent), "\uE706", () => Brightness.Set(percent.Value / 100.0));
+            default: return Reminder(rest, DateTime.Now) is not { } r ? null : Do(L.T("Remind me: {0}", r.Text), "\uEA8F", () => { if (Notes.Add(r.At.Date, r.Text, r.At.ToString("HH:mm", CultureInfo.InvariantCulture))) Osd.Message("\uEA8F", L.T("Reminder set for {0}", When(r.At)), null); }, When(r.At));
+        }
+    }
+    private static string When(DateTime t) => t.Date == DateTime.Today ? t.ToString("t") : t.ToString("ddd") + " " + t.ToString("t");
+    /// <summary>"14:30 text", "2 pm text" or "in 20 min text". A time that has passed today means tomorrow.</summary>
+    internal static (DateTime At, string Text)? Reminder(string s, DateTime now)
+    {
+        string text; DateTime at; var m = Regex.Match(s, @"^in\s+(\d{1,3})\s*(m|min|mins|minutes?|h|hours?)\s+(.+)$", RegexOptions.IgnoreCase);
+        if (m.Success)
+        {
+            at = now.AddMinutes(int.Parse(m.Groups[1].Value) * (m.Groups[2].Value.StartsWith("h", StringComparison.OrdinalIgnoreCase) ? 60 : 1)); if (at.Second > 0) at = at.AddMinutes(1); at = at.Date.AddHours(at.Hour).AddMinutes(at.Minute); text = m.Groups[3].Value; // reminders come on the full minute
+        }
+        else
+        {
+            m = Regex.Match(s, @"^(\d{1,2}(?:[:.]\d{2})?(?:\s*[ap]m)?)\s+(.+)$", RegexOptions.IgnoreCase); if (!m.Success || Notes.ReadTime(m.Groups[1].Value) is not { Length: 5 } time) return null;
+            at = now.Date + TimeSpan.ParseExact(time, @"hh\:mm", CultureInfo.InvariantCulture); if (at <= now) at = at.AddDays(1); text = m.Groups[2].Value;
+        }
+        text = text.Trim(); return text.Length == 0 ? null : (at, text.Length > 200 ? text[..200] : text);
     }
 
     /// <summary>How well a name fits what was typed; 0 is no match. "vsc" finds Visual Studio Code, and one typo is forgiven.</summary>
