@@ -532,5 +532,6 @@
  "click for a closer look": "点击放大",
  "click for the whole day": "点击查看全天",
  "under a minute": "不到一分钟",
- "No exact times were recorded on this day.": "这一天没有记录确切时间。"
+ "No exact times were recorded on this day.": "这一天没有记录确切时间。",
+ "Hide the strip while all windows are minimized": "所有窗口都最小化时隐藏侧边条"
 }

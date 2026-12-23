@@ -532,5 +532,6 @@
  "click for a closer look": "クリックで拡大",
  "click for the whole day": "クリックで1日全体を表示",
  "under a minute": "1分未満",
- "No exact times were recorded on this day.": "この日の正確な時刻は記録されていません。"
+ "No exact times were recorded on this day.": "この日の正確な時刻は記録されていません。",
+ "Hide the strip while all windows are minimized": "すべてのウィンドウが最小化されている間はサイドの一覧を隠す"
 }

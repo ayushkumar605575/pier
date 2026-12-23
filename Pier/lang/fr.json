@@ -532,5 +532,6 @@
  "click for a closer look": "cliquer pour agrandir",
  "click for the whole day": "cliquer pour voir toute la journée",
  "under a minute": "moins d'une minute",
- "No exact times were recorded on this day.": "Aucune heure exacte n'a été notée ce jour-là."
+ "No exact times were recorded on this day.": "Aucune heure exacte n'a été notée ce jour-là.",
+ "Hide the strip while all windows are minimized": "Masquer la bande tant que toutes les fenêtres sont réduites"
 }

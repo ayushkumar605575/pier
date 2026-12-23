@@ -532,5 +532,6 @@
  "click for a closer look": "पास से देखने के लिए क्लिक करें",
  "click for the whole day": "पूरा दिन देखने के लिए क्लिक करें",
  "under a minute": "एक मिनट से कम",
- "No exact times were recorded on this day.": "इस दिन के सटीक समय रिकॉर्ड नहीं हुए।"
+ "No exact times were recorded on this day.": "इस दिन के सटीक समय रिकॉर्ड नहीं हुए।",
+ "Hide the strip while all windows are minimized": "सभी विंडो मिनिमाइज़ होने पर पट्टी छिपाएँ"
 }

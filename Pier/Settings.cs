@@ -66,6 +66,7 @@ public sealed class Settings
     public string StageSide { get; set; } = "left";    // left, right
     public bool HideMaximized { get; set; } = true;    // dock and Stage Manager step aside while the active window is maximized
     public string StageStrip { get; set; } = "auto";   // auto: slides away when a window needs the room; always
+    public bool StageHideEmpty { get; set; } = true;  // with auto: hidden too while no window is open, until the pointer comes to the edge
     public double StageSize { get; set; } = 180;
     public List<List<string>> StageGroups { get; set; } = new(); // apps that share the stage
     public bool SnapDrag { get; set; }                 // Pier places windows dragged to a screen edge, instead of Windows
