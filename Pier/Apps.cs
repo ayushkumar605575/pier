@@ -105,13 +105,16 @@ public static class Catalog
 public static class Icons
 {
     private static readonly Dictionary<(string, int), WeakReference<ImageSource>> _cache = new();
+    // A few at a time: a whole page of Launchpad at once costs about a third more processor time, and is hardly faster.
+    private static readonly System.Threading.SemaphoreSlim _gate = new(4, 4);
+    private static async Task<ImageSource?> Load(Func<ImageSource?> read) { await _gate.WaitAsync(); try { return await Task.Run(read); } finally { _gate.Release(); } }
 
     public static async Task<ImageSource?> GetAsync(string path, string name, int px, string? image = null)
     {
         string? custom = image ?? Theme.IconOverride(name);
         var key = (custom ?? path, px);
         if (_cache.TryGetValue(key, out var w) && w.TryGetTarget(out var hit)) return hit;
-        var img = await Task.Run(() => custom != null ? FromFile(custom, px) ?? FromShell(path, px) : FromShell(path, px));
+        var img = await Load(() => custom != null ? FromFile(custom, px) ?? FromShell(path, px) : FromShell(path, px));
         if (img != null) _cache[key] = new(img);
         if (_cache.Count > 400) foreach (var k in _cache.Where(c => !c.Value.TryGetTarget(out _)).Select(c => c.Key).ToList()) _cache.Remove(k);
         return img;
@@ -123,7 +126,7 @@ public static class Icons
         FileAttributes at; long when; try { at = File.GetAttributes(path); when = File.GetLastWriteTimeUtc(path).Ticks; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
         if ((at & (FileAttributes.Directory | FileAttributes.Offline | (FileAttributes)0x440000 /* fetched when opened or read */)) != 0) return await GetAsync(path, "", px);
         var key = (path + "|" + when, px); if (_cache.TryGetValue(key, out var w) && w.TryGetTarget(out var hit)) return hit;
-        var img = await Task.Run(() => FromShell(path, px, true)); if (img != null) _cache[key] = new(img); return img;
+        var img = await Load(() => FromShell(path, px, true)); if (img != null) _cache[key] = new(img); return img;
     }
 
     public static void Forget(string path) { foreach (var k in _cache.Keys.Where(k => k.Item1 == path).ToList()) _cache.Remove(k); }
