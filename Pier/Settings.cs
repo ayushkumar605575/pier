@@ -100,7 +100,7 @@ public sealed class Settings
     public bool ShowBatteryTime { get; set; }
     public string DateFormat { get; set; } = "ddd MMM d";
     public string TimeFormat { get; set; } = "";       // empty: the Windows format
-    public bool HideTaskbar { get; set; }
+    public bool HideTaskbar { get; set; } = true;      // back when Pier quits
     public bool AllMonitors { get; set; }
     public bool TopBar { get; set; } = true;
     public bool ShowMeters { get; set; } = true;
