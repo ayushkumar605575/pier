@@ -35,7 +35,7 @@ public sealed class DockWindow : Window
     private const string Trash = "::{645FF040-5081-101B-9F08-00AA002F954E}"; // Recycle Bin
     private readonly App _app; private Native.MonitorInfo _mon; private readonly AppBar _bar; private readonly IntPtr _hwnd;
     private readonly Canvas _stage = new(), _mirrors = new() { IsHitTestVisible = false }; private readonly RectangleGeometry _mirrorClip = new(); private readonly TranslateTransform _slide = new();
-    private readonly Border _pill, _tip; private readonly TextBlock _tipText; private readonly Rectangle _strip;
+    private readonly Pill _pill; private readonly Border _tip; private readonly TextBlock _tipText; private readonly Rectangle _strip;
     private readonly DispatcherTimer _hoverTimer, _hideTimer;
     private List<Slot> _slots = new();
     private double _size, _mag, _gap, _edgeGap, _width, _depth, _margin, _unit, _amount, _mouse = double.NaN;
@@ -53,7 +53,7 @@ public sealed class DockWindow : Window
         _app = app; _mon = mon; _edge = app.Settings.DockEdge is "left" or "right" ? app.Settings.DockEdge : "bottom";
         Title = "Pier Dock"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent;
         ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; ShowActivated = false; Topmost = true; UseLayoutRounding = true; AllowDrop = true;
-        _pill = new Border { CornerRadius = new CornerRadius(18), BorderThickness = new Thickness(1) }.Themed(Border.BackgroundProperty, "DockFill").Themed(Border.BorderBrushProperty, "DockEdge");
+        _pill = new Pill(18).Themed(Pill.FillProperty, "DockFill").Themed(Pill.EdgeProperty, "DockEdge");
         _tipText = Ui.Label("", 12.5);
         _tip = new Border { Child = _tipText, Padding = new Thickness(10, 4, 10, 5), CornerRadius = new CornerRadius(7), Visibility = Visibility.Collapsed, IsHitTestVisible = false }.Themed(Border.BackgroundProperty, "Panel");
         _strip = new Rectangle { Fill = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)), Visibility = Hides || Yields ? Visibility.Visible : Visibility.Collapsed }; // catches the pointer at the screen edge
@@ -139,8 +139,7 @@ public sealed class DockWindow : Window
             RenderOptions.SetBitmapScalingMode(x.Image, BitmapScalingMode.HighQuality); x.Visual = x.Image;
             if (_app.Settings.Reflection && !Side)
             {
-                x.Mirror = new Image { Width = _size, Height = _size, Stretch = Stretch.Uniform, IsHitTestVisible = false, RenderTransform = new TransformGroup { Children = { x.MirrorScale, x.MirrorMove } } };
-                x.Mirror.OpacityMask = new LinearGradientBrush(Color.FromArgb(0, 0, 0, 0), Color.FromArgb(0x70, 0, 0, 0), new Point(0, 0.72), new Point(0, 1)); // drawn flipped, so it fades downwards
+                x.Mirror = new Image { Width = _size, Height = _size, Stretch = Stretch.Fill, IsHitTestVisible = false, RenderTransform = new TransformGroup { Children = { x.MirrorScale, x.MirrorMove } } };
             }
             LoadIcon(x, edit?.Image);
         }
@@ -273,10 +272,10 @@ public sealed class DockWindow : Window
             var dot = Map(x.X + x.W / 2 - 2, floor - 7, 4); x.DotMove.X = dot.X; x.DotMove.Y = dot.Y;
         }
         double length = left + Pad - pillAt; var o = Map(pillAt, _edgeGap, thick);
-        _pill.Width = Side ? thick : length; _pill.Height = Side ? length : thick; Canvas.SetLeft(_pill, o.X); Canvas.SetTop(_pill, o.Y);
+        double wide = Side ? thick : length, high = Side ? length : thick; _pill.Place(o.X, o.Y, wide, high, _mon.Scale);
         if (_mirrors.Children.Count > 0) _mirrorClip.Rect = new Rect(o.X, o.Y, length, thick - 1);
         DrawShots();
-        if (_glass != null) { double k = _mon.Scale; _glass.Shape(o.X * k, o.Y * k, _pill.Width * k, _pill.Height * k, 18 * k); }
+        if (_glass != null) { double k = _mon.Scale; _glass.Shape(o.X * k, o.Y * k, wide * k, high * k, 18 * k); }
         if (_hover != null && _tip.Visibility == Visibility.Visible)
         {
             double mid = _hover.X + _hover.W / 2, tw = _tip.ActualWidth, th = _tip.ActualHeight, d = floor + _unit * _hover.S + 8;
@@ -302,10 +301,10 @@ public sealed class DockWindow : Window
 
     // ---- animation and hiding ------------------------------------------------------------------------------
 
-    private bool _closed;
+    private bool _closed, _due; private int _calm;
     private void Wake()
     {
-        if (_ticking || _closed) return; // closing a dock under the pointer still sends it a "mouse left"
+        _due = true; if (_ticking || _closed) return; // closing a dock under the pointer still sends it a "mouse left"
         _ticking = true; _last = Stopwatch.GetTimestamp(); (_pacer ??= new Pacer(Tick)).Start();
     }
     private void Tick()
@@ -314,10 +313,10 @@ public sealed class DockWindow : Window
         _last = now;
         double goal = _over && _drag == null && _mag > 1 && !_saver ? 1 : 0;
         _amount += (goal - _amount) * (1 - Math.Exp(-dt / 0.055));
-        bool settled = Math.Abs(goal - _amount) < 0.004;
+        bool settled = Math.Abs(goal - _amount) < 0.004, still = settled && _amount == goal && !_due && !_slots.Exists(x => x.BounceAt != 0);
         if (settled) _amount = goal;
-        LayoutIcons();
-        if (settled && _slots.All(x => x.BounceAt == 0)) { _ticking = false; _pacer!.Stop(); }
+        _due = false; if (!still) { _calm = 0; LayoutIcons(); return; }
+        if (++_calm > 12) { _ticking = false; _calm = 0; _pacer!.Stop(); } // not at once: while the pointer moves, that would mean a new thread for nearly every step
     }
 
     private bool WantsHidden => !_over && !_menuOpen && !_app.Preview.IsShown && (Yielding || Hides && _app.Settings.DockMode switch { "autohide" => true, "desktop" => _app.Tracker.Windows.Any(w => !w.Minimized && Native.MonitorFromWindow(w.Handle, 2) == _mon.Handle), _ => Covered() });
@@ -654,9 +653,20 @@ internal static class Drawn
         }
         return Render(v, px);
     }
-    /// <summary>A very small copy, used for the blurred reflection.</summary>
-    public static ImageSource Soft(ImageSource s) { var v = new DrawingVisual(); RenderOptions.SetBitmapScalingMode(v, BitmapScalingMode.HighQuality); using (var dc = v.RenderOpen()) dc.DrawImage(s, new Rect(0, 0, 14, 14)); return Render(v, 14); }
-    private static ImageSource Render(Visual v, int px) { var o = new System.Windows.Media.Imaging.RenderTargetBitmap(px, px, 96, 96, PixelFormats.Pbgra32); o.Render(v); o.Freeze(); return o; }
+    /// <summary>A very small copy, used for the blurred reflection. It is drawn flipped, so it fades out upwards here. The fade is part of the picture, because an OpacityMask
+    /// needs a surface of its own for every icon in every frame; that was most of the work of moving along the dock.</summary>
+    public static ImageSource Soft(ImageSource s)
+    {
+        const int n = 14, rows = n * 6; var v = new DrawingVisual(); RenderOptions.SetBitmapScalingMode(v, BitmapScalingMode.HighQuality); using (var dc = v.RenderOpen()) dc.DrawImage(s, new Rect(0, 0, n, n));
+        var from = new byte[n * n * 4]; Render(v, n).CopyPixels(from, n * 4, 0); var to = new byte[n * rows * 4];
+        for (int y = 0; y < rows; y++)
+        {
+            double at = (y + 0.5) / rows, strength = Math.Clamp((at - 0.72) / 0.28, 0, 1) * 0x70 / 255, row = Math.Clamp(at * n - 0.5, 0, n - 1); int up = (int)row, down = Math.Min(up + 1, n - 1); double part = row - up;
+            for (int i = 0; i < n * 4; i++) to[y * n * 4 + i] = (byte)Math.Round((from[up * n * 4 + i] * (1 - part) + from[down * n * 4 + i] * part) * strength);
+        }
+        var o = System.Windows.Media.Imaging.BitmapSource.Create(n, rows, 96, 96, PixelFormats.Pbgra32, null, to, n * 4); o.Freeze(); return o;
+    }
+    private static System.Windows.Media.Imaging.BitmapSource Render(Visual v, int px) { var o = new System.Windows.Media.Imaging.RenderTargetBitmap(px, px, 96, 96, PixelFormats.Pbgra32); o.Render(v); o.Freeze(); return o; }
 
     private static ImageSource Tile(string glyph) => Draw(dc =>
     {
@@ -664,4 +674,19 @@ internal static class Drawn
         if (glyph.Length == 0) { for (int i = 0; i < 4; i++) dc.DrawRectangle(Brushes.White, null, new Rect(28 + i % 2 * 23, 28 + i / 2 * 23, 21, 21)); return; }
         var t = Text(glyph, 48, Brushes.White, Ui.Glyphs, FontWeights.Normal); Centre(dc, t, 50 - t.Height / 2);
     });
+}
+
+/// <summary>The dock's background. Its shape is changed in place, which needs neither layout nor drawing again.</summary>
+internal sealed class Pill : FrameworkElement
+{
+    public static readonly DependencyProperty FillProperty = DependencyProperty.Register("Fill", typeof(Brush), typeof(Pill), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+    public static readonly DependencyProperty EdgeProperty = DependencyProperty.Register("Edge", typeof(Brush), typeof(Pill), new FrameworkPropertyMetadata(null, FrameworkPropertyMetadataOptions.AffectsRender));
+    private readonly RectangleGeometry _inner = new(), _outer = new();
+    public Pill(double radius) { _inner.RadiusX = _inner.RadiusY = radius - 1; _outer.RadiusX = _outer.RadiusY = radius - 0.5; }
+    public void Place(double x, double y, double w, double h, double scale)
+    {
+        double Snap(double v) => Math.Round(v * scale) / scale; double l = Snap(x), t = Snap(y), wide = Math.Max(2, Snap(w)), high = Math.Max(2, Snap(h)); // whole pixels keep the edge sharp
+        _inner.Rect = new Rect(l + 1, t + 1, wide - 2, high - 2); _outer.Rect = new Rect(l + 0.5, t + 0.5, wide - 1, high - 1);
+    }
+    protected override void OnRender(DrawingContext dc) { dc.DrawGeometry((Brush?)GetValue(FillProperty), null, _inner); dc.DrawGeometry(null, new Pen((Brush?)GetValue(EdgeProperty), 1), _outer); }
 }

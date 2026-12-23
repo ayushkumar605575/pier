@@ -103,11 +103,11 @@ public sealed class App : Application
         if (show && Settings.Popups && !_fullscreen && !_bars.Any(b => b.PopupOpen)) Osd.Level("\uE706", percent / 100.0);
     }
 
-    /// <summary>Returns memory used by startup or Launchpad to Windows, once, when the app is quiet again.</summary>
+    /// <summary>Returns memory used by startup, Launchpad or the settings to Windows, once, when the app is quiet again.</summary>
     private async void Trim()
     {
         await System.Threading.Tasks.Task.Delay(2000);
-        if (_launchpad == null) Tidy();
+        if (_launchpad == null && _settingsWindow == null) Tidy();
     }
     internal static void Tidy() => GC.Collect(2, GCCollectionMode.Aggressive, true, true);
 
@@ -292,7 +292,7 @@ public sealed class App : Application
     internal void OpenSettings(string page) => _settingsWindow?.Open(page);
     public void ShowSettings()
     {
-        if (_settingsWindow == null) { _settingsWindow = new SettingsWindow(this); _settingsWindow.Closed += (_, _) => _settingsWindow = null; _settingsWindow.Show(); }
+        if (_settingsWindow == null) { _settingsWindow = new SettingsWindow(this); _settingsWindow.Closed += (_, _) => { _settingsWindow = null; Trim(); }; _settingsWindow.Show(); }
         _settingsWindow.Activate();
     }
 
