@@ -9,7 +9,14 @@ public sealed record Win(IntPtr Handle, AppEntry App)
 {
     public string Title => Native.Text(Handle);
     public bool Minimized => Native.IsIconic(Handle);
-    public void Activate() { if (Minimized) Native.ShowWindowAsync(Handle, 9); Native.SetForegroundWindow(Handle); }
+    public void Activate()
+    {
+        bool small = Minimized; if (small) Native.ShowWindowAsync(Handle, 9); Native.SetForegroundWindow(Front); if (!small || !Blocked) return;
+        var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) }; t.Tick += (_, _) => { t.Stop(); if (Native.GetForegroundWindow() == Handle && Front != Handle) Native.SetForegroundWindow(Front); }; t.Start(); // its dialog comes back a moment after it
+    }
+    private bool Blocked => ((long)Native.GetWindowLongPtrW(Handle, Native.GWL_STYLE) & 0x08000000) != 0;
+    /// <summary>The window itself, or the open dialog that keeps it from being used.</summary>
+    private IntPtr Front => Blocked && Native.GetWindow(Handle, 6) is var dialog && dialog != IntPtr.Zero ? dialog : Handle;
     public void Minimize() => Native.ShowWindowAsync(Handle, 6);
     /// <summary>Minimizes without Windows moving the focus to some other window.</summary>
     public void PutAside() => Native.ShowWindowAsync(Handle, 7);
@@ -114,8 +121,19 @@ public sealed class WindowTracker : IDisposable
         found = found.OrderBy(w => order.GetValueOrDefault(w.Handle, int.MaxValue)).ToList();
         bool changed = !found.SequenceEqual(Windows);
         Windows = found; var small = found.Where(w => w.Minimized).Select(w => w.Handle).ToList(); bool sizes = !small.SequenceEqual(_small); _small = small;
-        UpdateForeground(); // first, so that nobody acts on a new window while the previous app still counts as active
+        _used.RemoveAll(h => !Native.IsWindow(h)); UpdateForeground(); // first, so that nobody acts on a new window while the previous app still counts as active
         if (changed) Changed?.Invoke(); else if (sizes) MinimizedChanged?.Invoke();
+    }
+
+    // Which windows were used last. Kept from the foreground events that come anyway.
+    private readonly List<IntPtr> _used = new();
+    /// <summary>The app window a dialog belongs to, or the window itself.</summary>
+    internal IntPtr Main(IntPtr h) { var at = h; for (int i = 0; i < 8 && at != IntPtr.Zero; i++, at = Native.GetWindow(at, 4)) if (Windows.Any(w => w.Handle == at)) return at; return h; }
+    /// <summary>All windows, the one used last first. Those not used since Pier started follow in stacking order.</summary>
+    internal List<Win> ByUse()
+    {
+        var stack = new List<IntPtr>(); Native.EnumWindows((h, _) => { stack.Add(h); return true; }, IntPtr.Zero); static int At(List<IntPtr> l, IntPtr h) { int i = l.IndexOf(h); return i < 0 ? int.MaxValue : i; }
+        return Windows.OrderBy(w => At(_used, w.Handle)).ThenBy(w => At(stack, w.Handle)).ToList();
     }
 
     /// <summary>Is the window being worked in maximized on this screen?</summary>
@@ -131,7 +149,7 @@ public sealed class WindowTracker : IDisposable
             return;
         }
         if (!_apps.ContainsKey(h) && IsAppWindow(h)) { if (!_merge.IsEnabled) _merge.Start(); return; } // just opened: the next rescan finds out whose it is
-        var app = Windows.FirstOrDefault(w => w.Handle == h)?.App;
+        var app = Windows.FirstOrDefault(w => w.Handle == h)?.App; if (_used.Count == 0 || _used[0] != h) { var main = Main(h); if (Windows.Any(w => w.Handle == main)) { _used.Remove(main); _used.Insert(0, main); } }
         bool full = IsFullscreen(h);
         if (h == Foreground && app == ActiveApp && full == Fullscreen) return;
         WatchMoves(h); Foreground = h; ActiveApp = app; Fullscreen = full;

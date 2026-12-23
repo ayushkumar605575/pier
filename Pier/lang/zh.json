@@ -70,7 +70,6 @@
  "Hide until I point at the edge": "指向边缘时才显示",
  "Hide when a window covers it": "被窗口遮挡时隐藏",
  "Hide the dock and Stage Manager while the active window is maximized": "活动窗口最大化时隐藏程序坞和 Stage Manager",
- "Hold the keys for \"Switch apps in Stage Manager\", move with the arrow keys, and let go to switch.": "按住“在 Stage Manager 中切换应用”的按键,用方向键移动,松开即可切换。",
  "Holds, compared to new": "与全新时相比的容量",
  "Hot corners": "触发角",
  "Icon size": "图标大小",
@@ -202,7 +201,6 @@
  "Turn off Stage Manager": "关闭台前调度",
  "Turn off and restore my wallpaper": "关闭并恢复我的壁纸",
  "Turn on Stage Manager": "打开台前调度",
- "Turn on Stage Manager first": "请先打开 Stage Manager",
  "Turn screen off": "关闭屏幕",
  "Ungroup": "取消分组",
  "Volume down": "降低音量",
@@ -592,5 +590,7 @@
  "Switch between light and dark at set times": "在设定时间切换浅色和深色",
  "Dark from": "深色开始时间",
  "Light from": "浅色开始时间",
- "Changes the theme of Windows and of the apps that follow it. A theme you choose yourself stays until the next change, and bedtime mode goes first. Your own theme comes back when you turn this off or close Pier.": "更改 Windows 及跟随它的应用的主题。您自己选择的主题会保留到下一次切换，就寝模式优先。关闭此功能或退出 Pier 后，会恢复您自己的主题。"
+ "Changes the theme of Windows and of the apps that follow it. A theme you choose yourself stays until the next change, and bedtime mode goes first. Your own theme comes back when you turn this off or close Pier.": "更改 Windows 及跟随它的应用的主题。您自己选择的主题会保留到下一次切换，就寝模式优先。关闭此功能或退出 Pier 后，会恢复您自己的主题。",
+ "Switch windows": "切换窗口",
+ "Hold the keys for \"Switch windows\" or \"Switch apps in Stage Manager\", move with the arrow keys, and let go to switch.": "按住“切换窗口”或“在 Stage Manager 中切换应用”的按键，用方向键选择，松开即可切换。"
 }

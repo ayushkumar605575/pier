@@ -70,7 +70,6 @@
  "Hide until I point at the edge": "端を指すまで隠す",
  "Hide when a window covers it": "ウィンドウが重なったら隠す",
  "Hide the dock and Stage Manager while the active window is maximized": "アクティブなウィンドウが最大化されている間は Dock と Stage Manager を隠す",
- "Hold the keys for \"Switch apps in Stage Manager\", move with the arrow keys, and let go to switch.": "「Stage Managerでアプリを切り替える」のキーを押したまま矢印キーで選び、離すと切り替わります。",
  "Holds, compared to new": "新品時と比べた容量",
  "Hot corners": "ホットコーナー",
  "Icon size": "アイコンのサイズ",
@@ -202,7 +201,6 @@
  "Turn off Stage Manager": "ステージマネージャをオフ",
  "Turn off and restore my wallpaper": "オフにして元の壁紙に戻す",
  "Turn on Stage Manager": "ステージマネージャをオン",
- "Turn on Stage Manager first": "先にStage Managerをオンにしてください",
  "Turn screen off": "画面をオフにする",
  "Ungroup": "グループを解除",
  "Volume down": "音量を下げる",
@@ -592,5 +590,7 @@
  "Switch between light and dark at set times": "決まった時刻にライトとダークを切り替える",
  "Dark from": "ダークの開始",
  "Light from": "ライトの開始",
- "Changes the theme of Windows and of the apps that follow it. A theme you choose yourself stays until the next change, and bedtime mode goes first. Your own theme comes back when you turn this off or close Pier.": "Windows と、それに従うアプリのテーマを変えます。自分で選んだテーマは次の切り替えまで続き、おやすみモードが優先されます。オフにするか Pier を終了すると、元のテーマに戻ります。"
+ "Changes the theme of Windows and of the apps that follow it. A theme you choose yourself stays until the next change, and bedtime mode goes first. Your own theme comes back when you turn this off or close Pier.": "Windows と、それに従うアプリのテーマを変えます。自分で選んだテーマは次の切り替えまで続き、おやすみモードが優先されます。オフにするか Pier を終了すると、元のテーマに戻ります。",
+ "Switch windows": "ウィンドウを切り替える",
+ "Hold the keys for \"Switch windows\" or \"Switch apps in Stage Manager\", move with the arrow keys, and let go to switch.": "「ウィンドウを切り替える」または「Stage Managerでアプリを切り替える」のキーを押したまま矢印キーで選び、離すと切り替わります。"
 }

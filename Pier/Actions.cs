@@ -14,7 +14,7 @@ public static class Actions
     public static readonly Dictionary<string, string> Names = new()
     {
         ["launchpad"] = "Launchpad", ["tasks"] = "Show all windows", ["desktop"] = "Show desktop", ["start"] = "Start menu", ["lock"] = "Lock screen",
-        ["screenoff"] = "Turn screen off", ["taskbar"] = "Show or hide taskbar", ["dock"] = "Show or hide dock", ["bar"] = "Show or hide top bar", ["island"] = "Show or hide the island", ["stage"] = "Stage Manager", ["stagenext"] = "Next app in Stage Manager", ["stageswitch"] = "Switch apps in Stage Manager", ["minimize"] = "Minimize the active window", ["focus"] = "Start or stop the focus timer", ["stopwatch"] = "Start or pause the stopwatch", ["break"] = "Take a break", ["bedtime"] = "Turn bedtime mode on or off", ["calendar"] = "Calendar", ["clock"] = "Clock", ["icons"] = "Show or hide desktop icons",
+        ["screenoff"] = "Turn screen off", ["taskbar"] = "Show or hide taskbar", ["dock"] = "Show or hide dock", ["bar"] = "Show or hide top bar", ["island"] = "Show or hide the island", ["stage"] = "Stage Manager", ["stagenext"] = "Next app in Stage Manager", ["switch"] = "Switch windows", ["stageswitch"] = "Switch apps in Stage Manager", ["minimize"] = "Minimize the active window", ["focus"] = "Start or stop the focus timer", ["stopwatch"] = "Start or pause the stopwatch", ["break"] = "Take a break", ["bedtime"] = "Turn bedtime mode on or off", ["calendar"] = "Calendar", ["clock"] = "Clock", ["icons"] = "Show or hide desktop icons",
         ["ontop"] = "Keep the active window on top", ["nextwindow"] = "Next window of the same app", ["awake"] = "Keep the PC awake", ["tray"] = "Show the tray icons",
         ["volup"] = "Volume up", ["voldown"] = "Volume down", ["mute"] = "Mute", ["output"] = "Next sound output", ["micmute"] = "Mute microphone", ["brightup"] = "Brightness up", ["brightdown"] = "Brightness down", ["profile"] = "Next profile"
     };
@@ -57,6 +57,7 @@ public static class Actions
             case "brightup": Bright(app, 0.1); break;
             case "brightdown": Bright(app, -0.1); break;
             case "profile": Profiles.Next(app); break;
+            case "switch": app.SwitchWindows(false); break;
             case "stageswitch": app.StageSwitch(false); break;
             case "minimize": app.MinimizeActive(); break;
             case "focus": app.Focus.Toggle(); break;
@@ -86,7 +87,7 @@ public static class Actions
     }
 
     /// <summary>Actions that make sense for a screen corner.</summary>
-    public static readonly string[] CornerActions = { "launchpad", "tasks", "desktop", "start", "lock", "screenoff", "taskbar", "dock", "bar", "stage", "icons" };
+    public static readonly string[] CornerActions = { "launchpad", "tasks", "switch", "desktop", "start", "lock", "screenoff", "taskbar", "dock", "bar", "stage", "icons" };
 
     /// <summary>The same as right-clicking the desktop and choosing View > Show desktop icons.</summary>
     private static void DesktopIcons()

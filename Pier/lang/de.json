@@ -70,7 +70,6 @@
  "Hide until I point at the edge": "Ausblenden, bis ich an den Rand zeige",
  "Hide when a window covers it": "Ausblenden, wenn ein Fenster es verdeckt",
  "Hide the dock and Stage Manager while the active window is maximized": "Dock und Stage Manager ausblenden, solange das aktive Fenster maximiert ist",
- "Hold the keys for \"Switch apps in Stage Manager\", move with the arrow keys, and let go to switch.": "Die Tasten für „Apps in Stage Manager wechseln“ gedrückt halten, mit den Pfeiltasten auswählen und zum Wechseln loslassen.",
  "Holds, compared to new": "Kapazität gegenüber neu",
  "Hot corners": "Aktive Ecken",
  "Icon size": "Symbolgröße",
@@ -202,7 +201,6 @@
  "Turn off Stage Manager": "Stage Manager ausschalten",
  "Turn off and restore my wallpaper": "Ausschalten und mein Hintergrundbild zurückholen",
  "Turn on Stage Manager": "Stage Manager einschalten",
- "Turn on Stage Manager first": "Zuerst Stage Manager einschalten",
  "Turn screen off": "Bildschirm ausschalten",
  "Ungroup": "Gruppierung aufheben",
  "Volume down": "Leiser",
@@ -592,5 +590,7 @@
  "Switch between light and dark at set times": "Zu festen Zeiten zwischen hell und dunkel wechseln",
  "Dark from": "Dunkel ab",
  "Light from": "Hell ab",
- "Changes the theme of Windows and of the apps that follow it. A theme you choose yourself stays until the next change, and bedtime mode goes first. Your own theme comes back when you turn this off or close Pier.": "Ändert das Design von Windows und der Apps, die sich danach richten. Ein selbst gewähltes Design bleibt bis zum nächsten Wechsel, und der Schlafenszeitmodus hat Vorrang. Dein eigenes Design kommt zurück, wenn du dies ausschaltest oder Pier schließt."
+ "Changes the theme of Windows and of the apps that follow it. A theme you choose yourself stays until the next change, and bedtime mode goes first. Your own theme comes back when you turn this off or close Pier.": "Ändert das Design von Windows und der Apps, die sich danach richten. Ein selbst gewähltes Design bleibt bis zum nächsten Wechsel, und der Schlafenszeitmodus hat Vorrang. Dein eigenes Design kommt zurück, wenn du dies ausschaltest oder Pier schließt.",
+ "Switch windows": "Fenster wechseln",
+ "Hold the keys for \"Switch windows\" or \"Switch apps in Stage Manager\", move with the arrow keys, and let go to switch.": "Die Tasten für „Fenster wechseln“ oder „Apps in Stage Manager wechseln“ gedrückt halten, mit den Pfeiltasten auswählen und zum Wechseln loslassen."
 }

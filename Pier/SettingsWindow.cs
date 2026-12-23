@@ -174,7 +174,7 @@ public sealed partial class SettingsWindow : Window
     {
         Note("Click a box and press the keys, for example Ctrl+Alt+Space. Press Delete to clear it. Windows tells Pier only about these combinations.");
         var boxes = new List<(TextBox, string)>(); Push("Use the suggested keys", () => { Snapper.UseSuggested(S); Changed(); foreach (var (b, a) in boxes) b.Text = S.Hotkeys.GetValueOrDefault(a, ""); });
-        Note("Hold the keys for \"Switch apps in Stage Manager\", move with the arrow keys, and let go to switch.");
+        Note("Hold the keys for \"Switch windows\" or \"Switch apps in Stage Manager\", move with the arrow keys, and let go to switch.");
         var page = _page; Head("Apps"); Note("Opens the app, or brings it to the front. Press again for its next window, or to minimize the only one.");
         var apps = S.Hotkeys.Keys.Where(k => k.StartsWith(Actions.AppKey)).Union(_keyApps).OrderBy(k => Wellbeing.NameOf(k[Actions.AppKey.Length..]), StringComparer.CurrentCultureIgnoreCase).ToList();
         foreach (var key in apps) AppRow(key[Actions.AppKey.Length..], KeyBox(key), () => { _keyApps.Remove(key); if (S.Hotkeys.Remove(key)) Changed(); Again(page, ShortcutsPage); });

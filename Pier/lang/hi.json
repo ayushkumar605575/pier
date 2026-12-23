@@ -70,7 +70,6 @@
  "Hide until I point at the edge": "किनारे पर जाने तक छिपाएँ",
  "Hide when a window covers it": "विंडो ढकने पर छिपाएँ",
  "Hide the dock and Stage Manager while the active window is maximized": "सक्रिय विंडो पूरी बड़ी होने पर डॉक और Stage Manager छिपाएँ",
- "Hold the keys for \"Switch apps in Stage Manager\", move with the arrow keys, and let go to switch.": "\"Stage Manager में ऐप बदलें\" की कुंजियाँ दबाए रखें, तीर कुंजियों से चुनें और बदलने के लिए छोड़ दें।",
  "Holds, compared to new": "नई की तुलना में क्षमता",
  "Hot corners": "हॉट कॉर्नर",
  "Icon size": "आइकन का आकार",
@@ -202,7 +201,6 @@
  "Turn off Stage Manager": "Stage Manager बंद करें",
  "Turn off and restore my wallpaper": "बंद करें और मेरा वॉलपेपर लौटाएँ",
  "Turn on Stage Manager": "Stage Manager चालू करें",
- "Turn on Stage Manager first": "पहले Stage Manager चालू करें",
  "Turn screen off": "स्क्रीन बंद करें",
  "Ungroup": "समूह हटाएँ",
  "Volume down": "आवाज़ घटाएँ",
@@ -592,5 +590,7 @@
  "Switch between light and dark at set times": "तय समय पर हल्के और गहरे के बीच बदलें",
  "Dark from": "गहरा कब से",
  "Light from": "हल्का कब से",
- "Changes the theme of Windows and of the apps that follow it. A theme you choose yourself stays until the next change, and bedtime mode goes first. Your own theme comes back when you turn this off or close Pier.": "Windows और उसका अनुसरण करने वाले ऐप्स की थीम बदलता है। आपकी चुनी हुई थीम अगले बदलाव तक रहती है, और बेडटाइम मोड पहले आता है। इसे बंद करने या Pier बंद करने पर आपकी अपनी थीम वापस आ जाती है।"
+ "Changes the theme of Windows and of the apps that follow it. A theme you choose yourself stays until the next change, and bedtime mode goes first. Your own theme comes back when you turn this off or close Pier.": "Windows और उसका अनुसरण करने वाले ऐप्स की थीम बदलता है। आपकी चुनी हुई थीम अगले बदलाव तक रहती है, और बेडटाइम मोड पहले आता है। इसे बंद करने या Pier बंद करने पर आपकी अपनी थीम वापस आ जाती है।",
+ "Switch windows": "विंडो बदलें",
+ "Hold the keys for \"Switch windows\" or \"Switch apps in Stage Manager\", move with the arrow keys, and let go to switch.": "\"विंडो बदलें\" या \"Stage Manager में ऐप बदलें\" की कुंजियाँ दबाए रखें, तीर कुंजियों से चुनें और बदलने के लिए छोड़ दें।"
 }
