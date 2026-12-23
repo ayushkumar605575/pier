@@ -58,10 +58,10 @@ internal sealed class StageManager : IDisposable
         public Border Hit = null!; public StackPanel Icon = null!; public Border Label = null!;
     }
 
-    private readonly App _app; private Native.MonitorInfo _mon; private readonly HwndSource _layer; private readonly Window _input; private readonly IntPtr _hwnd; private readonly Canvas _canvas = new(); private readonly Rectangle _edge, _zone;
+    private readonly App _app; private Native.MonitorInfo _mon; private readonly HwndSource _layer; private readonly Window _input; private readonly IntPtr _hwnd; private readonly Canvas _canvas = new(); private readonly Rectangle _edge;
     private readonly List<Card> _cards = new(); private readonly List<string> _recent = new(); private readonly HashSet<IntPtr> _put = new();
     private readonly DispatcherTimer _leave = new() { Interval = TimeSpan.FromMilliseconds(380) }, _enter = new() { Interval = TimeSpan.FromMilliseconds(200) }, _peek = new() { Interval = TimeSpan.FromMilliseconds(1100) };
-    private Pacer? _pacer; private string? _front; private Card? _press, _drag; private Point _pressAt; private bool _ticking, _shown = true, _inside, _busy, _peeking, _closed, _menu; private long _last;
+    private Pacer? _pacer; private string? _front; private Card? _press, _drag; private Point _pressAt; private bool _ticking, _shown = true, _inside, _busy, _peeking, _closed, _menu; private long _last, _off; private Native.POINT _was;
 
     private bool Right => _app.Settings.StageSide == "right";
     private double K => _mon.Scale; private double Wide => _app.Settings.StageSize * K; private double High => Wide * 0.625; private double Margin => 18 * K; private double Strip => Wide + 2 * Margin;
@@ -72,15 +72,15 @@ internal sealed class StageManager : IDisposable
         _app = app; _mon = mon; _layer = Layer.Create(mon, "Pier Stage");
         _input = new Window { Title = "Pier Stage Strip", WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = Brushes.Transparent, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, ShowActivated = false, Topmost = true, Content = _canvas };
         var faint = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)); faint.Freeze(); double h = mon.Bounds.Height / K, w = Strip / K;
-        _zone = new Rectangle { Width = w, Height = h, Fill = faint, Visibility = Visibility.Collapsed }; _edge = new Rectangle { Width = 2, Height = h, Fill = faint }; Canvas.SetLeft(_edge, Right ? w - 2 : 0);
-        _canvas.Children.Add(_zone); _canvas.Children.Add(_edge);
+        _edge = new Rectangle { Width = 2, Height = h, Fill = faint }; Canvas.SetLeft(_edge, Right ? w - 2 : 0);
+        _canvas.Children.Add(_edge); // apart from it only the pictures can be clicked: everything between them belongs to the window behind
         _hwnd = Ui.Handle(_input); Native.MakeOverlay(_hwnd);
         Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, Right ? mon.Bounds.Right - (int)Strip : mon.Bounds.Left, mon.Bounds.Top, (int)Strip, mon.Bounds.Height, Native.SWP_NOACTIVATE);
         _input.Show(); Native.SetWindowPos(_layer.Handle, _hwnd, 0, 0, 0, 0, Native.SWP_NOACTIVATE | Native.SWP_NOMOVE | Native.SWP_NOSIZE | 0x40);
         _input.MouseEnter += (_, _) => { _leave.Stop(); if (!_shown && Yielding) _enter.Start(); else { _inside = true; Reveal(); } };
         _enter.Tick += (_, _) => { _enter.Stop(); if (_input.IsMouseOver) { _inside = true; Reveal(); } }; // brushing the edge while working doesn't count
-        _input.MouseLeave += (_, _) => { _enter.Stop(); _leave.Start(); };
-        _leave.Tick += (_, _) => { _leave.Stop(); if (_menu) return; _inside = _input.IsMouseOver; Reveal(); };
+        _input.MouseLeave += (_, _) => { _enter.Stop(); _off = Environment.TickCount64; Native.GetCursorPos(out _was); _leave.Start(); };
+        _leave.Tick += (_, _) => { _leave.Stop(); if (_menu) return; if (Crossing()) { _leave.Start(); return; } _inside = _input.IsMouseOver; Reveal(); };
         _peek.Tick += (_, _) => { _peek.Stop(); _peeking = false; Reveal(); };
         Update();
     }
@@ -178,8 +178,13 @@ internal sealed class StageManager : IDisposable
     private void Settle()
     {
         _shown = _inside || !Yielding && (_peeking || _app.Settings.StageStrip == "always" || !Covered());
-        _zone.Visibility = _inside && _cards.Count > 0 ? Visibility.Visible : Visibility.Collapsed; // keeps the strip open between pictures
         for (int i = 0; i < _cards.Count; i++) Send(_cards[i], i, _cards.Count, _shown);
+    }
+    /// <summary>On the way from the edge or from one picture to the next: the strip stays open for a moment, as long as the pointer moves and stays within it.</summary>
+    private bool Crossing()
+    {
+        if (!_inside || _input.IsMouseOver || _cards.Count == 0 || Environment.TickCount64 - _off > 1500 || !Native.GetCursorPos(out var p)) return false; int l = Right ? _mon.Bounds.Right - (int)Strip : _mon.Bounds.Left;
+        bool moved = p.X != _was.X || p.Y != _was.Y; _was = p; return moved && p.X >= l && p.X < l + Strip && p.Y >= _mon.Bounds.Top && p.Y < _mon.Bounds.Bottom;
     }
     private bool Yielding => _app.Settings.HideMaximized && _app.Tracker.MaximizedOn(_mon.Handle) || _app.Focus.Dimming;
     private bool Covered()
@@ -344,7 +349,7 @@ internal sealed class StageManager : IDisposable
 
     private void Draw(Card c, int fine)
     {
-        double turn = c.Tilt * Turn * (1 - 0.62 * c.Lift) * (1 - Math.Min(1, c.Pull.Length / Strip)), grow = 1 + 0.1 * c.Lift * c.Tilt, sin = Math.Sin(turn), cos = Math.Cos(turn);
+        double turn = c.Tilt * Turn * (1 - 0.62 * c.Lift) * (1 - Math.Min(1, c.Pull.Length / Strip)), grow = 1 + 0.1 * c.Lift * c.Tilt, sin = Math.Sin(turn), cos = Math.Cos(turn); double? inner = null; // how far the pictures reach towards the middle of the screen
         for (int n = 0; n < c.Panes.Count; n++)
         {
             var p = c.Panes[n]; double w = p.Now.Width * grow, h = p.Now.Height * grow, mid = p.Now.Y + p.Now.Height / 2 + c.Pull.Y, x0 = (Right ? p.Now.Right : p.Now.X) + c.Pull.X, far = w * 2.1; int cols = Math.Min(p.Thumbs.Length, fine); if (cols == 0) continue;
@@ -363,13 +368,14 @@ internal sealed class StageManager : IDisposable
                 };
                 Native.DwmUpdateThumbnailProperties(p.Thumbs[i], ref q); last = next;
             }
+            inner = inner is { } most ? Right ? Math.Min(most, last) : Math.Max(most, last) : last;
         }
         // The strip window is redrawn whole, so nothing in it moves along with a picture: icons go at the start and come back at the end.
         if (fine == Few && c.Lift == 0) { if (!c.Bare) { c.Bare = true; c.Icon.Opacity = c.Label.Opacity = 0; if (c.Flying) c.Hit.Visibility = Visibility.Collapsed; } return; }
         if (c.Bare) { c.Bare = false; c.Icon.BeginAnimation(UIElement.OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(140)) { FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop }); }
         // Icon, name and click area, in the strip window's own coordinates.
         var m = Rect.Offset(c.Panes[0].Now, c.Pull); double off = Right ? _mon.Bounds.Width - Strip : 0, x = (m.X - off) / K, y = m.Y / K, ww = m.Width / K, hh = m.Height / K; double seen = c.Flying ? Math.Max(0, c.Tilt * 2 - 1) : c.Tilt;
-        c.Hit.Visibility = c.Flying ? Visibility.Collapsed : Visibility.Visible; c.Hit.Width = Math.Min(ww, _app.Settings.StageSize) + 8; c.Hit.Height = hh + 20; Canvas.SetLeft(c.Hit, x - 4); Canvas.SetTop(c.Hit, y - 4);
+        c.Hit.Visibility = c.Flying ? Visibility.Collapsed : Visibility.Visible; double from = Right ? ((inner ?? m.X) - off) / K : x, to = Right ? x + ww : ((inner ?? m.Right) - off) / K; c.Hit.Width = Math.Max(1, to - from) + 8; c.Hit.Height = hh + 20; Canvas.SetLeft(c.Hit, from - 4); Canvas.SetTop(c.Hit, y - 4);
         c.Icon.Opacity = seen; Canvas.SetLeft(c.Icon, Right ? x + ww - 28 - 24 * (c.Apps.Count - 1) : x - 6); Canvas.SetTop(c.Icon, y + hh - 20 + 4 * c.Lift);
         c.Label.Opacity = c.Lift * seen; Canvas.SetLeft(c.Label, Right ? x + 4 : x + 32 + 24 * (c.Apps.Count - 1)); Canvas.SetTop(c.Label, y + hh + 2 + 4 * c.Lift);
     }

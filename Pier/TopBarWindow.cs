@@ -208,7 +208,7 @@ public sealed partial class TopBarWindow : Window
         Border clock = null!; clock = Ui.Button(_clock, () => Popup(clock, new StackPanel { Children = { new Month(int.TryParse(_app.Settings.WeekStart, out int day) && day is >= 0 and < 7 ? (DayOfWeek)day : System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek), new WorldClocks(_app) } })); right.Children.Add(clock);
 
         var dock = new DockPanel(); DockPanel.SetDock(right, Dock.Right); dock.Children.Add(right); dock.Children.Add(left); Content = dock;
-        _hwnd = Ui.Handle(this); Native.MakeOverlay(_hwnd); _bar = new AppBar(_hwnd, _mon.Device); if (AllowsTransparency) _glass = Glass.TryCreate(_hwnd); if (AllowsTransparency && _app.Settings.TopBarTint) _tint = new BarTint(_hwnd);
+        _hwnd = Ui.Handle(this); Native.MakeOverlay(_hwnd); _bar = new AppBar(_hwnd, _mon.Device); if (AllowsTransparency) _glass = Glass.TryCreate(_hwnd); if (AllowsTransparency && _app.Settings.TopBarTint) _tint = new BarTint(_glass?.Handle ?? _hwnd);
         HwndSource.FromHwnd(_hwnd)!.AddHook(Hook);
         _hide.Tick += (_, _) => { _hide.Stop(); Place(); };
         _app.Status.Changed += Refresh; _app.Focus.Changed += ShowFocus; _app.Well.Changed += ShowTime; ShowTime(); ShowFocus(); Refresh(); OnActive(); Place(); Shelf.Accept(this, _app);
@@ -440,12 +440,13 @@ public sealed partial class TopBarWindow : Window
 /// </summary>
 internal sealed class BarTint : IDisposable
 {
-    private readonly HwndSource _src; private readonly IntPtr _bar; private IntPtr _thumb, _window; private bool _shown, _gone;
+    private readonly HwndSource _src; private readonly IntPtr _above; private IntPtr _thumb, _window; private bool _shown, _gone;
     /// <summary>Did the window tell Windows that it is dark?</summary>
     public bool Dark { get; private set; }
-    public BarTint(IntPtr bar)
+    /// <summary>above: the window it lies just beneath. That is the bar's glass if there is one, which softens the edges of tabs and buttons in the colour.</summary>
+    public BarTint(IntPtr above)
     {
-        _bar = bar; _src = new HwndSource(new HwndSourceParameters("Pier Tint") { Width = 1, Height = 1, WindowStyle = unchecked((int)0x80000000), ExtendedWindowStyle = (int)(Native.WS_EX_TOPMOST | Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE | 0x200000) }); Layer.ClickThrough(_src);
+        _above = above; _src = new HwndSource(new HwndSourceParameters("Pier Tint") { Width = 1, Height = 1, WindowStyle = unchecked((int)0x80000000), ExtendedWindowStyle = (int)(Native.WS_EX_TOPMOST | Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE | 0x200000) }); Layer.ClickThrough(_src);
     }
     /// <summary>visibleTop: where the window begins on the screen. The edge that Windows keeps outside the screen is skipped.</summary>
     public bool Follow(IntPtr window, Native.RECT bar, int visibleTop)
@@ -456,7 +457,7 @@ internal sealed class BarTint : IDisposable
         int skip = Math.Clamp(visibleTop - w.Top, 0, 40), side = Math.Clamp(bar.Left - w.Left, 0, 40);
         var p = new Native.THUMBPROPS { Flags = 1 | 2 | 4 | 8, Opacity = 255, Visible = true, Dest = new Native.RECT { Left = 0, Top = 0, Right = bar.Width, Bottom = bar.Height }, Source = new Native.RECT { Left = side, Right = size.W - side, Top = skip + 2, Bottom = skip + 4 } };
         if (Native.DwmUpdateThumbnailProperties(_thumb, ref p) != 0) return false;
-        Native.SetWindowPos(_src.Handle, _bar, bar.Left, bar.Top, bar.Width, bar.Height, Native.SWP_NOACTIVATE | 0x40); _shown = true; return true;
+        Native.SetWindowPos(_src.Handle, _above, bar.Left, bar.Top, bar.Width, bar.Height, Native.SWP_NOACTIVATE | 0x40); _shown = true; return true;
     }
     public void Hide() { if (_gone || !_shown) return; _shown = false; Native.ShowWindow(_src.Handle, 0); Drop(); }
     private void Drop() { if (_thumb != IntPtr.Zero) Native.DwmUnregisterThumbnail(_thumb); _thumb = _window = IntPtr.Zero; }
