@@ -12,13 +12,16 @@
     <SatelliteResourceLanguages>en</SatelliteResourceLanguages>
     <PublishReadyToRun Condition="'$(RuntimeIdentifier)' != ''">true</PublishReadyToRun>
     <SelfContained>false</SelfContained>
-    <Version>0.13.1</Version>
+    <Version>0.13.2</Version>
     <PathMap>$(MSBuildProjectDirectory)=Pier</PathMap>
     <ApplicationIcon>pier.ico</ApplicationIcon>
     <Product>Pier</Product>
   </PropertyGroup>
   <ItemGroup>
     <RuntimeHostConfigurationOption Include="System.GC.ConserveMemory" Value="7" />
+    <!-- .NET compiles code again in the background once it has been called this often (normally 30 times). For an app that is mostly idle this costs more processor time and memory than it saves.
+         Turning TieredCompilation off instead makes Pier start 0.3 s later. -->
+    <RuntimeHostConfigurationOption Include="System.Runtime.TieredCompilation.CallCountThreshold" Value="65535" />
   </ItemGroup>
   <ItemGroup>
     <ProjectReference Include="..\Pier.PrivacyCheck\Pier.PrivacyCheck.csproj" ReferenceOutputAssembly="false" SkipGetTargetFrameworkProperties="true" GlobalPropertiesToRemove="RuntimeIdentifier;SelfContained;PublishDir" />

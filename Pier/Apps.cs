@@ -40,9 +40,32 @@ public static class Catalog
     private static Dictionary<string, AppEntry> _byId = new(StringComparer.OrdinalIgnoreCase), _byExe = new(StringComparer.OrdinalIgnoreCase);
     private static readonly Dictionary<string, AppEntry> _loose = new(StringComparer.OrdinalIgnoreCase);
 
+    private static DateTime _read;
+    /// <summary>Reads the list again if apps may have come or gone since. Installing goes on for a while after the first change, so a recent change counts as well.</summary>
+    public static async Task UpdateAsync()
+    {
+        var now = DateTime.UtcNow; if (now - _read < TimeSpan.FromDays(1) && _read - await Task.Run(Changed) > TimeSpan.FromMinutes(10)) return;
+        await RefreshAsync();
+    }
+    /// <summary>When something last changed in the Start menu's folders or among the installed Store apps.</summary>
+    private static DateTime Changed()
+    {
+        try
+        {
+            var last = Directory.GetLastWriteTimeUtc(Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Packages"));
+            foreach (var f in new[] { Environment.SpecialFolder.StartMenu, Environment.SpecialFolder.CommonStartMenu })
+            {
+                var top = new DirectoryInfo(Environment.GetFolderPath(f)); if (!top.Exists) continue; if (top.LastWriteTimeUtc > last) last = top.LastWriteTimeUtc;
+                foreach (var x in top.EnumerateFileSystemInfos("*", new EnumerationOptions { RecurseSubdirectories = true, IgnoreInaccessible = true, AttributesToSkip = 0 })) if (x.LastWriteTimeUtc > last) last = x.LastWriteTimeUtc;
+            }
+            return last;
+        }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { return DateTime.MaxValue; }
+    }
+
     public static async Task RefreshAsync()
     {
-        var list = await Task.Run(Read);
+        _read = DateTime.UtcNow; var list = await Task.Run(Read);
         Apps = list;
         _byId = new(StringComparer.OrdinalIgnoreCase); _byExe = new(StringComparer.OrdinalIgnoreCase);
         foreach (var a in list) { _byId.TryAdd(a.Id, a); if (a.Exe != null) _byExe.TryAdd(a.Exe, a); }

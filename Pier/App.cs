@@ -285,7 +285,7 @@ public sealed class App : Application
         var w = _launchpad = new LaunchpadWindow(this, m);
         w.Closed += (_, _) => { _launchpad = null; Trim(); };
         w.Show();
-        int before = Catalog.Apps.Count; await Catalog.RefreshAsync(); // pick up newly installed apps
+        int before = Catalog.Apps.Count; await Catalog.UpdateAsync(); // pick up newly installed apps
         if (Catalog.Apps.Count != before) { Tracker.Reset(); _docks.ForEach(d => d.Rebuild()); }
     }
 
