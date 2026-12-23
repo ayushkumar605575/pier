@@ -157,7 +157,7 @@ internal sealed class IslandState : IDisposable
 }
 
 /// <summary>
-/// The island: a black pill at the top centre of the main screen. The pill is a single shape that a spring moves inside the window, so a frame
+/// The island: a black pill at the top centre of the main screen, attached to its edge. The pill is a single shape that a spring moves inside the window, so a frame
 /// needs no layout. The window keeps its width and its top edge; only its height is set, once before and once after a movement. Clicks beside the pill pass through.
 /// Frames are drawn only during movement, and with nothing to show the window is hidden.
 /// </summary>
@@ -184,12 +184,12 @@ internal sealed partial class IslandWindow : Window
     private readonly DispatcherTimer _enter = new() { Interval = TimeSpan.FromMilliseconds(140) }, _leave = new() { Interval = TimeSpan.FromMilliseconds(320) }, _second = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1) };
     private readonly DispatcherTimer _tidy = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(8) }; private bool _used;
     private readonly Pacer _pacer; private bool _ticking, _allowed = true, _closed, _over, _open; private string? _pick; private string _other = ""; private List<string> _items = new(); private Point? _press; private bool _down, _sliding; private Rect _was; /* where it was when it became smaller under the pointer; until the pointer leaves that place too, it stays open */ private int _swiped; private long _swipeAt;
-    private Spring _w, _h, _top, _dot, _side; private double _mix = 1; private long _last, _beatUntil; private View? _view, _old; private Beat? _beat; private int _starts;
+    private Spring _w, _h, _dot, _side; private double _mix = 1; private long _last, _beatUntil; private View? _view, _old; private Beat? _beat; private int _starts;
     private readonly double _low; // height of the resting pill
 
     internal IslandWindow(App app, Native.MonitorInfo mon, TopBarWindow? bar)
     {
-        _app = app; _state = app.Island; _mon = mon; _bar = bar; _low = bar != null ? 23 : 28; _starts = _state.Starts; _pacer = new Pacer(Tick);
+        _app = app; _state = app.Island; _mon = mon; _bar = bar; _low = bar != null ? 24 : 28; _starts = _state.Starts; _pacer = new Pacer(Tick);
         Title = "Pier Island"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; ShowActivated = false; Topmost = true;
         foreach (var (key, colour) in new[] { ("Text", "#FFFFFFFF"), ("SubText", "#FFA8ABB0"), ("Hover", "#2EFFFFFF"), ("Track", "#FF45484E"), ("Off", "#FF5E626A") }) Resources[key] = Ink(colour); // always black, whatever the theme
         if (!Theme.Dark && app.Settings.Accent.Length == 0) Resources["Accent"] = Ink("#FF4C9BFF");
@@ -212,7 +212,7 @@ internal sealed partial class IslandWindow : Window
         MouseUp += (_, e) => { if (e.ChangedButton == MouseButton.Middle && _state.HasMusic && On(e)) _app.Status.Media(0); };
         AddHandler(MouseUpEvent, new MouseButtonEventHandler((_, _) => { _down = false; ReleaseMouseCapture(); }), true); // after the others, which ask whether the click began here
         MouseRightButtonUp += (_, e) => { if (On(e)) Menu(); };
-        _state.Changed += Decide; _w.At = _w.To = _low * 2; _top.At = _top.To = Top0; Decide();
+        _state.Changed += Decide; _w.At = _w.To = _low * 2; Decide();
     }
     /// <summary>A click counts only if it began here and ends here.</summary>
     private bool On(MouseEventArgs e) => _down && InputHitTest(e.GetPosition(this)) != null;
@@ -225,8 +225,6 @@ internal sealed partial class IslandWindow : Window
     /// <summary>A message is under the pointer, and may be about to be clicked.</summary>
     internal bool Reading => Held && _view?.Key == "note";
     internal bool Ready => _allowed && !_closed;
-    /// <summary>In the middle of a visible bar, otherwise a little below the edge.</summary>
-    private double Top0 => _bar is { Away: false } ? 1 : 6;
     /// <summary>With the bar hidden, or a maximized window below, only what is new or waiting is shown.</summary>
     private bool Quiet => _bar != null ? _bar.Away : _app.Tracker.MaximizedOn(_mon.Handle);
 
@@ -250,11 +248,11 @@ internal sealed partial class IslandWindow : Window
     internal void Decide()
     {
         if (_closed || !_allowed) return;
-        string key = Choose(); bool plain = Power.Read().Saver || !SystemParameters.ClientAreaAnimation; _top.To = Top0;
+        string key = Choose(); bool plain = Power.Read().Saver || !SystemParameters.ClientAreaAnimation;
         if (key.Length == 0) { _second.Stop(); _h.To = 0; _w.To = _low * 2; _dot.To = 0; }
         else
         {
-            if (!IsVisible) { _w.At = _low * 2; _h.At = 0; _w.V = _h.V = 0; _top.Rest(); _tall = _low + 12; Show(); Place(); }
+            if (!IsVisible) { _w.At = _low * 2; _h.At = 0; _w.V = _h.V = 0; _tall = _low + 12; Show(); Place(); }
             if (_view?.Key != key)
             {
                 if (key.EndsWith('+')) { _used = true; _tidy.Stop(); }
@@ -263,14 +261,14 @@ internal sealed partial class IslandWindow : Window
             }
             _view.Fill(); _view.Root.InvalidateMeasure(); _view.Root.Measure(new Size(Wide - 20, Tall - 20)); _view.Size = _view.Root.DesiredSize;
             _w.To = Math.Max(_view.Size.Width, _low); _h.To = Math.Max(_view.Size.Height, _low);
-            if (_open && IsMouseOver && !In(new Rect((Wide - _w.To) / 2, _top.To, _w.To, _h.To))) { _was = _shape.Rect; if (_dot.At > 0.5) _was.Union(new Rect(_circleAt.X, _circleAt.Y, _low, _low)); }
+            if (_open && IsMouseOver && !In(new Rect((Wide - _w.To) / 2, 0, _w.To, _h.To))) { _was = _shape.Rect; if (_dot.At > 0.5) _was.Union(new Rect(_circleAt.X, _circleAt.Y, _low, _low)); }
             Fit(false); Pace();
-            if (_other.Length > 0) { _circle.Children.Clear(); _circle.Children.Add(new Ellipse { Fill = Brushes.Black }); _circle.Children.Add(_other == "music" ? Picture(_low - 6, (_low - 6) / 2) : Mark(_other, 12)); }
+            if (_other.Length > 0) { _circle.Children.Clear(); _circle.Children.Add(new Border { Background = Brushes.Black, CornerRadius = new CornerRadius(0, 0, _low / 2, _low / 2) }); _circle.Children.Add(_other == "music" ? Picture(_low - 6, (_low - 6) / 2) : Mark(_other, 12)); }
             _dot.To = _other.Length > 0 ? 1 : 0; _circle.IsHitTestVisible = _other.Length > 0;
         }
         if (_starts != _state.Starts) { _starts = _state.Starts; if (key == "music" && !plain) _beatUntil = Stopwatch.GetTimestamp() + 4 * Stopwatch.Frequency; }
-        if (plain) { _w.Rest(); _h.Rest(); _top.Rest(); _dot.Rest(); _side.Rest(); }
-        if (_w.At != _w.To || _h.At != _h.To || _top.At != _top.To || _dot.At != _dot.To || _mix < 1 || _beatUntil != 0) Wake(); else if (IsVisible) { Draw(); if (_h.To == 0) { Clear(); Hide(); } }
+        if (plain) { _w.Rest(); _h.Rest(); _dot.Rest(); _side.Rest(); }
+        if (_w.At != _w.To || _h.At != _h.To || _dot.At != _dot.To || _mix < 1 || _beatUntil != 0) Wake(); else if (IsVisible) { Draw(); if (_h.To == 0) { Clear(); Hide(); } }
     }
 
     private void Press()
@@ -381,7 +379,7 @@ internal sealed partial class IslandWindow : Window
     private void Tick()
     {
         Frames++; long now = Stopwatch.GetTimestamp(); double dt = Math.Min(0.05, (now - _last) / (double)Stopwatch.Frequency); _last = now; bool grows = _h.To >= _h.At && _h.To > 0;
-        bool still = _w.Step(dt, grows ? 0.7 : 0.88, 0.25) & _h.Step(dt, _h.To == 0 ? 1 : grows ? 0.7 : 0.88, 0.25) & _top.Step(dt, 1, 0.1) & _dot.Step(dt, 0.7, 0.01) & _side.Step(dt, 0.6, 0.2); _mix = Math.Min(1, _mix + dt / 0.22);
+        bool still = _w.Step(dt, grows ? 0.7 : 0.88, 0.25) & _h.Step(dt, _h.To == 0 ? 1 : grows ? 0.7 : 0.88, 0.25) & _dot.Step(dt, 0.7, 0.01) & _side.Step(dt, 0.6, 0.2); _mix = Math.Min(1, _mix + dt / 0.22);
         if (_beatUntil != 0) { bool on = now < _beatUntil && _view?.Key == "music" && _state.Playing; if (!on) _beatUntil = 0; _beat?.Move(on ? now / (double)Stopwatch.Frequency : 0); }
         Draw(); if (!still || _mix < 1 || _beatUntil != 0) return;
         Stop(); if (_h.To == 0) { Clear(); Hide(); } else Fit(true); Later();
@@ -391,17 +389,17 @@ internal sealed partial class IslandWindow : Window
     private void Leave() { _was = default; _enter.Stop(); _leave.Stop(); _second.Stop(); bool held = _over; _over = _open = false; _pick = null; if (held) _bar?.LetGo(); }
     private void Draw()
     {
-        double w = Math.Max(0, _w.At), h = Math.Max(0, _h.At), mid = Wide / 2 + _side.At, r = Math.Min(h / 2, Radius); _shape.Rect = new Rect(mid - w / 2, _top.At, w, h); _shape.RadiusX = _shape.RadiusY = r;
+        double w = Math.Max(0, _w.At), h = Math.Max(0, _h.At), mid = Wide / 2 + _side.At, r = Math.Min(h / 2, Radius); _shape.Rect = new Rect(mid - w / 2, -r, w, h + r); /* the upper corners are above the screen: flat at its edge, so that the pointer meets it there */ _shape.RadiusX = _shape.RadiusY = r;
         double fresh = Math.Clamp((_mix - 0.2) / 0.7, 0, 1);
         if (_view != null) Put(_view, _h.To == 0 ? Math.Clamp(h / _low - 0.2, 0, 1) : fresh);
         if (_old != null) { if (_mix >= 1) { _inside.Children.Remove(_old.Root); _old = null; } else Put(_old, Math.Max(0, 1 - _mix * 2.6)); }
-        _circleZoom.ScaleX = _circleZoom.ScaleY = Math.Max(0, _dot.At); _circle.Visibility = _dot.At > 0.01 ? Visibility.Visible : Visibility.Collapsed; _circleAt.X = mid + w / 2 + 5; _circleAt.Y = _top.At;
-        void Put(View v, double seen) { v.Root.Opacity = seen; v.Zoom.ScaleX = v.Zoom.ScaleY = 0.92 + 0.08 * seen; Canvas.SetLeft(v.Root, mid - v.Size.Width / 2); Canvas.SetTop(v.Root, _top.At); }
+        _circleZoom.ScaleX = _circleZoom.ScaleY = Math.Max(0, _dot.At); _circle.Visibility = _dot.At > 0.01 ? Visibility.Visible : Visibility.Collapsed; _circleAt.X = mid + w / 2 + 5; _circleAt.Y = 0;
+        void Put(View v, double seen) { v.Root.Opacity = seen; v.Zoom.ScaleX = v.Zoom.ScaleY = 0.92 + 0.08 * seen; Canvas.SetLeft(v.Root, mid - v.Size.Width / 2); Canvas.SetTop(v.Root, 0); }
     }
 
     /// <summary>For pictures and measurements: opens or closes it, and goes straight to the end of the movement.</summary>
     internal void Choose(string? item) => _pick = item;
-    internal void Pose(bool open, bool settle) { _open = open; Decide(); if (!settle) return; Stop(); _w.Rest(); _h.Rest(); _top.Rest(); _dot.Rest(); _mix = 1; _beatUntil = 0; Draw(); Fit(true); }
+    internal void Pose(bool open, bool settle) { _open = open; Decide(); if (!settle) return; Stop(); _w.Rest(); _h.Rest(); _dot.Rest(); _mix = 1; _beatUntil = 0; Draw(); Fit(true); }
     protected override void OnClosed(EventArgs e) { _closed = true; Stop(); _enter.Stop(); _leave.Stop(); _second.Stop(); _tidy.Stop(); _state.Changed -= Decide; base.OnClosed(e); }
 }
 
