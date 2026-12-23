@@ -394,7 +394,7 @@
  "Hide the island": "Insel ausblenden",
  "Show or hide the island": "Insel ein-/ausblenden",
  "Music": "Musik",
- "A black pill at the top of the main screen. It shows music and the focus timer, and takes the place of Pier's pop-ups. Point at it to open it, click to keep it open.": "Eine schwarze Pille oben auf dem Hauptbildschirm. Sie zeigt Musik und den Fokus-Timer und ersetzt die Einblendungen von Pier. Zum Öffnen darauf zeigen, zum Offenhalten klicken.",
+ "A black pill at the top of the main screen. It shows music and the focus timer, and takes the place of Pier's pop-ups. Point at it or click it to open it; it closes when the pointer leaves.": "Eine schwarze Pille oben auf dem Hauptbildschirm. Sie zeigt Musik und den Fokus-Timer und ersetzt die Einblendungen von Pier. Zum Öffnen darauf zeigen oder klicken; sie schließt sich, wenn der Zeiger sie verlässt.",
  "Battery low": "Akku schwach",
  "Play or pause": "Wiedergabe oder Pause",
  "Previous song": "Vorheriger Titel",

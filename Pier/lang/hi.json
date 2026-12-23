@@ -394,7 +394,7 @@
  "Hide the island": "आइलैंड छिपाएँ",
  "Show or hide the island": "आइलैंड दिखाएँ या छिपाएँ",
  "Music": "संगीत",
- "A black pill at the top of the main screen. It shows music and the focus timer, and takes the place of Pier's pop-ups. Point at it to open it, click to keep it open.": "मुख्य स्क्रीन के ऊपर एक काली पट्टी। यह संगीत और फ़ोकस टाइमर दिखाती है और Pier के पॉप-अप की जगह लेती है। खोलने के लिए इस पर पॉइंटर ले जाएँ, खुला रखने के लिए क्लिक करें।",
+ "A black pill at the top of the main screen. It shows music and the focus timer, and takes the place of Pier's pop-ups. Point at it or click it to open it; it closes when the pointer leaves.": "मुख्य स्क्रीन के ऊपर एक काली पट्टी। यह संगीत और फ़ोकस टाइमर दिखाती है और Pier के पॉप-अप की जगह लेती है। खोलने के लिए उस पर पॉइंटर ले जाएँ या क्लिक करें; पॉइंटर हटते ही यह बंद हो जाता है।",
  "Battery low": "बैटरी कम है",
  "Play or pause": "चलाएँ या रोकें",
  "Previous song": "पिछला गाना",

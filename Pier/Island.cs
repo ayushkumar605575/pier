@@ -41,7 +41,7 @@ internal sealed class IslandState : IDisposable
     public IslandState(App app)
     {
         _app = app; var p = Power.Read(); _plugged = p.Charging; _percent = p.Percent; _playing = app.Status.Playing;
-        _brief.Tick += (_, _) => { if (Now?.Click != null && _app.IslandHeld) return; Dismiss(); }; // one that can be clicked waits for the pointer to leave
+        _brief.Tick += (_, _) => { if (Now?.Click != null && _app.IslandReading) return; Dismiss(); }; // one that can be clicked waits for the pointer to leave
         _rest.Tick += (_, _) => { if (_app.IslandHeld) return; _rest.Stop(); _rested = true; Music(); };
         _gap.Tick += (_, _) => { _gap.Stop(); Music(true); };
         app.Status.Changed += OnStatus; app.Status.MediaChanged += LoadSoon; app.Focus.Changed += Tell; Music();
@@ -183,7 +183,7 @@ internal sealed partial class IslandWindow : Window
     private readonly RectangleGeometry _shape = new(); private readonly Grid _circle; private readonly ScaleTransform _circleZoom = new(); private readonly TranslateTransform _circleAt = new();
     private readonly DispatcherTimer _enter = new() { Interval = TimeSpan.FromMilliseconds(140) }, _leave = new() { Interval = TimeSpan.FromMilliseconds(320) }, _second = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1) };
     private readonly DispatcherTimer _tidy = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(8) }; private bool _used;
-    private readonly Pacer _pacer; private bool _ticking, _allowed = true, _closed, _over, _open, _pinned; private string? _pick; private string _other = ""; private List<string> _items = new(); private Point? _press; private bool _sliding; private int _swiped; private long _swipeAt;
+    private readonly Pacer _pacer; private bool _ticking, _allowed = true, _closed, _over, _open; private string? _pick; private string _other = ""; private List<string> _items = new(); private Point? _press; private bool _sliding; private int _swiped; private long _swipeAt;
     private Spring _w, _h, _top, _dot, _side; private double _mix = 1; private long _last, _beatUntil; private View? _view, _old; private Beat? _beat; private int _starts;
     private readonly double _low; // height of the resting pill
 
@@ -197,16 +197,16 @@ internal sealed partial class IslandWindow : Window
         _inside.Clip = _shape; _root.Children.Add(new Path { Data = _shape, Fill = Brushes.Black }); _root.Children.Add(_inside); _root.Children.Add(_circle); Content = _root;
         _hwnd = Ui.Handle(this); Native.MakeOverlay(_hwnd); if (bar != null) Native.SetWindowLongPtrW(_hwnd, -8, Ui.Handle(bar)); // an owned window always stays above its owner
         _enter.Tick += (_, _) => { _enter.Stop(); _open = true; Decide(); };
-        _leave.Tick += (_, _) => { if (IsMouseCaptureWithin) return; _leave.Stop(); _over = _open = false; if (!_pinned) _pick = null; Decide(); _bar?.LetGo(); };
+        _leave.Tick += (_, _) => { if (IsMouseCaptureWithin) return; _leave.Stop(); _over = _open = false; _pick = null; Decide(); _bar?.LetGo(); };
         _second.Tick += (_, _) => _view?.Second?.Invoke();
         _tidy.Tick += (_, _) => { _tidy.Stop(); _used = false; App.Tidy(); }; // what the open island used, once it has been closed for a while
         Shelf.Accept(this, app); AddHandler(DropEvent, new DragEventHandler((_, _) => { if (Shelf.All.Count == 0) return; _pick = "shelf"; Decide(); _leave.Stop(); _leave.Start(); }), true);
         System.Windows.Interop.HwndSource.FromHwnd(_hwnd)!.AddHook((IntPtr _, int m, IntPtr w, IntPtr _, ref bool done) => { if (m == 0x20E) { done = true; Swipe((short)((long)w >> 16)); } return IntPtr.Zero; });
-        MouseLeftButtonDown += (_, e) => _press = _state.HasMusic ? e.GetPosition(this) : null;
+        MouseLeftButtonDown += (_, e) => { _press = _state.HasMusic ? e.GetPosition(this) : null; if (_press != null && _view?.Key.EndsWith('+') == false) CaptureMouse(); }; // a quick drag has left the small pill before its first move is reported
         MouseMove += (_, e) => { if (_press is not { } from) return; if (e.LeftButton != MouseButtonState.Pressed) { _press = null; return; } double by = e.GetPosition(this).X - from.X; if (!_sliding && Math.Abs(by) > 8) _sliding = CaptureMouse(); if (_sliding) { _side.At = _side.To = Math.Clamp(by * 0.35, -18, 18); _side.V = 0; Draw(); } };
         LostMouseCapture += (_, e) => { if (e.OriginalSource != this || !_sliding) return; _sliding = false; _side.To = 0; Wake(); };
         _circle.MouseEnter += (_, _) => { if (_other.Length > 0) _pick = _other; };
-        MouseLeftButtonUp += (_, e) => { var from = _press; _press = null; if (_sliding) { ReleaseMouseCapture(); double by = from is { } p ? e.GetPosition(this).X - p.X : 0; if (Math.Abs(by) >= 40) _app.Status.Media(by < 0 ? 1 : -1); return; } if (!Within<Slider>(e.OriginalSource)) Press(); };
+        MouseLeftButtonUp += (_, e) => { var from = _press; _press = null; bool slid = _sliding; ReleaseMouseCapture(); if (slid) { double by = from is { } p ? e.GetPosition(this).X - p.X : 0; if (Math.Abs(by) >= 40) _app.Status.Media(by < 0 ? 1 : -1); return; } if (!Within<Slider>(e.OriginalSource)) Press(); };
         MouseWheel += (_, e) => { var a = _app.Status.Audio; if (!a.Available) return; a.Level += e.Delta > 0 ? 0.02 : -0.02; if (!_app.Settings.Popups) _state.Level(Osd.Speaker(a), a.Level); };
         MouseUp += (_, e) => { if (e.ChangedButton == MouseButton.Middle && _state.HasMusic) _app.Status.Media(0); };
         MouseRightButtonUp += (_, _) => Menu();
@@ -217,7 +217,9 @@ internal sealed partial class IslandWindow : Window
 
     internal IntPtr Monitor => _mon.Handle;
     /// <summary>In use by the pointer. A top bar that hides by itself waits for it.</summary>
-    internal bool Held => IsVisible && (_over || _pinned);
+    internal bool Held => IsVisible && _over;
+    /// <summary>A message is under the pointer, and may be about to be clicked.</summary>
+    internal bool Reading => Held && _view?.Key == "note";
     internal bool Ready => _allowed && !_closed;
     /// <summary>In the middle of a visible bar, otherwise a little below the edge.</summary>
     private double Top0 => _bar is { Away: false } ? 1 : 6;
@@ -234,9 +236,9 @@ internal sealed partial class IslandWindow : Window
 
     private string Choose()
     {
-        _other = ""; _items = _state.Items(); if (_state.Stays.Count > 0) return "stay"; if (_state.Offered && !_state.Taking && (_state.Hovered || !Quiet)) return "drop"; if (_state.Now is { } now) return now.Value != null ? "level" : "note";
-        if (Quiet && !_state.Taking) return ""; if (_items.Count == 0) { _pinned = false; return ""; }
-        string main = _pick != null && _items.Contains(_pick) ? _pick : _items[0]; if (_open || _pinned) return main + "+";
+        _other = ""; _items = _state.Items(); if (_state.Stays.Count > 0) return "stay"; if (_state.Offered && !_state.Taking && (_state.Hovered || !Quiet)) return "drop"; bool open = _open && _items.Count > 0 && (!Quiet || _state.Taking); if (_state.Now is { } now && !open) return now.Value != null ? "level" : "note"; // an open island tells it in a line of its own, and keeps its shape
+        if (Quiet && !_state.Taking) return ""; if (_items.Count == 0) return "";
+        string main = _pick != null && _items.Contains(_pick) ? _pick : _items[0]; if (_open) { _pick = main; return main + "+"; } // something new mustn't take its place under the pointer
         _other = _items.Find(i => i != main) ?? ""; return main;
     }
 
@@ -274,7 +276,7 @@ internal sealed partial class IslandWindow : Window
             case "stay": _state.DismissStays(); break;
             case "note": var click = _state.Now?.Click; _state.Dismiss(); click?.Invoke(); break;
             case "level": case "drop": break;
-            default: _pinned = !_pinned; _open = _pinned; Decide(); break;
+            default: if (!_open) { _open = true; Decide(); } break; // at once, without the short wait. It closes when the pointer leaves
         }
     }
     private void Menu()
@@ -381,7 +383,7 @@ internal sealed partial class IslandWindow : Window
     }
     private void Clear() { _inside.Children.Clear(); _circle.Children.Clear(); _view = _old = null; _beat = null; Leave(); }
     /// <summary>A window that goes while the pointer is on it isn't told that the pointer left.</summary>
-    private void Leave() { _enter.Stop(); _leave.Stop(); _second.Stop(); bool held = _over || _pinned; _over = _open = _pinned = false; _pick = null; if (held) _bar?.LetGo(); }
+    private void Leave() { _enter.Stop(); _leave.Stop(); _second.Stop(); bool held = _over; _over = _open = false; _pick = null; if (held) _bar?.LetGo(); }
     private void Draw()
     {
         double w = Math.Max(0, _w.At), h = Math.Max(0, _h.At), mid = Wide / 2 + _side.At, r = Math.Min(h / 2, Radius); _shape.Rect = new Rect(mid - w / 2, _top.At, w, h); _shape.RadiusX = _shape.RadiusY = r;

@@ -118,13 +118,18 @@ internal sealed partial class IslandWindow
     }
     private static string Called(string item) => L.T(item switch { "music" => "Music", "watch" => "Stopwatch", "down" => "Downloads", "next" => "Next reminder", "shelf" => "File shelf", _ => "Focus timer" });
 
-    /// <summary>With several things going on, small signs below the open one lead to the others.</summary>
+    /// <summary>With several things going on, small signs below the open one lead to the others. The volume and messages take their place for a moment.</summary>
     private View Switched(View v)
     {
-        var tabs = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 7), Visibility = Visibility.Collapsed }; var fill = v.Fill; string had = ""; v.Root.HorizontalAlignment = HorizontalAlignment.Center; v.Root = new StackPanel { Children = { v.Root, tabs } };
+        var tabs = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 7), Visibility = Visibility.Collapsed }; var fill = v.Fill; string had = ""; v.Root.HorizontalAlignment = HorizontalAlignment.Center; 
+        const double Long = 130; var icon = Ui.Glyph("", 13); var bar = new Border { CornerRadius = new CornerRadius(2.5), HorizontalAlignment = HorizontalAlignment.Left, Background = Brushes.White }; var track = new Border { Width = Long, Height = 5, CornerRadius = new CornerRadius(2.5), Child = bar, Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center }.Themed(Border.BackgroundProperty, "Track");
+        var text = Line(12, 230); text.Margin = new Thickness(10, 0, 0, 1); var news = Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { icon, track, text } }, () => { var click = _state.Now?.Click; if (click == null) return; _state.Dismiss(); click(); }, new Thickness(10, 0, 10, 0), 12); news.Height = 27; news.HorizontalAlignment = HorizontalAlignment.Center; news.Margin = new Thickness(0, 0, 0, 7); news.Visibility = Visibility.Collapsed;
+        v.Root = new StackPanel { Children = { v.Root, new Grid { Children = { tabs, news } } } };
         v.Fill = () =>
         {
-            fill(); string now = _items.Count < 2 ? "" : string.Join(" ", _items); if (now == had) return; had = now; tabs.Children.Clear(); tabs.Visibility = now.Length > 0 ? Visibility.Visible : Visibility.Collapsed; if (now.Length == 0) return;
+            fill(); var n = _state.Now; news.Visibility = n != null ? Visibility.Visible : Visibility.Collapsed; tabs.Opacity = n != null ? 0 : 1; tabs.IsHitTestVisible = n == null; news.IsHitTestVisible = n?.Click != null;
+            if (n != null) { Set(icon, n.Glyph); Set(text, n.Text); track.Visibility = n.Value != null ? Visibility.Visible : Visibility.Collapsed; bar.Width = Long * (n.Value ?? 0); text.MinWidth = n.Value != null ? 34 : 0; text.TextAlignment = n.Value != null ? TextAlignment.Right : TextAlignment.Left; }
+            string now = _items.Count < 2 ? "" : string.Join(" ", _items); if (now == had) return; had = now; tabs.Children.Clear(); tabs.Visibility = now.Length > 0 ? Visibility.Visible : Visibility.Collapsed; if (now.Length == 0) return;
             foreach (var item in _items) { var b = Ui.Button(Mark(item, 12), () => { _pick = item; Decide(); }, new Thickness(9, 5, 9, 5), 12); b.Opacity = v.Key == item + "+" ? 1 : 0.5; b.ToolTip = Called(item); AutomationProperties.SetName(b, Called(item)); tabs.Children.Add(b); }
         };
         return v;

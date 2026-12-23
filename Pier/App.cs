@@ -26,7 +26,7 @@ public sealed class App : Application
     /// <summary>What the island tells. The window that shows it exists only while the island is on.</summary>
     internal IslandState Island { get; private set; } = null!; private IslandWindow? _island;
     internal LapTimer Watch { get; } = new();
-    internal bool IslandHeld => _island?.Held == true; internal bool IslandReady => _island?.Ready == true;
+    internal bool IslandHeld => _island?.Held == true; internal bool IslandReading => _island?.Reading == true; internal bool IslandReady => _island?.Ready == true;
     internal bool IslandOn(IntPtr monitor) => _island?.Monitor == monitor;
     internal void FitIsland() => _island?.Decide();
 

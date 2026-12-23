@@ -394,7 +394,7 @@
  "Hide the island": "隐藏灵动岛",
  "Show or hide the island": "显示或隐藏灵动岛",
  "Music": "音乐",
- "A black pill at the top of the main screen. It shows music and the focus timer, and takes the place of Pier's pop-ups. Point at it to open it, click to keep it open.": "主屏幕顶部的黑色胶囊。它显示音乐和专注计时器，并取代 Pier 的弹出提示。指向它可展开，单击可保持展开。",
+ "A black pill at the top of the main screen. It shows music and the focus timer, and takes the place of Pier's pop-ups. Point at it or click it to open it; it closes when the pointer leaves.": "主屏幕顶部的黑色胶囊。它显示音乐和专注计时器，并取代 Pier 的弹出提示。指向或点击即可展开；指针离开后会自动收起。",
  "Battery low": "电量低",
  "Play or pause": "播放或暂停",
  "Previous song": "上一首",
