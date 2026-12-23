@@ -194,6 +194,7 @@ public sealed partial class TopBarWindow : Window
         _speed.LineHeight = 10.5; _speed.LineStackingStrategy = LineStackingStrategy.BlockLineHeight; _speed.TextAlignment = TextAlignment.Right; _speed.MinWidth = 48; _speed.Margin = new Thickness(6, 0, 6, 0); _speed.FontWeight = FontWeights.SemiBold;
         right.Children.Add(_speed); right.Children.Add(_meterBox = Named(Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { _cpu, _mem } }, UsagePopup, new Thickness(2, 2, 2, 2)), L.T("CPU and memory use")));
         _focusText.Margin = new Thickness(5, 0, 0, 0); _focusText.FontWeight = FontWeights.SemiBold; right.Children.Add(_focusBox = Named(Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { Ui.Glyph("\uE916", 13), _focusText } }, FocusPopup), L.T("Focus timer")));
+        _timeText.Margin = new Thickness(5, 0, 0, 0); right.Children.Add(_timeBox = Named(Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { Ui.Glyph(Wellbeing.Glyph, 13), _timeText } }, TimePopup), L.T("Screen time")));
         _eject = Ui.Button(Ui.Glyph("\uF847", 13), () => EjectMenu(_eject!)); right.Children.Add(_eject);
         right.Children.Add(_keyBox = Ui.Button(_keys, () => LayoutMenu(_keyBox!)));
         _use = Ui.Glyph("", 13); _use.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x9A, 0x3C)); right.Children.Add(_useBox = Ui.Button(_use, () => Shell.Open("ms-settings:privacy")));
@@ -210,7 +211,7 @@ public sealed partial class TopBarWindow : Window
         _hwnd = Ui.Handle(this); Native.MakeOverlay(_hwnd); _bar = new AppBar(_hwnd, _mon.Device); if (AllowsTransparency) _glass = Glass.TryCreate(_hwnd); if (AllowsTransparency && _app.Settings.TopBarTint) _tint = new BarTint(_hwnd);
         HwndSource.FromHwnd(_hwnd)!.AddHook(Hook);
         _hide.Tick += (_, _) => { _hide.Stop(); Place(); };
-        _app.Status.Changed += Refresh; _app.Focus.Changed += ShowFocus; ShowFocus(); Refresh(); OnActive(); Place(); Shelf.Accept(this, _app);
+        _app.Status.Changed += Refresh; _app.Focus.Changed += ShowFocus; _app.Well.Changed += ShowTime; ShowTime(); ShowFocus(); Refresh(); OnActive(); Place(); Shelf.Accept(this, _app);
     }
 
     private IntPtr Hook(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled)
@@ -430,7 +431,7 @@ public sealed partial class TopBarWindow : Window
         if (MessageBox.Show(q + " Unsaved work may be lost.", "Pier", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) == MessageBoxResult.OK)
             Shell.Open(System.IO.Path.Combine(Environment.SystemDirectory, "shutdown.exe"), args);
     }
-    protected override void OnClosed(EventArgs e) { _app.Status.Changed -= Refresh; _app.Focus.Changed -= ShowFocus; _tint?.Dispose(); _glass?.Dispose(); _bar.Release(); _hide.Stop(); base.OnClosed(e); }
+    protected override void OnClosed(EventArgs e) { _app.Status.Changed -= Refresh; _app.Focus.Changed -= ShowFocus; _app.Well.Changed -= ShowTime; _tint?.Dispose(); _glass?.Dispose(); _bar.Release(); _hide.Stop(); base.OnClosed(e); }
 }
 
 /// <summary>

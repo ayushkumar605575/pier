@@ -25,7 +25,7 @@ public sealed class App : Application
     private static string? _snapshot, _bench;
     /// <summary>What the island tells. The window that shows it exists only while the island is on.</summary>
     internal IslandState Island { get; private set; } = null!; private IslandWindow? _island;
-    internal LapTimer Watch { get; } = new();
+    internal LapTimer Watch { get; } = new(); internal Wellbeing Well { get; private set; } = null!;
     internal bool IslandHeld => _island?.Held == true; internal bool IslandReading => _island?.Reading == true; internal bool IslandReady => _island?.Ready == true;
     internal bool IslandOn(IntPtr monitor) => _island?.Monitor == monitor;
     internal void FitIsland() => _island?.Decide();
@@ -40,7 +40,7 @@ public sealed class App : Application
             if (args[i] == "--render") RenderOptions.ProcessRenderMode = args[i + 1] == "gpu" ? RenderMode.Default : RenderMode.SoftwareOnly;
             if (args[i] == "--snapshot") _snapshot = Path.GetFullPath(args[i + 1]); // renders our own windows to PNG and exits
         }
-        if (args.Contains("--restore")) { var s = Settings.Load(); Taskbar.Restore(s); Genie.TakeOver(s, false); Snapper.TakeOver(s, false); return 0; }
+        if (args.Contains("--restore")) { var s = Settings.Load(); Taskbar.Restore(s); Genie.TakeOver(s, false); Snapper.TakeOver(s, false); Evening.TakeOver(s, false, false); return 0; }
         if (args.Contains("--quit")) { var open = Native.FindWindowW(null, "Pier Listener"); if (open != IntPtr.Zero) Native.PostMessageW(open, Native.RegisterWindowMessageW("PierQuit"), IntPtr.Zero, IntPtr.Zero); return 0; } // used by the installer // brings the taskbar back after a forced kill
         using var one = new Mutex(true, @"Local\Pier.Dock", out bool first);
         if (!first) return 0;
@@ -60,7 +60,7 @@ public sealed class App : Application
         L.Load(Settings.Language); Theme.Apply(Settings);
         await Catalog.RefreshAsync();
         Tracker = new WindowTracker(); Tracker.Rescan();
-        Status = new Status(Settings); Focus = new FocusTimer(this); Island = new IslandState(this); Island.Changed += () => _bars.ForEach(b => b.IslandChanged()); Preview = new PreviewWindow(this); Preview.Dismissed += () => _docks.ForEach(d => d.Evaluate()); // a hidden dock waits for its preview to close
+        Status = new Status(Settings); Focus = new FocusTimer(this); Well = new Wellbeing(this); if (Settings.Appearance == "system" && Theme.Dark != Theme.SystemIsDark()) Theme.Apply(Settings); /* bedtime mode just changed it */ Island = new IslandState(this); Island.Changed += () => _bars.ForEach(b => b.IslandChanged()); Preview = new PreviewWindow(this); Preview.Dismissed += () => _docks.ForEach(d => d.Evaluate()); // a hidden dock waits for its preview to close
         uint restarted = Native.RegisterWindowMessageW("TaskbarCreated"), shell = Native.RegisterWindowMessageW("SHELLHOOK"), quit = Native.RegisterWindowMessageW("PierQuit"); // Explorer restarted; an app is flashing
         _listener = new HwndSource(new HwndSourceParameters("Pier Listener") { Width = 0, Height = 0, WindowStyle = 0, ExtendedWindowStyle = (int)Native.WS_EX_TOOLWINDOW });
         _listener.AddHook((IntPtr h, int m, IntPtr w, IntPtr l, ref bool _) =>
@@ -195,7 +195,7 @@ public sealed class App : Application
     public void ToggleDock() => _docks.ForEach(d => d.ToggleByUser());
     public void RebuildDocks() => _docks.ForEach(d => d.Rebuild());
     public void ResetDocks() => _docks.ForEach(d => d.Reset());
-    public void Replace(Settings s, string? profile = null) { bool open = profile != null && _settingsWindow != null; if (open) _settingsWindow!.Close(); s.Profile = profile ?? Settings.Profile; s.SavedDocking = Settings.SavedDocking; s.SavedTaskbarState = Settings.SavedTaskbarState; s.SavedMinAnimate = Settings.SavedMinAnimate; s.SavedWallpaper = Settings.SavedWallpaper; Settings = s; ApplySettings(); if (open) { ShowSettings(); _settingsWindow!.Open("Profiles"); } }
+    public void Replace(Settings s, string? profile = null) { bool open = profile != null && _settingsWindow != null; if (open) _settingsWindow!.Close(); s.Profile = profile ?? Settings.Profile; s.SavedDocking = Settings.SavedDocking; s.SavedTaskbarState = Settings.SavedTaskbarState; s.SavedMinAnimate = Settings.SavedMinAnimate; s.SavedWallpaper = Settings.SavedWallpaper; s.SavedLight = Settings.SavedLight; Settings = s; ApplySettings(); if (open) { ShowSettings(); _settingsWindow!.Open("Profiles"); } }
     private bool _raising;
     /// <summary>Puts the rounded and the hot corners back on top. A window that was clicked or placed since then would cover them.</summary>
     private void CornersOnTop()
@@ -272,7 +272,7 @@ public sealed class App : Application
     /// <summary>On a crash: put the taskbar back first, then leave a local note. Nothing is sent anywhere.</summary>
     private void Fail(Exception? x)
     {
-        try { Taskbar.Restore(Settings); Genie.TakeOver(Settings, false); Snapper.TakeOver(Settings, false); Directory.CreateDirectory(Settings.Dir); File.WriteAllText(Path.Combine(Settings.Dir, "crash.txt"), $"{DateTime.Now}\n{x}"); }
+        try { Taskbar.Restore(Settings); Genie.TakeOver(Settings, false); Snapper.TakeOver(Settings, false); Evening.TakeOver(Settings, false, false); Directory.CreateDirectory(Settings.Dir); File.WriteAllText(Path.Combine(Settings.Dir, "crash.txt"), $"{DateTime.Now}\n{x}"); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
@@ -280,7 +280,7 @@ public sealed class App : Application
     {
         SystemEvents.DisplaySettingsChanged -= OnDisplay; SystemEvents.UserPreferenceChanged -= OnPreference;
         _bluetooth?.Dispose(); _stages.ForEach(s => s.BringBack()); CloseAll(); _press?.Dispose(); Snap?.Dispose(); Genie.TakeOver(Settings, false); Snapper.TakeOver(Settings, false);
-        Island?.Dispose(); Focus?.Dispose(); Preview?.Close(); Tracker?.Dispose(); Status?.Dispose(); _listener?.Dispose();
+        Well?.Dispose(); Island?.Dispose(); Focus?.Dispose(); Preview?.Close(); Tracker?.Dispose(); Status?.Dispose(); _listener?.Dispose();
         Taskbar.Restore(Settings); base.OnExit(e);
     }
 
@@ -321,10 +321,11 @@ public sealed class App : Application
         {
             var c = (FrameworkElement)w.Content; w.UpdateLayout(); var dpi = VisualTreeHelper.GetDpi(w);
             var v = new DrawingVisual(); var r = new Rect(0, 0, w.ActualWidth, w.ActualHeight);
-            using (var dc = v.RenderOpen()) { dc.DrawRectangle(w is DockWindow or IslandWindow ? Brushes.SteelBlue : w.Background, null, r); dc.DrawRectangle(new VisualBrush(c) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top, Viewbox = new Rect(-c.Margin.Left, -c.Margin.Top, r.Width, r.Height), ViewboxUnits = BrushMappingMode.Absolute }, null, r); }
+            using (var dc = v.RenderOpen()) { dc.DrawRectangle(w is DockWindow or IslandWindow or WellCard ? Brushes.SteelBlue : w.Background, null, r); dc.DrawRectangle(new VisualBrush(c) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top, Viewbox = new Rect(-c.Margin.Left, -c.Margin.Top, r.Width, r.Height), ViewboxUnits = BrushMappingMode.Absolute }, null, r); }
             var b = new RenderTargetBitmap((int)(r.Width * dpi.DpiScaleX), (int)(r.Height * dpi.DpiScaleY), 96 * dpi.DpiScaleX, 96 * dpi.DpiScaleY, PixelFormats.Pbgra32); b.Render(v);
             var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(b)); using var f = File.Create(Path.Combine(dir, name + ".png")); enc.Save(f);
         }
+        Well.Demo(); await System.Threading.Tasks.Task.Delay(100); foreach (var (name, card) in Well.DemoCards()) { await System.Threading.Tasks.Task.Delay(50); Save(card, "card-" + name); }
         Save(_docks[0], "dock"); _docks[0].Pose(0.4); Save(_docks[0], "dock-hover");
         if (_bars.Count > 0) Save(_bars[0], "bar");
         if (_island is { } island)
@@ -332,7 +333,7 @@ public sealed class App : Application
             Settings.FocusDim = false; Island.Demo(); void Take(string name, bool open = false) { island.Pose(open, true); Save(island, "island-" + name); }
             Take("music"); Take("player", true); Focus.Start(25); Take("two"); Take("timer", true); Osd.Level("\uE994", 0.6); Take("volume"); Osd.Message("\uE702", L.T("{0} connected", "Headphones"), null); Take("message"); Osd.Stay("\uEA8F", "14:00  Call the dentist about the appointment next week, and ask whether the earlier one is still free"); Take("reminder"); Island.DismissStays(); Focus.Stop();
             Island.DemoMore(true); Watch.Toggle(); await System.Threading.Tasks.Task.Delay(1300); Watch.Lap(); await System.Threading.Tasks.Task.Delay(700); Watch.Lap(); foreach (var item in new[] { "watch", "down", "next", "shelf" }) { island.Choose(item); await System.Threading.Tasks.Task.Delay(50); Take(item); island.Pose(true, true); await System.Threading.Tasks.Task.Delay(500); Take(item + "-open", true); }
-            Island.Offer(true); Take("drop"); Island.Offer(false); Watch.Stop(); Island.DemoMore(false); island.Choose(null);
+            Island.Offer(true); Take("drop"); Island.Offer(false); Watch.Stop(); Island.DemoMore(false); Well.Rules.FocusTimes = new Schedule { On = true, From = "00:00", To = "23:59" }; Island.Refresh(); island.Choose("calm"); Take("calm"); island.Pose(true, true); Take("calm-open", true); Well.Rules.FocusTimes.On = false; island.Choose(null);
         }
         ShowSettings(); await System.Threading.Tasks.Task.Delay(300); for (int i = 0; i < _settingsWindow!.PageCount; i++) { _settingsWindow.Open(i); await System.Threading.Tasks.Task.Delay(80); Save(_settingsWindow, "settings" + i); } _settingsWindow.Close();
         ToggleLaunchpad(Native.Monitors().First(m => m.Primary)); var lp = _launchpad; await System.Threading.Tasks.Task.Delay(900); if (lp != null) Save(lp, "launchpad");

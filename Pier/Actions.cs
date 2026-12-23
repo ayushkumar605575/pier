@@ -14,7 +14,7 @@ public static class Actions
     public static readonly Dictionary<string, string> Names = new()
     {
         ["launchpad"] = "Launchpad", ["tasks"] = "Show all windows", ["desktop"] = "Show desktop", ["start"] = "Start menu", ["lock"] = "Lock screen",
-        ["screenoff"] = "Turn screen off", ["taskbar"] = "Show or hide taskbar", ["dock"] = "Show or hide dock", ["bar"] = "Show or hide top bar", ["island"] = "Show or hide the island", ["stage"] = "Stage Manager", ["stagenext"] = "Next app in Stage Manager", ["stageswitch"] = "Switch apps in Stage Manager", ["minimize"] = "Minimize the active window", ["focus"] = "Start or stop the focus timer", ["stopwatch"] = "Start or pause the stopwatch", ["calendar"] = "Calendar", ["clock"] = "Clock", ["icons"] = "Show or hide desktop icons",
+        ["screenoff"] = "Turn screen off", ["taskbar"] = "Show or hide taskbar", ["dock"] = "Show or hide dock", ["bar"] = "Show or hide top bar", ["island"] = "Show or hide the island", ["stage"] = "Stage Manager", ["stagenext"] = "Next app in Stage Manager", ["stageswitch"] = "Switch apps in Stage Manager", ["minimize"] = "Minimize the active window", ["focus"] = "Start or stop the focus timer", ["stopwatch"] = "Start or pause the stopwatch", ["break"] = "Take a break", ["bedtime"] = "Turn bedtime mode on or off", ["calendar"] = "Calendar", ["clock"] = "Clock", ["icons"] = "Show or hide desktop icons",
         ["volup"] = "Volume up", ["voldown"] = "Volume down", ["mute"] = "Mute", ["micmute"] = "Mute microphone", ["brightup"] = "Brightness up", ["brightdown"] = "Brightness down", ["profile"] = "Next profile"
     };
     static Actions()
@@ -54,6 +54,8 @@ public static class Actions
             case "minimize": app.MinimizeActive(); break;
             case "focus": app.Focus.Toggle(); break;
             case "stopwatch": if (app.Settings.Island) app.Watch.Toggle(); else Osd.Message("\uE916", L.T("Turn on the island to use the stopwatch"), app.ShowSettings); break;
+            case "break": app.Well.Break(true); break;
+            case "bedtime": app.Well.ToggleBed(); break;
             case "stagenext": app.StageNext(); break;
             case "calendar": Shell.Open("outlookcal:"); break;
         }
@@ -95,8 +97,12 @@ public static class Actions
     public static void ToggleDark()
     {
         using var k = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");
-        int light = k.GetValue("AppsUseLightTheme") is int v && v == 0 ? 1 : 0;
-        k.SetValue("AppsUseLightTheme", light); k.SetValue("SystemUsesLightTheme", light);
+        int light = k.GetValue("AppsUseLightTheme") is int v && v == 0 ? 1 : 0; Light(light, light);
+    }
+    /// <summary>Sets Windows' own theme: 1 light, 0 dark, for apps and for Windows itself.</summary>
+    internal static void Light(int apps, int system)
+    {
+        using (var k = Registry.CurrentUser.CreateSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize")) { k.SetValue("AppsUseLightTheme", apps); k.SetValue("SystemUsesLightTheme", system); }
         Native.SendMessageTimeoutW(new IntPtr(0xFFFF), 0x1A, IntPtr.Zero, "ImmersiveColorSet", 2, 200, out _);
     }
 

@@ -6,7 +6,7 @@ Pier is a macOS-style dock, top bar, Launchpad and Stage Manager for Windows 10/
 
 ## Commands
 
-The SDK may be installed per user and missing from PATH; if `dotnet` isn't found, use `%LOCALAPPDATA%\Microsoft\dotnet\dotnet.exe`. There is no solution file, so name the project:
+The SDK may be installed per user, while the `dotnet` on PATH has only runtimes (`dotnet --list-sdks` prints nothing). Then use `%LOCALAPPDATA%\Microsoft\dotnet\dotnet.exe`, as `make-setup.ps1` does. There is no solution file, so name the project:
 
     dotnet build Pier                                  # also runs the privacy check
     dotnet publish Pier -c Release -r win-x64 --no-self-contained -o ..\Pier-app
@@ -17,12 +17,12 @@ The SDK may be installed per user and missing from PATH; if `dotnet` isn't found
 There is no test project or linter. To check a change, use the built `Pier.exe` with:
 
 - `--data DIR`: separate settings folder, so the user's own `%LOCALAPPDATA%\Pier` isn't touched
-- `--snapshot DIR`: renders Pier's own windows (dock, bar, every Settings page, Launchpad) to PNG, then exits
-- `--bench FILE`: writes startup time, memory and animation cost, then exits
+- `--snapshot DIR`: renders Pier's own windows (dock, bar, every Settings page, Launchpad) to PNG, then exits. What appears follows the settings, so put a partial `settings.json` in the `--data` folder first, e.g. `{"Island": true, "Appearance": "dark", "Language": "de"}`; the island is off by default and then not rendered
+- `--bench FILE`: writes startup time, memory, animation cost and idle CPU (also the island's, if on), then exits. Use it to check the idle rule; leave the PC alone meanwhile
 - `--render gpu|software`
 - `--quit`: closes the running Pier properly; `--restore`: puts back Windows settings after a forced kill
 
-Only one instance can run (a mutex, regardless of `--data`): if Pier is already open, a second one exits at once with code 0 and no output. `--data` separates only Pier's files; a test run still changes real Windows state such as the taskbar. Close Pier with `--quit`, not by killing it.
+Only one instance can run (a mutex, regardless of `--data`): if Pier is already open, a second one exits at once with code 0 and no output. `--data` separates only Pier's files; a test run still changes real Windows state such as the taskbar. Close Pier with `--quit`, not by killing it. `--quit` closes whichever copy is running, which may be the one the user works with.
 
 ## Privacy check
 
@@ -35,23 +35,25 @@ Only one instance can run (a mutex, regardless of `--data`): if Pier is already 
 **Services raise events, windows react:**
 - `WindowTracker` (`Windows.cs`) follows other apps' windows through out-of-context WinEvent hooks and merges bursts into one rescan. A `Win` is a handle plus its `AppEntry`.
 - `Status` (`TopBarWindow.cs`) supplies the clock's `Minute` event, volume, disks and other system state.
-- `Catalog` and `Icons` (`Apps.cs`) list Start menu apps, match windows to apps and load icons. App IDs are the keys used throughout settings; `sys:*` and `sep:*` are entries Pier draws itself.
+- `Catalog` and `Icons` (`Apps.cs`) list Start menu apps, match windows to apps and load icons. App IDs are the keys used throughout settings; `sys:*` (an action from `Actions.cs`), `cmd:*` (a user's command or link, in `Settings.Commands`) and `sep:*` (a separator) are entries Pier draws itself.
 - A hidden "Pier Listener" window in `App.cs` receives hot keys, shell-hook, device and power messages.
 
-**Settings flow.** `Settings` is one JSON-serialized class. UI code changes a property and calls `App.ApplySettings()`, which after a 200 ms debounce saves, reapplies theme and language, and calls `Build()`. A new setting needs a property with a default, handling in `Settings.Clean()` (clamp numbers, replace null strings and collections), and a control in `SettingsWindow.cs`. Profiles are whole `Settings` files; values shared by all profiles are copied across in `Profiles.Switch`, and the `Saved*` values in `App.Replace`.
+**Settings flow.** `Settings` is one JSON-serialized class. UI code changes a property and calls `App.ApplySettings()`, which after a 200 ms debounce saves, reapplies theme and language, and calls `Build()`. For changes to dock contents only, `SetPins` and `RebuildDocks` avoid that full rebuild. A new setting needs a property with a default, handling in `Settings.Clean()` (clamp numbers, replace null strings and collections), and a control in `SettingsWindow.cs`. Profiles are whole `Settings` files; values shared by all profiles are copied across in `Profiles.Switch`, and the `Saved*` values in `App.Replace`.
 
-**Borrowed Windows settings.** When Pier hides the taskbar or changes the minimize animation, window snapping or wallpaper, the user's original value is kept in a `Saved*` setting, written before the change so a crash can be undone. Taskbar, animation and snapping are put back on exit, on a crash (`App.Fail`) and by `--restore`; anything new of this kind must be covered in all three.
+**Borrowed Windows settings.** When Pier hides the taskbar or changes the minimize animation, window snapping, Windows theme or wallpaper, the user's original value is kept in a `Saved*` setting, written before the change so a crash can be undone. Taskbar, animation, snapping and the bedtime theme (`Evening`) are put back on exit, on a crash (`App.Fail`) and by `--restore`; anything new of this kind must be covered in all three.
 
-**Actions.** `Actions.Names` and `Actions.Run` define everything that hot corners, shortcut keys and built-in dock icons can do; add new commands there.
+**Actions.** `Actions.Names` and `Actions.Run` define everything that hot corners, shortcut keys and built-in dock icons can do; add new commands to both. Settings offers a shortcut key for each one in `Names` (except calendar and clock); hot corners, and mostly Launchpad search, offer only those in `CornerActions`.
 
 **Island.** `IslandState` (`Island.cs`) lives as long as `App`; `IslandWindow` is recreated by `Build()`. `Osd.Level`, `Message` and `Stay` offer each pop-up to the island first and fall back to their own window, so callers always use `Osd`. The island window keeps one width and animates a clip shape inside it; its height is set only before and after a movement. `IslandState.Items()` lists what is going on, most pressing first; each item has a small view and an open one (key plus `+`) made in `IslandWindow.Make`. The shelf is in `Shelf.cs` (locations only, `shelf.json`); downloads, stopwatch and world clocks are in `Activities.cs`. `Search.Typed` reads whole commands typed in Launchpad.
+
+**Wellbeing.** `Wellbeing` (`Wellbeing.cs`) lives as long as `App` and does screen time, limits, focus, breaks and bedtime. `WellbeingData.cs` holds the rules and arithmetic, with no Windows or UI calls and the time passed in, so it can be tested on its own. `Look()` runs on foreground changes and once a minute; `Guard` decides whether to hold an app back and otherwise arms one timer for the exact moment a limit ends. Its rules are in `wellbeing.json` and `usage\DATE.json`, not in `Settings`: controls for them pass `W.Edited` as the last argument of `Check`/`Slide`/`Pick`, which avoids a `Build()`. `Wellbeing.Demo()` supplies made-up data for `--snapshot`.
 
 **Live window pictures** (previews, Stage Manager, minimized windows in the dock, the minimize animation) are DWM thumbnails drawn by Windows. Pier never reads other windows' pixels.
 
 ## Conventions
 
 - **Idle cost:** use system events rather than polling. Repeating timers run only while something needs them, such as an open pop-up. Animations use `Pacer`, which is started when movement begins and stopped when it settles. Dock icons move with render transforms, not layout.
-- **Text:** English is the translation key. Pass interface text through `L.T(...)`; `Ui.Label` and `Ui.Item` already do. Add new strings to all six files in `Pier/lang`.
+- **Text:** English is the translation key. Pass interface text through `L.T(...)`; `Ui.Label` and `Ui.Item` already do. Add new strings to all six files in `Pier/lang`; nothing checks this, and a missing one silently shows in English.
 - **UI** is built in C#; `Controls.xaml` holds only shared styles. Use `.Themed(property, "Key")` with the colour keys in `Theme.cs` so themes and dark mode work.
 - **Coordinates:** Win32 calls use physical pixels, WPF uses units scaled by `MonitorInfo.Scale`. The dock computes positions as "along" and "depth" and converts them with `Map`, so one layout serves all three edges.
 - `Setup/Setup.cs` is compiled by the .NET Framework compiler included in Windows, so it must stay C# 5 (no `$""`, `?.` or expression-bodied members).
