@@ -141,7 +141,7 @@ internal static class Search
 internal sealed class FileNames
 {
     public static readonly string Recent = Environment.GetFolderPath(Environment.SpecialFolder.Recent);
-    private const int Most = 40000; private readonly List<string> _recent = new(), _all = new(); internal int Count => _all.Count;
+    private const int Most = 40000; private readonly List<string> _recent = new(); private readonly List<(string Folder, string Name)> _all = new(); internal int Count => _all.Count; // files in one folder share its text
 
     public static FileNames Read(CancellationToken stop)
     {
@@ -151,7 +151,7 @@ internal sealed class FileNames
         foreach (var root in new[] { Environment.GetFolderPath(Environment.SpecialFolder.DesktopDirectory), Environment.GetFolderPath(Environment.SpecialFolder.MyDocuments), System.IO.Path.Combine(home, "Downloads"), Environment.GetFolderPath(Environment.SpecialFolder.MyPictures), Environment.GetFolderPath(Environment.SpecialFolder.MyMusic), Environment.GetFolderPath(Environment.SpecialFolder.MyVideos) }.Distinct().Where(Directory.Exists))
             try
             {
-                foreach (var p in new FileSystemEnumerable<string>(root, (ref FileSystemEntry e) => e.ToFullPath(), options) { ShouldRecursePredicate = (ref FileSystemEntry e) => !e.FileName.StartsWith(".") && !e.FileName.SequenceEqual("node_modules") && !e.FileName.SequenceEqual("__pycache__") })
+                string folder = ""; foreach (var p in new FileSystemEnumerable<(string, string)>(root, (ref FileSystemEntry e) => { if (!e.Directory.SequenceEqual(folder)) folder = e.Directory.ToString(); return (folder, e.FileName.ToString()); }, options) { ShouldRecursePredicate = (ref FileSystemEntry e) => !e.FileName.StartsWith(".") && !e.FileName.SequenceEqual("node_modules") && !e.FileName.SequenceEqual("__pycache__") })
                 { if (stop.IsCancellationRequested || f._all.Count >= Most) return f; f._all.Add(p); }
             }
             catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
@@ -161,9 +161,9 @@ internal sealed class FileNames
     public List<string> Find(string q, int max)
     {
         var parts = q.Split(' ', StringSplitOptions.RemoveEmptyEntries); if (parts.Length == 0) return new();
-        bool Fits(string path) { var n = System.IO.Path.GetFileName(path.AsSpan()); foreach (var p in parts) if (!n.Contains(p, StringComparison.CurrentCultureIgnoreCase)) return false; return true; }
-        var recent = _recent.Where(Fits).Take(3).ToList(); var names = recent.Select(r => System.IO.Path.GetFileName(r)[..^4]).ToHashSet(StringComparer.OrdinalIgnoreCase);
-        return recent.Concat(_all.Where(p => Fits(p) && !names.Contains(System.IO.Path.GetFileName(p))).OrderByDescending(p => System.IO.Path.GetFileName(p).StartsWith(parts[0], StringComparison.CurrentCultureIgnoreCase)).ThenBy(p => p.Length)).Take(max).ToList();
+        bool Fits(ReadOnlySpan<char> n) { foreach (var p in parts) if (!n.Contains(p, StringComparison.CurrentCultureIgnoreCase)) return false; return true; }
+        var recent = _recent.Where(r => Fits(System.IO.Path.GetFileName(r.AsSpan()))).Take(3).ToList(); var names = recent.Select(r => System.IO.Path.GetFileName(r)[..^4]).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return recent.Concat(_all.Where(p => Fits(p.Name) && !names.Contains(p.Name)).OrderByDescending(p => p.Name.StartsWith(parts[0], StringComparison.CurrentCultureIgnoreCase)).ThenBy(p => p.Folder.Length + p.Name.Length).Take(max).Select(p => System.IO.Path.Join(p.Folder, p.Name))).Take(max).ToList();
     }
 }
 

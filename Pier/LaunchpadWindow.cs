@@ -19,7 +19,7 @@ public sealed class LaunchpadWindow : Window
     private readonly App _app; private readonly Native.MonitorInfo _mon;
     private readonly StackPanel _list = new() { Width = 660 }; private readonly ScrollViewer _results; private List<Found> _found = new(); private readonly List<Border> _rows = new();
     private FileNames? _files; private readonly System.Threading.CancellationTokenSource _stop = new(); private bool _reading;
-    private readonly System.Windows.Threading.DispatcherTimer _pause = new() { Interval = TimeSpan.FromMilliseconds(250) }; private List<string>? _inside; private bool _asking, _noIndex;
+    private readonly System.Windows.Threading.DispatcherTimer _pause = new() { Interval = TimeSpan.FromMilliseconds(200) }; private List<string>? _inside; private bool _asking, _noIndex, _wanted;
     private readonly TextBox _search; private readonly UniformGrid _grid = new();
     private readonly StackPanel _dots = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
     private readonly Grid _root = new(); private readonly Image _ghost = new() { IsHitTestVisible = false, Opacity = 0.8, Visibility = Visibility.Collapsed };
@@ -34,13 +34,13 @@ public sealed class LaunchpadWindow : Window
         _grid.RenderTransform = _slide; _grid.Columns = Cols; _grid.Rows = Rows; _ghost.Width = _ghost.Height = IconDip;
         Title = "Launchpad"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; Topmost = true; UseLayoutRounding = true; Background = new SolidColorBrush(Color.FromRgb(0x20, 0x24, 0x2C));
         if (Wallpaper() is { } wall) _root.Children.Add(new Image { Source = wall, Stretch = Stretch.UniformToFill });
-        _root.Children.Add(new Rectangle { Fill = new SolidColorBrush(Color.FromArgb(0x78, 0x10, 0x12, 0x18)) });
+        else _root.Children.Add(new Rectangle { Fill = new SolidColorBrush(Tint) });
         _search = new TextBox { Width = 420, FontSize = 16, Padding = new Thickness(8, 5, 8, 5), Foreground = Brushes.White, CaretBrush = Brushes.White, Background = new SolidColorBrush(Color.FromArgb(0x38, 255, 255, 255)), BorderThickness = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 44, 0, 16) };
         System.Windows.Automation.AutomationProperties.SetName(_search, "Search apps");
-        _pause.Tick += (_, _) => { _pause.Stop(); ReadInside(); };
-        _search.TextChanged += (_, _) => { _page = _selected = 0; _inside = null; _pause.Stop(); _asking = app.Settings.SearchInside && !_noIndex && Inside.Question(_search.Text, 1) != null; if (_asking) _pause.Start(); Filter(); };
+        _pause.Tick += (_, _) => { _pause.Stop(); if (_wanted) ReadFiles(); if (_asking) ReadInside(); };
+        _search.TextChanged += (_, _) => { _page = _selected = 0; _inside = null; _pause.Stop(); _asking = app.Settings.SearchInside && !_noIndex && Inside.Question(_search.Text, 1) != null; _wanted = app.Settings.SearchFiles && _files == null && _search.Text.Trim().Length > 1; if (_asking || _wanted) _pause.Start(); Filter(); };
         PreviewMouseMove += (_, e) => { var p = e.GetPosition(this); _moved = _pointer is { } was && was != p; _pointer = p; }; // rows that appear under a resting pointer are reported as a move too, and mustn't take the selection
-        var hint = new TextBlock { Text = L.T("Search"), FontSize = 15, Foreground = Brushes.White, Opacity = 0.65, IsHitTestVisible = false, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 28, 0, 0) };
+        var hint = new TextBlock { Text = L.T("Search"), FontSize = 15, Foreground = White(0.65), IsHitTestVisible = false, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 28, 0, 0) };
         _search.TextChanged += (_, _) => hint.Visibility = _search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         var panel = new DockPanel { Margin = new Thickness(60, 0, 60, 40) }; var head = new Grid { Children = { _search, hint } };
         DockPanel.SetDock(head, Dock.Top); DockPanel.SetDock(_dots, Dock.Bottom);
@@ -56,20 +56,34 @@ public sealed class LaunchpadWindow : Window
         Filter();
     }
 
-    /// <summary>A tiny decode of the wallpaper, stretched: looks blurred and costs a few KB.</summary>
+    /// <summary>A half-transparent colour costs nothing, while Opacity makes Windows draw on an extra surface first.</summary>
+    private static Brush White(double strength) => new SolidColorBrush(Color.FromArgb((byte)(strength * 255), 255, 255, 255));
+    private static readonly Color Tint = Color.FromArgb(0x78, 0x10, 0x12, 0x18); private static ImageSource? _wall; private static string _wallOf = "";
+    /// <summary>A tiny decode of the wallpaper, darkened and stretched: looks blurred and costs a few KB. It is kept, because Windows has to read the whole picture for it.</summary>
     private static ImageSource? Wallpaper()
     {
         try
         {
             using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop");
             if (k?.GetValue("WallPaper") is not string f || !File.Exists(f)) return null;
-            var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelWidth = 40; b.UriSource = new Uri(f); b.EndInit(); b.Freeze();
-            return b;
+            string of = f + "|" + File.GetLastWriteTimeUtc(f).Ticks; if (of == _wallOf) return _wall;
+            var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.CreateOptions = BitmapCreateOptions.IgnoreImageCache; b.DecodePixelWidth = 40; b.UriSource = new Uri(f); b.EndInit();
+            var plain = new FormatConvertedBitmap(b, PixelFormats.Bgr32, null, 0); int w = plain.PixelWidth, h = plain.PixelHeight; var bits = new byte[w * h * 4]; plain.CopyPixels(bits, w * 4, 0);
+            for (int i = 0; i < bits.Length; i += 4) { bits[i] = Mix(bits[i], Tint.B); bits[i + 1] = Mix(bits[i + 1], Tint.G); bits[i + 2] = Mix(bits[i + 2], Tint.R); }
+            static byte Mix(byte under, byte over) => (byte)((under * (255 - Tint.A) + over * Tint.A) / 255);
+            _wall = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgr32, null, bits, w * 4); _wall.Freeze(); _wallOf = of; return _wall;
         }
         catch (Exception e) when (e is IOException or NotSupportedException or UnauthorizedAccessException or ArgumentException or UriFormatException or System.Runtime.InteropServices.COMException) { return null; }
     }
 
-    public void Finish() { if (_closing) return; _closing = true; _app.Settings.Save(); Close(); }
+    public void Finish()
+    {
+        if (_closing) return; _closing = true; if (_overlay != null) _app.Settings.Save(); // a folder may just have been renamed
+        // The full-screen drawing surface (20 MB and more) is given back only when the window is drawn at another size. Otherwise it stays for a while, and the next opening adds another.
+        Content = null; Native.SetWindowPos(Ui.Handle(this), IntPtr.Zero, 0, 0, 1, 1, 0x16);
+        try { Dispatcher.Invoke(() => { }, System.Windows.Threading.DispatcherPriority.Loaded); } catch (InvalidOperationException) { } // not possible at this moment; it only costs memory
+        Close();
+    }
 
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e) { _closing = true; _pause.Stop(); _stop.Cancel(); DropLater(); base.OnClosing(e); } // losing focus while closing must not close twice
 
@@ -79,7 +93,7 @@ public sealed class LaunchpadWindow : Window
     {
         string q = _search.Text.Trim(); var folders = _app.Settings.Folders;
         bool searching = q.Length > 0; _results.Visibility = searching ? Visibility.Visible : Visibility.Collapsed; _grid.Visibility = _dots.Visibility = searching ? Visibility.Collapsed : Visibility.Visible;
-        if (searching) { ReadFiles(); Results(q); return; }
+        if (searching) { Results(q); return; }
         _found = new(); _list.Children.Clear(); _rows.Clear();
         {
             var filed = folders.SelectMany(f => f.Apps).ToHashSet(StringComparer.OrdinalIgnoreCase);
@@ -88,10 +102,10 @@ public sealed class LaunchpadWindow : Window
         Draw();
     }
 
-    /// <summary>File names are read once, on another thread, when the first search starts.</summary>
+    /// <summary>File names are read once, on another thread, when typing first pauses. Someone who types a few letters of an app and presses Enter never needs them.</summary>
     private async void ReadFiles()
     {
-        if (_reading || !_app.Settings.SearchFiles) return; _reading = true; var stop = _stop.Token; var files = await System.Threading.Tasks.Task.Run(() => FileNames.Read(stop)); if (_closing) return;
+        if (_reading) return; _reading = true; var stop = _stop.Token; var files = await System.Threading.Tasks.Task.Run(() => FileNames.Read(stop)); if (_closing) return;
         _files = files; if (_search.Text.Trim().Length > 0) Results(_search.Text.Trim());
     }
     /// <summary>Asks Windows' index for the words, once typing pauses. An answer that comes after more was typed is dropped.</summary>
@@ -103,7 +117,7 @@ public sealed class LaunchpadWindow : Window
     private void Results(string q)
     {
         _found = Search.Run(_app, q, _files, _inside); _selected = Math.Clamp(_selected, 0, Math.Max(0, _found.Count - 1)); _list.Children.Clear(); _rows.Clear(); string section = "";
-        TextBlock Line(string t, double size, double strength) => new() { Text = t, Foreground = Brushes.White, FontSize = size, Opacity = strength, TextTrimming = TextTrimming.CharacterEllipsis };
+        TextBlock Line(string t, double size, double strength) => new() { Text = t, Foreground = White(strength), FontSize = size, TextTrimming = TextTrimming.CharacterEllipsis };
         foreach (var f in _found)
         {
             if (f.Section != section) { section = f.Section; var head = Line(L.T(section), 12, 0.65); head.Margin = new Thickness(12, _rows.Count == 0 ? 0 : 12, 0, 4); _list.Children.Add(head); }
@@ -117,7 +131,7 @@ public sealed class LaunchpadWindow : Window
             else if (f.Key != null) box.MouseRightButtonUp += (_, e) => { e.Handled = true; var m = new ContextMenu(); _busy = true; m.Closed += (_, _) => _busy = false; m.Items.Add(Ui.Item("Open", () => Choose(i, false))); m.Items.Add(ShortName(f.Key, f.Title)); m.IsOpen = true; };
             _rows.Add(box); _list.Children.Add(box);
         }
-        if (_found.Count == 0) { var none = Line(L.T(_reading && _files == null && _app.Settings.SearchFiles || _asking ? "Searching…" : "Nothing found"), 14, 0.7); none.TextAlignment = TextAlignment.Center; none.Margin = new Thickness(0, 30, 0, 0); _list.Children.Add(none); }
+        if (_found.Count == 0) { var none = Line(L.T(_wanted && _files == null || _asking ? "Searching…" : "Nothing found"), 14, 0.7); none.TextAlignment = TextAlignment.Center; none.Margin = new Thickness(0, 30, 0, 0); _list.Children.Add(none); }
         Mark(true);
     }
     private void Mark(bool scroll) { for (int i = 0; i < _rows.Count; i++) _rows[i].Background = i == _selected ? new SolidColorBrush(Color.FromArgb(0x38, 255, 255, 255)) : Brushes.Transparent; if (scroll && _selected < _rows.Count) { if (_selected == 0) _results.ScrollToTop(); else _rows[_selected].BringIntoView(); } }
@@ -137,7 +151,7 @@ public sealed class LaunchpadWindow : Window
         foreach (var it in _items.Skip(i).Take(Cols * Rows)) _grid.Children.Add(Tile(it, false));
         for (int p = 0; p < Pages && Pages > 1; p++)
         {
-            int n = p; var d = new Border { Padding = new Thickness(6), Background = Brushes.Transparent, Child = new Ellipse { Width = 8, Height = 8, Fill = Brushes.White, Opacity = p == _page ? 1 : 0.4 } };
+            int n = p; var d = new Border { Padding = new Thickness(6), Background = Brushes.Transparent, Child = new Ellipse { Width = 8, Height = 8, Fill = White(p == _page ? 1 : 0.4) } };
             d.MouseLeftButtonUp += (_, e) => { e.Handled = true; Turn(n - _page); }; _dots.Children.Add(d);
         }
     }

@@ -50,6 +50,8 @@ Two kinds of ID are also valid actions, for shortcut keys: `app:` plus an app ID
 
 **Window layouts and Launchpad.** `Layouts.cs` saves places as fractions of the work area and waits for newly started apps through `Tracker.Changed`. In `Search.cs`, a result's `Key` files its short name (`Settings.Aliases`) and its count (`Learn.cs`, `uses.json`); files and windows have none, so they are never recorded.
 
+Launchpad is the heaviest window, so it is written to stay light: the app list is read again only when `Catalog.UpdateAsync` finds a change, file names and Windows' index are read only when typing pauses, `Finish` shrinks the window before closing it to give back its full-screen drawing surface, and text uses half-transparent colours, because `Opacity` needs an extra surface. When measuring its memory, wait at least 15 s after closing: the graphics driver keeps freed surfaces for a while.
+
 **Switchers.** `KeySwitcher` (`Switcher.cs`) is the shared base of the window switcher and the one for Stage Manager: it takes the keyboard only while it is open and chooses when the held keys are let go. The window switcher sorts by `Tracker.ByUse()`, which is kept from foreground events.
 
 **External monitors.** `Monitors.cs` holds the logic without interface or Windows calls, so it can be tested with a made-up `IMonitorLink`; `MonitorLink.cs` is the real one. Everything goes one question at a time on another thread, and only when a slider or key needs it, never at startup. Never read a monitor's capabilities: on some monitors that crashes Windows. The first read and write per monitor leave a note on disk (`monitor-try.txt`); if it is still there at the next start, the feature turns itself off.
