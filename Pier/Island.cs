@@ -183,7 +183,7 @@ internal sealed partial class IslandWindow : Window
     private readonly RectangleGeometry _shape = new(); private readonly Grid _circle; private readonly ScaleTransform _circleZoom = new(); private readonly TranslateTransform _circleAt = new();
     private readonly DispatcherTimer _enter = new() { Interval = TimeSpan.FromMilliseconds(140) }, _leave = new() { Interval = TimeSpan.FromMilliseconds(320) }, _second = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1) };
     private readonly DispatcherTimer _tidy = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(8) }; private bool _used;
-    private readonly Pacer _pacer; private bool _ticking, _allowed = true, _closed, _over, _open; private string? _pick; private string _other = ""; private List<string> _items = new(); private Point? _press; private bool _sliding; private int _swiped; private long _swipeAt;
+    private readonly Pacer _pacer; private bool _ticking, _allowed = true, _closed, _over, _open; private string? _pick; private string _other = ""; private List<string> _items = new(); private Point? _press; private bool _down, _sliding; private Rect _was; /* where it was when it became smaller under the pointer; until the pointer leaves that place too, it stays open */ private int _swiped; private long _swipeAt;
     private Spring _w, _h, _top, _dot, _side; private double _mix = 1; private long _last, _beatUntil; private View? _view, _old; private Beat? _beat; private int _starts;
     private readonly double _low; // height of the resting pill
 
@@ -196,22 +196,26 @@ internal sealed partial class IslandWindow : Window
         _circle = new Grid { Width = _low, Height = _low, RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new TransformGroup { Children = { _circleZoom, _circleAt } } };
         _inside.Clip = _shape; _root.Children.Add(new Path { Data = _shape, Fill = Brushes.Black }); _root.Children.Add(_inside); _root.Children.Add(_circle); Content = _root;
         _hwnd = Ui.Handle(this); Native.MakeOverlay(_hwnd); if (bar != null) Native.SetWindowLongPtrW(_hwnd, -8, Ui.Handle(bar)); // an owned window always stays above its owner
-        _enter.Tick += (_, _) => { _enter.Stop(); _open = true; Decide(); };
-        _leave.Tick += (_, _) => { if (IsMouseCaptureWithin) return; _leave.Stop(); _over = _open = false; _pick = null; Decide(); _bar?.LetGo(); };
+        _enter.Tick += (_, _) => { if (_view?.Key == "note") return; _enter.Stop(); _open = true; Decide(); }; // a message stays where it is while the pointer goes to click it
+        _leave.Tick += (_, _) => { if (IsMouseCaptureWithin || _open && In(_was)) return; _was = default; _leave.Stop(); _over = _open = false; _pick = null; Decide(); _bar?.LetGo(); };
         _second.Tick += (_, _) => _view?.Second?.Invoke();
         _tidy.Tick += (_, _) => { _tidy.Stop(); _used = false; App.Tidy(); }; // what the open island used, once it has been closed for a while
         Shelf.Accept(this, app); AddHandler(DropEvent, new DragEventHandler((_, _) => { if (Shelf.All.Count == 0) return; _pick = "shelf"; Decide(); _leave.Stop(); _leave.Start(); }), true);
         System.Windows.Interop.HwndSource.FromHwnd(_hwnd)!.AddHook((IntPtr _, int m, IntPtr w, IntPtr _, ref bool done) => { if (m == 0x20E) { done = true; Swipe((short)((long)w >> 16)); } return IntPtr.Zero; });
-        MouseLeftButtonDown += (_, e) => { _press = _state.HasMusic ? e.GetPosition(this) : null; if (_press != null && _view?.Key.EndsWith('+') == false) CaptureMouse(); }; // a quick drag has left the small pill before its first move is reported
+        MouseDown += (_, _) => { _down = true; if (Mouse.Captured == null) Mouse.Capture(this, CaptureMode.SubTree); }; // while a button is held, Windows doesn't report that the pointer left, and a quick drag is gone before its first move
+        MouseLeftButtonDown += (_, e) => _press = _state.HasMusic && _view?.Key != "shelf+" ? e.GetPosition(this) : null; // beside a file, a drag means the file
         MouseMove += (_, e) => { if (_press is not { } from) return; if (e.LeftButton != MouseButtonState.Pressed) { _press = null; return; } double by = e.GetPosition(this).X - from.X; if (!_sliding && Math.Abs(by) > 8) _sliding = CaptureMouse(); if (_sliding) { _side.At = _side.To = Math.Clamp(by * 0.35, -18, 18); _side.V = 0; Draw(); } };
         LostMouseCapture += (_, e) => { if (e.OriginalSource != this || !_sliding) return; _sliding = false; _side.To = 0; Wake(); };
         _circle.MouseEnter += (_, _) => { if (_other.Length > 0) _pick = _other; };
-        MouseLeftButtonUp += (_, e) => { var from = _press; _press = null; bool slid = _sliding; ReleaseMouseCapture(); if (slid) { double by = from is { } p ? e.GetPosition(this).X - p.X : 0; if (Math.Abs(by) >= 40) _app.Status.Media(by < 0 ? 1 : -1); return; } if (!Within<Slider>(e.OriginalSource)) Press(); };
+        MouseLeftButtonUp += (_, e) => { var from = _press; _press = null; bool slid = _sliding; ReleaseMouseCapture(); if (slid) { double by = from is { } p ? e.GetPosition(this).X - p.X : 0; if (Math.Abs(by) >= 40) _app.Status.Media(by < 0 ? 1 : -1); return; } if (On(e) && !Within<Slider>(e.OriginalSource)) Press(); };
         MouseWheel += (_, e) => { var a = _app.Status.Audio; if (!a.Available) return; a.Level += e.Delta > 0 ? 0.02 : -0.02; if (!_app.Settings.Popups) _state.Level(Osd.Speaker(a), a.Level); };
-        MouseUp += (_, e) => { if (e.ChangedButton == MouseButton.Middle && _state.HasMusic) _app.Status.Media(0); };
-        MouseRightButtonUp += (_, _) => Menu();
+        MouseUp += (_, e) => { if (e.ChangedButton == MouseButton.Middle && _state.HasMusic && On(e)) _app.Status.Media(0); };
+        AddHandler(MouseUpEvent, new MouseButtonEventHandler((_, _) => { _down = false; ReleaseMouseCapture(); }), true); // after the others, which ask whether the click began here
+        MouseRightButtonUp += (_, e) => { if (On(e)) Menu(); };
         _state.Changed += Decide; _w.At = _w.To = _low * 2; _top.At = _top.To = Top0; Decide();
     }
+    /// <summary>A click counts only if it began here and ends here.</summary>
+    private bool On(MouseEventArgs e) => _down && InputHitTest(e.GetPosition(this)) != null;
     private static SolidColorBrush Ink(string c) { var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(c)); b.Freeze(); return b; }
     private static bool Within<T>(object? at) { for (var d = at as DependencyObject; d is Visual; d = VisualTreeHelper.GetParent(d)) if (d is T) return true; return false; }
 
@@ -259,6 +263,7 @@ internal sealed partial class IslandWindow : Window
             }
             _view.Fill(); _view.Root.InvalidateMeasure(); _view.Root.Measure(new Size(Wide - 20, Tall - 20)); _view.Size = _view.Root.DesiredSize;
             _w.To = Math.Max(_view.Size.Width, _low); _h.To = Math.Max(_view.Size.Height, _low);
+            if (_open && IsMouseOver && !In(new Rect((Wide - _w.To) / 2, _top.To, _w.To, _h.To))) { _was = _shape.Rect; if (_dot.At > 0.5) _was.Union(new Rect(_circleAt.X, _circleAt.Y, _low, _low)); }
             Fit(false); Pace();
             if (_other.Length > 0) { _circle.Children.Clear(); _circle.Children.Add(new Ellipse { Fill = Brushes.Black }); _circle.Children.Add(_other == "music" ? Picture(_low - 6, (_low - 6) / 2) : Mark(_other, 12)); }
             _dot.To = _other.Length > 0 ? 1 : 0; _circle.IsHitTestVisible = _other.Length > 0;
@@ -290,7 +295,7 @@ internal sealed partial class IslandWindow : Window
         if (!_state.HasMusic) return; long now = Environment.TickCount64; if (now - _swipeAt > 250) _swiped = 0; _swipeAt = now; if (Math.Abs(_swiped) >= 1000) return; // the rest of a swipe that already counted
         _swiped += by; if (Math.Abs(_swiped) < 120) return; int way = Math.Sign(_swiped); _swiped = way * 1000; _app.Status.Media(way); _side.V = -way * 420; Wake();
     }
-    protected override void OnMouseEnter(MouseEventArgs e) { _over = true; _leave.Stop(); if (!_open) _enter.Start(); }
+    protected override void OnMouseEnter(MouseEventArgs e) { _over = true; _was = default; _leave.Stop(); if (!_open) _enter.Start(); }
     protected override void OnMouseLeave(MouseEventArgs e) { _enter.Stop(); _leave.Stop(); _leave.Start(); }
 
     // ---- the views -----------------------------------------------------------------------------------------
@@ -383,7 +388,7 @@ internal sealed partial class IslandWindow : Window
     }
     private void Clear() { _inside.Children.Clear(); _circle.Children.Clear(); _view = _old = null; _beat = null; Leave(); }
     /// <summary>A window that goes while the pointer is on it isn't told that the pointer left.</summary>
-    private void Leave() { _enter.Stop(); _leave.Stop(); _second.Stop(); bool held = _over; _over = _open = false; _pick = null; if (held) _bar?.LetGo(); }
+    private void Leave() { _was = default; _enter.Stop(); _leave.Stop(); _second.Stop(); bool held = _over; _over = _open = false; _pick = null; if (held) _bar?.LetGo(); }
     private void Draw()
     {
         double w = Math.Max(0, _w.At), h = Math.Max(0, _h.At), mid = Wide / 2 + _side.At, r = Math.Min(h / 2, Radius); _shape.Rect = new Rect(mid - w / 2, _top.At, w, h); _shape.RadiusX = _shape.RadiusY = r;

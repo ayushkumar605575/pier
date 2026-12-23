@@ -84,7 +84,7 @@ internal sealed partial class IslandWindow
         string name = Path.GetFileName(path.TrimEnd('\\')); if (name.Length == 0) name = path; var pic = new Image { Width = 40, Height = 40, Stretch = Stretch.Uniform }; RenderOptions.SetBitmapScalingMode(pic, BitmapScalingMode.HighQuality); Load();
         var text = Line(10.5, 58); text.Text = name; text.HorizontalAlignment = HorizontalAlignment.Center; text.Margin = new Thickness(0, 5, 0, 0); Point? press = null;
         var b = Ui.Button(new StackPanel { Children = { pic, text } }, () => { if (!_taking) Shell.Open(path); }, new Thickness(2, 6, 2, 5), 8); b.ToolTip = path; AutomationProperties.SetName(b, name);
-        b.MouseLeftButtonDown += (_, e) => { press = e.GetPosition(this); e.Handled = true; }; b.MouseRightButtonUp += (_, e) => { e.Handled = true; Shelf.Remove(path); };
+        b.MouseLeftButtonDown += (_, e) => { press = e.GetPosition(this); e.Handled = true; b.CaptureMouse(); }; b.PreviewMouseLeftButtonUp += (_, _) => b.ReleaseMouseCapture(); b.MouseRightButtonUp += (_, e) => { e.Handled = true; Shelf.Remove(path); };
         b.MouseMove += (_, e) =>
         {
             if (e.LeftButton != MouseButtonState.Pressed) { press = null; return; } if (press is not { } from || _taking || (e.GetPosition(this) - from).Length < 8) return;
@@ -94,7 +94,7 @@ internal sealed partial class IslandWindow
     }
     private bool _taking;
     /// <summary>Asked of Windows: after a drag, WPF doesn't know yet where the pointer went.</summary>
-    private bool Pointed => Native.GetCursorPos(out var p) && _shape.Rect.Contains(PointFromScreen(new Point(p.X, p.Y)));
+    private bool Pointed => In(_shape.Rect); private bool In(Rect r) => r.Height > 0 && Native.GetCursorPos(out var p) && r.Contains(PointFromScreen(new Point(p.X, p.Y)));
     private View Dropping()
     {
         var text = Ui.Label("Drop files here", 13); text.Margin = new Thickness(11, 0, 0, 1);
