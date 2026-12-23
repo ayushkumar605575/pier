@@ -122,7 +122,7 @@ public sealed partial class TopBarWindow
             if (s.Present)
             {
                 var title = Ui.Label("Wi-Fi", 14); title.FontWeight = FontWeights.SemiBold; var on = new CheckBox { IsChecked = s.On, IsEnabled = !s.HardwareOff }; AutomationProperties.SetName(on, L.T("Wi-Fi"));
-                on.Click += async (_, _) => { bool want = on.IsChecked == true; on.IsEnabled = false; bool ok = await Task.Run(() => Wifi.Switch(want)); note = ok ? "" : L.T("Windows didn't allow this"); await Task.Delay(400); Again(); };
+                Ui.Switched(on, async want => { on.IsEnabled = false; bool ok = await Task.Run(() => Wifi.Switch(want)); note = ok ? "" : L.T("Windows didn't allow this"); await Task.Delay(400); Again(); });
                 p.Children.Add(Ends(title, on));
                 if (s.Name.Length > 0)
                 {
@@ -206,7 +206,7 @@ public sealed partial class TopBarWindow
                 var min = Text(L.T("{0} min", (int)s.FocusMinutes), 13); var length = new Slider { Minimum = 5, Maximum = 120, Value = s.FocusMinutes, TickFrequency = 5, IsSnapToTickEnabled = true, IsMoveToPointEnabled = true, Width = 165, VerticalAlignment = VerticalAlignment.Center }; AutomationProperties.SetName(length, L.T("Length"));
                 length.ValueChanged += (_, _) => { s.FocusMinutes = length.Value; min.Text = L.T("{0} min", (int)length.Value); }; p.Children.Add(Ends(length, min)); var go = Do("Start", () => { s.Save(); f.Start(s.FocusMinutes); Fill(); }); go.HorizontalAlignment = HorizontalAlignment.Center; go.Margin = new Thickness(0, 8, 0, 2); ((TextBlock)go.Child).SetResourceReference(TextBlock.ForegroundProperty, "Accent"); ((TextBlock)go.Child).FontWeight = FontWeights.SemiBold; p.Children.Add(go);
             }
-            if (Glass.Works) { var dim = new CheckBox { IsChecked = s.FocusDim }; AutomationProperties.SetName(dim, L.T("Darken everything but the window in use")); dim.Click += (_, _) => { s.FocusDim = dim.IsChecked == true; s.Save(); f.Follow(); }; var text = Ui.Label("Darken everything but the window in use", 12); text.TextWrapping = TextWrapping.Wrap; text.Margin = new Thickness(0, 0, 8, 0); var row = Ends(text, dim); row.Margin = new Thickness(7, 8, 7, 2); p.Children.Add(row); }
+            if (Glass.Works) { var dim = new CheckBox { IsChecked = s.FocusDim }; AutomationProperties.SetName(dim, L.T("Darken everything but the window in use")); Ui.Switched(dim, on => { s.FocusDim = on; s.Save(); f.Follow(); }); var text = Ui.Label("Darken everything but the window in use", 12); text.TextWrapping = TextWrapping.Wrap; text.Margin = new Thickness(0, 0, 8, 0); var row = Ends(text, dim); row.Margin = new Thickness(7, 8, 7, 2); p.Children.Add(row); }
             if (s.Island) { var watch = Do(Actions.Names["stopwatch"], () => Actions.Run("stopwatch")); watch.Margin = new Thickness(-3, 6, 0, 0); p.Children.Add(watch); }
         }
         void Tell() { if (left == null) return; if (!f.Running) { Fill(); return; } var t = f.Left; left.Text = $"{(int)t.TotalMinutes}:{t.Seconds:00}"; }

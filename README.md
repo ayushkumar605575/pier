@@ -51,6 +51,7 @@ Right-click an empty part of the dock for Settings or Quit.
 - The stopwatch in the top bar is a focus timer. It can darken everything but the window in use (Windows 11). Quitting Pier ends it.
 - Click the battery for the time left, the power in use and a graph of the last hours. The graph is kept in memory only.
 - Click the CPU and memory meters for their recent history and the apps using the most. Apps are looked at only while that menu is open. Turn the meters off in Settings > Top bar.
+- To do without Launchpad, turn it off in Settings > Launchpad; this works at once, while Pier is running. Its dock icon, top bar button and menu entry go, and come back when you turn it on.
 - Launchpad pages turn with a finger, a sideways touchpad swipe, or by dragging empty space with the mouse.
 - Glass blur needs Windows 11 and is drawn by Windows itself; Pier never sees the pixels behind it.
 - Languages: `lang\CODE.json` beside Pier.exe, or in `%LOCALAPPDATA%\Pier\lang`. English text is the key. The included translations have not been checked by native speakers.

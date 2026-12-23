@@ -203,7 +203,7 @@ public sealed partial class TopBarWindow : Window
         right.Children.Add(_netBox = Named(Ui.Button(_net, WifiPopup), L.T("Network")));
         _batBox = Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { _batText, _bat } }, BatteryPopup); Named(_batBox, L.T("Battery")); _bat.Margin = new Thickness(5, 0, 0, 0);
         right.Children.Add(_batBox);
-        right.Children.Add(Ui.Button(Ui.Glyph("\uE721", 12), () => _app.ToggleLaunchpad(_mon)));
+        if (_app.Settings.Launchpad) right.Children.Add(Named(Ui.Button(Ui.Glyph("\uE721", 12), () => _app.ToggleLaunchpad(_mon)), L.T("Search")));
         Border quick = null!; quick = Ui.Button(Ui.Glyph("\uE9E9", 13), () => QuickPopup(quick)); right.Children.Add(quick);
         Border clock = null!; clock = Ui.Button(_clock, () => Popup(clock, new StackPanel { Children = { new Month(int.TryParse(_app.Settings.WeekStart, out int day) && day is >= 0 and < 7 ? (DayOfWeek)day : System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek), new WorldClocks(_app) } })); right.Children.Add(clock);
 
@@ -415,7 +415,7 @@ public sealed partial class TopBarWindow : Window
     private void SystemMenu(UIElement at)
     {
         var m = new ContextMenu();
-        m.Items.Add(Ui.Item("Launchpad", () => _app.ToggleLaunchpad(_mon))); m.Items.Add(Ui.Item("Pier settings…", _app.ShowSettings));
+        if (_app.Settings.Launchpad) m.Items.Add(Ui.Item("Launchpad", () => _app.ToggleLaunchpad(_mon))); m.Items.Add(Ui.Item("Pier settings…", _app.ShowSettings));
         m.Items.Add(new Separator());
         m.Items.Add(Ui.Item("About this PC", () => Shell.Open("ms-settings:about"))); m.Items.Add(Ui.Item("Windows settings", () => Shell.Open("ms-settings:"))); m.Items.Add(Ui.Item("Task Manager", () => Shell.Open("taskmgr.exe"))); m.Items.Add(Ui.Item("App store", () => Shell.Open("ms-windows-store:"))); m.Items.Add(new Separator());
         m.Items.Add(Ui.Item("Sleep", () => Native.SetSuspendState(false, false, false))); m.Items.Add(Ui.Item("Hibernate…", () => { if (MessageBox.Show("Hibernate now?", "Pier", MessageBoxButton.OKCancel) == MessageBoxResult.OK) Native.SetSuspendState(true, false, false); }));

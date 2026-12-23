@@ -533,5 +533,8 @@
  "click for the whole day": "पूरा दिन देखने के लिए क्लिक करें",
  "under a minute": "एक मिनट से कम",
  "No exact times were recorded on this day.": "इस दिन के सटीक समय रिकॉर्ड नहीं हुए।",
- "Hide the strip while all windows are minimized": "सभी विंडो मिनिमाइज़ होने पर पट्टी छिपाएँ"
+ "Hide the strip while all windows are minimized": "सभी विंडो मिनिमाइज़ होने पर पट्टी छिपाएँ",
+ "Use Launchpad": "Launchpad इस्तेमाल करें",
+ "Launchpad is off. Click to turn it on.": "Launchpad बंद है। चालू करने के लिए क्लिक करें।",
+ "When it is off, its icon in the dock, the search button in the top bar and its menu entry are gone. Your folders and hidden apps are kept.": "बंद होने पर डॉक में इसका आइकन, ऊपरी पट्टी का खोज बटन और मेनू में इसकी प्रविष्टि हट जाती है। आपके फ़ोल्डर और छिपे ऐप बने रहते हैं।"
 }

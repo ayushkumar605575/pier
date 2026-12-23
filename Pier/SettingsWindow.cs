@@ -52,7 +52,7 @@ public sealed partial class SettingsWindow : Window
         var l = Ui.Label(t); l.TextWrapping = TextWrapping.Wrap; l.Margin = new Thickness(0, 0, 16, 0); c.VerticalAlignment = VerticalAlignment.Center; var g = new DockPanel { Margin = new Thickness(16, 8, 14, 8), MinHeight = 28 }; System.Windows.Automation.AutomationProperties.SetName(c, L.T(t));
         DockPanel.SetDock(c, Dock.Right); g.Children.Add(c); g.Children.Add(l); Line(g);
     }
-    private void Check(string t, bool v, Action<bool> set, Action? then = null) { var c = new CheckBox { IsChecked = v }; c.Click += (_, _) => { set(c.IsChecked == true); (then ?? Changed)(); }; Row(t, c); }
+    private void Check(string t, bool v, Action<bool> set, Action? then = null) { var c = new CheckBox { IsChecked = v }; Ui.Switched(c, on => { set(on); (then ?? Changed)(); }); Row(t, c); }
     private void Slide(string t, double min, double max, double step, double v, Action<double> set, Action? then = null)
     {
         string Show(double x) => step < 1 ? x.ToString("0.0#") : x.ToString("0"); var c = new Slider { Width = 180, Minimum = min, Maximum = max, TickFrequency = step, SmallChange = step, LargeChange = step, IsSnapToTickEnabled = true, IsMoveToPointEnabled = true, Value = v }; var n = Ui.Label(Show(v), 12, "SubText"); n.Width = 40; n.TextAlignment = TextAlignment.Right;
@@ -69,7 +69,7 @@ public sealed partial class SettingsWindow : Window
         foreach (var (key, name) in all)
         {
             var b = new RadioButton { GroupName = "colour", Style = (Style)FindResource("Swatch"), IsChecked = key == v, ToolTip = L.T(name), Tag = key == "windows" ? "\uE7F4" : "", Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(key.StartsWith('#') ? key : key == "windows" ? "#FF6B7078" : Theme.Dark ? "#FF4C9BFF" : "#FF0A66D8")) };
-            System.Windows.Automation.AutomationProperties.SetName(b, L.T(name)); b.Click += (_, _) => { set(key); Changed(); }; row.Children.Add(b);
+            System.Windows.Automation.AutomationProperties.SetName(b, L.T(name)); Ui.Switched(b, on => { if (!on) return; set(key); Changed(); }); row.Children.Add(b);
         }
         Row(t, row);
     }
@@ -145,6 +145,7 @@ public sealed partial class SettingsWindow : Window
     }
     private void LaunchpadPage()
     {
+        var page = _page; Check("Use Launchpad", S.Launchpad, v => S.Launchpad = v, () => { Changed(); Again(page, LaunchpadPage); }); if (!S.Launchpad) { Note("When it is off, its icon in the dock, the search button in the top bar and its menu entry are gone. Your folders and hidden apps are kept."); return; }
         Slide("Icon size", 40, 110, 6, S.LaunchpadIcon, v => S.LaunchpadIcon = v); Check("Search file names in my folders", S.SearchFiles, v => S.SearchFiles = v); Note("Search looks in Desktop, Documents, Downloads, Pictures, Music and Videos. Nothing you type is stored. It also does sums, such as 15% of 240 or 5 km to miles."); Note("You can also type commands: timer 25, stopwatch, dark, light, mute, volume 40, brightness 60, remind 14:30 Call the dentist, break, bedtime, limit chrome 45."); Note("Drag one app onto another to make a folder. Right-click an app to hide it.");
         if (S.LaunchpadHidden.Count > 0) { Button b = null!; b = Push(L.T("Show {0} hidden apps again", S.LaunchpadHidden.Count), () => { S.LaunchpadHidden.Clear(); b.IsEnabled = false; Changed(); }); }
     }

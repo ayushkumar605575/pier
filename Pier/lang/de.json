@@ -533,5 +533,8 @@
  "click for the whole day": "klicken für den ganzen Tag",
  "under a minute": "unter einer Minute",
  "No exact times were recorded on this day.": "Für diesen Tag wurden keine genauen Zeiten aufgezeichnet.",
- "Hide the strip while all windows are minimized": "Streifen ausblenden, solange alle Fenster minimiert sind"
+ "Hide the strip while all windows are minimized": "Streifen ausblenden, solange alle Fenster minimiert sind",
+ "Use Launchpad": "Launchpad verwenden",
+ "Launchpad is off. Click to turn it on.": "Launchpad ist aus. Klicken, um es einzuschalten.",
+ "When it is off, its icon in the dock, the search button in the top bar and its menu entry are gone. Your folders and hidden apps are kept.": "Wenn es aus ist, verschwinden sein Symbol im Dock, die Suchtaste in der oberen Leiste und sein Menüeintrag. Ordner und ausgeblendete Apps bleiben erhalten."
 }

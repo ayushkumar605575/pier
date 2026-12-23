@@ -533,5 +533,8 @@
  "click for the whole day": "haz clic para ver todo el día",
  "under a minute": "menos de un minuto",
  "No exact times were recorded on this day.": "No se registraron horas exactas este día.",
- "Hide the strip while all windows are minimized": "Ocultar la franja mientras todas las ventanas estén minimizadas"
+ "Hide the strip while all windows are minimized": "Ocultar la franja mientras todas las ventanas estén minimizadas",
+ "Use Launchpad": "Usar Launchpad",
+ "Launchpad is off. Click to turn it on.": "Launchpad está desactivado. Haz clic para activarlo.",
+ "When it is off, its icon in the dock, the search button in the top bar and its menu entry are gone. Your folders and hidden apps are kept.": "Si está desactivado, desaparecen su icono del dock, el botón de búsqueda de la barra superior y su entrada del menú. Se conservan tus carpetas y las aplicaciones ocultas."
 }

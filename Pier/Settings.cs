@@ -59,6 +59,7 @@ public sealed class Settings
     public double PreviewDelay { get; set; } = 400;
     public string Minimize { get; set; } = "genie";   // genie, scale, windows
     public double AnimationSpeed { get; set; } = 1;
+    public bool Launchpad { get; set; } = true;        // off: gone from the dock, the top bar and the menu
     public double LaunchpadIcon { get; set; } = 72;
     public Dictionary<string, string> Corners { get; set; } = new(); // "top-left" etc. -> action
     public Dictionary<string, string> Hotkeys { get; set; } = new(); // action -> "Ctrl+Alt+Space"

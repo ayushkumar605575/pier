@@ -533,5 +533,8 @@
  "click for the whole day": "クリックで1日全体を表示",
  "under a minute": "1分未満",
  "No exact times were recorded on this day.": "この日の正確な時刻は記録されていません。",
- "Hide the strip while all windows are minimized": "すべてのウィンドウが最小化されている間はサイドの一覧を隠す"
+ "Hide the strip while all windows are minimized": "すべてのウィンドウが最小化されている間はサイドの一覧を隠す",
+ "Use Launchpad": "Launchpad を使う",
+ "Launchpad is off. Click to turn it on.": "Launchpad はオフです。クリックするとオンになります。",
+ "When it is off, its icon in the dock, the search button in the top bar and its menu entry are gone. Your folders and hidden apps are kept.": "オフにすると、ドックのアイコン、トップバーの検索ボタン、メニューの項目が消えます。フォルダーと非表示のアプリは保持されます。"
 }
