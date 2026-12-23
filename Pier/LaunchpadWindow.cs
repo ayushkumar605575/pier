@@ -12,7 +12,7 @@ using System.Windows.Shapes;
 
 namespace Pier;
 
-/// <summary>Full-screen app grid. Only the visible page has icons loaded, and closing it frees everything.</summary>
+/// <summary>Full-screen app grid. Only the visible page has icons loaded. Closing it frees everything at once, except the icons, which go after ten minutes.</summary>
 public sealed class LaunchpadWindow : Window
 {
     private readonly int Cols, Rows; private readonly double IconDip;
@@ -29,7 +29,7 @@ public sealed class LaunchpadWindow : Window
 
     internal LaunchpadWindow(App app, Native.MonitorInfo mon)
     {
-        _app = app; _mon = mon; IconDip = app.Settings.LaunchpadIcon;
+        _drop?.Stop(); _app = app; _mon = mon; IconDip = app.Settings.LaunchpadIcon;
         Cols = Math.Clamp((int)((mon.Bounds.Width / mon.Scale - 120) / (IconDip + 100)), 4, 12); Rows = Math.Clamp((int)((mon.Bounds.Height / mon.Scale - 160) / (IconDip + 66)), 3, 8);
         _grid.RenderTransform = _slide; _grid.Columns = Cols; _grid.Rows = Rows; _ghost.Width = _ghost.Height = IconDip;
         Title = "Launchpad"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; Topmost = true; UseLayoutRounding = true; Background = new SolidColorBrush(Color.FromRgb(0x20, 0x24, 0x2C));
@@ -71,7 +71,7 @@ public sealed class LaunchpadWindow : Window
 
     public void Finish() { if (_closing) return; _closing = true; _app.Settings.Save(); Close(); }
 
-    protected override void OnClosing(System.ComponentModel.CancelEventArgs e) { _closing = true; _pause.Stop(); _stop.Cancel(); base.OnClosing(e); } // losing focus while closing must not close twice
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e) { _closing = true; _pause.Stop(); _stop.Cancel(); DropLater(); base.OnClosing(e); } // losing focus while closing must not close twice
 
     // ---- grid ----------------------------------------------------------------------------------------------
 
@@ -174,7 +174,14 @@ public sealed class LaunchpadWindow : Window
         return t;
     }
 
-    private async void Load(Image im, AppEntry a, double dip) { var s = await Icons.GetAsync(a.ShellPath, a.Name, (int)Math.Ceiling(dip * _mon.Scale)); if (!_closing) im.Source = s; }
+    private async void Load(Image im, AppEntry a, double dip) { var s = await Icons.GetAsync(a.ShellPath, a.Name, (int)Math.Ceiling(dip * _mon.Scale)); if (_closing) return; im.Source = s; if (s != null && dip == IconDip && _kept.Count < 80) _kept.Add(s); }
+    // The icons of the grid (about 3 MB a page) stay for a while after closing, because loading them is most of the work of opening Launchpad.
+    private static readonly HashSet<ImageSource> _kept = new(); private static System.Windows.Threading.DispatcherTimer? _drop;
+    private static void DropLater()
+    {
+        if (_drop == null) { _drop = new() { Interval = TimeSpan.FromMinutes(10) }; _drop.Tick += (_, _) => { _drop.Stop(); _kept.Clear(); App.Tidy(); }; }
+        _drop.Stop(); _drop.Start();
+    }
     private MenuItem ShortName(string key, string name) => Ui.Item("Short name…", () => { Finish(); AskShortName(_app, key, name, null); });
     /// <summary>Lets the user give something a short name. Each short name belongs to one thing only; an empty one removes it.</summary>
     internal static void AskShortName(App app, string key, string name, Action? done) => new NameWindow("Short name", name, app.Settings.Aliases.GetValueOrDefault(key, ""), "Type this in Launchpad to get it first. Leave it empty to remove it.", n =>
