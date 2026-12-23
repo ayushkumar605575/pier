@@ -40,7 +40,7 @@ public sealed class App : Application
             if (args[i] == "--render") RenderOptions.ProcessRenderMode = args[i + 1] == "gpu" ? RenderMode.Default : RenderMode.SoftwareOnly;
             if (args[i] == "--snapshot") _snapshot = Path.GetFullPath(args[i + 1]); // renders our own windows to PNG and exits
         }
-        if (args.Contains("--restore")) { var s = Settings.Load(); Taskbar.Restore(s); Genie.TakeOver(s, false); Snapper.TakeOver(s, false); Evening.TakeOver(s, false, false); OnTop.Restore(s); return 0; }
+        if (args.Contains("--restore")) { var s = Settings.Load(); Taskbar.Restore(s); Genie.TakeOver(s, false); Snapper.TakeOver(s, false); Evening.TakeOver(s, false, false); Daylight.Restore(s); OnTop.Restore(s); return 0; }
         if (args.Contains("--quit")) { var open = Native.FindWindowW(null, "Pier Listener"); if (open != IntPtr.Zero) Native.PostMessageW(open, Native.RegisterWindowMessageW("PierQuit"), IntPtr.Zero, IntPtr.Zero); return 0; } // used by the installer // brings the taskbar back after a forced kill
         using var one = new Mutex(true, @"Local\Pier.Dock", out bool first);
         if (!first) return 0;
@@ -79,7 +79,7 @@ public sealed class App : Application
         Status.Minute += () => { if (Settings.WallpaperFolder.Length > 0) DayWallpaper.Update(Settings); };
         Tracker.Minimizing += h => { if (Settings.Stage) _stages.ForEach(s => s.Left(h)); else if (Animated && Environment.TickCount64 > _quietUntil && Tracker.Windows.FirstOrDefault(w => w.Handle == h) is { } w && !Settings.NoAnimation.Contains(w.App.Id)) Animate(w, false, null); };
         Tracker.Shown += h => { if (Settings.Popups) Osd.HideNative(h); Island.DragSeen(h); }; Tracker.Gone += h => Island.DragGone(h);
-        Status.VolumeChanged += () => { var a = Status.Audio; if (Settings.Popups && !_fullscreen && !_bars.Any(b => b.PopupOpen)) Osd.Level(Osd.Speaker(a), a.Muted ? 0 : a.Level); };
+        Status.VolumeChanged += () => { var a = Status.Audio; if (Settings.Popups && !_fullscreen && Environment.TickCount64 > Actions.OutputNamed && !_bars.Any(b => b.PopupOpen)) Osd.Level(Osd.Speaker(a), a.Muted ? 0 : a.Level); };
         PowerMode.Apply(Settings, true); Notices();
         Tracker.Moved += () => { _bars.ForEach(b => b.Fit()); FitIsland(); Remember(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Reveal()); };
         Tracker.Changed += () => { _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); };
@@ -230,7 +230,7 @@ public sealed class App : Application
     public void ToggleDock() => _docks.ForEach(d => d.ToggleByUser());
     public void RebuildDocks() => _docks.ForEach(d => d.Rebuild());
     public void ResetDocks() => _docks.ForEach(d => d.Reset());
-    public void Replace(Settings s, string? profile = null) { bool open = profile != null && _settingsWindow != null; if (open) _settingsWindow!.Close(); s.Profile = profile ?? Settings.Profile; s.SavedDocking = Settings.SavedDocking; s.SavedTaskbarState = Settings.SavedTaskbarState; s.SavedMinAnimate = Settings.SavedMinAnimate; s.SavedWallpaper = Settings.SavedWallpaper; s.SavedLight = Settings.SavedLight; s.SavedOnTop = Settings.SavedOnTop; Settings = s; ApplySettings(); if (open) { ShowSettings(); _settingsWindow!.Open("Profiles"); } }
+    public void Replace(Settings s, string? profile = null) { bool open = profile != null && _settingsWindow != null; if (open) _settingsWindow!.Close(); s.Profile = profile ?? Settings.Profile; s.SavedDocking = Settings.SavedDocking; s.SavedTaskbarState = Settings.SavedTaskbarState; s.SavedMinAnimate = Settings.SavedMinAnimate; s.SavedWallpaper = Settings.SavedWallpaper; s.SavedLight = Settings.SavedLight; s.SavedTheme = Settings.SavedTheme; s.ThemeSet = Settings.ThemeSet; s.ThemeAt = Settings.ThemeAt; s.SavedOnTop = Settings.SavedOnTop; Settings = s; ApplySettings(); if (open) { ShowSettings(); _settingsWindow!.Open("Profiles"); } }
     private bool _raising;
     /// <summary>Puts the rounded and the hot corners back on top. A window that was clicked or placed since then would cover them.</summary>
     private void CornersOnTop()
@@ -269,7 +269,7 @@ public sealed class App : Application
     /// <summary>Applies settings shortly after the last change, so dragging a slider rebuilds once.</summary>
     public void ApplySettings()
     {
-        if (_apply == null) { _apply = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) }; _apply.Tick += (_, _) => { _apply.Stop(); Settings.Save(); Theme.Apply(Settings); Status.Configure(Settings); L.Load(Settings.Language); PowerMode.Apply(Settings, true); DayWallpaper.Update(Settings); Notices(); Build(); }; }
+        if (_apply == null) { _apply = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) }; _apply.Tick += (_, _) => { _apply.Stop(); Settings.Save(); Well.Theme(); Theme.Apply(Settings); Status.Configure(Settings); L.Load(Settings.Language); PowerMode.Apply(Settings, true); DayWallpaper.Update(Settings); Notices(); Build(); }; }
         _apply.Stop(); _apply.Start();
     }
 
@@ -308,7 +308,7 @@ public sealed class App : Application
     /// <summary>On a crash: put the taskbar back first, then leave a local note. Nothing is sent anywhere.</summary>
     private void Fail(Exception? x)
     {
-        try { Taskbar.Restore(Settings); Genie.TakeOver(Settings, false); Snapper.TakeOver(Settings, false); Evening.TakeOver(Settings, false, false); OnTop.Restore(Settings); Directory.CreateDirectory(Settings.Dir); File.WriteAllText(Path.Combine(Settings.Dir, "crash.txt"), $"{DateTime.Now}\n{x}"); }
+        try { Taskbar.Restore(Settings); Genie.TakeOver(Settings, false); Snapper.TakeOver(Settings, false); Evening.TakeOver(Settings, false, false); Daylight.Restore(Settings); OnTop.Restore(Settings); Directory.CreateDirectory(Settings.Dir); File.WriteAllText(Path.Combine(Settings.Dir, "crash.txt"), $"{DateTime.Now}\n{x}"); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 

@@ -16,7 +16,7 @@ public static class Actions
         ["launchpad"] = "Launchpad", ["tasks"] = "Show all windows", ["desktop"] = "Show desktop", ["start"] = "Start menu", ["lock"] = "Lock screen",
         ["screenoff"] = "Turn screen off", ["taskbar"] = "Show or hide taskbar", ["dock"] = "Show or hide dock", ["bar"] = "Show or hide top bar", ["island"] = "Show or hide the island", ["stage"] = "Stage Manager", ["stagenext"] = "Next app in Stage Manager", ["stageswitch"] = "Switch apps in Stage Manager", ["minimize"] = "Minimize the active window", ["focus"] = "Start or stop the focus timer", ["stopwatch"] = "Start or pause the stopwatch", ["break"] = "Take a break", ["bedtime"] = "Turn bedtime mode on or off", ["calendar"] = "Calendar", ["clock"] = "Clock", ["icons"] = "Show or hide desktop icons",
         ["ontop"] = "Keep the active window on top", ["nextwindow"] = "Next window of the same app", ["awake"] = "Keep the PC awake", ["tray"] = "Show the tray icons",
-        ["volup"] = "Volume up", ["voldown"] = "Volume down", ["mute"] = "Mute", ["micmute"] = "Mute microphone", ["brightup"] = "Brightness up", ["brightdown"] = "Brightness down", ["profile"] = "Next profile"
+        ["volup"] = "Volume up", ["voldown"] = "Volume down", ["mute"] = "Mute", ["output"] = "Next sound output", ["micmute"] = "Mute microphone", ["brightup"] = "Brightness up", ["brightdown"] = "Brightness down", ["profile"] = "Next profile"
     };
     static Actions()
     {
@@ -52,6 +52,7 @@ public static class Actions
             case "volup": app.Status.Audio.Level += 0.05; break;
             case "voldown": app.Status.Audio.Level -= 0.05; break;
             case "mute": app.Status.Audio.Muted = !app.Status.Audio.Muted; break;
+            case "output": Output(app); break;
             case "micmute": using (var mic = new Audio(_ => { }, () => { }, true)) if (mic.Available) { mic.Muted = !mic.Muted; Osd.Message(mic.Muted ? "\uF781" : "\uE720", L.T(mic.Muted ? "Microphone off" : "Microphone on"), null); } break;
             case "brightup": Bright(app, 0.1); break;
             case "brightdown": Bright(app, -0.1); break;
@@ -71,6 +72,13 @@ public static class Actions
         }
     }
 
+    /// <summary>Until then the name of the new sound output is shown, instead of its volume.</summary>
+    internal static long OutputNamed { get; private set; }
+    private static void Output(App app)
+    {
+        var all = app.Status.Audio.Devices(); int next = Audio.Next(all, app.Settings.SkipOutputs); if (next < 0) { Osd.Message("\uE7F5", L.T("There is no other sound output to switch to"), null); return; }
+        OutputNamed = Environment.TickCount64 + 1000; Osd.Message("\uE7F5", Audio.Use(all[next].Id) ? all[next].Name : L.T("The sound output couldn't be changed"), null);
+    }
     private static async void Bright(App app, double by)
     {
         if (app.MonitorInUse() is { } d) { if (await Monitors.Step(d, by) is { } now) Osd.Level("\uE706", now); else App.NoAnswer(d); return; }

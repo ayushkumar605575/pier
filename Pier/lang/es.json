@@ -579,5 +579,18 @@
  "Change the brightness of external monitors": "Cambiar el brillo de los monitores externos",
  "{0}: the brightness can't be changed": "{0}: no se puede cambiar el brillo",
  "Adds a slider for each monitor to the quick settings. The brightness keys in Shortcuts then change the screen with the window in use. Not every monitor allows it, and a few react badly, so save your work before the first try. If Windows stops while a monitor is tried, Pier turns this off again.": "Añade un control para cada monitor a los ajustes rápidos. Las teclas de brillo de Atajos cambian entonces la pantalla con la ventana en uso. No todos los monitores lo permiten y algunos reaccionan mal, así que guarda tu trabajo antes de la primera prueba. Si Windows se detiene al probar un monitor, Pier vuelve a desactivarlo.",
- "Brightness of external monitors was turned off, because the PC or Pier stopped while it was being tried.": "El brillo de los monitores externos se ha desactivado porque el PC o Pier se detuvo mientras se probaba."
+ "Brightness of external monitors was turned off, because the PC or Pier stopped while it was being tried.": "El brillo de los monitores externos se ha desactivado porque el PC o Pier se detuvo mientras se probaba.",
+ "Next sound output": "Siguiente salida de sonido",
+ "There is no other sound output to switch to": "No hay otra salida de sonido a la que cambiar",
+ "The sound output couldn't be changed": "No se pudo cambiar la salida de sonido",
+ "{0}: no sound to change": "{0}: no hay sonido que cambiar",
+ "Sound outputs": "Salidas de sonido",
+ "The key for \"Next sound output\" in Shortcuts goes through the outputs that are on here. Only connected ones are listed.": "La tecla de «Siguiente salida de sonido» en Atajos recorre las salidas activadas aquí. Solo aparecen las conectadas.",
+ "Show week numbers in the calendar": "Mostrar los números de semana en el calendario",
+ "Week {0}": "Semana {0}",
+ "Light and dark through the day": "Claro y oscuro a lo largo del día",
+ "Switch between light and dark at set times": "Cambiar entre claro y oscuro a horas fijas",
+ "Dark from": "Oscuro desde",
+ "Light from": "Claro desde",
+ "Changes the theme of Windows and of the apps that follow it. A theme you choose yourself stays until the next change, and bedtime mode goes first. Your own theme comes back when you turn this off or close Pier.": "Cambia el tema de Windows y de las aplicaciones que lo siguen. Un tema que elijas tú se mantiene hasta el siguiente cambio, y el modo hora de dormir tiene prioridad. Tu propio tema vuelve al desactivar esto o cerrar Pier."
 }

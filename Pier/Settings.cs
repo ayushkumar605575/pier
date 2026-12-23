@@ -77,6 +77,7 @@ public sealed class Settings
     public string ProfileOne { get; set; } = "";       // profile to use with one screen, and with more; empty: leave alone
     public string ProfileMany { get; set; } = "";
     public bool SearchFiles { get; set; } = true;      // Launchpad also searches file names
+    public List<string> SkipOutputs { get; set; } = new(); // sound outputs the key for the next one leaves out
     public bool MonitorBrightness { get; set; }        // also change the brightness of external monitors
     public bool SearchInside { get; set; } = true;     // and asks Windows' index for words inside files
     public bool LearnSearch { get; set; } = true;      // shows what is opened most first (uses.json)
@@ -104,6 +105,7 @@ public sealed class Settings
     public bool ShowScreenTime { get; set; } = true;   // today's screen time in the top bar, if it is recorded
     public bool ShowKeyboard { get; set; }
     public bool ShowBatteryTime { get; set; }
+    public bool WeekNumbers { get; set; }             // in the calendar
     public string DateFormat { get; set; } = "ddd MMM d";
     public string TimeFormat { get; set; } = "";       // empty: the Windows format
     public bool HideTaskbar { get; set; } = true;      // back when Pier quits
@@ -111,11 +113,17 @@ public sealed class Settings
     public bool TopBar { get; set; } = true;
     public bool ShowMeters { get; set; } = true;
     public string Appearance { get; set; } = "system"; // system, light, dark
+    public bool ThemeTimes { get; set; }               // Windows light by day, dark by night
+    public string DarkFrom { get; set; } = "19:00";
+    public string LightFrom { get; set; } = "07:00";
     public string Theme { get; set; } = "";            // a folder name under themes\
     public int? SavedDocking { get; set; }
     public int? SavedMinAnimate { get; set; }          // the user's own Windows settings while ours are applied
     public string? SavedWallpaper { get; set; }
     public int? SavedLight { get; set; }               // the user's own Windows theme during bedtime mode: 1 apps light, 2 Windows light
+    public int? SavedTheme { get; set; }               // the same without bedtime mode, while the theme follows the time (Daylight.cs)
+    public int? ThemeSet { get; set; }                 // what Pier set instead
+    public DateTime? ThemeAt { get; set; }             // the change that was made last
     public int? SavedTaskbarState { get; set; }        // the user's own taskbar state while ours is applied
     public List<string> SavedOnTop { get; set; } = new(); // windows Pier keeps on top now, as window:process
 
@@ -150,6 +158,7 @@ public sealed class Settings
         PreviewDelay = In(PreviewDelay, 100, 2000, 400); AnimationSpeed = In(AnimationSpeed, 0.3, 3, 1); LaunchpadIcon = In(LaunchpadIcon, 40, 110, 72); ScreenRadius = In(ScreenRadius, 0, 40, 0);
         StageSize = In(StageSize, 120, 280, 180); StageExcluded ??= new(); StageGroups ??= new(); StageGroups.RemoveAll(g => g == null || g.Count < 2); StageSide ??= "left"; StageStrip ??= "auto"; HiddenApps ??= new(); LaunchpadHidden ??= new(); Icons ??= new(); Corners ??= new(); Hotkeys ??= new(); SavedOnTop ??= new(); SavedOnTop.RemoveAll(k => k == null); Aliases ??= new(); foreach (var k in Aliases.Where(a => string.IsNullOrWhiteSpace(a.Value)).Select(a => a.Key).ToList()) Aliases.Remove(k);
         Layouts ??= new(); Layouts.RemoveAll(l => l?.Windows == null || l.Id == null || !l.Id.StartsWith(Pier.Layouts.Key)); foreach (var l in Layouts) { l.Name ??= ""; l.Windows.RemoveAll(w => w?.App == null); foreach (var w in l.Windows) { w.Screen ??= ""; w.X = In(w.X, -1, 1, 0); w.Y = In(w.Y, -1, 1, 0); w.W = In(w.W, 0.02, 2, 1); w.H = In(w.H, 0.02, 2, 1); } } WallpaperFolder ??= ""; DateFormat ??= ""; TimeFormat ??= "";
+        SkipOutputs ??= new(); if (Schedule.Time(DarkFrom) == null) DarkFrom = "19:00"; if (Schedule.Time(LightFrom) == null) LightFrom = "07:00";
         Clocks ??= new(); Clocks.RemoveAll(string.IsNullOrWhiteSpace); if (Clocks.Count > 6) Clocks.RemoveRange(6, Clocks.Count - 6); Accent ??= ""; WeekStart ??= ""; Commands ??= new(); FolderView ??= new(); FolderSort ??= new(); NoAnimation ??= new(); ShowDelay = In(ShowDelay, 0, 1000, 0); PowerPlugged ??= ""; PowerBattery ??= ""; Language ??= ""; DockMode ??= "overlay"; DockEdge ??= "bottom"; Minimize ??= "genie";
         FocusMinutes = In(FocusMinutes, 1, 180, 25); Profile ??= ""; ProfileOne ??= ""; ProfileMany ??= ""; SnapGap = In(SnapGap, 0, 40, 8); Pins ??= new(); Folders ??= new(); Theme ??= ""; Appearance ??= "system";
         return this;

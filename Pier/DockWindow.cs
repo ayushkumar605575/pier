@@ -81,6 +81,7 @@ public sealed class DockWindow : Window
             if ((int)w == 1) Dispatcher.BeginInvoke(Place);
             else if ((int)w == 2) SetVisible(l == IntPtr.Zero);
         }
+        else if (msg == 0x20A) _ctrl = ((long)w & 8) != 0; // the wheel; the message itself tells, because the dock never has the keyboard
         return IntPtr.Zero;
     }
 
@@ -464,7 +465,7 @@ public sealed class DockWindow : Window
     }
     private void Launch(Slot x) { if (!x.App!.BuiltIn && _app.Settings.Bounce) { x.BounceAt = Stopwatch.GetTimestamp(); Wake(); } x.App.Launch(); }
 
-    // The middle button opens a new window, the wheel steps through the windows of the app under the pointer.
+    // The middle button opens a new window, the wheel steps through the windows of the app under the pointer, and with Ctrl it changes the app's volume.
     private Slot? _middle; private int _wheel; private long _wheelAt;
     protected override void OnMouseDown(MouseButtonEventArgs e) { if (e.ChangedButton == MouseButton.Middle) _middle = At(Along(e.GetPosition(_stage))); }
     protected override void OnMouseUp(MouseButtonEventArgs e)
@@ -472,8 +473,20 @@ public sealed class DockWindow : Window
         if (e.ChangedButton != MouseButton.Middle) return; var x = _middle; _middle = null; if (x?.App == null || x.Kind != Kind.App || _drag != null || x != At(Along(e.GetPosition(_stage)))) return;
         _hoverTimer.Stop(); _app.Preview.Dismiss(); Launch(x);
     }
+    private bool _ctrl; private Audio.AppVolume? _sound; private AppEntry? _soundOf; private double _soundLevel; private long _soundAt; private DispatcherTimer? _soundTip;
+    private void Volume(Slot x, int delta)
+    {
+        _hoverTimer.Stop(); _app.Preview.Dismiss(); long now = Environment.TickCount64;
+        if (_soundOf != x.App || now - _soundAt > 2000) { _soundOf = x.App; _sound = Sound(x.App!); _soundLevel = _sound?.Level ?? 0; } _soundAt = now;
+        if (_sound != null) { _soundLevel = Math.Clamp(_soundLevel + delta / 2400.0, 0, 1); _sound.Level = _soundLevel; if (delta > 0 && _sound.Muted) _sound.Muted = false; } // 5% for each notch
+        SetHover(x); _hoverTimer.Stop(); _tipText.Text = _sound == null ? L.T("{0}: no sound to change", x.App!.Name) : $"{x.App!.Name}: {Math.Round(_soundLevel * 100)}%"; _tip.Visibility = Visibility.Visible; _tip.UpdateLayout(); Wake();
+        if (_soundTip == null) { _soundTip = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) }; _soundTip.Tick += (_, _) => { _soundTip.Stop(); if (_hover == null) return; _tipText.Text = _hover.Label; if (!_app.Settings.Labels) _tip.Visibility = Visibility.Collapsed; _tip.UpdateLayout(); Wake(); }; }
+        _soundTip.Stop(); _soundTip.Start();
+    }
+    private Audio.AppVolume? Sound(AppEntry a) => _app.Status.Audio.Apps().Find(v => v.App?.Id == a.Id);
     protected override void OnMouseWheel(MouseWheelEventArgs e)
     {
+        if (_ctrl) { _wheel = 0; if (_drag == null && At(Along(e.GetPosition(_stage))) is { Kind: Kind.App, App.IsProgram: true } on) Volume(on, e.Delta); return; }
         if (Math.Sign(e.Delta) != Math.Sign(_wheel)) _wheel = 0; _wheel += e.Delta; if (Math.Abs(_wheel) < 120) return; int by = _wheel < 0 ? 1 : -1; _wheel = 0; // a touchpad sends many small steps
         if (Environment.TickCount64 - _wheelAt < 200 || _drag != null || At(Along(e.GetPosition(_stage))) is not { Kind: Kind.App, App: { } a }) return;
         _wheelAt = Environment.TickCount64; _hoverTimer.Stop(); _app.Preview.Dismiss(); _app.Step(a, by);
@@ -530,6 +543,7 @@ public sealed class DockWindow : Window
             if (!x.Pinned) Add(Ui.Item("Never show this app here", () => { _app.Settings.HiddenApps.Add(a.Id); _app.Settings.Save(); _app.RebuildDocks(); }));
             if (_app.Settings.Stage && _app.Settings.StageGroups.Any(g => g.Contains(a.Id))) Add(Ui.Item("Leave Stage Manager group", () => StageManager.Leave(_app, a.Id)));
             if (a.IsProgram && _app.Settings.Minimize != "windows") Add(Ui.Item("Minimize without animation", () => { if (!_app.Settings.NoAnimation.Remove(a.Id)) _app.Settings.NoAnimation.Add(a.Id); _app.Settings.Save(); }, true, _app.Settings.NoAnimation.Contains(a.Id)));
+            if (a.IsProgram && Sound(a) is { } sound) Add(Ui.Item("Mute", () => sound.Muted = !sound.Muted, true, sound.Muted));
             Add(Ui.Item("Edit icon…", () => new IconWindow(_app, a).Show()));
             if (wins.Count == 1) Add(Ui.Item("Keep on top", () => OnTop.Toggle(_app, wins[0]), true, OnTop.Is(wins[0].Handle)));
             else if (wins.Count > 1) { var top = new MenuItem { Header = L.T("Keep on top") }; foreach (var w in wins) { string t = w.Title; top.Items.Add(Ui.Item(t.Length > 60 ? t[..57] + "…" : t, () => OnTop.Toggle(_app, w), true, OnTop.Is(w.Handle))); } Add(top); }

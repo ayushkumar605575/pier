@@ -579,5 +579,18 @@
  "Change the brightness of external monitors": "外部モニターの明るさを変える",
  "{0}: the brightness can't be changed": "{0}: 明るさを変更できません",
  "Adds a slider for each monitor to the quick settings. The brightness keys in Shortcuts then change the screen with the window in use. Not every monitor allows it, and a few react badly, so save your work before the first try. If Windows stops while a monitor is tried, Pier turns this off again.": "クイック設定に各モニターのスライダーを追加します。「ショートカット」の明るさキーは、使用中のウィンドウがある画面を変えるようになります。対応していないモニターや、不具合を起こすモニターもあるため、初めて試す前に作業を保存してください。試している間に Windows が停止した場合、Pier はこの機能をオフに戻します。",
- "Brightness of external monitors was turned off, because the PC or Pier stopped while it was being tried.": "試している間に PC または Pier が停止したため、外部モニターの明るさをオフにしました。"
+ "Brightness of external monitors was turned off, because the PC or Pier stopped while it was being tried.": "試している間に PC または Pier が停止したため、外部モニターの明るさをオフにしました。",
+ "Next sound output": "次のサウンド出力",
+ "There is no other sound output to switch to": "切り替えられるサウンド出力がほかにありません",
+ "The sound output couldn't be changed": "サウンド出力を変更できませんでした",
+ "{0}: no sound to change": "{0}: 調整できる音がありません",
+ "Sound outputs": "サウンド出力",
+ "The key for \"Next sound output\" in Shortcuts goes through the outputs that are on here. Only connected ones are listed.": "「ショートカット」の「次のサウンド出力」キーは、ここでオンにした出力を順に切り替えます。接続中のものだけが表示されます。",
+ "Show week numbers in the calendar": "カレンダーに週番号を表示する",
+ "Week {0}": "第 {0} 週",
+ "Light and dark through the day": "時間帯によるライトとダーク",
+ "Switch between light and dark at set times": "決まった時刻にライトとダークを切り替える",
+ "Dark from": "ダークの開始",
+ "Light from": "ライトの開始",
+ "Changes the theme of Windows and of the apps that follow it. A theme you choose yourself stays until the next change, and bedtime mode goes first. Your own theme comes back when you turn this off or close Pier.": "Windows と、それに従うアプリのテーマを変えます。自分で選んだテーマは次の切り替えまで続き、おやすみモードが優先されます。オフにするか Pier を終了すると、元のテーマに戻ります。"
 }

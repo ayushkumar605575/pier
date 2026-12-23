@@ -14,10 +14,10 @@ namespace Pier;
 /// <summary>One month in Pier's own colours. The arrows or the mouse wheel change the month; its name leads back to today.</summary>
 internal sealed class Month : StackPanel
 {
-    private readonly DayOfWeek _first; private DateTime _month; private readonly TextBlock _name = Ui.Label("", 14); private readonly DayNotes _notes; private DateTime _day = DateTime.Today; private readonly System.Windows.Controls.Primitives.UniformGrid _days = new() { Columns = 7, Rows = 7 };
-    public Month(DayOfWeek first)
+    private readonly DayOfWeek _first; private DateTime _month; private readonly TextBlock _name = Ui.Label("", 14); private readonly DayNotes _notes; private DateTime _day = DateTime.Today; private readonly System.Windows.Controls.Primitives.UniformGrid _days = new() { Columns = 7, Rows = 7 }; private readonly bool _weeks;
+    public Month(DayOfWeek first, bool weeks)
     {
-        _first = first; Width = 266; _name.FontWeight = FontWeights.SemiBold; Background = Brushes.Transparent;
+        _first = first; _weeks = weeks; if (weeks) _days.Columns = 8; Width = _days.Columns * 38; _name.FontWeight = FontWeights.SemiBold; Background = Brushes.Transparent;
         Border Arrow(string glyph, int by, string name) { var b = Ui.Button(Ui.Glyph(glyph, 11), () => Go(by), new Thickness(9, 6, 9, 6)); AutomationProperties.SetName(b, L.T(name)); return b; }
         var top = new DockPanel { Margin = new Thickness(0, 0, 0, 6) }; var next = Arrow("\uE76C", 1, "Next month"); var last = Arrow("\uE76B", -1, "Previous month"); DockPanel.SetDock(next, Dock.Right); DockPanel.SetDock(last, Dock.Right);
         top.Children.Add(next); top.Children.Add(last); var title = Ui.Button(_name, () => { _month = default; Choose(DateTime.Today); }, new Thickness(9, 4, 9, 4)); title.HorizontalAlignment = HorizontalAlignment.Left; top.Children.Add(title);
@@ -31,10 +31,15 @@ internal sealed class Month : StackPanel
         if (by != 0 && (_month.Year + by / 12.0 is < 2 or > 9997)) return; _month = _month.AddMonths(by);
         var c = System.Globalization.CultureInfo.CurrentCulture; _name.Text = _month.ToString("Y", c); _days.Children.Clear();
         TextBlock Cell(string text, string color, double size = 12.5) => new TextBlock { Text = text, FontSize = size, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }.Themed(TextBlock.ForegroundProperty, color);
+        if (_weeks) _days.Children.Add(new Grid());
         for (int i = 0; i < 7; i++) _days.Children.Add(new Grid { Height = 28, Children = { Cell(c.DateTimeFormat.ShortestDayNames[((int)_first + i) % 7], "SubText", 11.5) } });
         var day = _month.AddDays(-(((int)_month.DayOfWeek - (int)_first + 7) % 7));
         for (int i = 0; i < 42; i++, day = day.AddDays(1))
         {
+            if (_weeks && i % 7 == 0) // the week that most of the row belongs to is the one of its Thursday
+            {
+                int n = System.Globalization.ISOWeek.GetWeekOfYear(day.AddDays((4 - (int)day.DayOfWeek + 7) % 7)); var w = Cell(n.ToString(c), "SubText", 11); w.Opacity = 0.75; AutomationProperties.SetName(w, L.T("Week {0}", n)); _days.Children.Add(new Grid { Height = 32, ToolTip = L.T("Week {0}", n), Background = Brushes.Transparent, Children = { w } });
+            }
             var t = Cell(day.Day.ToString(c), day.Month == _month.Month ? "Text" : "SubText"); if (day.Month != _month.Month) t.Opacity = 0.55; var cell = new Grid { Height = 32, ToolTip = day.ToString("D", c), Background = Brushes.Transparent }; var d = day; cell.MouseLeftButtonUp += (_, e) => { e.Handled = true; Choose(d); };
             var notes = Notes.On(day); if (notes.Count > 0) cell.ToolTip += "\n" + string.Join("\n", notes.Take(5).Select(n => n.Text));
             if (day == _day && day != today) cell.Children.Add(new System.Windows.Shapes.Ellipse { Width = 29, Height = 29, StrokeThickness = 1.5 }.Themed(System.Windows.Shapes.Shape.StrokeProperty, "Accent"));

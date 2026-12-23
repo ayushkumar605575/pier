@@ -208,12 +208,13 @@ public sealed partial class SettingsWindow
             Ui.Switched(b, on => { if (on) s.Days.Add(d); else s.Days.Remove(d); W.Edited(); }); days.Children.Add(b);
         }
         Row("Days", days);
-        void At(string t, string now, Action<string> set)
-        {
-            var all = Enumerable.Range(0, 96).Select(i => TimeSpan.FromMinutes(i * 15).ToString(@"hh\:mm")).Append(now).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList(); var c = new ComboBox { MinWidth = 120, MaxDropDownHeight = 320, ItemsSource = all.Select(x => (DateTime.Today + Schedule.Time(x)!.Value).ToString("t")).ToList(), SelectedIndex = all.IndexOf(now) };
-            c.SelectionChanged += (_, _) => { if (c.SelectedIndex >= 0) { set(all[c.SelectedIndex]); W.Edited(); } }; Row(t, c);
-        }
-        At("From", s.From, v => s.From = v); At("Until", s.To, v => s.To = v);
+        At("From", s.From, v => s.From = v, W.Edited); At("Until", s.To, v => s.To = v, W.Edited);
+    }
+    /// <summary>A time of day, in steps of 15 minutes.</summary>
+    private void At(string t, string now, Action<string> set, Action then)
+    {
+        var all = Enumerable.Range(0, 96).Select(i => TimeSpan.FromMinutes(i * 15).ToString(@"hh\:mm")).Append(now).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList(); var c = new ComboBox { MinWidth = 120, MaxDropDownHeight = 320, ItemsSource = all.Select(x => (DateTime.Today + Schedule.Time(x)!.Value).ToString("t")).ToList(), SelectedIndex = all.IndexOf(now) };
+        c.SelectionChanged += (_, _) => { if (c.SelectedIndex >= 0) { set(all[c.SelectedIndex]); then(); } }; Row(t, c);
     }
 }
 
