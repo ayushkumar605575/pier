@@ -71,7 +71,7 @@ public sealed class App : Application
             else if (m == shell && (long)w == 0x8006 && Tracker.Windows.FirstOrDefault(x => x.Handle == l) is { } win && Tracker.ActiveApp != win.App && Environment.TickCount64 > _calmUntil) _docks.ForEach(d => d.Bounce(win.App));
             else if (m == 0x219 && (long)w is 0x8000 or 0x8004 && l != IntPtr.Zero && System.Runtime.InteropServices.Marshal.ReadInt32(l, 4) == 2) DiskChanged((long)w == 0x8000, System.Runtime.InteropServices.Marshal.ReadInt32(l, 12)); // a disk came or went
             else if (m == 0x218 && (long)w == 0x8013 && System.Runtime.InteropServices.Marshal.PtrToStructure<Guid>(l) == BrightnessSetting) { int percent = System.Runtime.InteropServices.Marshal.ReadInt32(l, 20); Dispatcher.BeginInvoke(() => BrightnessChanged(percent)); }
-            else if (m == 0x312 && _keys.TryGetValue((int)w, out var action)) Dispatcher.BeginInvoke(() => { if (action == "stageswitch") StageSwitch(true); else Actions.Run(action); });
+            else if (m == 0x312 && _keys.TryGetValue((int)w, out var action)) Dispatcher.BeginInvoke(() => { if (action == "stageswitch") StageSwitch(true); else if (action == "switch") SwitchWindows(true); else Actions.Run(action); });
             return IntPtr.Zero;
         });
         Native.RegisterShellHookWindow(_listener.Handle); var bright = BrightnessSetting; Native.RegisterPowerSettingNotification(_listener.Handle, ref bright, 0);
@@ -211,7 +211,8 @@ public sealed class App : Application
     private MinimizePress? _press;
     /// <summary>Minimizes the window in use. Unlike Windows' own keys this is known beforehand, so the flight to the strip is always clean.</summary>
     public void MinimizeActive() { var h = Native.GetForegroundWindow(); if (Tracker.Windows.FirstOrDefault(w => w.Handle == h) is { Minimized: false } w) { Going(h); w.Minimize(); } }
-    public void StageSwitch(bool byKey) { var at = Native.MonitorFromWindow(Tracker.Foreground, 2); Switcher.Open(this, _stages.FirstOrDefault(s => s.Monitor == at) ?? _stages.FirstOrDefault(), byKey); }
+    public void StageSwitch(bool byKey) { var at = Native.MonitorFromWindow(Tracker.Foreground, 2); if ((_stages.FirstOrDefault(s => s.Monitor == at) ?? _stages.FirstOrDefault()) is { } stage) Switcher.Open(this, stage, byKey); else WindowSwitcher.Open(this, byKey, "stageswitch"); }
+    public void SwitchWindows(bool byKey) => WindowSwitcher.Open(this, byKey);
     public FocusTimer Focus { get; private set; } = null!;
     public void ScreenOff() => Native.PostMessageW(_listener!.Handle, 0x112, new IntPtr(0xF170), new IntPtr(2));
     public void StageNext() => _stages.FirstOrDefault(s => s.Monitor == Native.MonitorFromWindow(Tracker.Foreground, 2))?.Next();
@@ -373,6 +374,7 @@ public sealed class App : Application
         }
         ShowSettings(); await System.Threading.Tasks.Task.Delay(300); for (int i = 0; i < _settingsWindow!.PageCount; i++) { _settingsWindow.Open(i); await System.Threading.Tasks.Task.Delay(80); Save(_settingsWindow, "settings" + i); } _settingsWindow.Close();
         ToggleLaunchpad(Native.Monitors().First(m => m.Primary)); var lp = _launchpad; await System.Threading.Tasks.Task.Delay(900); if (lp != null) Save(lp, "launchpad");
+        if (Tracker.Windows.Count > 0) { var sw = WindowSwitcher.Demo(this); await System.Threading.Tasks.Task.Delay(500); Save(sw, "switcher"); sw.Close(); }
         Shutdown();
     }
 }

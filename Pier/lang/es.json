@@ -70,7 +70,6 @@
  "Hide until I point at the edge": "Ocultar hasta señalar el borde",
  "Hide when a window covers it": "Ocultar cuando una ventana lo tape",
  "Hide the dock and Stage Manager while the active window is maximized": "Ocultar el dock y Stage Manager mientras la ventana activa esté maximizada",
- "Hold the keys for \"Switch apps in Stage Manager\", move with the arrow keys, and let go to switch.": "Mantén pulsadas las teclas de «Cambiar de aplicación en Stage Manager», muévete con las flechas y suelta para cambiar.",
  "Holds, compared to new": "Capacidad respecto a nueva",
  "Hot corners": "Esquinas activas",
  "Icon size": "Tamaño de iconos",
@@ -202,7 +201,6 @@
  "Turn off Stage Manager": "Desactivar Stage Manager",
  "Turn off and restore my wallpaper": "Desactivar y restaurar mi fondo",
  "Turn on Stage Manager": "Activar Stage Manager",
- "Turn on Stage Manager first": "Activa primero Stage Manager",
  "Turn screen off": "Apagar la pantalla",
  "Ungroup": "Desagrupar",
  "Volume down": "Bajar volumen",
@@ -592,5 +590,7 @@
  "Switch between light and dark at set times": "Cambiar entre claro y oscuro a horas fijas",
  "Dark from": "Oscuro desde",
  "Light from": "Claro desde",
- "Changes the theme of Windows and of the apps that follow it. A theme you choose yourself stays until the next change, and bedtime mode goes first. Your own theme comes back when you turn this off or close Pier.": "Cambia el tema de Windows y de las aplicaciones que lo siguen. Un tema que elijas tú se mantiene hasta el siguiente cambio, y el modo hora de dormir tiene prioridad. Tu propio tema vuelve al desactivar esto o cerrar Pier."
+ "Changes the theme of Windows and of the apps that follow it. A theme you choose yourself stays until the next change, and bedtime mode goes first. Your own theme comes back when you turn this off or close Pier.": "Cambia el tema de Windows y de las aplicaciones que lo siguen. Un tema que elijas tú se mantiene hasta el siguiente cambio, y el modo hora de dormir tiene prioridad. Tu propio tema vuelve al desactivar esto o cerrar Pier.",
+ "Switch windows": "Cambiar de ventana",
+ "Hold the keys for \"Switch windows\" or \"Switch apps in Stage Manager\", move with the arrow keys, and let go to switch.": "Mantén pulsadas las teclas de «Cambiar de ventana» o «Cambiar de aplicación en Stage Manager», muévete con las flechas y suelta para cambiar."
 }
