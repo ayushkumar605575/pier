@@ -27,6 +27,7 @@ Right-click an empty part of the dock for Settings or Quit.
 
 - Settings: `%LOCALAPPDATA%\Pier\settings.json`. A crash writes `crash.txt` in the same folder; nothing is sent.
 - Themes: `%LOCALAPPDATA%\Pier\themes\NAME\theme.json` with any of `DockFill DockEdge BarFill Text SubText Panel Hover Accent Page Card Line Track Off` as `"#AARRGGBB"`, plus optional `icons\APP NAME.png`.
+- Pier hides the Windows taskbar while it runs, and puts it back when you quit. To keep the taskbar, turn this off in the welcome window or in Settings > Dock, or right-click an empty part of the dock and choose "Show Windows taskbar". An update keeps the choice you already have.
 - Taskbar or Windows minimize animation not back after a forced kill: run `Pier.exe --restore`.
 - While the active window is maximized, the dock and Stage Manager hide; the dock also moves away from windows snapped side by side; rest the pointer at the screen edge to bring them back (Settings > Dock).
 - The top bar takes on the colour of a maximized window. It can also hide while a window is maximized; point at the top edge to bring it back (Settings > Top bar). The island stays when the bar hides, unless the window in use is maximized or reaches under it; then only news such as the volume or a message appears.
