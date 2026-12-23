@@ -3,6 +3,7 @@ using System.Collections.Generic;
 using System.IO;
 using System.Linq;
 using System.Windows;
+using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
@@ -99,6 +100,9 @@ public sealed partial class SettingsWindow : Window
         if (S.NoAnimation.Count > 0) { Button b = null!; b = Push(L.T("Animate {0} apps again", S.NoAnimation.Count), () => { S.NoAnimation.Clear(); b.IsEnabled = false; Changed(); }); }
         Head("Snapping"); Pick("Dragging a window to a screen edge", new[] { ("", "Windows places it"), ("pier", "Pier places it") }, S.SnapDrag ? "pier" : "", v => S.SnapDrag = v == "pier"); Slide("Space around placed windows", 0, 24, 2, S.SnapGap, v => S.SnapGap = v);
         Note("With Pier: sides give halves, corners quarters, the top fills the screen and the bottom gives thirds. Windows' own edge snapping is off while Pier runs; Win+arrow keys still work. Shortcut keys are in Shortcuts.");
+        var page = _page; void Redo() => Again(page, WindowsPage); Head("Window layouts"); Note("Opens a set of apps and puts each window in its place. Other windows are minimized. Click a box to choose a shortcut key.");
+        foreach (var l in S.Layouts.ToList()) { var open = new Button { Content = L.T("Open"), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0) }; AutomationProperties.SetName(open, L.T("Open") + ": " + l.Name); open.Click += (_, _) => Layouts.Open(_app, l); NamedRow(l.Name, new StackPanel { Orientation = Orientation.Horizontal, Children = { open, KeyBox(l.Id) } }, () => { Layouts.Remove(_app, l.Id); Redo(); }); }
+        Push("Save the windows open now…", () => Layouts.Ask(_app, Redo));
         Head("Previews"); Check("Show previews when pointing at an app", S.Previews, v => S.Previews = v); Slide("Preview size", 120, 400, 20, S.PreviewSize, v => S.PreviewSize = v); Slide("Delay before showing", 100, 1500, 100, S.PreviewDelay, v => S.PreviewDelay = v);
         Head("Hot corners"); var all = new[] { ("", "Nothing") }.Concat(Actions.CornerActions.Select(n => (n, Actions.Names[n]))).ToArray();
         foreach (var (key, name) in new[] { ("top-left", "Top left"), ("top-right", "Top right"), ("bottom-left", "Bottom left"), ("bottom-right", "Bottom right") }) Pick(name, all, S.Corners.GetValueOrDefault(key, ""), v => { if (v.Length == 0) S.Corners.Remove(key); else S.Corners[key] = v; });
@@ -146,7 +150,12 @@ public sealed partial class SettingsWindow : Window
     private void LaunchpadPage()
     {
         var page = _page; Check("Use Launchpad", S.Launchpad, v => S.Launchpad = v, () => { Changed(); Again(page, LaunchpadPage); }); if (!S.Launchpad) { Note("When it is off, its icon in the dock, the search button in the top bar and its menu entry are gone. Your folders and hidden apps are kept."); return; }
-        Slide("Icon size", 40, 110, 6, S.LaunchpadIcon, v => S.LaunchpadIcon = v); Check("Search file names in my folders", S.SearchFiles, v => S.SearchFiles = v); Note("Search looks in Desktop, Documents, Downloads, Pictures, Music and Videos. Nothing you type is stored. It also does sums, such as 15% of 240 or 5 km to miles."); Note("You can also type commands: timer 25, stopwatch, dark, light, mute, volume 40, brightness 60, remind 14:30 Call the dentist, break, bedtime, limit chrome 45."); Note("Drag one app onto another to make a folder. Right-click an app to hide it.");
+        Slide("Icon size", 40, 110, 6, S.LaunchpadIcon, v => S.LaunchpadIcon = v); Check("Search file names in my folders", S.SearchFiles, v => S.SearchFiles = v); Check("Search inside files", S.SearchInside, v => S.SearchInside = v); Note("Search looks in Desktop, Documents, Downloads, Pictures, Music and Videos. Nothing you type is stored. It also does sums, such as 15% of 240 or 5 km to miles."); Note("You can also type commands: timer 25, awake 60, stopwatch, dark, light, mute, volume 40, brightness 60, remind 14:30 Call the dentist, break, bedtime, limit chrome 45."); Note("Drag one app onto another to make a folder. Right-click an app to hide it.");
+        Note("Words inside files come from Windows' own search index on this PC. Which folders it covers is chosen in Windows' settings."); Push("Searching Windows, in Windows' settings", () => Shell.Open("ms-settings:cortana-windowssearch"));
+        Head("Learning"); Check("Show what I use most first", S.LearnSearch, v => S.LearnSearch = v); Note("Pier counts how often you open each app, command and settings page from Launchpad. The counts stay on this PC. What you type and which files you open are never kept.");
+        if (Learn.Any) { Button f = null!; f = Push("Forget what I used", () => { if (Learn.Forget()) f.IsEnabled = false; }); }
+        Head("Short names"); Note("Right-click a search result in Launchpad to give it a short name, such as \"ff\" for Firefox.");
+        foreach (var (key, text) in S.Aliases.OrderBy(a => a.Value, StringComparer.CurrentCultureIgnoreCase).ToList()) { string name = Search.Keyed(_app, key)?.Title ?? key; var edit = new Button { Content = text, MinWidth = 70, Padding = new Thickness(12, 4, 12, 4) }; AutomationProperties.SetName(edit, L.T("Short name") + ": " + text); edit.Click += (_, _) => LaunchpadWindow.AskShortName(_app, key, name, () => Again(page, LaunchpadPage)); NamedRow(name, edit, () => { S.Aliases.Remove(key); S.Save(); Again(page, LaunchpadPage); }); }
         if (S.LaunchpadHidden.Count > 0) { Button b = null!; b = Push(L.T("Show {0} hidden apps again", S.LaunchpadHidden.Count), () => { S.LaunchpadHidden.Clear(); b.IsEnabled = false; Changed(); }); }
     }
     private void LookPage()
@@ -163,22 +172,33 @@ public sealed partial class SettingsWindow : Window
         Note("Click a box and press the keys, for example Ctrl+Alt+Space. Press Delete to clear it. Windows tells Pier only about these combinations.");
         var boxes = new List<(TextBox, string)>(); Push("Use the suggested keys", () => { Snapper.UseSuggested(S); Changed(); foreach (var (b, a) in boxes) b.Text = S.Hotkeys.GetValueOrDefault(a, ""); });
         Note("Hold the keys for \"Switch apps in Stage Manager\", move with the arrow keys, and let go to switch.");
+        var page = _page; Head("Apps"); Note("Opens the app, or brings it to the front. Press again for its next window, or to minimize the only one.");
+        var apps = S.Hotkeys.Keys.Where(k => k.StartsWith(Actions.AppKey)).Union(_keyApps).OrderBy(k => Wellbeing.NameOf(k[Actions.AppKey.Length..]), StringComparer.CurrentCultureIgnoreCase).ToList();
+        foreach (var key in apps) AppRow(key[Actions.AppKey.Length..], KeyBox(key), () => { _keyApps.Remove(key); if (S.Hotkeys.Remove(key)) Changed(); Again(page, ShortcutsPage); });
+        AddApp("Add an app", apps.Select(k => k[Actions.AppKey.Length..]), id => { _keyApps.Add(Actions.AppKey + id); Again(page, ShortcutsPage); }, () => Catalog.Apps.Select(a => (a.Id, a.Name)).ToList());
+        Head("Commands");
         foreach (var (action, name) in Actions.Names.Where(n => n.Key is not ("calendar" or "clock")))
         {
             if (action == "snap:left") { Head("Place the active window"); Note("Press the same half again for two thirds, then one third."); }
-            var box = new TextBox { Width = 230, IsReadOnly = true, Text = S.Hotkeys.GetValueOrDefault(action, "") };
-            box.PreviewKeyDown += async (_, e) =>
-            {
-                var key = e.Key == Key.System ? e.SystemKey : e.Key; if (key == Key.Tab) return; e.Handled = true;
-                if (key is Key.Delete or Key.Back) { S.Hotkeys.Remove(action); box.Text = ""; Changed(); return; }
-                if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin) return;
-                var m = Keyboard.Modifiers; string text = (m.HasFlag(ModifierKeys.Control) ? "Ctrl+" : "") + (m.HasFlag(ModifierKeys.Alt) ? "Alt+" : "") + (m.HasFlag(ModifierKeys.Shift) ? "Shift+" : "") + (m.HasFlag(ModifierKeys.Windows) ? "Win+" : "") + key;
-                if (!Actions.Parse(text, out var mods, out uint _k) || mods == 4) { box.Text = "Add Ctrl, Alt or Win"; return; }
-                S.Hotkeys[action] = text; box.Text = text; Changed(); await System.Threading.Tasks.Task.Delay(600);
-                if (S.Hotkeys.GetValueOrDefault(action) == text && !_app.KeyWorks(action)) { S.Hotkeys.Remove(action); box.Text = "Already used by another app"; S.Save(); }
-            };
-            Row(name, box); boxes.Add((box, action));
+            var box = KeyBox(action); Row(name, box); boxes.Add((box, action));
         }
+    }
+    private readonly HashSet<string> _keyApps = new(); // apps just added, which have no keys yet
+    /// <summary>A box that takes the next key combination pressed in it.</summary>
+    private TextBox KeyBox(string action)
+    {
+        var box = new TextBox { Width = 230, IsReadOnly = true, Text = S.Hotkeys.GetValueOrDefault(action, "") };
+        box.PreviewKeyDown += async (_, e) =>
+        {
+            var key = e.Key == Key.System ? e.SystemKey : e.Key; if (key == Key.Tab) return; e.Handled = true;
+            if (key is Key.Delete or Key.Back) { S.Hotkeys.Remove(action); box.Text = ""; Changed(); return; }
+            if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin) return;
+            var m = Keyboard.Modifiers; string text = (m.HasFlag(ModifierKeys.Control) ? "Ctrl+" : "") + (m.HasFlag(ModifierKeys.Alt) ? "Alt+" : "") + (m.HasFlag(ModifierKeys.Shift) ? "Shift+" : "") + (m.HasFlag(ModifierKeys.Windows) ? "Win+" : "") + key;
+            if (!Actions.Parse(text, out var mods, out uint _k) || mods == 4) { box.Text = "Add Ctrl, Alt or Win"; return; }
+            S.Hotkeys[action] = text; box.Text = text; Changed(); await System.Threading.Tasks.Task.Delay(600);
+            if (S.Hotkeys.GetValueOrDefault(action) == text && !_app.KeyWorks(action)) { S.Hotkeys.Remove(action); box.Text = "Already used by another app"; S.Save(); }
+        };
+        return box;
     }
     private void ProfilesPage()
     {

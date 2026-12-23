@@ -168,6 +168,8 @@ internal static class Native
     [DllImport("user32", ExactSpelling = true)] private static extern bool GetLastInputInfo(ref LASTINPUT i);
     /// <summary>Seconds since the last key press or mouse movement. Windows tells only when that was, not what it was.</summary>
     public static double Idle() { var i = new LASTINPUT { Size = 8 }; return GetLastInputInfo(ref i) ? unchecked((uint)Environment.TickCount - i.Time) / 1000.0 : 0; }
+    // Asks Windows not to go to sleep by itself. It counts for the calling thread, and ends with it.
+    [DllImport("kernel32", ExactSpelling = true)] public static extern uint SetThreadExecutionState(uint state);
     // The whole screen without colours, for bedtime mode. The matrix has 5 x 5 numbers.
     [DllImport("magnification", ExactSpelling = true)] public static extern bool MagInitialize();
     [DllImport("magnification", ExactSpelling = true)] public static extern bool MagUninitialize();
@@ -204,7 +206,7 @@ internal static class Native
     public const int GWL_STYLE = -16, GWL_EXSTYLE = -20;
     public const long WS_EX_TOPMOST = 8, WS_EX_TOOLWINDOW = 0x80, WS_EX_APPWINDOW = 0x40000, WS_EX_NOACTIVATE = 0x08000000;
     public const uint SWP_NOSIZE = 1, SWP_NOMOVE = 2, SWP_NOZORDER = 4, SWP_NOACTIVATE = 0x10;
-    public static readonly IntPtr HWND_TOPMOST = new(-1);
+    public static readonly IntPtr HWND_TOPMOST = new(-1), HWND_NOTOPMOST = new(-2);
 
     public static string Text(IntPtr h) { var s = new StringBuilder(512); GetWindowTextW(h, s, s.Capacity); return s.ToString(); }
     public static string Class(IntPtr h) { var s = new StringBuilder(256); GetClassNameW(h, s, s.Capacity); return s.ToString(); }

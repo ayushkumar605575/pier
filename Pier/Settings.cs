@@ -1,6 +1,7 @@
 using System;
 using System.Collections.Generic;
 using System.IO;
+using System.Linq;
 using System.Text.Json;
 
 namespace Pier;
@@ -62,7 +63,7 @@ public sealed class Settings
     public bool Launchpad { get; set; } = true;        // off: gone from the dock, the top bar and the menu
     public double LaunchpadIcon { get; set; } = 72;
     public Dictionary<string, string> Corners { get; set; } = new(); // "top-left" etc. -> action
-    public Dictionary<string, string> Hotkeys { get; set; } = new(); // action -> "Ctrl+Alt+Space"
+    public Dictionary<string, string> Hotkeys { get; set; } = new(); // action, or "app:" and an app -> "Ctrl+Alt+Space"
     public bool Stage { get; set; }
     public string StageSide { get; set; } = "left";    // left, right
     public bool HideMaximized { get; set; } = true;    // dock and Stage Manager step aside while the active window is maximized
@@ -76,6 +77,10 @@ public sealed class Settings
     public string ProfileOne { get; set; } = "";       // profile to use with one screen, and with more; empty: leave alone
     public string ProfileMany { get; set; } = "";
     public bool SearchFiles { get; set; } = true;      // Launchpad also searches file names
+    public bool SearchInside { get; set; } = true;     // and asks Windows' index for words inside files
+    public bool LearnSearch { get; set; } = true;      // shows what is opened most first (uses.json)
+    public Dictionary<string, string> Aliases { get; set; } = new(); // short names for Launchpad: app, "do:" action, "set:" page or layout -> what to type
+    public List<WindowLayout> Layouts { get; set; } = new();
     public List<string> StageExcluded { get; set; } = new();
     public double ScreenRadius { get; set; }
     public string WallpaperFolder { get; set; } = "";
@@ -111,6 +116,7 @@ public sealed class Settings
     public string? SavedWallpaper { get; set; }
     public int? SavedLight { get; set; }               // the user's own Windows theme during bedtime mode: 1 apps light, 2 Windows light
     public int? SavedTaskbarState { get; set; }        // the user's own taskbar state while ours is applied
+    public List<string> SavedOnTop { get; set; } = new(); // windows Pier keeps on top now, as window:process
 
     public static string Dir { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Pier");
     public static string ThemesDir => Path.Combine(Dir, "themes");
@@ -141,7 +147,8 @@ public sealed class Settings
         static double In(double v, double lo, double hi, double or) => double.IsFinite(v) ? Math.Clamp(v, lo, hi) : or;
         Spacing = In(Spacing, 0, 30, 8); EdgeGap = In(EdgeGap, 0, 40, 6); DockOpacity = In(DockOpacity, 0.05, 1, 0.45); PreviewSize = In(PreviewSize, 120, 400, 208);
         PreviewDelay = In(PreviewDelay, 100, 2000, 400); AnimationSpeed = In(AnimationSpeed, 0.3, 3, 1); LaunchpadIcon = In(LaunchpadIcon, 40, 110, 72); ScreenRadius = In(ScreenRadius, 0, 40, 0);
-        StageSize = In(StageSize, 120, 280, 180); StageExcluded ??= new(); StageGroups ??= new(); StageGroups.RemoveAll(g => g == null || g.Count < 2); StageSide ??= "left"; StageStrip ??= "auto"; HiddenApps ??= new(); LaunchpadHidden ??= new(); Icons ??= new(); Corners ??= new(); Hotkeys ??= new(); WallpaperFolder ??= ""; DateFormat ??= ""; TimeFormat ??= "";
+        StageSize = In(StageSize, 120, 280, 180); StageExcluded ??= new(); StageGroups ??= new(); StageGroups.RemoveAll(g => g == null || g.Count < 2); StageSide ??= "left"; StageStrip ??= "auto"; HiddenApps ??= new(); LaunchpadHidden ??= new(); Icons ??= new(); Corners ??= new(); Hotkeys ??= new(); SavedOnTop ??= new(); SavedOnTop.RemoveAll(k => k == null); Aliases ??= new(); foreach (var k in Aliases.Where(a => string.IsNullOrWhiteSpace(a.Value)).Select(a => a.Key).ToList()) Aliases.Remove(k);
+        Layouts ??= new(); Layouts.RemoveAll(l => l?.Windows == null || l.Id == null || !l.Id.StartsWith(Pier.Layouts.Key)); foreach (var l in Layouts) { l.Name ??= ""; l.Windows.RemoveAll(w => w?.App == null); foreach (var w in l.Windows) { w.Screen ??= ""; w.X = In(w.X, -1, 1, 0); w.Y = In(w.Y, -1, 1, 0); w.W = In(w.W, 0.02, 2, 1); w.H = In(w.H, 0.02, 2, 1); } } WallpaperFolder ??= ""; DateFormat ??= ""; TimeFormat ??= "";
         Clocks ??= new(); Clocks.RemoveAll(string.IsNullOrWhiteSpace); if (Clocks.Count > 6) Clocks.RemoveRange(6, Clocks.Count - 6); Accent ??= ""; WeekStart ??= ""; Commands ??= new(); FolderView ??= new(); FolderSort ??= new(); NoAnimation ??= new(); ShowDelay = In(ShowDelay, 0, 1000, 0); PowerPlugged ??= ""; PowerBattery ??= ""; Language ??= ""; DockMode ??= "overlay"; DockEdge ??= "bottom"; Minimize ??= "genie";
         FocusMinutes = In(FocusMinutes, 1, 180, 25); Profile ??= ""; ProfileOne ??= ""; ProfileMany ??= ""; SnapGap = In(SnapGap, 0, 40, 8); Pins ??= new(); Folders ??= new(); Theme ??= ""; Appearance ??= "system";
         return this;

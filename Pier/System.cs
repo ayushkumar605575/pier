@@ -58,7 +58,7 @@ public sealed class AppBar
 /// <summary>Hides the Windows taskbar and puts it back exactly as it was.</summary>
 public static class Taskbar
 {
-    private static bool _hidden;
+    private static bool _hidden, _peek; private static long _peekAt; private static IntPtr _before;
 
     private static IEnumerable<IntPtr> Bars()
     {
@@ -81,12 +81,32 @@ public static class Taskbar
     /// <summary>Explorer often shows the taskbar again by itself; the window tracker calls this when it does.</summary>
     public static void OnShown(IntPtr h) { if (_hidden && Native.Class(h) is ("Shell_TrayWnd" or "Shell_SecondaryTrayWnd")) { Rehides++; Rehide(); } }
     public static int Rehides { get; private set; }
-    public static void Rehide() { if (_hidden) foreach (var h in Bars()) if (Native.IsWindowVisible(h)) Native.ShowWindow(h, 0); }
+    public static void Rehide()
+    {
+        if (!_hidden) return;
+        if (_peek) { if (Environment.TickCount64 - _peekAt < 400 || InUse()) return; _peek = false; }
+        foreach (var h in Bars()) if (Native.IsWindowVisible(h)) Native.ShowWindow(h, 0);
+    }
+
+    /// <summary>Shows the hidden taskbar for as long as it is in use, to reach the icons beside its clock. A second call hides it again.</summary>
+    public static async void Peek()
+    {
+        var bar = Native.FindWindowW("Shell_TrayWnd", null); if (!_hidden || bar == IntPtr.Zero) return;
+        if (_peek) { _peek = false; bool had = InUse(); Rehide(); if (had && Native.IsWindow(_before)) Native.SetForegroundWindow(_before); return; } // or the keyboard would stay with a hidden taskbar
+        _before = Native.GetForegroundWindow(); _peek = true; _peekAt = Environment.TickCount64; Native.ShowWindow(bar, 5); Native.SetForegroundWindow(bar);
+        await System.Threading.Tasks.Task.Delay(500); Rehide(); // in case something else came to the front meanwhile
+    }
+    /// <summary>Is the taskbar, or something it opened such as the list of hidden icons, in front?</summary>
+    private static bool InUse()
+    {
+        var front = Native.GetForegroundWindow(); Native.GetWindowThreadProcessId(front, out var pid); Native.GetWindowThreadProcessId(Native.FindWindowW("Shell_TrayWnd", null), out var shell);
+        return pid != 0 && pid == shell && Native.Class(front) is not ("Progman" or "WorkerW" or "CabinetWClass" or "ExploreWClass");
+    }
 
     public static void Restore(Settings s)
     {
         if (s.SavedTaskbarState is not int old) return;
-        _hidden = false;
+        _hidden = _peek = false;
         foreach (var h in Bars()) Native.ShowWindow(h, 5);
         State(old); s.SavedTaskbarState = null; s.Save();
     }

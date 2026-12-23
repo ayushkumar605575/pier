@@ -181,16 +181,18 @@ public sealed partial class SettingsWindow
         Note("Your own colours and theme come back when it ends, and when Pier closes.");
     }
 
-    private void AppRow(string id, FrameworkElement? middle, Action remove)
+    private void AppRow(string id, FrameworkElement? middle, Action remove) => NamedRow(Wellbeing.NameOf(id), middle, remove, id);
+    /// <summary>A line with a name, perhaps an app's picture, a control, and a button that removes it.</summary>
+    private void NamedRow(string text, FrameworkElement? middle, Action remove, string id = "")
     {
-        string text = Wellbeing.NameOf(id); var off = new Button { Content = new TextBlock { Text = "\uE711", FontFamily = Ui.Glyphs, FontSize = 10 }, Padding = new Thickness(9, 8, 9, 8), Margin = new Thickness(8, 0, 0, 0), Background = Brushes.Transparent, VerticalAlignment = VerticalAlignment.Center }; AutomationProperties.SetName(off, L.T("Remove") + ": " + text); off.Click += (_, _) => remove();
-        var pic = new Image { Width = 20, Height = 20, Margin = new Thickness(0, 0, 10, 0) }; if (Catalog.Find(id) is { } a) Picture(pic, a); var name = Ui.Label("", 13); name.Text = text; if (middle != null) AutomationProperties.SetName(middle, text);
+        var off = new Button { Content = new TextBlock { Text = "\uE711", FontFamily = Ui.Glyphs, FontSize = 10 }, Padding = new Thickness(9, 8, 9, 8), Margin = new Thickness(8, 0, 0, 0), Background = Brushes.Transparent, VerticalAlignment = VerticalAlignment.Center }; AutomationProperties.SetName(off, L.T("Remove") + ": " + text); off.Click += (_, _) => remove();
+        var pic = new Image { Width = 20, Height = 20, Margin = new Thickness(0, 0, 10, 0) }; if (id.Length == 0) pic.Visibility = Visibility.Collapsed; else if (Catalog.Find(id) is { } a) Picture(pic, a); var name = Ui.Label("", 13); name.Text = text; if (middle != null) AutomationProperties.SetName(middle, text);
         var row = new DockPanel { Margin = new Thickness(16, 5, 14, 5), MinHeight = 28 }; DockPanel.SetDock(off, Dock.Right); row.Children.Add(off); if (middle != null) { middle.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(middle, Dock.Right); row.Children.Add(middle); } DockPanel.SetDock(pic, Dock.Left); row.Children.Add(pic); row.Children.Add(name); Line(row);
     }
-    private void AddApp(string title, IEnumerable<string> have, Action<string> add)
+    private void AddApp(string title, IEnumerable<string> have, Action<string> add, Func<List<(string Id, string Name)>>? from = null)
     {
         var c = new ComboBox { MinWidth = 230, MaxWidth = 330, MaxDropDownHeight = 320 }; List<(string Id, string Name)> all = new(); var skip = have.ToHashSet(StringComparer.OrdinalIgnoreCase);
-        void Load() { if (all.Count > 0) return; all = W.Choices().Where(a => !skip.Contains(a.Id)).ToList(); c.ItemsSource = all.Select(a => a.Name).ToList(); } // only once it is needed
+        void Load() { if (all.Count > 0) return; all = (from ?? W.Choices)().Where(a => !skip.Contains(a.Id)).ToList(); c.ItemsSource = all.Select(a => a.Name).ToList(); } // only once it is needed
         c.DropDownOpened += (_, _) => Load(); c.GotKeyboardFocus += (_, _) => Load(); c.DropDownClosed += (_, _) => { if (c.SelectedIndex >= 0) { string id = all[c.SelectedIndex].Id; Dispatcher.BeginInvoke(() => add(id)); } }; Row(title, c);
     }
     private void AppList(string title, List<string> list, Action redo) { foreach (var id in list.ToList()) AppRow(id, null, () => { list.Remove(id); redo(); }); AddApp(title, list, id => { list.Add(id); redo(); }); }

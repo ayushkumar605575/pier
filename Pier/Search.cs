@@ -10,38 +10,62 @@ using System.Threading;
 namespace Pier;
 
 /// <summary>One line in the search results.</summary>
-internal sealed record Found(string Section, string Title, string Detail, string Glyph, AppEntry? App, string? Path, Action? Run);
+internal sealed record Found(string Section, string Title, string Detail, string Glyph, AppEntry? App, string? Path, Action? Run, string? Key = null);
 
-/// <summary>Search over apps, open windows, Windows settings and file names. All on this PC; what is typed is never stored.</summary>
+/// <summary>Search over apps, open windows, Windows settings and file names. All on this PC; what is typed is never stored.
+/// A result's Key is what its short name and its number of uses are filed under. Files and windows have none.</summary>
 internal static class Search
 {
-    public static List<Found> Run(App app, string q, FileNames? files)
+    public static List<Found> Run(App app, string q, FileNames? files, List<string>? inside = null)
     {
-        var all = new List<Found>();
+        var all = new List<Found>(); var s = app.Settings;
+        int Rank(string? key, int score) => score < 30 ? 0 : score + (score >= 110 ? 45 : 0) + (int)(Learn.Bonus(s, key) * (score < 50 ? 0.5 : 1)); // a whole name typed out stays first
         if (Typed(app, q) is { } typed) all.Add(typed);
         if (Calculator.Answer(q) is { } sum) all.Add(new("Calculator", sum, q, "\uE8EF", null, null, null));
         IEnumerable<(T Item, int Score)> Best<T>(IEnumerable<T> from, Func<T, int> score, int max) => from.Select(x => (x, s: score(x))).Where(x => x.s > 0).OrderByDescending(x => x.s).Take(max).Select(x => (x.x, x.s));
 
-        all.AddRange(Best(Catalog.Apps, a => Score(a.Name, q), 6).Select(x => new Found("Apps", x.Item.Name, "", "", x.Item, null, x.Item.Launch)));
-        all.AddRange(Best(app.Tracker.Windows.Select(w => (Win: w, Title: w.Title)), w => Score(w.Title, q) is var s && s >= 50 ? s : 0, 4).Select(x => new Found("Open windows", x.Item.Title, x.Item.Win.App.Name, "", x.Item.Win.App, null, () => app.Restore(x.Item.Win))));
-        all.AddRange(Best(Pages, p => Math.Max(Score(L.T(p.Title), q), Math.Max(Score(p.Title, q), p.Words.Split(' ').Max(w => w.StartsWith(q, StringComparison.OrdinalIgnoreCase) && q.Length > 1 ? 70 : 0))), 4).Select(x => new Found("Settings", L.T(x.Item.Title), "", "\uE713", null, null, () => Shell.Open("ms-settings:" + x.Item.Page))));
-        var commands = Actions.CornerActions.Where(a => a is not ("launchpad" or "start")).Concat(new[] { "mute", "micmute", "stopwatch", "break", "bedtime" }).Concat(Actions.Names.Keys.Where(k => k.StartsWith("snap:"))).Select(a => (Name: Actions.Names[a], Do: (Action)(() => Actions.Run(a)))).Concat(new (string Name, Action Do)[] { (Theme.Dark ? "Switch Windows to light" : "Switch Windows to dark", Actions.ToggleDark), ("Sleep", () => Native.SetSuspendState(false, false, false)), ("Pier settings", app.ShowSettings) }).Concat(Profiles.All().Where(p => p != app.Settings.Profile).Select(p => (Name: L.T("Profile: {0}", p), Do: (Action)(() => Profiles.Switch(app, p)))));
-        all.AddRange(Best(commands, c => Math.Max(Score(L.T(c.Name), q), Score(c.Name, q)) is var s && s >= 50 ? s : 0, 3).Where(x => all.Count == 0 || all[0].Section != "Commands" || all[0].Title != L.T(x.Item.Name)).Select(x => new Found("Commands", L.T(x.Item.Name), "", "\uE756", null, null, x.Item.Do)));
+        all.AddRange(Best(Catalog.Apps, a => Rank(a.Id, Score(a.Name, q)), 6).Select(x => new Found("Apps", x.Item.Name, "", "", x.Item, null, x.Item.Launch, x.Item.Id)));
+        all.AddRange(Best(app.Tracker.Windows.Select(w => (Win: w, Title: w.Title)), w => Score(w.Title, q) is var n && n >= 50 ? n : 0, 4).Select(x => new Found("Open windows", x.Item.Title, x.Item.Win.App.Name, "", x.Item.Win.App, null, () => app.Restore(x.Item.Win))));
+        all.AddRange(Best(Pages, p => Rank("set:" + p.Page, Math.Max(Score(L.T(p.Title), q), Math.Max(Score(p.Title, q), p.Words.Split(' ').Max(w => w.StartsWith(q, StringComparison.OrdinalIgnoreCase) && q.Length > 1 ? 70 : 0)))), 4).Select(x => new Found("Settings", L.T(x.Item.Title), "", "\uE713", null, null, () => Shell.Open("ms-settings:" + x.Item.Page), "set:" + x.Item.Page)));
+        var commands = Commands(app).ToList();
+        all.AddRange(Best(commands, c => Math.Max(Score(L.T(c.Name), q), Score(c.Name, q)) is var n && n >= 50 ? Rank(c.Key, n) : 0, 3).Where(x => all.Count == 0 || all[0].Section != "Commands" || all[0].Title != L.T(x.Item.Name)).Select(x => new Found("Commands", L.T(x.Item.Name), "", x.Item.Key.StartsWith(Layouts.Key) ? Layouts.Glyph : "\uE756", null, null, x.Item.Do, x.Item.Key)));
         if (files != null && q.Length > 1) all.AddRange(files.Find(q, 7).Select(f => new Found("Files", System.IO.Path.GetFileName(f.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) ? f[..^4] : f), f.StartsWith(FileNames.Recent, StringComparison.OrdinalIgnoreCase) ? L.T("Recent") : System.IO.Path.GetDirectoryName(f) ?? "", "", null, f, () => Shell.Open(f))));
+        if (inside != null) all.AddRange(inside.Where(f => all.All(x => !f.Equals(x.Path, StringComparison.OrdinalIgnoreCase))).Take(5).Select(f => new Found("Inside files", System.IO.Path.GetFileName(f), System.IO.Path.GetDirectoryName(f) ?? "", "", null, f, () => Shell.Open(f))));
+        // Its short name puts a result first, whatever else matches. A settings page or command that is really used may also pass the apps.
+        foreach (var (key, name) in s.Aliases) if (name.Equals(q, StringComparison.CurrentCultureIgnoreCase) && Keyed(app, key) is { } known) { all.RemoveAll(x => x.Key == key); all.Insert(0, known with { Section = "Short names" }); }
+        if (all.Count > 0 && all[0].Section == "Apps" && all.Where(x => x.Section is "Settings" or "Commands").Select(x => (x, n: Learn.Bonus(s, x.Key))).Where(x => x.n > 20 && x.n > Learn.Bonus(s, all[0].Key)).OrderByDescending(x => x.n).FirstOrDefault().x is { } often && Score(all[0].Title, q) < 100 && Score(often.Title, q) >= 60) { all.Remove(often); all.Insert(0, often); }
         return all;
+    }
+
+    /// <summary>Everything Launchpad can do by name.</summary>
+    private static IEnumerable<(string Name, Action Do, string Key)> Commands(App app) =>
+        Actions.CornerActions.Where(a => a is not ("launchpad" or "start")).Concat(new[] { "mute", "micmute", "stopwatch", "break", "bedtime", "awake", "ontop" }).Concat(Actions.Names.Keys.Where(k => k.StartsWith("snap:"))).Select(a => (Actions.Names[a], (Action)(() => Actions.Run(a)), "do:" + a))
+        .Concat(new (string, Action, string)[] { (Theme.Dark ? "Switch Windows to light" : "Switch Windows to dark", Actions.ToggleDark, "do:theme"), ("Sleep", () => Native.SetSuspendState(false, false, false), "do:sleep"), ("Pier settings", app.ShowSettings, "do:settings"), ("Save the windows open now…", () => Layouts.Ask(app), "do:savelayout") })
+        .Concat(app.Settings.Layouts.Select(l => (L.T("Layout: {0}", l.Name), (Action)(() => Layouts.Open(app, l)), l.Id)))
+        .Concat(Profiles.All().Where(p => p != app.Settings.Profile).Select(p => (L.T("Profile: {0}", p), (Action)(() => Profiles.Switch(app, p)), "profile:" + p)));
+    /// <summary>The result filed under this key, or null if it is gone.</summary>
+    internal static Found? Keyed(App app, string key)
+    {
+        if (key.StartsWith("set:")) return Pages.FirstOrDefault(p => "set:" + p.Page == key) is { Title: not null } p ? new("Settings", L.T(p.Title), "", "\uE713", null, null, () => Shell.Open("ms-settings:" + p.Page), key) : null;
+        if (Commands(app).FirstOrDefault(c => c.Key == key) is { Name: not null } c) return new("Commands", L.T(c.Name), "", key.StartsWith(Layouts.Key) ? Layouts.Glyph : "\uE756", null, null, c.Do, key);
+        return Catalog.Find(key) is { } a ? new("Apps", a.Name, "", "", a, null, a.Launch, key) : null;
     }
 
     /// <summary>A whole command, such as "timer 25" or "remind 14:30 Call the dentist". It comes first in the list, so that Enter runs it.</summary>
     internal static Found? Typed(App app, string q)
     {
         static Found Do(string title, string glyph, Action run, string detail = "") => new("Commands", title, detail, glyph, null, null, run);
-        var m = Regex.Match(q.Trim(), @"^(timer|stopwatch|dark|light|mute|volume|vol|brightness|remind|break|bedtime|limit)(?:\s+(.+))?$", RegexOptions.IgnoreCase); if (!m.Success) return null; string word = m.Groups[1].Value.ToLowerInvariant(), rest = m.Groups[2].Value.Trim();
+        var m = Regex.Match(q.Trim(), @"^(timer|awake|stopwatch|dark|light|mute|volume|vol|brightness|remind|break|bedtime|limit)(?:\s+(.+))?$", RegexOptions.IgnoreCase); if (!m.Success) return null; string word = m.Groups[1].Value.ToLowerInvariant(), rest = m.Groups[2].Value.Trim();
         int? percent = Regex.Match(rest, @"^(\d{1,3})\s*%?$") is { Success: true } p && int.Parse(p.Groups[1].Value) is var v and <= 100 ? v : null;
         switch (word)
         {
             case "timer":
                 double minutes = app.Settings.FocusMinutes; if (rest.Length > 0) { var t = Regex.Match(rest, @"^(\d{1,3})\s*(m|min|mins|minutes?|h|hours?)?$", RegexOptions.IgnoreCase); if (!t.Success) return null; minutes = int.Parse(t.Groups[1].Value) * (t.Groups[2].Value.StartsWith("h", StringComparison.OrdinalIgnoreCase) ? 60 : 1); }
                 return minutes is < 1 or > 600 ? null : Do(L.T("Start the focus timer: {0} min", minutes), "\uE916", () => app.Focus.Start(minutes));
+            case "awake":
+                if (rest.Length == 0) return Do(L.T("Keep the PC awake") + ": " + L.T(app.Awake.On ? "Turn off" : "Until I turn it off"), Awake.Glyph, app.Awake.Toggle); if (rest.Equals("off", StringComparison.OrdinalIgnoreCase)) return app.Awake.On ? Do(L.T("Keep the PC awake") + ": " + L.T("Turn off"), Awake.Glyph, app.Awake.Stop) : null;
+                var span = Regex.Match(rest, @"^(\d{1,4})\s*(m|min|mins|minutes?|h|hours?)?$", RegexOptions.IgnoreCase); if (!span.Success) return null; int stay = int.Parse(span.Groups[1].Value) * (span.Groups[2].Value.StartsWith("h", StringComparison.OrdinalIgnoreCase) ? 60 : 1);
+                return stay is < 1 or > 1440 ? null : Do(L.T("Keep the PC awake") + ": " + L.T("Until {0}", When(DateTime.Now.AddMinutes(stay))), Awake.Glyph, () => app.Awake.Start(stay));
             case "stopwatch": return rest.Length > 0 ? null : Do(L.T(Actions.Names["stopwatch"]), "\uE916", () => Actions.Run("stopwatch"));
             case "break": return rest.Length > 0 ? null : Do(L.T(Actions.Names["break"]), Wellbeing.MoveGlyph, () => Actions.Run("break"));
             case "bedtime": return rest.Length > 0 ? null : Do(L.T(app.Well.BedOn ? "Turn bedtime mode off" : "Turn bedtime mode on now"), Wellbeing.BedGlyph, app.Well.ToggleBed);

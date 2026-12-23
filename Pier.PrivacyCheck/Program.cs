@@ -42,6 +42,7 @@ var allowedImports = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     "user32!GetKeyboardLayoutList",
     "user32!GetMessageExtraInfo", // tells whether a click in one of Pier's own windows came from a finger
     "user32!GetLastInputInfo", // how long ago the last input was, never what it was: screen time stops counting when nobody is there
+    "kernel32!SetThreadExecutionState", // "Keep awake": asks Windows not to go to sleep by itself; reads nothing
     "magnification!MagInitialize", "magnification!MagUninitialize", "magnification!MagSetFullscreenColorEffect", // black and white at bedtime; reads no pixels
     "shcore!GetDpiForMonitor",
     "kernel32!OpenProcess", "kernel32!CloseHandle", "kernel32!QueryFullProcessImageNameW", "kernel32!GetApplicationUserModelId",
@@ -76,12 +77,18 @@ foreach (var h in md.MethodDefinitions)
     string name = dll + "!" + md.GetString(imp.Name);
     if (!allowedImports.Contains(name)) problems.Add("native import " + name);
 }
+// Objects made by name appear in no type list, so their names are checked here. The only database connection allowed is the one to
+// Windows' own search index on this PC ("Search inside files"); any other provider could reach another computer.
+const string LocalSearch = "Provider=Search.CollatorDSO;Extended Properties='Application=Windows';";
+string[] bannedText = { "XMLHTTP", "WinHttp", "InternetExplorer.", "Msxml2.", "ADODB.Stream", "WScript." };
 // No web addresses may be embedded in code (XAML namespace URIs live in resources, not here).
 for (var h = MetadataTokens_FirstUserString(); !h.IsNil; h = md.GetNextHandle(h))
 {
     string s = md.GetUserString(h);
     if (s.Contains("http://", StringComparison.OrdinalIgnoreCase) || s.Contains("https://", StringComparison.OrdinalIgnoreCase) ||
         s.Contains("ws://", StringComparison.OrdinalIgnoreCase)) problems.Add("web address \"" + s + "\"");
+    if (bannedText.Any(b => s.Contains(b, StringComparison.OrdinalIgnoreCase))) problems.Add("object \"" + s + "\"");
+    if (s != LocalSearch && (s.Contains("Provider=", StringComparison.OrdinalIgnoreCase) || s.Contains("Data Source", StringComparison.OrdinalIgnoreCase) || s.Contains("OLEDB", StringComparison.OrdinalIgnoreCase))) problems.Add("database connection \"" + s + "\"");
 }
 if (problems.Count > 0)
 {
