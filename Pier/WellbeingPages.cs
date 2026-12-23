@@ -34,6 +34,61 @@ internal sealed class Bars : Grid
     public static Bars Hours(UseDay d, double height) => new(height, 3600, L.T("{0} min", 60), Enumerable.Range(0, 24).Select(h => (h % 6 == 0 ? DateTime.Today.AddHours(h).ToString(CultureInfo.CurrentCulture.DateTimeFormat.ShortTimePattern.Contains('H') ? "%H" : "h tt") : "", (double)d.Hour(h), $"{DateTime.Today.AddHours(h):t} – {DateTime.Today.AddHours(h + 1):t}:  {Wellbeing.Text(d.Hour(h))}")).ToList());
 }
 
+/// <summary>
+/// When each app was in use: a line for each app, with a bar from every start to its end. It shows the hours that were used, or two hours from close up.
+/// </summary>
+internal sealed class Timeline : Grid
+{
+    private const double Line = 26, Names = 150, Bar = 12; private const int Near = 7200;
+    private readonly List<(string Id, AppUse Use)> _apps; private readonly int _from, _to; private readonly Canvas _plot = new() { Background = Brushes.Transparent, Cursor = Cursors.Hand }; private readonly ToolTip _tip;
+
+    public Timeline(List<(string Id, AppUse Use)> apps, int? near, Action<int> click, Action<Image, string> picture)
+    {
+        _apps = apps; if (near is { } n) (_from, _to) = (n, n + Near);
+        else
+        {
+            _from = apps.Min(a => a.Use.Times.Min()) / 3600 * 3600; _to = (apps.Max(a => a.Use.Times.Max()) + 3599) / 3600 * 3600;
+            if (_to - _from < 4 * 3600) { _to = Math.Min(86400, _from + 4 * 3600); _from = _to - 4 * 3600; }
+        }
+        Height = apps.Count * Line + 20; ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Names) }); ColumnDefinitions.Add(new ColumnDefinition()); SetColumn(_plot, 1); Children.Add(_plot);
+        var names = new StackPanel(); Children.Add(names);
+        foreach (var (id, use) in apps)
+        {
+            var im = new Image { Width = 16, Height = 16, Margin = new Thickness(0, 0, 8, 0) }; picture(im, id); var name = Ui.Label("", 12.5); name.Text = use.Name; name.MaxWidth = Names - 36; var row = new StackPanel { Orientation = Orientation.Horizontal, Height = Line, Children = { im, name } };
+            AutomationProperties.SetName(row, use.Name + ": " + string.Join(", ", use.Times.Chunk(2).Take(40).Select(t => Span(t[0], t[1])))); names.Children.Add(row);
+        }
+        _tip = new ToolTip { PlacementTarget = _plot, Placement = System.Windows.Controls.Primitives.PlacementMode.Relative }; _plot.SizeChanged += (_, _) => Draw(); _plot.MouseMove += (_, e) => Tell(e.GetPosition(_plot)); _plot.MouseLeave += (_, _) => _tip.IsOpen = false; Unloaded += (_, _) => _tip.IsOpen = false;
+        _plot.MouseLeftButtonUp += (_, e) => { _tip.IsOpen = false; int at = (int)(_from + e.GetPosition(_plot).X / _plot.ActualWidth * (_to - _from)); click(Math.Clamp((at - Near / 2 + 450) / 900 * 900, 0, 86400 - Near)); };
+    }
+    private static string Clock(int s) => DateTime.Today.AddSeconds(Math.Min(s, 86399)).ToString("t");
+    private static string Span(int from, int to) => Clock(from) + " – " + Clock(to);
+    private double X(double s) => (s - _from) / (_to - _from) * _plot.ActualWidth;
+
+    private void Draw()
+    {
+        _plot.Children.Clear(); double w = _plot.ActualWidth, h = _apps.Count * Line; if (w < 40) return;
+        int step = new[] { 900, 1800, 3600, 7200, 10800, 14400, 21600 }.First(s => s == 21600 || w * s / (_to - _from) >= 56);
+        for (int t = (_from + step - 1) / step * step; t <= _to; t += step)
+        {
+            var line = new Border { Width = 1, Height = h }.Themed(Border.BackgroundProperty, "Line"); Canvas.SetLeft(line, Math.Min(w - 1, Math.Round(X(t)))); _plot.Children.Add(line);
+            var text = Ui.Label("", 10.5, "SubText"); text.Text = DateTime.Today.AddSeconds(t).ToString("t"); text.TextTrimming = TextTrimming.None; text.Measure(new Size(200, 40)); Canvas.SetLeft(text, Math.Clamp(X(t) - text.DesiredSize.Width / 2, 0, w - text.DesiredSize.Width)); Canvas.SetTop(text, h + 4); _plot.Children.Add(text);
+        }
+        for (int i = 0; i < _apps.Count; i++)
+        {
+            var all = new GeometryGroup(); double left = double.NaN, right = 0, top = i * Line + (Line - Bar) / 2; void Put() { if (!double.IsNaN(left)) all.Children.Add(new RectangleGeometry(new Rect(left, top, Math.Max(2, right - left), Bar), 2, 2)); }
+            foreach (var t in _apps[i].Use.Times.Chunk(2)) { if (t[1] <= _from || t[0] >= _to) continue; double a = X(Math.Max(t[0], _from)), b = X(Math.Min(t[1], _to)); if (!double.IsNaN(left) && a - right < 1) { right = Math.Max(right, b); continue; } Put(); left = a; right = b; } // a gap thinner than a pixel can't be seen anyway
+            Put(); if (all.Children.Count == 0) continue; all.Freeze(); _plot.Children.Add(new System.Windows.Shapes.Path { Data = all, IsHitTestVisible = false }.Themed(System.Windows.Shapes.Shape.FillProperty, "Accent"));
+        }
+    }
+    /// <summary>The bar under the pointer, or one within a few pixels of it.</summary>
+    private void Tell(Point p)
+    {
+        int i = (int)(p.Y / Line); int[]? best = null; double far = 5; if (i >= 0 && i < _apps.Count) foreach (var t in _apps[i].Use.Times.Chunk(2)) { if (t[1] <= _from || t[0] >= _to) continue; double d = Math.Max(0, Math.Max(X(t[0]) - p.X, p.X - X(t[1]))); if (d < far) { far = d; best = t; } }
+        if (best == null) { _tip.IsOpen = false; return; }
+        int s = best[1] - best[0]; _tip.Content = $"{_apps[i].Use.Name}:  {Span(best[0], best[1])}  ·  {(s < 60 ? L.T("under a minute") : Wellbeing.Text((best[1] / 60 - best[0] / 60) * 60) /* as the times beside it say */)}"; _tip.HorizontalOffset = p.X + 12; _tip.VerticalOffset = (i + 1) * Line; _tip.IsOpen = true;
+    }
+}
+
 public sealed partial class SettingsWindow
 {
     private Wellbeing W => _app.Well; private DateTime _shown = DateTime.Today;
@@ -46,8 +101,8 @@ public sealed partial class SettingsWindow
     private void ScreenTimePage()
     {
         var page = _page; Check("Record how long each app is used", W.Rules.Record, v => { W.Rules.Record = v; _shown = DateTime.Today; Again(page, ScreenTimePage); }, W.Edited);
-        Note(L.T("Pier notes the minutes per hour for each app, how often it was opened and how often you unlocked the PC. It never notes window titles or websites. Everything stays on this PC and is deleted after {0} days.", UseBook.Keep)); if (!W.Rules.Record) return;
-        var box = new StackPanel(); Plain(box); bool all = false; Draw(); if (_ready) _scroll.ScrollToTop();
+        Note(L.T("Pier notes when each app was in use, how often it was opened and how often you unlocked the PC. It never notes window titles or websites. Everything stays on this PC and is deleted after {0} days.", UseBook.Keep)); if (!W.Rules.Record) return;
+        var box = new StackPanel(); Plain(box); bool all = false; (DateTime Day, int From)? near = null; Draw(); if (_ready) _scroll.ScrollToTop();
 
         void Draw()
         {
@@ -62,6 +117,13 @@ public sealed partial class SettingsWindow
             if (used.Count > 0 && before.Count > 0) { int by = (int)Math.Round((used.Average() / before.Average() - 1) * 100); average += "  ·  " + (by == 0 ? L.T("the same as the 7 days before") : L.T(by > 0 ? "{0}% more than the 7 days before" : "{0}% less than the 7 days before", Math.Abs(by))); }
             box.Children.Add(Panel("7 days", average, new Bars(84, top * 3600, L.T("{0} h", top), week.Select((x, i) => (x.ToString("ddd"), sums[i], $"{x:dddd, d MMMM}:  {Wellbeing.Text(sums[i])}")).ToList(), week.IndexOf(_shown), i => { if (week[i] <= today) { _shown = week[i]; Draw(); } })));
             box.Children.Add(Panel("Through the day", "", Bars.Hours(d, 64)));
+            if (d.Seconds > 0)
+            {
+                var lines = d.Apps.Where(a => a.Value.Times.Count > 0).OrderByDescending(a => a.Value.Seconds).Take(all ? int.MaxValue : 8).ToList(); int? close = near is { } n && n.Day == _shown ? n.From : null; FrameworkElement body;
+                if (lines.Count > 0) body = new Timeline(lines.Select(a => (a.Key, a.Value)).ToList(), close, at => { near = close == null ? (_shown, at) : null; Draw(); }, (im, id) => { if (Catalog.Find(id) is { } a) Picture(im, a); });
+                else { body = Ui.Label("No exact times were recorded on this day.", 12.5, "SubText"); body.Margin = new Thickness(0, 4, 0, 4); }
+                box.Children.Add(Panel("Timeline", lines.Count == 0 ? "" : L.T(close == null ? "click for a closer look" : "click for the whole day"), body));
+            }
 
             var rows = new StackPanel(); var apps = d.Apps.Where(a => a.Value.Seconds >= 60 || a.Value.Opened > 0).OrderByDescending(a => a.Value.Seconds).ToList(); double most = Math.Max(1, apps.Count > 0 ? apps[0].Value.Seconds : 1);
             if (apps.Count == 0) { var none = Ui.Label("Nothing recorded on this day.", 12.5, "SubText"); none.Margin = new Thickness(0, 4, 0, 4); rows.Children.Add(none); }

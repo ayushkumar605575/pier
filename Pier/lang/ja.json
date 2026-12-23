@@ -435,7 +435,7 @@
  "Network connected": "ネットワークに接続しました",
  "Wi-Fi connected": "Wi-Fi に接続しました",
  "Record how long each app is used": "各アプリの使用時間を記録する",
- "Pier notes the minutes per hour for each app, how often it was opened and how often you unlocked the PC. It never notes window titles or websites. Everything stays on this PC and is deleted after {0} days.": "Pier は、アプリごとの1時間あたりの使用分数、開いた回数、PC のロックを解除した回数を記録します。ウィンドウのタイトルやウェブサイトは記録しません。すべてこの PC 内に保存され、{0} 日後に削除されます。",
+ "Pier notes when each app was in use, how often it was opened and how often you unlocked the PC. It never notes window titles or websites. Everything stays on this PC and is deleted after {0} days.": "Pier は、各アプリをいつ使ったか、開いた回数、PC のロックを解除した回数を記録します。ウィンドウのタイトルやウェブサイトは記録しません。すべてこの PC 内に保存され、{0} 日後に削除されます。",
  "Previous day": "前の日",
  "Next day": "次の日",
  "Yesterday": "昨日",
@@ -527,5 +527,10 @@
  "Turn off": "オフにする",
  "Until {0}": "{0} まで",
  "Remove the limit for {0}": "{0} の制限を解除",
- "Limit {0} to {1} a day": "{0} を1日 {1} に制限"
+ "Limit {0} to {1} a day": "{0} を1日 {1} に制限",
+ "Timeline": "タイムライン",
+ "click for a closer look": "クリックで拡大",
+ "click for the whole day": "クリックで1日全体を表示",
+ "under a minute": "1分未満",
+ "No exact times were recorded on this day.": "この日の正確な時刻は記録されていません。"
 }

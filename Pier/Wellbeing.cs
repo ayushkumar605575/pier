@@ -195,6 +195,7 @@ internal sealed class Wellbeing : IDisposable
         {
             var day = new UseDay { Unlocks = 5 + d * 3 % 7 }; _demo[DateTime.Today.AddDays(-d)] = day; if (d == 5) continue;
             for (int i = 0; i < apps.Count; i++) { var u = day.Of(apps[i].Id, apps[i].Name); u.Opened = 1 + (i * 5 + d) % 6; for (int h = 8; h < 20 - d % 3; h++) u.Hours[h] = h == 13 ? 0 : (int)(3300 * (0.55 + 0.4 * Math.Sin(h * 1.7 + d)) / (1 + i * i * 0.6) / 2.2); }
+            for (int h = 0; h < 24; h++) { int at = h * 3600 + 60; for (int i = 0; i < apps.Count; i++) { var u = day.Apps[apps[(i + h) % apps.Count].Id]; int s = u.Hours[h]; if (s < AppUse.Brief) continue; u.Stretch(at, Math.Min(at + s, (h + 1) * 3600)); at += s; } }
         }
         Changed?.Invoke();
     }

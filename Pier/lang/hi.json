@@ -435,7 +435,7 @@
  "Network connected": "नेटवर्क जुड़ गया",
  "Wi-Fi connected": "Wi-Fi जुड़ गया",
  "Record how long each app is used": "रिकॉर्ड करें कि हर ऐप कितनी देर इस्तेमाल हुआ",
- "Pier notes the minutes per hour for each app, how often it was opened and how often you unlocked the PC. It never notes window titles or websites. Everything stays on this PC and is deleted after {0} days.": "Pier हर ऐप के लिए प्रति घंटे के मिनट, वह कितनी बार खुला और PC कितनी बार अनलॉक हुआ, यह दर्ज करता है। विंडो के शीर्षक या वेबसाइटें कभी दर्ज नहीं होतीं। सब कुछ इसी PC पर रहता है और {0} दिन बाद मिटा दिया जाता है।",
+ "Pier notes when each app was in use, how often it was opened and how often you unlocked the PC. It never notes window titles or websites. Everything stays on this PC and is deleted after {0} days.": "Pier दर्ज करता है कि हर ऐप कब इस्तेमाल हुआ, वह कितनी बार खुला और PC कितनी बार अनलॉक हुआ। विंडो के शीर्षक या वेबसाइटें कभी दर्ज नहीं होतीं। सब कुछ इसी PC पर रहता है और {0} दिन बाद मिटा दिया जाता है।",
  "Previous day": "पिछला दिन",
  "Next day": "अगला दिन",
  "Yesterday": "कल",
@@ -527,5 +527,10 @@
  "Turn off": "बंद करें",
  "Until {0}": "{0} तक",
  "Remove the limit for {0}": "{0} की सीमा हटाएँ",
- "Limit {0} to {1} a day": "{0} को रोज़ {1} तक सीमित करें"
+ "Limit {0} to {1} a day": "{0} को रोज़ {1} तक सीमित करें",
+ "Timeline": "टाइमलाइन",
+ "click for a closer look": "पास से देखने के लिए क्लिक करें",
+ "click for the whole day": "पूरा दिन देखने के लिए क्लिक करें",
+ "under a minute": "एक मिनट से कम",
+ "No exact times were recorded on this day.": "इस दिन के सटीक समय रिकॉर्ड नहीं हुए।"
 }
