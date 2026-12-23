@@ -28,6 +28,10 @@ Right-click an empty part of the dock for Settings or Quit.
 - Settings: `%LOCALAPPDATA%\Pier\settings.json`. A crash writes `crash.txt` in the same folder; nothing is sent.
 - Themes: `%LOCALAPPDATA%\Pier\themes\NAME\theme.json` with any of `DockFill DockEdge BarFill Text SubText Panel Hover Accent Page Card Line Track Off` as `"#AARRGGBB"`, plus optional `icons\APP NAME.png`.
 - Pier hides the Windows taskbar while it runs, and puts it back when you quit. To keep the taskbar, turn this off in the welcome window or in Settings > Dock, or right-click an empty part of the dock and choose "Show Windows taskbar". An update keeps the choice you already have.
+- Tray icons: while the taskbar is hidden, the small arrow in the top bar shows it, with the icons beside its clock. It goes again when you click elsewhere. "Show the tray icons" in Settings > Shortcuts does the same with a key, also without the top bar.
+- Dock icons: middle-click opens a new window, the wheel goes through the app's windows, and holding a dragged file over an icon brings its window forward. Middle-click a preview to close that window.
+- Keep a window on top: right-click its dock icon, or set a key in Settings > Shortcuts. Windows of programs running as administrator can't be kept on top. Pier lets all of them go when it quits; after a forced kill, run `Pier.exe --restore`.
+- Keep the PC awake: from the quick settings in the top bar, with a key, or by typing `awake 60` or `awake 2 h` in Launchpad. The screen still turns off as usual. It doesn't stop sleep that you start yourself, or closing the lid, and on battery Windows may still let the PC sleep. It ends when Pier quits.
 - Taskbar or Windows minimize animation not back after a forced kill: run `Pier.exe --restore`.
 - While the active window is maximized, the dock and Stage Manager hide; the dock also moves away from windows snapped side by side; rest the pointer at the screen edge to bring them back (Settings > Dock).
 - The top bar takes on the colour of a maximized window. It can also hide while a window is maximized; point at the top edge to bring it back (Settings > Top bar). The island stays when the bar hides, unless the window in use is maximized or reaches under it; then only news such as the volume or a message appears.
@@ -37,8 +41,13 @@ Right-click an empty part of the dock for Settings or Quit.
   Groups: drop one picture on another to keep up to 4 apps together, or drag a picture towards the middle to add it to the apps in front. Right-click to split.
   Keyboard: hold the keys for "Switch apps in Stage Manager" (suggested: Ctrl+Alt+Space), move with the arrow keys and let go. "Minimize the active window" (Ctrl+Alt+M) always gives the clean flight to the strip. Settings > Shortcuts sets both with one click. The button of some apps, such as Windows Terminal, tells Pier nothing beforehand, so there the picture can pause for a moment.
 - Launchpad search covers apps, open windows, Windows settings, Pier commands and file names in your own folders, and does sums and unit conversions (`15% of 240`, `5 km to miles`). File names are read when you start typing, kept in memory only and dropped when Launchpad closes. Ctrl+Enter shows a file in its folder. Turn file search off in Settings > Launchpad.
-- Launchpad also takes typed commands: `timer 25`, `stopwatch`, `dark`, `light`, `mute`, `volume 40`, `brightness 60`, `remind 14:30 Call the dentist`, `remind in 20 min Tea`, `break`, `bedtime`, `limit chrome 45`, `limit chrome off`. Press Enter to run them.
+- Launchpad also searches inside files (Settings > Launchpad). It asks the index that Windows Search keeps on this PC, so it finds only what Windows has indexed, and nothing if Windows Search is off. Pier builds no index of its own.
+- Launchpad learns: apps, commands and settings pages that you open from it often move up. The counts are in `%LOCALAPPDATA%\Pier\uses.json`, never what you typed or which files you opened. Turn it off or clear it in Settings > Launchpad.
+- Short names: right-click a search result to choose a few letters that always put it first.
+- Launchpad also takes typed commands: `timer 25`, `awake 60`, `stopwatch`, `dark`, `light`, `mute`, `volume 40`, `brightness 60`, `remind 14:30 Call the dentist`, `remind in 20 min Tea`, `break`, `bedtime`, `limit chrome 45`, `limit chrome off`. Press Enter to run them.
 - Window placing: shortcut keys for halves, thirds and quarters (Settings > Shortcuts, "Use the suggested keys"); the same half again gives two thirds, then one third. Settings > Windows can let Pier, instead of Windows, place windows dragged to a screen edge. Windows' own edge snapping is then off until Pier quits. Windows of programs running as administrator can't be moved.
+- Window layouts (Settings > Windows, the quick settings, or a right-click on an empty part of the dock): save the windows that are open now, and later open those apps with each window in its place. Other windows are minimized, not closed. Each layout can have a shortcut key, and Launchpad finds it by name. Pier remembers apps and places, not documents, tabs or folders. If a screen is missing, its windows go to the main one. With Stage Manager on, the layout's first 4 apps become a group.
+- App keys: Settings > Shortcuts > Apps gives any app its own key. It opens the app or brings it forward; again goes to its next window, or minimizes the only one.
 - Profiles (Settings > Profiles): `%LOCALAPPDATA%\Pier\profiles\NAME.json`. They can switch by themselves with the number of screens.
 - The sound menu has a volume for each app that is using sound.
 - The network menu turns Wi-Fi on and off, shows the current network and connects to saved ones. Windows treats a list of nearby networks as reading this PC's location, so Pier never asks for it; "Other networks" opens Windows' own list.
@@ -66,7 +75,8 @@ Right-click an empty part of the dock for Settings or Quit.
     dotnet publish Pier -c Release -r win-x64 --no-self-contained -o ..\Pier-app
 
 `Pier.PrivacyCheck` runs on every build and fails it if the app uses networking, input hooks, clipboard, location or
-notification APIs, contains a web address, or calls a Windows function that isn't on its list.
+notification APIs, contains a web address, opens a database connection other than the one to Windows' own search index on this PC,
+or calls a Windows function that isn't on its list.
 
 ## Installer
 

@@ -19,6 +19,7 @@ public sealed class LaunchpadWindow : Window
     private readonly App _app; private readonly Native.MonitorInfo _mon;
     private readonly StackPanel _list = new() { Width = 660 }; private readonly ScrollViewer _results; private List<Found> _found = new(); private readonly List<Border> _rows = new();
     private FileNames? _files; private readonly System.Threading.CancellationTokenSource _stop = new(); private bool _reading;
+    private readonly System.Windows.Threading.DispatcherTimer _pause = new() { Interval = TimeSpan.FromMilliseconds(250) }; private List<string>? _inside; private bool _asking, _noIndex;
     private readonly TextBox _search; private readonly UniformGrid _grid = new();
     private readonly StackPanel _dots = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center };
     private readonly Grid _root = new(); private readonly Image _ghost = new() { IsHitTestVisible = false, Opacity = 0.8, Visibility = Visibility.Collapsed };
@@ -36,7 +37,8 @@ public sealed class LaunchpadWindow : Window
         _root.Children.Add(new Rectangle { Fill = new SolidColorBrush(Color.FromArgb(0x78, 0x10, 0x12, 0x18)) });
         _search = new TextBox { Width = 420, FontSize = 16, Padding = new Thickness(8, 5, 8, 5), Foreground = Brushes.White, CaretBrush = Brushes.White, Background = new SolidColorBrush(Color.FromArgb(0x38, 255, 255, 255)), BorderThickness = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 44, 0, 16) };
         System.Windows.Automation.AutomationProperties.SetName(_search, "Search apps");
-        _search.TextChanged += (_, _) => { _page = _selected = 0; Filter(); };
+        _pause.Tick += (_, _) => { _pause.Stop(); ReadInside(); };
+        _search.TextChanged += (_, _) => { _page = _selected = 0; _inside = null; _pause.Stop(); _asking = app.Settings.SearchInside && !_noIndex && Inside.Question(_search.Text, 1) != null; if (_asking) _pause.Start(); Filter(); };
         PreviewMouseMove += (_, e) => { var p = e.GetPosition(this); _moved = _pointer is { } was && was != p; _pointer = p; }; // rows that appear under a resting pointer are reported as a move too, and mustn't take the selection
         var hint = new TextBlock { Text = L.T("Search"), FontSize = 15, Foreground = Brushes.White, Opacity = 0.65, IsHitTestVisible = false, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 28, 0, 0) };
         _search.TextChanged += (_, _) => hint.Visibility = _search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -69,7 +71,7 @@ public sealed class LaunchpadWindow : Window
 
     public void Finish() { if (_closing) return; _closing = true; _app.Settings.Save(); Close(); }
 
-    protected override void OnClosing(System.ComponentModel.CancelEventArgs e) { _closing = true; _stop.Cancel(); base.OnClosing(e); } // losing focus while closing must not close twice
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e) { _closing = true; _pause.Stop(); _stop.Cancel(); base.OnClosing(e); } // losing focus while closing must not close twice
 
     // ---- grid ----------------------------------------------------------------------------------------------
 
@@ -92,9 +94,15 @@ public sealed class LaunchpadWindow : Window
         if (_reading || !_app.Settings.SearchFiles) return; _reading = true; var stop = _stop.Token; var files = await System.Threading.Tasks.Task.Run(() => FileNames.Read(stop)); if (_closing) return;
         _files = files; if (_search.Text.Trim().Length > 0) Results(_search.Text.Trim());
     }
+    /// <summary>Asks Windows' index for the words, once typing pauses. An answer that comes after more was typed is dropped.</summary>
+    private async void ReadInside()
+    {
+        string q = _search.Text; var found = await System.Threading.Tasks.Task.Run(() => Inside.Find(q, 12)); if (_closing || q != _search.Text) return;
+        _noIndex = found == null; _inside = found; _asking = false; if (q.Trim().Length > 0) Results(q.Trim());
+    }
     private void Results(string q)
     {
-        _found = Search.Run(_app, q, _files); _selected = Math.Clamp(_selected, 0, Math.Max(0, _found.Count - 1)); _list.Children.Clear(); _rows.Clear(); string section = "";
+        _found = Search.Run(_app, q, _files, _inside); _selected = Math.Clamp(_selected, 0, Math.Max(0, _found.Count - 1)); _list.Children.Clear(); _rows.Clear(); string section = "";
         TextBlock Line(string t, double size, double strength) => new() { Text = t, Foreground = Brushes.White, FontSize = size, Opacity = strength, TextTrimming = TextTrimming.CharacterEllipsis };
         foreach (var f in _found)
         {
@@ -105,10 +113,11 @@ public sealed class LaunchpadWindow : Window
             var row = new DockPanel(); DockPanel.SetDock(pic, Dock.Left); row.Children.Add(pic); row.Children.Add(text);
             var box = new Border { Child = row, Padding = new Thickness(12, 7, 12, 7), CornerRadius = new CornerRadius(10), Background = Brushes.Transparent }; System.Windows.Automation.AutomationProperties.SetName(box, f.Title); int i = _rows.Count;
             box.MouseMove += (_, _) => { if (_moved && _selected != i) { _selected = i; Mark(false); } }; box.MouseLeftButtonUp += (_, e) => { e.Handled = true; Choose(i, false); };
-            if (f.App != null && f.Section == "Apps") box.MouseRightButtonUp += (_, e) => { e.Handled = true; Menu(f.App, null); };
+            if (f.App != null && f.Key != null) box.MouseRightButtonUp += (_, e) => { e.Handled = true; Menu(f.App, null); };
+            else if (f.Key != null) box.MouseRightButtonUp += (_, e) => { e.Handled = true; var m = new ContextMenu(); _busy = true; m.Closed += (_, _) => _busy = false; m.Items.Add(Ui.Item("Open", () => Choose(i, false))); m.Items.Add(ShortName(f.Key, f.Title)); m.IsOpen = true; };
             _rows.Add(box); _list.Children.Add(box);
         }
-        if (_found.Count == 0) { var none = Line(L.T(_reading && _files == null && _app.Settings.SearchFiles ? "Searching…" : "Nothing found"), 14, 0.7); none.TextAlignment = TextAlignment.Center; none.Margin = new Thickness(0, 30, 0, 0); _list.Children.Add(none); }
+        if (_found.Count == 0) { var none = Line(L.T(_reading && _files == null && _app.Settings.SearchFiles || _asking ? "Searching…" : "Nothing found"), 14, 0.7); none.TextAlignment = TextAlignment.Center; none.Margin = new Thickness(0, 30, 0, 0); _list.Children.Add(none); }
         Mark(true);
     }
     private void Mark(bool scroll) { for (int i = 0; i < _rows.Count; i++) _rows[i].Background = i == _selected ? new SolidColorBrush(Color.FromArgb(0x38, 255, 255, 255)) : Brushes.Transparent; if (scroll && _selected < _rows.Count) { if (_selected == 0) _results.ScrollToTop(); else _rows[_selected].BringIntoView(); } }
@@ -116,7 +125,7 @@ public sealed class LaunchpadWindow : Window
     {
         if (i >= _found.Count) return; var f = _found[i];
         if (f.Run == null) { _search.Text = f.Title.Split(' ')[0]; _search.SelectAll(); return; } // a result goes into the box, ready to continue with or copy
-        Finish(); if (folder && f.Path != null) Shell.Open("explorer.exe", $"/select,\"{f.Path}\""); else f.Run();
+        Learn.Used(_app.Settings, f.Key); Finish(); if (folder && f.Path != null) Shell.Open("explorer.exe", $"/select,\"{f.Path}\""); else f.Run();
     }
     private async void LoadFile(Image im, string path) { var s = await Icons.GetAsync(path, "", (int)Math.Ceiling(32 * _mon.Scale)); if (!_closing) im.Source = s; }
 
@@ -166,7 +175,14 @@ public sealed class LaunchpadWindow : Window
     }
 
     private async void Load(Image im, AppEntry a, double dip) { var s = await Icons.GetAsync(a.ShellPath, a.Name, (int)Math.Ceiling(dip * _mon.Scale)); if (!_closing) im.Source = s; }
-    private void Run(AppEntry a) { Finish(); a.Launch(); }
+    private MenuItem ShortName(string key, string name) => Ui.Item("Short name…", () => { Finish(); AskShortName(_app, key, name, null); });
+    /// <summary>Lets the user give something a short name. Each short name belongs to one thing only; an empty one removes it.</summary>
+    internal static void AskShortName(App app, string key, string name, Action? done) => new NameWindow("Short name", name, app.Settings.Aliases.GetValueOrDefault(key, ""), "Type this in Launchpad to get it first. Leave it empty to remove it.", n =>
+    {
+        var all = app.Settings.Aliases; foreach (var k in all.Where(a => a.Value.Equals(n, StringComparison.CurrentCultureIgnoreCase)).Select(a => a.Key).ToList()) all.Remove(k);
+        if (n.Length == 0) all.Remove(key); else all[key] = n; app.Settings.Save(); done?.Invoke(); return true;
+    }).Show();
+    private void Run(AppEntry a) { Learn.Used(_app.Settings, a.Id); Finish(); a.Launch(); }
 
     private object? TargetAt(Point p)
     {
@@ -185,7 +201,7 @@ public sealed class LaunchpadWindow : Window
         var m = new ContextMenu(); _busy = true; m.Closed += (_, _) => _busy = false;
         if (item is AppEntry a)
         {
-            m.Items.Add(Ui.Item("Open", () => Run(a))); m.Items.Add(Ui.Item("Keep in dock", () => _app.TogglePin(a.Id), true, _app.Settings.Pins.Contains(a.Id)));
+            m.Items.Add(Ui.Item("Open", () => Run(a))); m.Items.Add(Ui.Item("Keep in dock", () => _app.TogglePin(a.Id), true, _app.Settings.Pins.Contains(a.Id))); m.Items.Add(ShortName(a.Id, a.Name));
             if (a.Exe != null) m.Items.Add(Ui.Item("Run as administrator", () => { Finish(); Shell.Open(a.Exe, "", true); }));
             if (inside == null) m.Items.Add(Ui.Item("Hide from Launchpad (search still finds it)", () => { _app.Settings.LaunchpadHidden.Add(a.Id); _app.Settings.Save(); Filter(); }));
             if (inside != null) m.Items.Add(Ui.Item("Remove from folder", () => { inside.Apps.Remove(a.Id); if (inside.Apps.Count == 0) { _app.Settings.Folders.Remove(inside); CloseFolder(); } else OpenFolder(inside); _app.Settings.Save(); Filter(); }));

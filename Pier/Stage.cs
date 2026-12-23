@@ -104,10 +104,16 @@ internal sealed class StageManager : IDisposable
         var all = a.Concat(b).Distinct().ToList(); if (all.Count > GroupMost) { Osd.Message("\uE783", L.T("A group can hold up to {0} apps", GroupMost), null); return false; }
         _app.Settings.StageGroups.RemoveAll(g => g.Any(all.Contains)); _app.Settings.StageGroups.Add(all); _app.Settings.Save(); return true;
     }
+    /// <summary>Makes a group of the apps of a window layout, so that they share the screen.</summary>
+    public static void Together(App app, IEnumerable<string> ids)
+    {
+        var all = ids.Take(GroupMost).ToList(); var s = app.Settings; if (all.Count < 2 || s.StageGroups.Any(g => g.Count == all.Count && all.All(g.Contains))) return;
+        foreach (var g in s.StageGroups) g.RemoveAll(all.Contains); s.StageGroups.RemoveAll(g => g.Count < 2); s.StageGroups.Add(all); s.Save();
+    }
     /// <summary>Takes one app out of its group.</summary>
     public static void Leave(App app, string id) { foreach (var g in app.Settings.StageGroups) g.Remove(id); app.Settings.StageGroups.RemoveAll(g => g.Count < 2); app.Settings.Save(); app.UpdateStages(); }
 
-    private List<Win> Here() => _app.Tracker.Windows.Where(w => Native.IsWindowVisible(w.Handle) /* the list is a moment behind: one just closed must not get a picture */ && !_app.Settings.StageExcluded.Contains(w.App.Id) && Native.MonitorFromWindow(w.Handle, 2) == _mon.Handle).ToList();
+    private List<Win> Here() => _app.Tracker.Windows.Where(w => Native.IsWindowVisible(w.Handle) /* the list is a moment behind: one just closed must not get a picture */ && !_app.Settings.StageExcluded.Contains(w.App.Id) && !OnTop.Has(_app.Settings, w.Handle) && Native.MonitorFromWindow(w.Handle, 2) == _mon.Handle).ToList();
 
     // While a window is just being minimized, Windows makes a new request for its picture wait up to a third of a second. The few that a
     // flight needs are therefore held ready, unseen, for the front app's windows.

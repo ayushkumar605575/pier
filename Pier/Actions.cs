@@ -15,6 +15,7 @@ public static class Actions
     {
         ["launchpad"] = "Launchpad", ["tasks"] = "Show all windows", ["desktop"] = "Show desktop", ["start"] = "Start menu", ["lock"] = "Lock screen",
         ["screenoff"] = "Turn screen off", ["taskbar"] = "Show or hide taskbar", ["dock"] = "Show or hide dock", ["bar"] = "Show or hide top bar", ["island"] = "Show or hide the island", ["stage"] = "Stage Manager", ["stagenext"] = "Next app in Stage Manager", ["stageswitch"] = "Switch apps in Stage Manager", ["minimize"] = "Minimize the active window", ["focus"] = "Start or stop the focus timer", ["stopwatch"] = "Start or pause the stopwatch", ["break"] = "Take a break", ["bedtime"] = "Turn bedtime mode on or off", ["calendar"] = "Calendar", ["clock"] = "Clock", ["icons"] = "Show or hide desktop icons",
+        ["ontop"] = "Keep the active window on top", ["nextwindow"] = "Next window of the same app", ["awake"] = "Keep the PC awake", ["tray"] = "Show the tray icons",
         ["volup"] = "Volume up", ["voldown"] = "Volume down", ["mute"] = "Mute", ["micmute"] = "Mute microphone", ["brightup"] = "Brightness up", ["brightdown"] = "Brightness down", ["profile"] = "Next profile"
     };
     static Actions()
@@ -22,12 +23,17 @@ public static class Actions
         foreach (var (k, v) in Snapper.Places) Names["snap:" + k] = v.Name;
         Names["snap:center"] = "Centre the window"; Names["snap:next"] = "Move to the next screen"; Names["snap:undo"] = "Back to its old place";
     }
+    /// <summary>In front of an app's ID: a shortcut key that opens this app.</summary>
+    public const string AppKey = "app:";
+    public static bool Exists(string a) => Names.ContainsKey(a) || a.StartsWith(AppKey) || a.StartsWith(Layouts.Key);
     private static List<IntPtr> _minimized = new();
 
     public static void Run(string a)
     {
         var app = (App)Application.Current;
         if (a.StartsWith("snap:")) { app.Snap.Run(a[5..]); return; }
+        if (a.StartsWith(Layouts.Key)) { if (Layouts.Find(app.Settings, a) is { } layout) Layouts.Open(app, layout); return; }
+        if (a.StartsWith(AppKey)) { if (Catalog.Find(a[AppKey.Length..]) is { } entry) app.Use(entry); else Osd.Message("\uE783", L.T("That app can't be found"), null); return; }
         switch (a)
         {
             case "launchpad": app.ToggleLaunchpad(Native.Monitors().First(m => m.Primary)); break;
@@ -58,6 +64,10 @@ public static class Actions
             case "bedtime": app.Well.ToggleBed(); break;
             case "stagenext": app.StageNext(); break;
             case "calendar": Shell.Open("outlookcal:"); break;
+            case "ontop": if (app.Tracker.Windows.FirstOrDefault(w => w.Handle == app.Tracker.Foreground) is { Minimized: false } top) OnTop.Toggle(app, top); break;
+            case "nextwindow": if (app.Tracker.ActiveApp is { } active) app.Step(active, 1); break;
+            case "awake": app.Awake.Toggle(); break;
+            case "tray": Taskbar.Peek(); break;
         }
     }
 

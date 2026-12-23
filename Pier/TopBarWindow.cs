@@ -171,7 +171,7 @@ public sealed partial class TopBarWindow : Window
     private readonly TextBlock _active = Ui.Label(""), _title = Ui.Label("", 12.5), _play = Ui.Glyph("", 11),
         _keys = Ui.Label("", 12), _net = Ui.Glyph(""), _vol = Ui.Glyph(""), _bat = Ui.Glyph("", 16), _batText = Ui.Label("", 12), _clock = Ui.Label("");
     private readonly StackPanel _mediaBox = new() { Orientation = Orientation.Horizontal }; private readonly TextBlock _focusText = Ui.Label("", 12); private readonly Border _focusBox, _batBox, _volBox, _keyBox, _netBox, _meterBox; private readonly DispatcherTimer _hide = new() { Interval = TimeSpan.FromMilliseconds(500) };
-    private readonly TextBlock _use; private readonly Border _useBox; private Slider? _slider; private readonly Glass? _glass; private readonly Graph _cpu = new("CPU"), _mem = new("MEM"); private readonly TextBlock _speed = Ui.Label("", 8.6); private int _sample; private readonly Border _eject;
+    private readonly TextBlock _use; private readonly Border _useBox; private Slider? _slider; private readonly Glass? _glass; private readonly Graph _cpu = new("CPU"), _mem = new("MEM"); private readonly TextBlock _speed = Ui.Label("", 8.6); private int _sample; private readonly Border _eject, _awake;
 
     internal TopBarWindow(App app, Native.MonitorInfo mon)
     {
@@ -195,6 +195,8 @@ public sealed partial class TopBarWindow : Window
         right.Children.Add(_speed); right.Children.Add(_meterBox = Named(Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { _cpu, _mem } }, UsagePopup, new Thickness(2, 2, 2, 2)), L.T("CPU and memory use")));
         _focusText.Margin = new Thickness(5, 0, 0, 0); _focusText.FontWeight = FontWeights.SemiBold; right.Children.Add(_focusBox = Named(Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { Ui.Glyph("\uE916", 13), _focusText } }, FocusPopup), L.T("Focus timer")));
         _timeText.Margin = new Thickness(5, 0, 0, 0); right.Children.Add(_timeBox = Named(Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { Ui.Glyph(Wellbeing.Glyph, 13), _timeText } }, TimePopup), L.T("Screen time")));
+        if (app.Settings.HideTaskbar) right.Children.Add(Named(Ui.Button(Ui.Glyph("\uE70E", 10), Taskbar.Peek), L.T("Show the tray icons"))); // they are on the taskbar, which is hidden
+        _awake = Named(Ui.Button(Ui.Glyph(Awake.Glyph, 13), () => AwakeMenu(_awake!)), L.T("Keep the PC awake")); right.Children.Add(_awake); ShowAwake();
         _eject = Ui.Button(Ui.Glyph("\uF847", 13), () => EjectMenu(_eject!)); right.Children.Add(_eject);
         right.Children.Add(_keyBox = Ui.Button(_keys, () => LayoutMenu(_keyBox!)));
         _use = Ui.Glyph("", 13); _use.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x9A, 0x3C)); right.Children.Add(_useBox = Ui.Button(_use, () => Shell.Open("ms-settings:privacy")));
@@ -211,7 +213,7 @@ public sealed partial class TopBarWindow : Window
         _hwnd = Ui.Handle(this); Native.MakeOverlay(_hwnd); _bar = new AppBar(_hwnd, _mon.Device); if (AllowsTransparency) _glass = Glass.TryCreate(_hwnd); if (AllowsTransparency && _app.Settings.TopBarTint) _tint = new BarTint(_glass?.Handle ?? _hwnd);
         HwndSource.FromHwnd(_hwnd)!.AddHook(Hook);
         _hide.Tick += (_, _) => { _hide.Stop(); Place(); };
-        _app.Status.Changed += Refresh; _app.Focus.Changed += ShowFocus; _app.Well.Changed += ShowTime; ShowTime(); ShowFocus(); Refresh(); OnActive(); Place(); Shelf.Accept(this, _app);
+        _app.Status.Changed += Refresh; _app.Focus.Changed += ShowFocus; _app.Well.Changed += ShowTime; _app.Awake.Changed += ShowAwake; ShowTime(); ShowFocus(); Refresh(); OnActive(); Place(); Shelf.Accept(this, _app);
     }
 
     private IntPtr Hook(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled)
@@ -306,6 +308,14 @@ public sealed partial class TopBarWindow : Window
         }
         Ui.Open(this, m, at);
     }
+    private void ShowAwake() { _awake.Visibility = _app.Awake.On ? Visibility.Visible : Visibility.Collapsed; _awake.ToolTip = L.T("Keep the PC awake") + ": " + _app.Awake.Text; }
+    private void AwakeMenu(UIElement? at)
+    {
+        var a = _app.Awake; var m = new ContextMenu(); foreach (int n in new[] { 30, 60, 120, 240, 0 }) m.Items.Add(Ui.Item(n == 0 ? L.T("Until I turn it off") : n < 60 ? L.T("{0} min", n) : L.T("{0} h", n / 60), () => a.Start(n), true, a.On && a.Minutes == n));
+        if (a.On) { m.Items.Add(new Separator()); m.Items.Add(Ui.Item("Turn off", a.Stop)); }
+        if (Power.Read() is { HasBattery: true, Charging: false }) { m.Items.Add(new Separator()); m.Items.Add(Ui.Item("On battery, Windows may still let it sleep", () => { }, false)); }
+        Ui.Open(this, m, at);
+    }
     private Slider? _light; private bool _told;
     /// <summary>A slider for the built-in screen's brightness, or nothing if it can't be changed.</summary>
     private StackPanel? BrightnessRow(double width)
@@ -324,6 +334,8 @@ public sealed partial class TopBarWindow : Window
         void Row(string g, string t, Action a) { var icon = Ui.Glyph(g); icon.Width = 26; p.Children.Add(Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { icon, Ui.Label(t) } }, a, new Thickness(7, 6, 7, 6))); }
         Row("\uE793", Theme.Dark ? "Switch Windows to light" : "Switch Windows to dark", Actions.ToggleDark);
         Row("\uE7C4", _app.Settings.Stage ? "Turn off Stage Manager" : "Turn on Stage Manager", () => Actions.Run("stage"));
+        Row(Awake.Glyph, _app.Awake.On ? L.T("Keep the PC awake") + ": " + _app.Awake.Text : "Keep the PC awake", () => AwakeMenu(null));
+        Row(Layouts.Glyph, "Window layouts", () => { var m = new ContextMenu(); Layouts.Fill(m, _app); Ui.Open(this, m, null); });
         Row("\uE701", "Wi-Fi networks", () => Shell.Open("ms-availablenetworks:")); Row("\uE702", "Bluetooth", () => Shell.Open("ms-settings:bluetooth")); var devices = new StackPanel(); p.Children.Add(devices); ShowBluetooth(devices);
         Row("\uEC61", "Night light", () => Shell.Open("ms-settings:nightlight")); Row("\uE708", "Focus", () => Shell.Open("ms-settings:quiethours")); Row("\uE709", "Airplane mode", () => Shell.Open("ms-settings:network-airplanemode"));
         var label = Ui.Label("Second screen", 12, "SubText"); label.Margin = new Thickness(7, 8, 0, 2); p.Children.Add(label); var row = new StackPanel { Orientation = Orientation.Horizontal };
@@ -409,7 +421,7 @@ public sealed partial class TopBarWindow : Window
     {
         if (_app.Tracker.ActiveApp is not { } app) return;
         var h = _app.Tracker.Foreground; var w = new Win(h, app); var m = new ContextMenu();
-        m.Items.Add(Ui.Item("New window", app.Launch)); m.Items.Add(Ui.Item("Minimize", w.Minimize)); m.Items.Add(Ui.Item("Close", w.Close));
+        m.Items.Add(Ui.Item("New window", app.Launch)); m.Items.Add(Ui.Item("Minimize", w.Minimize)); if (_app.Tracker.Windows.Contains(w)) m.Items.Add(Ui.Item("Keep on top", () => OnTop.Toggle(_app, w), true, OnTop.Is(h))); m.Items.Add(Ui.Item("Close", w.Close));
         Ui.Open(this, m, at);
     }
     private void SystemMenu(UIElement at)
@@ -431,7 +443,7 @@ public sealed partial class TopBarWindow : Window
         if (MessageBox.Show(q + " Unsaved work may be lost.", "Pier", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) == MessageBoxResult.OK)
             Shell.Open(System.IO.Path.Combine(Environment.SystemDirectory, "shutdown.exe"), args);
     }
-    protected override void OnClosed(EventArgs e) { _app.Status.Changed -= Refresh; _app.Focus.Changed -= ShowFocus; _app.Well.Changed -= ShowTime; _tint?.Dispose(); _glass?.Dispose(); _bar.Release(); _hide.Stop(); base.OnClosed(e); }
+    protected override void OnClosed(EventArgs e) { _app.Status.Changed -= Refresh; _app.Focus.Changed -= ShowFocus; _app.Well.Changed -= ShowTime; _app.Awake.Changed -= ShowAwake; _tint?.Dispose(); _glass?.Dispose(); _bar.Release(); _hide.Stop(); base.OnClosed(e); }
 }
 
 /// <summary>

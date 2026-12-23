@@ -69,6 +69,7 @@ public sealed class DockWindow : Window
         _hideTimer.Tick += (_, _) => { _hideTimer.Stop(); if (WantsHidden) Slide(true); };
         _showTimer.Tick += (_, _) => { _showTimer.Stop(); if (_over && _hidden) Slide(false); };
         if (app.Settings.Glass) _glass = Glass.TryCreate(_hwnd);
+        _holdTimer.Tick += (_, _) => { _holdTimer.Stop(); if (_hold?.Win is { } one) _app.Lift(one); else if (_hold?.App is { } a && _app.Tracker.Windows.Where(w => w.App == a).ToList() is { Count: > 0 } wins) _app.Lift(wins.FirstOrDefault(w => !w.Minimized) ?? wins[0]); };
         _app.Status.Minute += CheckTime;
         Rebuild(); Place();
     }
@@ -409,12 +410,14 @@ public sealed class DockWindow : Window
     protected override void OnDragOver(DragEventArgs e)
     {
         bool files = e.Data.GetDataPresent(DataFormats.FileDrop); e.Effects = files ? DragDropEffects.Link : DragDropEffects.None; e.Handled = true;
+        var under = At(Along(e.GetPosition(_stage))); if (under != _hold) { _hold = under; _holdTimer.Stop(); if (under != null) _holdTimer.Start(); } // held over an open app: its window comes up, to drop things there
         if (files) { _over = true; _mouse = Along(e.GetPosition(_stage)); SetHover(At(_mouse)); _hoverTimer.Stop(); Wake(); }
     }
-    protected override void OnDragLeave(DragEventArgs e) { _over = false; SetHover(null); Wake(); }
+    private readonly DispatcherTimer _holdTimer = new() { Interval = TimeSpan.FromMilliseconds(700) }; private Slot? _hold;
+    protected override void OnDragLeave(DragEventArgs e) { _holdTimer.Stop(); _hold = null; _over = false; SetHover(null); Wake(); }
     protected override void OnDrop(DragEventArgs e)
     {
-        _over = false; SetHover(null); Wake();
+        _holdTimer.Stop(); _hold = null; _over = false; SetHover(null); Wake();
         if (e.Data.GetData(DataFormats.FileDrop) is string[] files) DropFiles(files, At(Along(e.GetPosition(_stage))));
     }
     private void DropFiles(string[] files, Slot? on)
@@ -457,12 +460,23 @@ public sealed class DockWindow : Window
         if (x.Kind == Kind.Trash) { Shell.Open("shell:RecycleBinFolder"); return; }
         if (x.Win != null) { _app.Restore(x.Win); return; }
         if (x.App!.IsFolder) { OpenFolder(x); return; }
-        var wins = _app.Tracker.Windows.Where(w => w.App == x.App).ToList();
-        if (wins.Count == 0 || Keyboard.Modifiers == ModifierKeys.Shift) { if (!x.App.BuiltIn && _app.Settings.Bounce) { x.BounceAt = Stopwatch.GetTimestamp(); Wake(); } x.App.Launch(); return; }
-        int front = wins.FindIndex(w => w.Handle == Native.GetForegroundWindow());
-        if (front < 0) _app.Restore(wins.FirstOrDefault(w => !w.Minimized) ?? wins[0]);
-        else if (wins.Count == 1) { _app.Going(wins[0].Handle); wins[0].Minimize(); }
-        else _app.Restore(wins[(front + 1) % wins.Count]); // several windows: step through them
+        if (Keyboard.Modifiers == ModifierKeys.Shift || !_app.Tracker.Windows.Any(w => w.App == x.App)) Launch(x); else _app.Use(x.App);
+    }
+    private void Launch(Slot x) { if (!x.App!.BuiltIn && _app.Settings.Bounce) { x.BounceAt = Stopwatch.GetTimestamp(); Wake(); } x.App.Launch(); }
+
+    // The middle button opens a new window, the wheel steps through the windows of the app under the pointer.
+    private Slot? _middle; private int _wheel; private long _wheelAt;
+    protected override void OnMouseDown(MouseButtonEventArgs e) { if (e.ChangedButton == MouseButton.Middle) _middle = At(Along(e.GetPosition(_stage))); }
+    protected override void OnMouseUp(MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Middle) return; var x = _middle; _middle = null; if (x?.App == null || x.Kind != Kind.App || _drag != null || x != At(Along(e.GetPosition(_stage)))) return;
+        _hoverTimer.Stop(); _app.Preview.Dismiss(); Launch(x);
+    }
+    protected override void OnMouseWheel(MouseWheelEventArgs e)
+    {
+        if (Math.Sign(e.Delta) != Math.Sign(_wheel)) _wheel = 0; _wheel += e.Delta; if (Math.Abs(_wheel) < 120) return; int by = _wheel < 0 ? 1 : -1; _wheel = 0; // a touchpad sends many small steps
+        if (Environment.TickCount64 - _wheelAt < 200 || _drag != null || At(Along(e.GetPosition(_stage))) is not { Kind: Kind.App, App: { } a }) return;
+        _wheelAt = Environment.TickCount64; _hoverTimer.Stop(); _app.Preview.Dismiss(); _app.Step(a, by);
     }
 
     private void OpenFolder(Slot x)
@@ -517,6 +531,8 @@ public sealed class DockWindow : Window
             if (_app.Settings.Stage && _app.Settings.StageGroups.Any(g => g.Contains(a.Id))) Add(Ui.Item("Leave Stage Manager group", () => StageManager.Leave(_app, a.Id)));
             if (a.IsProgram && _app.Settings.Minimize != "windows") Add(Ui.Item("Minimize without animation", () => { if (!_app.Settings.NoAnimation.Remove(a.Id)) _app.Settings.NoAnimation.Add(a.Id); _app.Settings.Save(); }, true, _app.Settings.NoAnimation.Contains(a.Id)));
             Add(Ui.Item("Edit icon…", () => new IconWindow(_app, a).Show()));
+            if (wins.Count == 1) Add(Ui.Item("Keep on top", () => OnTop.Toggle(_app, wins[0]), true, OnTop.Is(wins[0].Handle)));
+            else if (wins.Count > 1) { var top = new MenuItem { Header = L.T("Keep on top") }; foreach (var w in wins) { string t = w.Title; top.Items.Add(Ui.Item(t.Length > 60 ? t[..57] + "…" : t, () => OnTop.Toggle(_app, w), true, OnTop.Is(w.Handle))); } Add(top); }
             if (wins.Count > 0)
             {
                 Add(new Separator()); Add(Ui.Item(wins.Count > 1 ? "Minimize all" : "Minimize", () => wins.ForEach(w => { _app.Going(w.Handle); w.Minimize(); })));
@@ -543,6 +559,7 @@ public sealed class DockWindow : Window
             var mode = new MenuItem { Header = L.T("Dock behaviour") };
             foreach (var (key, name) in SettingsWindow.DockModes) mode.Items.Add(Ui.Item(name, () => { _app.Settings.DockMode = key; _app.ApplySettings(); }, true, _app.Settings.DockMode == key));
             Add(mode);
+            var layouts = new MenuItem { Header = L.T("Window layouts") }; Layouts.Fill(layouts, _app); Add(layouts);
             Add(Ui.Item("Lock icons", () => { _app.Settings.LockIcons ^= true; _app.Settings.Save(); }, true, _app.Settings.LockIcons));
             Add(Ui.Item(_app.Settings.HideTaskbar ? "Show Windows taskbar" : "Hide Windows taskbar", () => Actions.Run("taskbar")));
             Add(new Separator()); Add(Ui.Item("Settings…", _app.ShowSettings)); Add(Ui.Item("Quit Pier", _app.Shutdown));

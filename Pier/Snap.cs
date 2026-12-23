@@ -69,17 +69,17 @@ internal sealed class Snapper : IDisposable
         var h = _app.Tracker.Foreground; if (_app.Tracker.Fullscreen || !_app.Tracker.Windows.Any(w => w.Handle == h && !w.Minimized)) return;
         var mons = Native.Monitors(); var mon = mons.Find(m => m.Handle == Native.MonitorFromWindow(h, 2)); if (mon == null) return;
         Native.GetWindowRect(h, out var now);
-        if (what == "undo") { if (!_windows.Remove(h, out var old)) return; if (old.Max) Native.ShowWindowAsync(h, 3); else Put(h, old.Before, false); return; }
+        if (what == "undo") { if (!_windows.Remove(h, out var old)) return; if (old.Max) Native.ShowWindowAsync(h, 3); else _ = Put(h, old.Before, false); return; }
         if (what == "center")
         {
             var f = Frame(h); int w = Math.Min(f.Width, mon.Work.Width), t = Math.Min(f.Height, mon.Work.Height), l = mon.Work.Left + (mon.Work.Width - w) / 2, y = mon.Work.Top + (mon.Work.Height - t) / 2;
-            Remember(h, now, "center", 0); Put(h, new Native.RECT { Left = l, Top = y, Right = l + w, Bottom = y + t }, true); return;
+            Remember(h, now, "center", 0); _ = Put(h, new Native.RECT { Left = l, Top = y, Right = l + w, Bottom = y + t }, true); return;
         }
         if (what == "next")
         {
             if (mons.Count < 2) return; var to = mons[(mons.IndexOf(mon) + 1) % mons.Count]; double fx = (double)to.Work.Width / mon.Work.Width, fy = (double)to.Work.Height / mon.Work.Height;
             int L(int v) => to.Work.Left + (int)((v - mon.Work.Left) * fx); int T(int v) => to.Work.Top + (int)((v - mon.Work.Top) * fy);
-            Remember(h, now, "next", 0); Put(h, new Native.RECT { Left = L(now.Left), Right = L(now.Right), Top = T(now.Top), Bottom = T(now.Bottom) }, false, true); return;
+            Remember(h, now, "next", 0); _ = Put(h, new Native.RECT { Left = L(now.Left), Right = L(now.Right), Top = T(now.Top), Bottom = T(now.Bottom) }, false, true); return;
         }
         if (!Places.ContainsKey(what)) return;
         int step = _windows.TryGetValue(h, out var m) && m.Place == what && Near(now, m.Placed) ? (m.Step + 1) % 3 : 0; // pressed again: half, two thirds, one third
@@ -90,7 +90,7 @@ internal sealed class Snapper : IDisposable
     {
         var (_, x, y, w, t) = Places[what]; double part = step == 0 ? .5 : step == 1 ? 2 / 3d : 1 / 3d;
         if (what is "left" or "right") { w = part; x = what == "left" ? 0 : 1 - part; } else if (what is "top" or "bottom") { t = part; y = what == "top" ? 0 : 1 - part; }
-        Native.GetWindowRect(h, out var now); Remember(h, _moving == h && !_wasMax ? _start : now, what, step); Put(h, Area(x, y, w, t, mon.Work, Gap(mon)), true, mon.Handle != Native.MonitorFromWindow(h, 2));
+        Native.GetWindowRect(h, out var now); Remember(h, _moving == h && !_wasMax ? _start : now, what, step); _ = Put(h, Area(x, y, w, t, mon.Work, Gap(mon)), true, mon.Handle != Native.MonitorFromWindow(h, 2));
     }
     private void Remember(IntPtr h, Native.RECT now, string place, int step)
     {
@@ -107,7 +107,7 @@ internal sealed class Snapper : IDisposable
 
     /// <summary>The visible edge of a window. Windows adds an invisible border around it for resizing.</summary>
     internal static Native.RECT Frame(IntPtr h) { if (Native.DwmGetWindowAttribute(h, 9, out Native.RECT r, 16) == 0) return r; Native.GetWindowRect(h, out r); return r; }
-    private async void Put(IntPtr h, Native.RECT to, bool visible, bool otherScreen = false)
+    internal async Task Put(IntPtr h, Native.RECT to, bool visible, bool otherScreen = false)
     {
         const uint Flags = Native.SWP_NOZORDER | Native.SWP_NOACTIVATE | 0x4000; // asynchronous: a hung app can't hold Pier up
         long style = (long)Native.GetWindowLongPtrW(h, Native.GWL_STYLE);
@@ -153,7 +153,7 @@ internal sealed class Snapper : IDisposable
         if (zone != null && mon != null) Place(h, zone, mon);
         else if (_windows.TryGetValue(h, out var m) && Same(now, m.Placed) && !Near(now, m.Placed)) // pulled away: back to its old size under the pointer
         {
-            _windows.Remove(h); int w = m.Before.Width; double at = now.Width == 0 ? 0 : Math.Clamp((double)(p.X - now.Left) / now.Width, 0, 1); int l = p.X - (int)(at * w); Put(h, new Native.RECT { Left = l, Top = now.Top, Right = l + w, Bottom = now.Top + m.Before.Height }, false);
+            _windows.Remove(h); int w = m.Before.Width; double at = now.Width == 0 ? 0 : Math.Clamp((double)(p.X - now.Left) / now.Width, 0, 1); int l = p.X - (int)(at * w); _ = Put(h, new Native.RECT { Left = l, Top = now.Top, Right = l + w, Bottom = now.Top + m.Before.Height }, false);
         }
         _moving = IntPtr.Zero;
     }

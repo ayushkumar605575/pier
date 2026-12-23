@@ -32,7 +32,7 @@ public sealed class PreviewWindow : Window
         double TileH = TileW * 0.625;
         _timer.Stop(); Clear();
         double k = mon.Scale; int max = Math.Max(1, (int)((mon.Bounds.Width / k - 40) / (TileW + Space)));
-        wins = wins.Take(max).ToList();
+        wins = wins.Take(max).ToList(); _wins = wins; _step = TileW + Space;
         double w = wins.Count * (TileW + Space) + Space, h = Head + TileH + Space;
         int pw = (int)(w * k), ph = (int)(h * k), x = edge switch { "left" => ax, "right" => ax - pw, _ => ax - pw / 2 }, y = edge == "bottom" ? ay - ph : ay - ph / 2;
         x = Math.Clamp(x, mon.Bounds.Left + 8, Math.Max(mon.Bounds.Left + 8, mon.Bounds.Right - pw - 8)); y = Math.Clamp(y, mon.Bounds.Top + 8, Math.Max(mon.Bounds.Top + 8, mon.Bounds.Bottom - ph - 8));
@@ -63,6 +63,13 @@ public sealed class PreviewWindow : Window
         Native.DwmUpdateThumbnailProperties(t, ref p);
     }
 
+    private List<Win> _wins = new(); private double _step;
+    /// <summary>A click with the middle button closes the window under the pointer.</summary>
+    protected override void OnMouseUp(MouseButtonEventArgs e)
+    {
+        if (e.ChangedButton != MouseButton.Middle || !IsShown) return; double x = e.GetPosition(_canvas).X - Space; int i = (int)(x / _step);
+        if (x >= 0 && i < _wins.Count && x - i * _step < _step - Space) { e.Handled = true; _app.Close(new[] { _wins[i] }); Dismiss(); }
+    }
     protected override void OnMouseEnter(MouseEventArgs e) => _timer.Stop();
     protected override void OnMouseLeave(MouseEventArgs e) => DismissSoon();
     public void DismissSoon() { if (IsShown) { _timer.Stop(); _timer.Start(); } }
