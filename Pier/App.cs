@@ -23,6 +23,12 @@ public sealed class App : Application
     internal Snapper Snap { get; private set; } = null!; private DispatcherTimer? _screens;
     private LaunchpadWindow? _launchpad; private SettingsWindow? _settingsWindow; private HwndSource? _listener; private DispatcherTimer? _apply;
     private static string? _snapshot, _bench;
+    /// <summary>What the island tells. The window that shows it exists only while the island is on.</summary>
+    internal IslandState Island { get; private set; } = null!; private IslandWindow? _island;
+    internal LapTimer Watch { get; } = new();
+    internal bool IslandHeld => _island?.Held == true; internal bool IslandReading => _island?.Reading == true; internal bool IslandReady => _island?.Ready == true;
+    internal bool IslandOn(IntPtr monitor) => _island?.Monitor == monitor;
+    internal void FitIsland() => _island?.Decide();
 
     [STAThread]
     public static int Main(string[] args)
@@ -54,7 +60,7 @@ public sealed class App : Application
         L.Load(Settings.Language); Theme.Apply(Settings);
         await Catalog.RefreshAsync();
         Tracker = new WindowTracker(); Tracker.Rescan();
-        Status = new Status(Settings); Focus = new FocusTimer(this); Preview = new PreviewWindow(this); Preview.Dismissed += () => _docks.ForEach(d => d.Evaluate()); // a hidden dock waits for its preview to close
+        Status = new Status(Settings); Focus = new FocusTimer(this); Island = new IslandState(this); Island.Changed += () => _bars.ForEach(b => b.IslandChanged()); Preview = new PreviewWindow(this); Preview.Dismissed += () => _docks.ForEach(d => d.Evaluate()); // a hidden dock waits for its preview to close
         uint restarted = Native.RegisterWindowMessageW("TaskbarCreated"), shell = Native.RegisterWindowMessageW("SHELLHOOK"), quit = Native.RegisterWindowMessageW("PierQuit"); // Explorer restarted; an app is flashing
         _listener = new HwndSource(new HwndSourceParameters("Pier Listener") { Width = 0, Height = 0, WindowStyle = 0, ExtendedWindowStyle = (int)Native.WS_EX_TOOLWINDOW });
         _listener.AddHook((IntPtr h, int m, IntPtr w, IntPtr l, ref bool _) =>
@@ -72,13 +78,13 @@ public sealed class App : Application
         Build(); DayWallpaper.Update(Settings); Profiles.Follow(this, Native.Monitors().Count);
         Status.Minute += () => { if (Settings.WallpaperFolder.Length > 0) DayWallpaper.Update(Settings); };
         Tracker.Minimizing += h => { if (Settings.Stage) _stages.ForEach(s => s.Left(h)); else if (Animated && Environment.TickCount64 > _quietUntil && Tracker.Windows.FirstOrDefault(w => w.Handle == h) is { } w && !Settings.NoAnimation.Contains(w.App.Id)) Animate(w, false, null); };
-        Tracker.Shown += h => { if (Settings.Popups) Osd.HideNative(h); };
-        Status.VolumeChanged += () => { var a = Status.Audio; if (Settings.Popups && !_fullscreen && !_bars.Any(b => b.PopupOpen)) Osd.Level(a.Muted || a.Level == 0 ? "\uE74F" : a.Level < 0.34 ? "\uE993" : a.Level < 0.67 ? "\uE994" : "\uE995", a.Muted ? 0 : a.Level); };
+        Tracker.Shown += h => { if (Settings.Popups) Osd.HideNative(h); Island.DragSeen(h); }; Tracker.Gone += h => Island.DragGone(h);
+        Status.VolumeChanged += () => { var a = Status.Audio; if (Settings.Popups && !_fullscreen && !_bars.Any(b => b.PopupOpen)) Osd.Level(Osd.Speaker(a), a.Muted ? 0 : a.Level); };
         PowerMode.Apply(Settings, true); Notices();
-        Tracker.Moved += () => { _bars.ForEach(b => b.Fit()); Remember(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Reveal()); };
+        Tracker.Moved += () => { _bars.ForEach(b => b.Fit()); FitIsland(); Remember(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Reveal()); };
         Tracker.Changed += () => { _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); };
         Tracker.MinimizedChanged += () => { _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); }; // a window that took a moment to come back
-        Tracker.ForegroundChanged += () => { Remember(); _docks.ForEach(d => d.Alert(Tracker.ActiveApp?.Id, false)); if (Settings.Stage && Settings.StageDesktop && Native.Class(Tracker.Foreground) is "Progman" or "WorkerW") _stages.ForEach(s => s.Clear()); Taskbar.Rehide(); _bars.ForEach(b => { b.OnActive(); b.Fit(); }); Visibility(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
+        Tracker.ForegroundChanged += () => { Remember(); _docks.ForEach(d => d.Alert(Tracker.ActiveApp?.Id, false)); if (Settings.Stage && Settings.StageDesktop && Native.Class(Tracker.Foreground) is "Progman" or "WorkerW") _stages.ForEach(s => s.Clear()); Taskbar.Rehide(); _bars.ForEach(b => { b.OnActive(); b.Fit(); }); FitIsland(); Visibility(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
         Status.Minute += () => { Power.Sample(); Notes.Remind(); }; Power.Sample(); Notes.Remind(); Tracker.Raised += Focus.Follow; Tracker.ForegroundChanged += Focus.Follow; Tracker.Changed += Focus.Follow;
         Tracker.Raised += () => { CornersOnTop(); CornersAgain(); }; // a taskbar that was clicked, for example
         SystemEvents.DisplaySettingsChanged += OnDisplay; SystemEvents.UserPreferenceChanged += OnPreference;
@@ -100,8 +106,9 @@ public sealed class App : Application
     private async void Trim()
     {
         await System.Threading.Tasks.Task.Delay(2000);
-        if (_launchpad == null) GC.Collect(2, GCCollectionMode.Aggressive, true, true);
+        if (_launchpad == null) Tidy();
     }
+    internal static void Tidy() => GC.Collect(2, GCCollectionMode.Aggressive, true, true);
 
     /// <summary>Creates the dock and bar for each chosen monitor.</summary>
     private void Build()
@@ -119,12 +126,13 @@ public sealed class App : Application
             foreach (var (corner, action) in Settings.Corners) if (Actions.Names.ContainsKey(action)) { var c = new HotCorner(m, corner, action); _extras.Add(c); c.Show(); }
             if (Settings.ScreenRadius >= 2) for (int i = 0; i < 4; i++) { var c = new RoundCorner(m, i % 2 == 0, i < 2, Settings.ScreenRadius); _extras.Add(c); c.Show(); }
         }
-        Visibility(); if (own) _settingsWindow?.Activate(); // the windows brought back mustn't cover it
+        if (Settings.Island && Native.Monitors().Find(m => m.Primary) is { } main) { _island = new IslandWindow(this, main, _bars.Find(b => b.Monitor == main.Handle)); KeepUnderCorners(_island); }
+        Island.Refresh(); Visibility(); if (own) _settingsWindow?.Activate(); // the windows brought back mustn't cover it
     }
 
     private void CloseAll()
     {
-        _genie.Stop(); foreach (var d in _docks) d.Close(); foreach (var b in _bars) b.Close(); foreach (var s in _stages) s.Dispose(); foreach (var x in _extras) x.Close();
+        _genie.Stop(); _island?.Close(); _island = null; /* before the bar that owns it */ foreach (var d in _docks) d.Close(); foreach (var b in _bars) b.Close(); foreach (var s in _stages) s.Dispose(); foreach (var x in _extras) x.Close();
         _docks.Clear(); _bars.Clear(); _stages.Clear(); _extras.Clear();
     }
 
@@ -206,7 +214,7 @@ public sealed class App : Application
     /// <summary>Windows' events leave out Pier's own windows, so the bar and the dock tell when they moved up.</summary>
     private void KeepUnderCorners(Window w) => System.Windows.Interop.HwndSource.FromHwnd(Ui.Handle(w))?.AddHook((IntPtr h, int m, IntPtr p, IntPtr l, ref bool _) =>
     {
-        if (m == 0x46 && _extras.Count > 0 && (System.Runtime.InteropServices.Marshal.ReadInt32(l, 32) & 4) == 0) System.Runtime.InteropServices.Marshal.WriteIntPtr(l, 8, Ui.Handle(_extras[0])); // about to move up: only as far as just below the lowest corner, so that they never blink
+        if (m == 0x46 && _extras.Count > 0 && (System.Runtime.InteropServices.Marshal.ReadInt32(l, 32) & 4) == 0) System.Runtime.InteropServices.Marshal.WriteIntPtr(l, 8, Ui.Handle(w is TopBarWindow bar && _island is { Ready: true } island && island.Monitor == bar.Monitor ? island : _extras[0])); // about to move up: only as far as just below the lowest corner, so that they never blink. The bar stays below its island too: an order given here is taken as it is, even if it puts a window in front of one it owns
         if (m == 0x47 && (System.Runtime.InteropServices.Marshal.ReadInt32(l, 32) & 4) == 0) CornersOnTop(); // position changed, stacking order included
         return IntPtr.Zero;
     });
@@ -218,7 +226,7 @@ public sealed class App : Application
     private void Visibility()
     {
         _fullscreen = Tracker.Fullscreen; var full = _fullscreen ? Native.MonitorFromWindow(Tracker.Foreground, 2) : IntPtr.Zero;
-        foreach (var d in _docks) d.SetVisible(d.Monitor != full); foreach (var b in _bars) b.SetVisible(b.Monitor != full);
+        foreach (var d in _docks) d.SetVisible(d.Monitor != full); foreach (var b in _bars) b.SetVisible(b.Monitor != full); _island?.SetVisible(_island.Monitor != full);
         foreach (var s in _stages) s.Show(s.Monitor != full);
         if (full != IntPtr.Zero) foreach (var x in _extras) x.Hide(); else foreach (var x in _extras) if (!x.IsVisible) x.Show();
     }
@@ -272,7 +280,7 @@ public sealed class App : Application
     {
         SystemEvents.DisplaySettingsChanged -= OnDisplay; SystemEvents.UserPreferenceChanged -= OnPreference;
         _bluetooth?.Dispose(); _stages.ForEach(s => s.BringBack()); CloseAll(); _press?.Dispose(); Snap?.Dispose(); Genie.TakeOver(Settings, false); Snapper.TakeOver(Settings, false);
-        Focus?.Dispose(); Preview?.Close(); Tracker?.Dispose(); Status?.Dispose(); _listener?.Dispose();
+        Island?.Dispose(); Focus?.Dispose(); Preview?.Close(); Tracker?.Dispose(); Status?.Dispose(); _listener?.Dispose();
         Taskbar.Restore(Settings); base.OnExit(e);
     }
 
@@ -286,7 +294,22 @@ public sealed class App : Application
         CompositionTarget.Rendering += Tick; await System.Threading.Tasks.Task.Delay(8000); CompositionTarget.Rendering -= Tick;
         p.Refresh(); double sec = sw.Elapsed.TotalSeconds;
         File.WriteAllText(file, $"start {start:0} ms; memory: working set {ws >> 20} MB, private {priv >> 20} MB; animating: {frames / sec:0} fps, {(p.TotalProcessorTime - c0).TotalSeconds / sec * 100:0.0}% of one core\n");
+        await BenchIsland(file, p);
         Shutdown();
+    }
+
+    /// <summary>Pier doing nothing, then the island at rest with a song in it, then opening and closing all the time.</summary>
+    private async System.Threading.Tasks.Task BenchIsland(string file, System.Diagnostics.Process p)
+    {
+        async System.Threading.Tasks.Task<double> Measure(double seconds, Action? each)
+        {
+            p.Refresh(); var from = p.TotalProcessorTime; var sw = System.Diagnostics.Stopwatch.StartNew(); while (sw.Elapsed.TotalSeconds < seconds) { each?.Invoke(); await System.Threading.Tasks.Task.Delay(each == null ? (int)(seconds * 1000) : 600); }
+            p.Refresh(); return (p.TotalProcessorTime - from).TotalSeconds / sw.Elapsed.TotalSeconds * 100;
+        }
+        double idle = await Measure(10, null); p.Refresh(); File.AppendAllText(file, $"idle: {idle:0.00}% of one core; private {p.PrivateMemorySize64 >> 20} MB\n"); if (_island == null) return; Island.Demo(); await System.Threading.Tasks.Task.Delay(6000); double rest = await Measure(10, null); bool open = false; long Now() { p.Refresh(); return p.PrivateMemorySize64 >> 20; } long before = Now();
+        async System.Threading.Tasks.Task<string> Move(bool sparing) { _island!.Sparing = sparing; _island.Frames = 0; double cpu = await Measure(7, () => _island.Pose(open = !open, false)); return $"{cpu:0.0}% at {_island.Frames / 7.0:0} frames/s"; }
+        string full = await Move(false), spare = await Move(true); if (open) _island!.Pose(false, false); long used = Now(); var clock = System.Diagnostics.Stopwatch.StartNew(); Tidy(); double pause = clock.Elapsed.TotalMilliseconds; long direct = Now(); await System.Threading.Tasks.Task.Delay(10500); long priv = Now();
+        File.AppendAllText(file, $"island: resting {rest:0.00}%, opening and closing {full}, on battery {spare}; private {before} MB before, {used} after moving, {direct} after a cleanup of {pause:0} ms, {priv} later\n");
     }
 
     // ---- snapshots of our own windows, for checking the look without capturing the user's screen ------------
@@ -298,12 +321,19 @@ public sealed class App : Application
         {
             var c = (FrameworkElement)w.Content; w.UpdateLayout(); var dpi = VisualTreeHelper.GetDpi(w);
             var v = new DrawingVisual(); var r = new Rect(0, 0, w.ActualWidth, w.ActualHeight);
-            using (var dc = v.RenderOpen()) { dc.DrawRectangle(w is DockWindow ? Brushes.SteelBlue : w.Background, null, r); dc.DrawRectangle(new VisualBrush(c) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top, Viewbox = new Rect(-c.Margin.Left, -c.Margin.Top, r.Width, r.Height), ViewboxUnits = BrushMappingMode.Absolute }, null, r); }
+            using (var dc = v.RenderOpen()) { dc.DrawRectangle(w is DockWindow or IslandWindow ? Brushes.SteelBlue : w.Background, null, r); dc.DrawRectangle(new VisualBrush(c) { Stretch = Stretch.None, AlignmentX = AlignmentX.Left, AlignmentY = AlignmentY.Top, Viewbox = new Rect(-c.Margin.Left, -c.Margin.Top, r.Width, r.Height), ViewboxUnits = BrushMappingMode.Absolute }, null, r); }
             var b = new RenderTargetBitmap((int)(r.Width * dpi.DpiScaleX), (int)(r.Height * dpi.DpiScaleY), 96 * dpi.DpiScaleX, 96 * dpi.DpiScaleY, PixelFormats.Pbgra32); b.Render(v);
             var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(b)); using var f = File.Create(Path.Combine(dir, name + ".png")); enc.Save(f);
         }
         Save(_docks[0], "dock"); _docks[0].Pose(0.4); Save(_docks[0], "dock-hover");
         if (_bars.Count > 0) Save(_bars[0], "bar");
+        if (_island is { } island)
+        {
+            Settings.FocusDim = false; Island.Demo(); void Take(string name, bool open = false) { island.Pose(open, true); Save(island, "island-" + name); }
+            Take("music"); Take("player", true); Focus.Start(25); Take("two"); Take("timer", true); Osd.Level("\uE994", 0.6); Take("volume"); Osd.Message("\uE702", L.T("{0} connected", "Headphones"), null); Take("message"); Osd.Stay("\uEA8F", "14:00  Call the dentist about the appointment next week, and ask whether the earlier one is still free"); Take("reminder"); Island.DismissStays(); Focus.Stop();
+            Island.DemoMore(true); Watch.Toggle(); await System.Threading.Tasks.Task.Delay(1300); Watch.Lap(); await System.Threading.Tasks.Task.Delay(700); Watch.Lap(); foreach (var item in new[] { "watch", "down", "next", "shelf" }) { island.Choose(item); await System.Threading.Tasks.Task.Delay(50); Take(item); island.Pose(true, true); await System.Threading.Tasks.Task.Delay(500); Take(item + "-open", true); }
+            Island.Offer(true); Take("drop"); Island.Offer(false); Watch.Stop(); Island.DemoMore(false); island.Choose(null);
+        }
         ShowSettings(); await System.Threading.Tasks.Task.Delay(300); for (int i = 0; i < _settingsWindow!.PageCount; i++) { _settingsWindow.Open(i); await System.Threading.Tasks.Task.Delay(80); Save(_settingsWindow, "settings" + i); } _settingsWindow.Close();
         ToggleLaunchpad(Native.Monitors().First(m => m.Primary)); var lp = _launchpad; await System.Threading.Tasks.Task.Delay(900); if (lp != null) Save(lp, "launchpad");
         Shutdown();

@@ -1,4 +1,5 @@
 using System;
+using System.Diagnostics;
 using System.Threading;
 using System.Windows.Threading;
 
@@ -13,15 +14,24 @@ internal sealed class Pacer
     private readonly Action _frame; private readonly Dispatcher _ui = Dispatcher.CurrentDispatcher; private volatile Run? _run;
     private sealed class Run { }
     public Pacer(Action frame) => _frame = frame;
+    /// <summary>The most frames a second, or 0 for as many as the screen shows. A screen slower than this is simply followed.</summary>
+    public int Limit { get => _limit; set => _limit = value; }
+    private volatile int _limit;
 
     public void Start()
     {
         if (_run != null) return; var run = _run = new Run();
         new Thread(() =>
         {
+            long due = 0;
             while (_run == run && !_ui.HasShutdownStarted)
             {
                 if (Native.DwmFlush() != 0) Thread.Sleep(8); // the compositor is restarting
+                if (_limit is var most and > 0)
+                {
+                    long now = Stopwatch.GetTimestamp(), step = Stopwatch.Frequency / most; if (now < due - step / 8) continue; // skipped before the interface thread is woken
+                    due = Math.Max(due, now - step / 2) + step;
+                }
                 try { _ui.InvokeAsync(() => { if (_run == run) _frame(); }, DispatcherPriority.Render).Wait(); } // never more than one frame waiting
                 catch (OperationCanceledException) { return; }
             }

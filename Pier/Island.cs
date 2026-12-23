@@ -1,0 +1,418 @@
+using System;
+using System.Collections.Generic;
+using System.Diagnostics;
+using System.Linq;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Shapes;
+using System.Windows.Threading;
+
+namespace Pier;
+
+/// <summary>What the island has to tell. It outlives the window, which is made anew whenever settings or screens change.</summary>
+internal sealed class IslandState : IDisposable
+{
+    public sealed record Brief(string Glyph, string Text, double? Value, Action? Click, bool Warn);
+    private readonly App _app; private readonly DispatcherTimer _settle = new() { Interval = TimeSpan.FromSeconds(2.5) }, _away = new() { Interval = TimeSpan.FromMilliseconds(150) }, _drag = new() { Interval = TimeSpan.FromSeconds(1) }, _brief = new(), _rest = new() { Interval = TimeSpan.FromSeconds(60) }, _gap = new() { Interval = TimeSpan.FromSeconds(1.5) };
+    private bool _rested = true, _playing, _plugged, _demo; private int _percent, _load; private string _song = ""; private List<string> _using = new(); private string _net = ""; private bool _vpn; private Downloads? _downloads; private List<Downloads.Item>? _demoLoads; private DayNote? _hidden; private IntPtr _dragged;
+
+    public event Action? Changed;
+    /// <summary>Something short, such as the volume. It goes by itself.</summary>
+    public Brief? Now { get; private set; }
+    /// <summary>Reminders. They stay until clicked.</summary>
+    public List<(string Glyph, string Text)> Stays { get; } = new();
+    public bool HasMusic { get; private set; } public bool Playing => _demo || _app.Status.Playing;
+    public bool HasTimer => _app.Settings.IslandTimer && _app.Focus.Running;
+    public string Title { get; private set; } = ""; public string Artist { get; private set; } = ""; public ImageSource? Cover { get; private set; }
+    public List<Downloads.Item>? Loads => _demoLoads ?? _downloads?.Items;
+    public (DateTime At, DayNote Note)? Next { get; private set; }
+    /// <summary>Everything that is going on, the most pressing first.</summary>
+    public List<string> Items()
+    {
+        var all = new List<string>(); if (HasTimer) all.Add("timer"); if (_app.Watch.On) all.Add("watch"); if (Loads is { Count: > 0 }) all.Add("down"); if (Next != null) all.Add("next"); if (HasMusic) all.Add("music"); if (_app.Settings.IslandShelf && Shelf.All.Count > 0) all.Add("shelf"); return all;
+    }
+    /// <summary>Counts up when a song starts, so the window knows when to move the little bars.</summary>
+    public int Starts { get; private set; }
+
+    public IslandState(App app)
+    {
+        _app = app; var p = Power.Read(); _plugged = p.Charging; _percent = p.Percent; _playing = app.Status.Playing;
+        _brief.Tick += (_, _) => { if (Now?.Click != null && _app.IslandReading) return; Dismiss(); }; // one that can be clicked waits for the pointer to leave
+        _rest.Tick += (_, _) => { if (_app.IslandHeld) return; _rest.Stop(); _rested = true; Music(); };
+        _gap.Tick += (_, _) => { _gap.Stop(); Music(true); };
+        app.Status.Changed += OnStatus; app.Status.MediaChanged += LoadSoon; app.Focus.Changed += Tell; Music();
+        app.Watch.Changed += Tell; app.Status.Minute += Look; Notes.Changed += Look; Shelf.Changed += Tell; _net = app.Status.NetText; _vpn = app.Status.Vpn;
+        _settle.Tick += (_, _) => { _settle.Stop(); Network(); }; _away.Tick += (_, _) => { _away.Stop(); if (Hovered) { Hovered = false; Tell(); } };
+        _drag.Tick += (_, _) => { if (!Native.IsWindowVisible(_dragged)) Offer(false); }; // in case its end wasn't reported
+    }
+    private void Tell() => Changed?.Invoke();
+
+    // ---- what other parts of Pier report -------------------------------------------------------------------
+
+    /// <summary>These return false if the island can't show it now; the caller then uses the ordinary pop-up.</summary>
+    public bool Level(string glyph, double value) => Show(new Brief(glyph, $"{Math.Round(Math.Clamp(value, 0, 1) * 100)}%", Math.Clamp(value, 0, 1), null, false), 1400);
+    public bool Message(string glyph, string text, Action? click, bool warn = false) => Show(new Brief(glyph, text, null, click, warn), 4500);
+    private bool Show(Brief b, int ms)
+    {
+        if (!_app.IslandReady || Stays.Count > 0) return false;
+        Now = b; _brief.Stop(); _brief.Interval = TimeSpan.FromMilliseconds(ms); _brief.Start(); Tell(); return true;
+    }
+    public bool Stay(string glyph, string text)
+    {
+        if (!_app.IslandReady) return false;
+        _brief.Stop(); Now = null; Stays.Add((glyph, text)); Tell(); return true;
+    }
+    public void Dismiss() { _brief.Stop(); Now = null; Tell(); }
+    public void DismissStays() { Stays.Clear(); Tell(); }
+
+    // ---- what Windows reports ------------------------------------------------------------------------------
+
+    private void OnStatus()
+    {
+        Music(); var p = Power.Read();
+        if (p.HasBattery)
+        {
+            bool turned = p.Charging != _plugged; int was = _percent; _plugged = p.Charging; _percent = p.Percent;
+            if (p.Charging && !turned && was < 100 && p.Percent == 100) Message("\uE83E", L.T("Battery full"), null);
+            if (turned) Message(p.Charging ? "\uE83E" : "\uE83F", $"{L.T(p.Charging ? "Plugged in" : "On battery")}  ·  {p.Percent}%", null);
+            else if (!p.Charging && (was > 20 && p.Percent <= 20 || was > 10 && p.Percent <= 10)) Message("\uE851", $"{L.T("Battery low")}  ·  {p.Percent}%", null, true);
+        }
+        var now = _app.Status.Using.Where(u => u.Kind != "location").ToList(); var fresh = now.Where(u => !_using.Contains(u.Text)).ToList(); _using = now.Select(u => u.Text).ToList(); // Windows itself asks for the location now and then
+        if (fresh.Count > 0) Message(fresh[0].Glyph, string.Join("  ·  ", fresh.Select(u => u.Text)), null, true);
+
+        if (_app.Settings.IslandNetwork && (_app.Status.NetText != _net || _app.Status.Vpn != _vpn)) { if (!_settle.IsEnabled) _settle.Start(); } // a network that changes goes through several states
+    }
+    private void Network()
+    {
+        string net = _app.Status.NetText; bool vpn = _app.Status.Vpn, other = vpn != _vpn; if (net == _net && !other || net.Length == 0) return; _net = net; _vpn = vpn;
+        if (other) Message("\uE705", L.T(vpn ? "VPN connected" : "VPN disconnected"), null); else Message(_app.Status.NetGlyph, L.T(net == "Not connected" ? "No network" : net == "Connected" ? "Network connected" : net), null);
+    }
+
+    /// <summary>Is a reminder near? Asked once a minute, and when a note changes.</summary>
+    private void Look()
+    {
+        var next = _app.Settings.Island && _app.Settings.IslandNext ? Notes.Next(TimeSpan.FromMinutes(30), _hidden) : null; if (next == null && Next == null) return; Next = next; Tell();
+    }
+    public void HideNext() { _hidden = Next?.Note; Next = null; Look(); Tell(); }
+
+    // ---- files being dragged -------------------------------------------------------------------------------
+
+    /// <summary>A file is being dragged and could be dropped here.</summary>
+    public bool Offered => _offered || Hovered; private bool _offered; public bool Hovered { get; private set; }
+    /// <summary>A file is on its way out of the shelf.</summary>
+    public bool Taking { get; set; }
+    /// <summary>Windows shows the picture of what is dragged in a window of its own. Coming from Explorer or the desktop, it is a file.</summary>
+    public void DragSeen(IntPtr h)
+    {
+        if (!_app.Settings.Island || !_app.Settings.IslandShelf || Taking || _offered || Native.Class(h) != "SysDragImage" || Native.Class(_app.Tracker.Foreground) is not ("CabinetWClass" or "Progman" or "WorkerW")) return;
+        _dragged = h; Offer(true); _drag.Start();
+    }
+    public void DragGone(IntPtr h) { if (_offered && h == _dragged) Offer(false); }
+    internal void Offer(bool on) { _drag.Stop(); if (_offered == on) return; _offered = on; Tell(); }
+    public void Hover(bool on) { _away.Stop(); if (!on) _away.Start(); else if (!Hovered) { Hovered = true; Tell(); } } // moving over a window's parts counts as leaving and coming again
+    public void DropDone() { _away.Stop(); _drag.Stop(); _offered = Hovered = false; Tell(); }
+
+    /// <summary>Music that was paused for a minute makes room, and is then in the top bar again.</summary>
+    private void Music(bool sure = false)
+    {
+        if (_demo) return; var s = _app.Status; bool playing = s.Playing;
+        if (s.MediaTitle.Length > 0) _gap.Stop(); else if (HasMusic && !sure && _app.Settings.Island && _app.Settings.IslandMusic) { if (!_gap.IsEnabled) _gap.Start(); return; } // between two songs a player has none for a moment
+        if (playing) { _rest.Stop(); _rested = false; } else if (_playing && !_rested) { _rest.Stop(); _rest.Start(); }
+        bool has = _app.Settings.Island && _app.Settings.IslandMusic && s.MediaTitle.Length > 0 && !_rested, song = s.MediaTitle != _song;
+        if (has == HasMusic && !song && playing == _playing) return;
+        if (playing && (song || !_playing)) Starts++;
+        bool load = has && (song || !HasMusic); HasMusic = has; _playing = playing; _song = s.MediaTitle;
+        if (load) { (Title, Artist) = (_song, ""); LoadSoon(); } else if (!has) { _load++; Title = Artist = ""; Cover = null; } // lets go of the picture
+        Tell();
+    }
+    /// <summary>Players report a new song in several steps, the picture last. This waits for the end of them.</summary>
+    private async void LoadSoon()
+    {
+        if (!HasMusic || _demo) return; int mine = ++_load; await Task.Delay(200); if (mine != _load) return;
+        var (title, artist, cover) = await _app.Status.MediaDetails(160); if (mine != _load || title.Length == 0) return;
+        (Title, Artist, Cover) = (title, artist, cover); Tell();
+    }
+
+    /// <summary>After settings changed or the windows were made anew.</summary>
+    public void Refresh()
+    {
+        if (!_app.Settings.Island) { _brief.Stop(); Now = null; foreach (var (glyph, text) in Stays) Osd.StayBelow(glyph, text); Stays.Clear(); }
+        bool watch = _app.Settings.Island && _app.Settings.IslandDownloads; if (watch) _downloads ??= new Downloads(Tell); else { _downloads?.Dispose(); _downloads = null; }
+        if (!_app.Settings.Island) _app.Watch.Stop(); if (!_app.Settings.IslandNetwork || !_app.Settings.Island) { _settle.Stop(); } if (!_settle.IsEnabled) { _net = _app.Status.NetText; _vpn = _app.Status.Vpn; }
+        Look(); Music(); Tell();
+    }
+    /// <summary>Made-up music, for pictures and measurements.</summary>
+    internal void Demo() { _demo = HasMusic = true; _load++; Cover = null; Title = "Clair de Lune"; Artist = "Claude Debussy"; Starts++; Tell(); }
+    /// <summary>Made-up downloads, files and a reminder, for pictures only. Nothing of it is saved.</summary>
+    internal void DemoMore(bool on)
+    {
+        _demoLoads = on ? new() { new() { Name = "ubuntu-24.04.iso", Size = 1_834_000_000 }, new() { Name = "Holiday photos.zip", Size = 48_300_000 } } : null; Next = on ? (DateTime.Now.AddMinutes(10), new DayNote { Text = "Call the dentist" }) : null;
+        string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows); Shelf.Demo(on ? new() { System.IO.Path.Combine(win, "notepad.exe"), System.IO.Path.Combine(win, "Web"), System.IO.Path.Combine(win, "win.ini"), System.IO.Path.Combine(win, "explorer.exe"), System.IO.Path.Combine(win, "regedit.exe") } : null); Tell();
+    }
+    public void Dispose() { _settle.Stop(); _away.Stop(); _drag.Stop(); _downloads?.Dispose(); _app.Watch.Changed -= Tell; _app.Status.Minute -= Look; Notes.Changed -= Look; Shelf.Changed -= Tell; _brief.Stop(); _rest.Stop(); _gap.Stop(); _load++; _app.Status.Changed -= OnStatus; _app.Status.MediaChanged -= LoadSoon; _app.Focus.Changed -= Tell; }
+}
+
+/// <summary>
+/// The island: a black pill at the top centre of the main screen, attached to its edge. The pill is a single shape that a spring moves inside the window, so a frame
+/// needs no layout. The window keeps its width and its top edge; only its height is set, once before and once after a movement. Clicks beside the pill pass through.
+/// Frames are drawn only during movement, and with nothing to show the window is hidden.
+/// </summary>
+internal sealed partial class IslandWindow : Window
+{
+    private struct Spring
+    {
+        public double At, To, V;
+        /// <summary>One step of a damped spring. True once it rests.</summary>
+        public bool Step(double dt, double damping, double near)
+        {
+            const double W = 15.5; // about 0.4 seconds for a whole movement
+            for (double left = dt; left > 0; left -= 0.004) { double t = Math.Min(left, 0.004); V += (W * W * (To - At) - 2 * damping * W * V) * t; At += V * t; }
+            if (Math.Abs(To - At) > near || Math.Abs(V) > near * 20) return false; Rest(); return true;
+        }
+        public void Rest() { At = To; V = 0; }
+    }
+    private sealed class View { public string Key = ""; public FrameworkElement Root = null!; public Action Fill = () => { }; public Action? Second; public Size Size; public readonly ScaleTransform Zoom = new(); }
+
+    private const double Wide = 460, Tall = 270, Radius = 24;
+    private readonly App _app; private readonly IslandState _state; private readonly Native.MonitorInfo _mon; private readonly TopBarWindow? _bar; private readonly IntPtr _hwnd;
+    private readonly Canvas _root = new() { Width = Wide, Height = Tall, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top }, _inside = new() { Width = Wide, Height = Tall };
+    private readonly RectangleGeometry _shape = new(); private readonly Grid _circle; private readonly ScaleTransform _circleZoom = new(); private readonly TranslateTransform _circleAt = new();
+    private readonly DispatcherTimer _enter = new() { Interval = TimeSpan.FromMilliseconds(140) }, _leave = new() { Interval = TimeSpan.FromMilliseconds(320) }, _second = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1) };
+    private readonly DispatcherTimer _tidy = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(8) }; private bool _used;
+    private readonly Pacer _pacer; private bool _ticking, _allowed = true, _closed, _over, _open; private string? _pick; private string _other = ""; private List<string> _items = new(); private Point? _press; private bool _down, _sliding; private Rect _was; /* where it was when it became smaller under the pointer; until the pointer leaves that place too, it stays open */ private int _swiped; private long _swipeAt;
+    private Spring _w, _h, _dot, _side; private double _mix = 1; private long _last, _beatUntil; private View? _view, _old; private Beat? _beat; private int _starts;
+    private readonly double _low; // height of the resting pill
+
+    internal IslandWindow(App app, Native.MonitorInfo mon, TopBarWindow? bar)
+    {
+        _app = app; _state = app.Island; _mon = mon; _bar = bar; _low = bar != null ? 24 : 28; _starts = _state.Starts; _pacer = new Pacer(Tick);
+        Title = "Pier Island"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; ShowActivated = false; Topmost = true;
+        foreach (var (key, colour) in new[] { ("Text", "#FFFFFFFF"), ("SubText", "#FFA8ABB0"), ("Hover", "#2EFFFFFF"), ("Track", "#FF45484E"), ("Off", "#FF5E626A") }) Resources[key] = Ink(colour); // always black, whatever the theme
+        if (!Theme.Dark && app.Settings.Accent.Length == 0) Resources["Accent"] = Ink("#FF4C9BFF");
+        _circle = new Grid { Width = _low, Height = _low, RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new TransformGroup { Children = { _circleZoom, _circleAt } } };
+        _inside.Clip = _shape; _root.Children.Add(new Path { Data = _shape, Fill = Brushes.Black }); _root.Children.Add(_inside); _root.Children.Add(_circle); Content = _root;
+        _hwnd = Ui.Handle(this); Native.MakeOverlay(_hwnd); if (bar != null) Native.SetWindowLongPtrW(_hwnd, -8, Ui.Handle(bar)); // an owned window always stays above its owner
+        _enter.Tick += (_, _) => { if (_view?.Key == "note") return; _enter.Stop(); _open = true; Decide(); }; // a message stays where it is while the pointer goes to click it
+        _leave.Tick += (_, _) => { if (IsMouseCaptureWithin || _open && In(_was)) return; _was = default; _leave.Stop(); _over = _open = false; _pick = null; Decide(); _bar?.LetGo(); };
+        _second.Tick += (_, _) => _view?.Second?.Invoke();
+        _tidy.Tick += (_, _) => { _tidy.Stop(); _used = false; App.Tidy(); }; // what the open island used, once it has been closed for a while
+        Shelf.Accept(this, app); AddHandler(DropEvent, new DragEventHandler((_, _) => { if (Shelf.All.Count == 0) return; _pick = "shelf"; Decide(); _leave.Stop(); _leave.Start(); }), true);
+        System.Windows.Interop.HwndSource.FromHwnd(_hwnd)!.AddHook((IntPtr _, int m, IntPtr w, IntPtr _, ref bool done) => { if (m == 0x20E) { done = true; Swipe((short)((long)w >> 16)); } return IntPtr.Zero; });
+        MouseDown += (_, _) => { _down = true; if (Mouse.Captured == null) Mouse.Capture(this, CaptureMode.SubTree); }; // while a button is held, Windows doesn't report that the pointer left, and a quick drag is gone before its first move
+        MouseLeftButtonDown += (_, e) => _press = _state.HasMusic && _view?.Key != "shelf+" ? e.GetPosition(this) : null; // beside a file, a drag means the file
+        MouseMove += (_, e) => { if (_press is not { } from) return; if (e.LeftButton != MouseButtonState.Pressed) { _press = null; return; } double by = e.GetPosition(this).X - from.X; if (!_sliding && Math.Abs(by) > 8) _sliding = CaptureMouse(); if (_sliding) { _side.At = _side.To = Math.Clamp(by * 0.35, -18, 18); _side.V = 0; Draw(); } };
+        LostMouseCapture += (_, e) => { if (e.OriginalSource != this || !_sliding) return; _sliding = false; _side.To = 0; Wake(); };
+        _circle.MouseEnter += (_, _) => { if (_other.Length > 0) _pick = _other; };
+        MouseLeftButtonUp += (_, e) => { var from = _press; _press = null; bool slid = _sliding; ReleaseMouseCapture(); if (slid) { double by = from is { } p ? e.GetPosition(this).X - p.X : 0; if (Math.Abs(by) >= 40) _app.Status.Media(by < 0 ? 1 : -1); return; } if (On(e) && !Within<Slider>(e.OriginalSource)) Press(); };
+        MouseWheel += (_, e) => { var a = _app.Status.Audio; if (!a.Available) return; a.Level += e.Delta > 0 ? 0.02 : -0.02; if (!_app.Settings.Popups) _state.Level(Osd.Speaker(a), a.Level); };
+        MouseUp += (_, e) => { if (e.ChangedButton == MouseButton.Middle && _state.HasMusic && On(e)) _app.Status.Media(0); };
+        AddHandler(MouseUpEvent, new MouseButtonEventHandler((_, _) => { _down = false; ReleaseMouseCapture(); }), true); // after the others, which ask whether the click began here
+        MouseRightButtonUp += (_, e) => { if (On(e)) Menu(); };
+        _state.Changed += Decide; _w.At = _w.To = _low * 2; Decide();
+    }
+    /// <summary>A click counts only if it began here and ends here.</summary>
+    private bool On(MouseEventArgs e) => _down && InputHitTest(e.GetPosition(this)) != null;
+    private static SolidColorBrush Ink(string c) { var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(c)); b.Freeze(); return b; }
+    private static bool Within<T>(object? at) { for (var d = at as DependencyObject; d is Visual; d = VisualTreeHelper.GetParent(d)) if (d is T) return true; return false; }
+
+    internal IntPtr Monitor => _mon.Handle;
+    /// <summary>In use by the pointer. A top bar that hides by itself waits for it.</summary>
+    internal bool Held => IsVisible && _over;
+    /// <summary>A message is under the pointer, and may be about to be clicked.</summary>
+    internal bool Reading => Held && _view?.Key == "note";
+    internal bool Ready => _allowed && !_closed;
+    /// <summary>With the bar hidden, or a maximized window below, only what is new or waiting is shown.</summary>
+    private bool Quiet => _bar != null ? _bar.Away : _app.Tracker.MaximizedOn(_mon.Handle);
+
+    public void SetVisible(bool on) { if (on == _allowed) return; _allowed = on; if (on) Decide(); else { Stop(); _w.Rest(); _h.At = 0; _h.V = 0; Leave(); Hide(); Later(); } }
+    private double _tall;
+    /// <summary>Makes the window just high enough. Its picture in memory is as large as the window, so a resting island shouldn't keep a tall one.</summary>
+    private void Fit(bool shrink) { double need = Math.Min(Tall, Math.Ceiling(Math.Max(shrink ? 0 : _h.At, _h.To) * 1.06 + 12)); if (need > _tall || shrink && need < _tall) { _tall = need; Place(); } }
+    private void Place() { int w = (int)Math.Ceiling(Wide * _mon.Scale), h = (int)Math.Ceiling(_tall * _mon.Scale); Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, _mon.Bounds.Left + (_mon.Bounds.Width - w) / 2, _mon.Bounds.Top, w, h, Native.SWP_NOACTIVATE); }
+
+    // ---- what to show --------------------------------------------------------------------------------------
+
+    private string Choose()
+    {
+        _other = ""; _items = _state.Items(); if (_state.Stays.Count > 0) return "stay"; if (_state.Offered && !_state.Taking && (_state.Hovered || !Quiet)) return "drop"; bool open = _open && _items.Count > 0 && (!Quiet || _state.Taking); if (_state.Now is { } now && !open) return now.Value != null ? "level" : "note"; // an open island tells it in a line of its own, and keeps its shape
+        if (Quiet && !_state.Taking) return ""; if (_items.Count == 0) return "";
+        string main = _pick != null && _items.Contains(_pick) ? _pick : _items[0]; if (_open) { _pick = main; return main + "+"; } // something new mustn't take its place under the pointer
+        _other = _items.Find(i => i != main) ?? ""; return main;
+    }
+
+    /// <summary>Looks at the state again. Called whenever something changed; it moves only if there is a difference.</summary>
+    internal void Decide()
+    {
+        if (_closed || !_allowed) return;
+        string key = Choose(); bool plain = Power.Read().Saver || !SystemParameters.ClientAreaAnimation;
+        if (key.Length == 0) { _second.Stop(); _h.To = 0; _w.To = _low * 2; _dot.To = 0; }
+        else
+        {
+            if (!IsVisible) { _w.At = _low * 2; _h.At = 0; _w.V = _h.V = 0; _tall = _low + 12; Show(); Place(); }
+            if (_view?.Key != key)
+            {
+                if (key.EndsWith('+')) { _used = true; _tidy.Stop(); }
+                if (_old != null) _inside.Children.Remove(_old.Root); _old = _view; _view = Make(key); _view.Key = key; _mix = 0;
+                _view.Root.RenderTransformOrigin = new Point(0.5, 0); _view.Root.RenderTransform = _view.Zoom; _view.Root.Opacity = 0; _inside.Children.Add(_view.Root); if (_old != null) _old.Root.IsHitTestVisible = false;
+            }
+            _view.Fill(); _view.Root.InvalidateMeasure(); _view.Root.Measure(new Size(Wide - 20, Tall - 20)); _view.Size = _view.Root.DesiredSize;
+            _w.To = Math.Max(_view.Size.Width, _low); _h.To = Math.Max(_view.Size.Height, _low);
+            if (_open && IsMouseOver && !In(new Rect((Wide - _w.To) / 2, 0, _w.To, _h.To))) { _was = _shape.Rect; if (_dot.At > 0.5) _was.Union(new Rect(_circleAt.X, _circleAt.Y, _low, _low)); }
+            Fit(false); Pace();
+            if (_other.Length > 0) { _circle.Children.Clear(); _circle.Children.Add(new Border { Background = Brushes.Black, CornerRadius = new CornerRadius(0, 0, _low / 2, _low / 2) }); _circle.Children.Add(_other == "music" ? Picture(_low - 6, (_low - 6) / 2) : Mark(_other, 12)); }
+            _dot.To = _other.Length > 0 ? 1 : 0; _circle.IsHitTestVisible = _other.Length > 0;
+        }
+        if (_starts != _state.Starts) { _starts = _state.Starts; if (key == "music" && !plain) _beatUntil = Stopwatch.GetTimestamp() + 4 * Stopwatch.Frequency; }
+        if (plain) { _w.Rest(); _h.Rest(); _dot.Rest(); _side.Rest(); }
+        if (_w.At != _w.To || _h.At != _h.To || _dot.At != _dot.To || _mix < 1 || _beatUntil != 0) Wake(); else if (IsVisible) { Draw(); if (_h.To == 0) { Clear(); Hide(); } }
+    }
+
+    private void Press()
+    {
+        if (_view == null) return; _enter.Stop();
+        switch (_view.Key)
+        {
+            case "stay": _state.DismissStays(); break;
+            case "note": var click = _state.Now?.Click; _state.Dismiss(); click?.Invoke(); break;
+            case "level": case "drop": break;
+            default: if (!_open) { _open = true; Decide(); } break; // at once, without the short wait. It closes when the pointer leaves
+        }
+    }
+    private void Menu()
+    {
+        var m = new ContextMenu(); m.Items.Add(Ui.Item("Pier settings…", () => { _app.ShowSettings(); _app.OpenSettings("Top bar"); }));
+        if (Shelf.All.Count > 0) m.Items.Add(Ui.Item("Clear the shelf", Shelf.Clear)); m.Items.Add(Ui.Item(Actions.Names["stopwatch"], () => Actions.Run("stopwatch"))); m.Items.Add(Ui.Item("Hide the island", () => { _app.Settings.Island = false; _app.ApplySettings(); })); Ui.Open(this, m);
+    }
+    /// <summary>Sideways on a touchpad: the next or the previous song, once for each swipe.</summary>
+    private void Swipe(int by)
+    {
+        if (!_state.HasMusic) return; long now = Environment.TickCount64; if (now - _swipeAt > 250) _swiped = 0; _swipeAt = now; if (Math.Abs(_swiped) >= 1000) return; // the rest of a swipe that already counted
+        _swiped += by; if (Math.Abs(_swiped) < 120) return; int way = Math.Sign(_swiped); _swiped = way * 1000; _app.Status.Media(way); _side.V = -way * 420; Wake();
+    }
+    protected override void OnMouseEnter(MouseEventArgs e) { _over = true; _was = default; _leave.Stop(); if (!_open) _enter.Start(); }
+    protected override void OnMouseLeave(MouseEventArgs e) { _enter.Stop(); _leave.Stop(); _leave.Start(); }
+
+    // ---- the views -----------------------------------------------------------------------------------------
+
+    private static TextBlock Line(double size, double most, string colour = "Text") => new TextBlock { FontSize = size, MaxWidth = most, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis }.Themed(TextBlock.ForegroundProperty, colour);
+    private static TextBlock Clock(double size) { var t = Ui.Glyph("\uE916", size); t.Foreground = Orange; t.HorizontalAlignment = HorizontalAlignment.Center; return t; }
+    private static readonly Brush Orange = Ink("#FFFF9F0A"), Red = Ink("#FFFF5A4F"), Grey = Ink("#FF2C2C2E");
+    private static void Set(TextBlock t, string s) { if (t.Text != s) t.Text = s; }
+    private static StackPanel Row(double height, Thickness margin, params UIElement[] all) { var p = new StackPanel { Orientation = Orientation.Horizontal, Height = height, Margin = margin }; foreach (var x in all) p.Children.Add(x); return p; }
+    private Border Do(string glyph, double size, string name, Action act) { var b = Ui.Button(Ui.Glyph(glyph, size), act, new Thickness(11, 8, 11, 8), 17); AutomationProperties.SetName(b, L.T(name)); return b; }
+
+    /// <summary>The song's own picture, or a note if it has none.</summary>
+    private Border Picture(double size, double round)
+    {
+        var b = new Border { Width = size, Height = size, CornerRadius = new CornerRadius(round), VerticalAlignment = VerticalAlignment.Center, HorizontalAlignment = HorizontalAlignment.Center }; Paint(b); return b;
+    }
+    private void Paint(Border b)
+    {
+        if (b.Tag is ImageSource old ? old == _state.Cover : b.Background != null && _state.Cover == null) return; b.Tag = _state.Cover;
+        if (_state.Cover is { } c) { b.Child = null; b.Background = new ImageBrush(c) { Stretch = Stretch.UniformToFill }; }
+        else { b.Background = Grey; var note = Ui.Glyph("\uE8D6", b.Width * 0.5); note.HorizontalAlignment = HorizontalAlignment.Center; b.Child = note; }
+    }
+
+    private View Make(string key) => key switch { "music" => Song(), "music+" => Switched(Player()), "timer" => Resting(), "timer+" => Switched(Timer()), "level" => Level(), "stay" => Reminder(), "watch" => Watch(), "watch+" => Switched(WatchOpen()), "down" => Loading(), "down+" => Switched(LoadingOpen()), "next" => Soon(), "next+" => Switched(SoonOpen()), "shelf" => Files(), "shelf+" => Switched(ShelfOpen()), "drop" => Dropping(), _ => Note() };
+
+    private View Song()
+    {
+        var pic = Picture(_low - 6, 5); var title = Line(12, 180); title.Margin = new Thickness(8, 0, 9, 1); var beat = _beat = new Beat { VerticalAlignment = VerticalAlignment.Center };
+        return new View { Root = Row(_low, new Thickness(5, 0, 10, 0), pic, title, beat), Fill = () => { Paint(pic); Set(title, _state.Title); beat.Playing = _state.Playing; } };
+    }
+    private View Player()
+    {
+        var s = _app.Status; var pic = Picture(58, 11); var title = Line(14, 236); title.FontWeight = FontWeights.SemiBold; var artist = Line(12.5, 236, "SubText"); artist.Margin = new Thickness(0, 2, 0, 0);
+        var head = new StackPanel { Orientation = Orientation.Horizontal, Children = { pic, new StackPanel { Margin = new Thickness(13, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Children = { title, artist } } } };
+        var bar = new Slider { IsMoveToPointEnabled = true, Focusable = false }; bar.PreviewMouseLeftButtonUp += (_, _) => s.MediaSeek(bar.Value); var at = Line(11, 50, "SubText"); var end = Line(11, 50, "SubText"); at.MinWidth = end.MinWidth = 34; end.TextAlignment = TextAlignment.Right;
+        var time = new DockPanel { Margin = new Thickness(0, 8, 0, 0) }; DockPanel.SetDock(end, Dock.Right); time.Children.Add(at); time.Children.Add(end); time.Children.Add(bar);
+        TextBlock play = Ui.Glyph("", 19); var toggle = Ui.Button(play, () => s.Media(0), new Thickness(13, 8, 13, 8), 17); AutomationProperties.SetName(toggle, L.T("Play or pause"));
+        var keys = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 2, 0, 0), Children = { Do("\uE892", 15, "Previous song", () => s.Media(-1)), toggle, Do("\uE893", 15, "Next song", () => s.Media(1)) } };
+        void Tell()
+        {
+            var p = s.MediaPosition(); time.Visibility = p == null ? Visibility.Collapsed : Visibility.Visible; if (p is not { } x || bar.IsMouseCaptureWithin) return;
+            static string Text(double t) => t >= 3600 ? $"{(int)t / 3600}:{(int)t / 60 % 60:00}:{(int)t % 60:00}" : $"{(int)t / 60}:{(int)t % 60:00}"; bar.Maximum = x.Length; bar.Value = x.At; Set(at, Text(x.At)); Set(end, Text(x.Length));
+        }
+        return new View { Root = new StackPanel { Width = 312, Margin = new Thickness(14, 14, 14, 8), Children = { head, time, keys } }, Second = Tell, Fill = () => { Paint(pic); Set(title, _state.Title); Set(artist, _state.Artist); Set(play, _state.Playing ? "\uE769" : "\uE768"); AutomationProperties.SetName(bar, _state.Title); Tell(); } };
+    }
+    private View Resting()
+    {
+        var text = Line(12, 90); text.FontWeight = FontWeights.SemiBold; text.Margin = new Thickness(6, 0, 0, 1);
+        return new View { Root = Row(_low, new Thickness(10, 0, 11, 0), Clock(12), text), Fill = () => { Set(text, _app.Focus.Text); text.Opacity = _app.Focus.Paused ? 0.5 : 1; } };
+    }
+    private View Timer()
+    {
+        var f = _app.Focus; var name = Ui.Label("Focus timer", 12, "SubText"); var left = Line(27, 130); left.Foreground = Orange; left.MinWidth = 84;
+        var pause = Ui.Glyph("", 17); var toggle = Ui.Button(pause, f.Pause, new Thickness(11, 9, 11, 9), 19); var more = Ui.Label("+5", 14); more.FontWeight = FontWeights.SemiBold; var add = Ui.Button(more, () => f.Add(5), new Thickness(10, 8, 10, 8), 17); AutomationProperties.SetName(add, L.T("5 more minutes"));
+        void Tell() { var t = f.Left; Set(left, $"{(int)t.TotalMinutes}:{t.Seconds:00}"); }
+        var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(22, 0, 0, 0), Children = { toggle, add, Do("\uE71A", 16, "Stop", f.Stop) } };
+        return new View { Root = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(18, 10, 10, 11), Children = { new StackPanel { Children = { name, left } }, buttons } }, Second = Tell, Fill = () => { Tell(); left.Opacity = f.Paused ? 0.5 : 1; Set(pause, f.Paused ? "\uE768" : "\uE769"); AutomationProperties.SetName(toggle, L.T(f.Paused ? "Continue" : "Pause")); } };
+    }
+    private View Level()
+    {
+        const double Long = 150; var icon = Ui.Glyph("", 16); icon.Width = 20; var fill = new Border { CornerRadius = new CornerRadius(3), HorizontalAlignment = HorizontalAlignment.Left, Background = Brushes.White };
+        var track = new Border { Width = Long, Height = 6, CornerRadius = new CornerRadius(3), Child = fill, Margin = new Thickness(11, 0, 11, 0), VerticalAlignment = VerticalAlignment.Center }.Themed(Border.BackgroundProperty, "Track"); var text = Line(12.5, 60); text.Width = 36; text.TextAlignment = TextAlignment.Right;
+        return new View { Root = Row(38, new Thickness(16, 0, 16, 0), icon, track, text), Fill = () => { if (_state.Now is not { Value: { } v } n) return; Set(icon, n.Glyph); Set(text, n.Text); fill.Width = Long * v; } };
+    }
+    private View Note()
+    {
+        var icon = Ui.Glyph("", 16); var text = Line(13, 340); text.Margin = new Thickness(11, 0, 0, 1);
+        return new View { Root = Row(38, new Thickness(16, 0, 18, 0), icon, text), Fill = () => { if (_state.Now is not { } n) return; Set(icon, n.Glyph); Set(text, n.Text); if (n.Warn) icon.Foreground = n.Glyph == "\uE851" ? Red : Orange; else icon.SetResourceReference(TextBlock.ForegroundProperty, "Text"); } };
+    }
+    private View Reminder()
+    {
+        var icon = Ui.Glyph("", 18); icon.Foreground = Orange; var text = Line(13.5, 330); text.TextWrapping = TextWrapping.Wrap; text.MaxHeight = 200; text.Margin = new Thickness(13, 0, 15, 0); var shut = Ui.Glyph("\uE711", 10); shut.Opacity = 0.6;
+        return new View { Root = new StackPanel { Orientation = Orientation.Horizontal, MinHeight = 24, Margin = new Thickness(18, 11, 18, 12), Children = { icon, text, shut } }, Fill = () => { if (_state.Stays.Count == 0) return; Set(icon, _state.Stays[0].Glyph); Set(text, string.Join("\n", _state.Stays.Select(x => x.Text))); } };
+    }
+
+    // ---- movement ------------------------------------------------------------------------------------------
+
+    private void Later() { if (_used && _view?.Key.EndsWith('+') != true) { _tidy.Stop(); _tidy.Start(); } }
+    /// <summary>Set by measurements only; otherwise the charger decides.</summary>
+    internal bool? Sparing; internal int Frames;
+    private void Wake() { if (_ticking || _closed) return; _ticking = true; var p = Power.Read(); _pacer.Limit = Sparing ?? (p.HasBattery && !p.Charging) ? 60 : 0; _last = Stopwatch.GetTimestamp(); _pacer.Start(); }
+    private void Stop() { _ticking = false; _pacer.Stop(); }
+    private void Tick()
+    {
+        Frames++; long now = Stopwatch.GetTimestamp(); double dt = Math.Min(0.05, (now - _last) / (double)Stopwatch.Frequency); _last = now; bool grows = _h.To >= _h.At && _h.To > 0;
+        bool still = _w.Step(dt, grows ? 0.7 : 0.88, 0.25) & _h.Step(dt, _h.To == 0 ? 1 : grows ? 0.7 : 0.88, 0.25) & _dot.Step(dt, 0.7, 0.01) & _side.Step(dt, 0.6, 0.2); _mix = Math.Min(1, _mix + dt / 0.22);
+        if (_beatUntil != 0) { bool on = now < _beatUntil && _view?.Key == "music" && _state.Playing; if (!on) _beatUntil = 0; _beat?.Move(on ? now / (double)Stopwatch.Frequency : 0); }
+        Draw(); if (!still || _mix < 1 || _beatUntil != 0) return;
+        Stop(); if (_h.To == 0) { Clear(); Hide(); } else Fit(true); Later();
+    }
+    private void Clear() { _inside.Children.Clear(); _circle.Children.Clear(); _view = _old = null; _beat = null; Leave(); }
+    /// <summary>A window that goes while the pointer is on it isn't told that the pointer left.</summary>
+    private void Leave() { _was = default; _enter.Stop(); _leave.Stop(); _second.Stop(); bool held = _over; _over = _open = false; _pick = null; if (held) _bar?.LetGo(); }
+    private void Draw()
+    {
+        double w = Math.Max(0, _w.At), h = Math.Max(0, _h.At), mid = Wide / 2 + _side.At, r = Math.Min(h / 2, Radius); _shape.Rect = new Rect(mid - w / 2, -r, w, h + r); /* the upper corners are above the screen: flat at its edge, so that the pointer meets it there */ _shape.RadiusX = _shape.RadiusY = r;
+        double fresh = Math.Clamp((_mix - 0.2) / 0.7, 0, 1);
+        if (_view != null) Put(_view, _h.To == 0 ? Math.Clamp(h / _low - 0.2, 0, 1) : fresh);
+        if (_old != null) { if (_mix >= 1) { _inside.Children.Remove(_old.Root); _old = null; } else Put(_old, Math.Max(0, 1 - _mix * 2.6)); }
+        _circleZoom.ScaleX = _circleZoom.ScaleY = Math.Max(0, _dot.At); _circle.Visibility = _dot.At > 0.01 ? Visibility.Visible : Visibility.Collapsed; _circleAt.X = mid + w / 2 + 5; _circleAt.Y = 0;
+        void Put(View v, double seen) { v.Root.Opacity = seen; v.Zoom.ScaleX = v.Zoom.ScaleY = 0.92 + 0.08 * seen; Canvas.SetLeft(v.Root, mid - v.Size.Width / 2); Canvas.SetTop(v.Root, 0); }
+    }
+
+    /// <summary>For pictures and measurements: opens or closes it, and goes straight to the end of the movement.</summary>
+    internal void Choose(string? item) => _pick = item;
+    internal void Pose(bool open, bool settle) { _open = open; Decide(); if (!settle) return; Stop(); _w.Rest(); _h.Rest(); _dot.Rest(); _mix = 1; _beatUntil = 0; Draw(); Fit(true); }
+    protected override void OnClosed(EventArgs e) { _closed = true; Stop(); _enter.Stop(); _leave.Stop(); _second.Stop(); _tidy.Stop(); _state.Changed -= Decide; base.OnClosed(e); }
+}
+
+/// <summary>Four little bars beside a song. They move for a moment when it starts, then stand still. They don't listen to the sound.</summary>
+internal sealed class Beat : FrameworkElement
+{
+    private static readonly double[] Still = { 0.45, 0.9, 0.6, 0.35 }; private double _t, _drawn; private bool _playing;
+    public Beat() { Width = 14; Height = 12; }
+    public bool Playing { get => _playing; set { if (_playing != value) { _playing = value; InvalidateVisual(); } } }
+    public void Move(double t) { if (t != 0 && t - _drawn < 0.03) return; _t = _drawn = t; InvalidateVisual(); }
+    protected override void OnRender(DrawingContext dc)
+    {
+        var ink = (Brush)FindResource("Accent");
+        for (int i = 0; i < 4; i++) { double v = !_playing ? 0.2 : _t == 0 ? Still[i] : 0.55 + 0.4 * Math.Sin(_t * (6.5 + i * 1.7) + i * 2), h = Math.Max(2, 12 * v); dc.DrawRoundedRectangle(ink, null, new Rect(i * 3.8, 6 - h / 2, 2.2, h), 1.1, 1.1); }
+    }
+}

@@ -115,14 +115,36 @@ public sealed class SettingsWindow : Window
     {
         Check("Show the top bar", S.TopBar, v => S.TopBar = v); Check("Hide it until I point at the top edge", S.TopBarAutoHide, v => S.TopBarAutoHide = v); Check("Hide it while a window is maximized", S.TopBarHideMaximized, v => S.TopBarHideMaximized = v); Check("Match the colour of a maximized window", S.TopBarTint, v => S.TopBarTint = v);
         Head("Show"); Check("CPU and memory use", S.ShowMeters, v => S.ShowMeters = v); Check("Network speed", S.ShowNetSpeed, v => S.ShowNetSpeed = v); Check("Keyboard language", S.ShowKeyboard, v => S.ShowKeyboard = v); Check("Microphone, camera or location in use", S.ShowInUse, v => S.ShowInUse = v); Check("Battery time left", S.ShowBatteryTime, v => S.ShowBatteryTime = v); Check("Focus timer", S.ShowFocus, v => S.ShowFocus = v);
+        Head("Island"); Check("Show the island", S.Island, v => S.Island = v); Check("Music", S.IslandMusic, v => S.IslandMusic = v); Check("Focus timer", S.IslandTimer, v => S.IslandTimer = v);
+        Check("File shelf", S.IslandShelf, v => S.IslandShelf = v); Check("Downloads", S.IslandDownloads, v => S.IslandDownloads = v); Check("Next reminder, 30 minutes before", S.IslandNext, v => S.IslandNext = v); Check("Tell me when Wi-Fi or a VPN connects or drops", S.IslandNetwork, v => S.IslandNetwork = v);
+        Note("A black pill at the top of the main screen. It shows music and the focus timer, and takes the place of Pier's pop-ups. Point at it or click it to open it; it closes when the pointer leaves.");
+        Note("Drop files on the island or the top bar to put them on the shelf. Swipe sideways on it to change the song.");
         Head("Pop-ups"); Check("Show Pier's volume and brightness pop-up instead of Windows'", S.Popups, v => S.Popups = v); Check("Tell me when a disk is connected or removed", S.DiskNotices, v => S.DiskNotices = v); Check("Tell me when a Bluetooth device connects or leaves", S.BluetoothNotices, v => S.BluetoothNotices = v);
         Head("Clock"); Text("Date format", S.DateFormat, v => S.DateFormat = v); Text("Time format", S.TimeFormat, v => S.TimeFormat = v);
         Pick("First day of the week", new[] { ("", "Match Windows"), ("1", "Monday"), ("0", "Sunday"), ("6", "Saturday") }, S.WeekStart, v => S.WeekStart = v);
         Note("Examples: ddd d MMM, yyyy-MM-dd, H:mm, h:mm tt, HH:mm:ss. Leave the time empty to follow Windows. Showing seconds uses a little more power.");
+        Head("World clocks"); WorldClockList(); Note("They are shown under the calendar, when you click the clock.");
+    }
+    private void WorldClockList()
+    {
+        var list = new StackPanel(); var add = new ComboBox { MinWidth = 230, MaxWidth = 330, MaxDropDownHeight = 320 }; List<TimeZoneInfo> zones = new();
+        void Fill()
+        {
+            list.Children.Clear(); add.IsEnabled = S.Clocks.Count < 6;
+            foreach (var id in S.Clocks.ToList())
+            {
+                var name = Ui.Label("", 13); name.Text = WorldClocks.Find(id) is { } z ? WorldClocks.Place(z) : id; var off = Ui.Button(Ui.Glyph("\uE711", 10), () => { S.Clocks.Remove(id); Fill(); Changed(); }, new Thickness(8, 7, 8, 7)); System.Windows.Automation.AutomationProperties.SetName(off, L.T("Remove") + ": " + name.Text);
+                var row = new DockPanel { Margin = new Thickness(16, 5, 14, 5) }; DockPanel.SetDock(off, Dock.Right); row.Children.Add(off); row.Children.Add(name); list.Children.Add(row);
+            }
+        }
+        void Load() { if (zones.Count > 0) return; zones = TimeZoneInfo.GetSystemTimeZones().ToList(); add.ItemsSource = zones.Select(z => z.DisplayName).ToList(); } // only once it is needed
+        add.DropDownOpened += (_, _) => Load(); add.GotKeyboardFocus += (_, _) => Load();
+        add.DropDownClosed += (_, _) => { if (add.SelectedIndex < 0) return; string id = zones[add.SelectedIndex].Id; add.SelectedIndex = -1; if (S.Clocks.Contains(id)) return; S.Clocks.Add(id); Fill(); Changed(); };
+        Fill(); Row("Add a time zone", add); Line(list);
     }
     private void LaunchpadPage()
     {
-        Slide("Icon size", 40, 110, 6, S.LaunchpadIcon, v => S.LaunchpadIcon = v); Check("Search file names in my folders", S.SearchFiles, v => S.SearchFiles = v); Note("Search looks in Desktop, Documents, Downloads, Pictures, Music and Videos. Nothing you type is stored. It also does sums, such as 15% of 240 or 5 km to miles."); Note("Drag one app onto another to make a folder. Right-click an app to hide it.");
+        Slide("Icon size", 40, 110, 6, S.LaunchpadIcon, v => S.LaunchpadIcon = v); Check("Search file names in my folders", S.SearchFiles, v => S.SearchFiles = v); Note("Search looks in Desktop, Documents, Downloads, Pictures, Music and Videos. Nothing you type is stored. It also does sums, such as 15% of 240 or 5 km to miles."); Note("You can also type commands: timer 25, stopwatch, dark, light, mute, volume 40, brightness 60, remind 14:30 Call the dentist."); Note("Drag one app onto another to make a folder. Right-click an app to hide it.");
         if (S.LaunchpadHidden.Count > 0) { Button b = null!; b = Push(L.T("Show {0} hidden apps again", S.LaunchpadHidden.Count), () => { S.LaunchpadHidden.Clear(); b.IsEnabled = false; Changed(); }); }
     }
     private void LookPage()

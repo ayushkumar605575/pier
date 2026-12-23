@@ -1,0 +1,58 @@
+# CLAUDE.md
+
+This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
+
+Pier is a macOS-style dock, top bar, Launchpad and Stage Manager for Windows 10/11 (C#, WPF, .NET 8). Two rules shape the whole design: it works fully offline, and it uses almost no CPU when idle.
+
+## Commands
+
+The SDK may be installed per user and missing from PATH; if `dotnet` isn't found, use `%LOCALAPPDATA%\Microsoft\dotnet\dotnet.exe`. There is no solution file, so name the project:
+
+    dotnet build Pier                                  # also runs the privacy check
+    dotnet publish Pier -c Release -r win-x64 --no-self-contained -o ..\Pier-app
+    powershell -ExecutionPolicy Bypass -File make-setup.ps1   # both installers + SHA256SUMS.txt into ..\release
+
+`make-setup.ps1` also replaces `..\Pier-app` and `..\Pier-Setup.exe`. These output folders are outside the repository.
+
+There is no test project or linter. To check a change, use the built `Pier.exe` with:
+
+- `--data DIR`: separate settings folder, so the user's own `%LOCALAPPDATA%\Pier` isn't touched
+- `--snapshot DIR`: renders Pier's own windows (dock, bar, every Settings page, Launchpad) to PNG, then exits
+- `--bench FILE`: writes startup time, memory and animation cost, then exits
+- `--render gpu|software`
+- `--quit`: closes the running Pier properly; `--restore`: puts back Windows settings after a forced kill
+
+Only one instance can run (a mutex, regardless of `--data`): if Pier is already open, a second one exits at once with code 0 and no output. `--data` separates only Pier's files; a test run still changes real Windows state such as the taskbar. Close Pier with `--quit`, not by killing it.
+
+## Privacy check
+
+`Pier.PrivacyCheck` inspects the compiled `Pier.dll` after every build and fails it (`PIER001`) for banned namespaces and types (networking, clipboard, geolocation, notifications, screen capture and others), any string containing a web address, and any native import not on its allowlist. A new `DllImport` therefore needs a deliberate entry in `Pier.PrivacyCheck/Program.cs`. Don't loosen the check to get a build through; some functions are left out on purpose (for example the Wi-Fi scan functions, which Windows treats as reading the location).
+
+## Architecture
+
+**`App.cs` is the hub.** It owns the settings, the shared services and all windows, and connects service events to windows. `Build()` closes and recreates every dock, bar, stage and corner window for each monitor; it runs at startup, on display changes, when Explorer restarts and after settings changes. State that must survive a rebuild can't live only in those windows.
+
+**Services raise events, windows react:**
+- `WindowTracker` (`Windows.cs`) follows other apps' windows through out-of-context WinEvent hooks and merges bursts into one rescan. A `Win` is a handle plus its `AppEntry`.
+- `Status` (`TopBarWindow.cs`) supplies the clock's `Minute` event, volume, disks and other system state.
+- `Catalog` and `Icons` (`Apps.cs`) list Start menu apps, match windows to apps and load icons. App IDs are the keys used throughout settings; `sys:*` and `sep:*` are entries Pier draws itself.
+- A hidden "Pier Listener" window in `App.cs` receives hot keys, shell-hook, device and power messages.
+
+**Settings flow.** `Settings` is one JSON-serialized class. UI code changes a property and calls `App.ApplySettings()`, which after a 200 ms debounce saves, reapplies theme and language, and calls `Build()`. A new setting needs a property with a default, handling in `Settings.Clean()` (clamp numbers, replace null strings and collections), and a control in `SettingsWindow.cs`. Profiles are whole `Settings` files; values shared by all profiles are copied across in `Profiles.Switch`, and the `Saved*` values in `App.Replace`.
+
+**Borrowed Windows settings.** When Pier hides the taskbar or changes the minimize animation, window snapping or wallpaper, the user's original value is kept in a `Saved*` setting, written before the change so a crash can be undone. Taskbar, animation and snapping are put back on exit, on a crash (`App.Fail`) and by `--restore`; anything new of this kind must be covered in all three.
+
+**Actions.** `Actions.Names` and `Actions.Run` define everything that hot corners, shortcut keys and built-in dock icons can do; add new commands there.
+
+**Island.** `IslandState` (`Island.cs`) lives as long as `App`; `IslandWindow` is recreated by `Build()`. `Osd.Level`, `Message` and `Stay` offer each pop-up to the island first and fall back to their own window, so callers always use `Osd`. The island window keeps one width and animates a clip shape inside it; its height is set only before and after a movement. `IslandState.Items()` lists what is going on, most pressing first; each item has a small view and an open one (key plus `+`) made in `IslandWindow.Make`. The shelf is in `Shelf.cs` (locations only, `shelf.json`); downloads, stopwatch and world clocks are in `Activities.cs`. `Search.Typed` reads whole commands typed in Launchpad.
+
+**Live window pictures** (previews, Stage Manager, minimized windows in the dock, the minimize animation) are DWM thumbnails drawn by Windows. Pier never reads other windows' pixels.
+
+## Conventions
+
+- **Idle cost:** use system events rather than polling. Repeating timers run only while something needs them, such as an open pop-up. Animations use `Pacer`, which is started when movement begins and stopped when it settles. Dock icons move with render transforms, not layout.
+- **Text:** English is the translation key. Pass interface text through `L.T(...)`; `Ui.Label` and `Ui.Item` already do. Add new strings to all six files in `Pier/lang`.
+- **UI** is built in C#; `Controls.xaml` holds only shared styles. Use `.Themed(property, "Key")` with the colour keys in `Theme.cs` so themes and dark mode work.
+- **Coordinates:** Win32 calls use physical pixels, WPF uses units scaled by `MonitorInfo.Scale`. The dock computes positions as "along" and "depth" and converts them with `Map`, so one layout serves all three edges.
+- `Setup/Setup.cs` is compiled by the .NET Framework compiler included in Windows, so it must stay C# 5 (no `$""`, `?.` or expression-bodied members).
+- **Version:** change it in both `Pier/Pier.csproj` and `Setup/Setup.cs`.

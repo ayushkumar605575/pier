@@ -80,6 +80,14 @@ public sealed class Settings
     public bool TopBarAutoHide { get; set; }
     public bool TopBarHideMaximized { get; set; }      // hidden only while the window in use is maximized
     public bool TopBarTint { get; set; } = true;       // takes on the colour of a maximized window
+    public bool Island { get; set; }                   // the pill at the top centre of the main screen
+    public bool IslandMusic { get; set; } = true;      // what it keeps showing, besides news
+    public bool IslandTimer { get; set; } = true;
+    public bool IslandShelf { get; set; } = true;      // files dropped on it stay at hand
+    public bool IslandDownloads { get; set; } = true;
+    public bool IslandNext { get; set; } = true;       // a note with a time, half an hour before
+    public bool IslandNetwork { get; set; } = true;    // Wi-Fi and VPN coming and going
+    public List<string> Clocks { get; set; } = new();  // time zones under the calendar
     public bool ShowNetSpeed { get; set; }
     public bool ShowFocus { get; set; } = true;        // the focus timer's symbol in the top bar
     public double FocusMinutes { get; set; } = 25;
@@ -129,7 +137,7 @@ public sealed class Settings
         Spacing = In(Spacing, 0, 30, 8); EdgeGap = In(EdgeGap, 0, 40, 6); DockOpacity = In(DockOpacity, 0.05, 1, 0.45); PreviewSize = In(PreviewSize, 120, 400, 208);
         PreviewDelay = In(PreviewDelay, 100, 2000, 400); AnimationSpeed = In(AnimationSpeed, 0.3, 3, 1); LaunchpadIcon = In(LaunchpadIcon, 40, 110, 72); ScreenRadius = In(ScreenRadius, 0, 40, 0);
         StageSize = In(StageSize, 120, 280, 180); StageExcluded ??= new(); StageGroups ??= new(); StageGroups.RemoveAll(g => g == null || g.Count < 2); StageSide ??= "left"; StageStrip ??= "auto"; HiddenApps ??= new(); LaunchpadHidden ??= new(); Icons ??= new(); Corners ??= new(); Hotkeys ??= new(); WallpaperFolder ??= ""; DateFormat ??= ""; TimeFormat ??= "";
-        Accent ??= ""; WeekStart ??= ""; Commands ??= new(); FolderView ??= new(); FolderSort ??= new(); NoAnimation ??= new(); ShowDelay = In(ShowDelay, 0, 1000, 0); PowerPlugged ??= ""; PowerBattery ??= ""; Language ??= ""; DockMode ??= "overlay"; DockEdge ??= "bottom"; Minimize ??= "genie";
+        Clocks ??= new(); Clocks.RemoveAll(string.IsNullOrWhiteSpace); if (Clocks.Count > 6) Clocks.RemoveRange(6, Clocks.Count - 6); Accent ??= ""; WeekStart ??= ""; Commands ??= new(); FolderView ??= new(); FolderSort ??= new(); NoAnimation ??= new(); ShowDelay = In(ShowDelay, 0, 1000, 0); PowerPlugged ??= ""; PowerBattery ??= ""; Language ??= ""; DockMode ??= "overlay"; DockEdge ??= "bottom"; Minimize ??= "genie";
         FocusMinutes = In(FocusMinutes, 1, 180, 25); Profile ??= ""; ProfileOne ??= ""; ProfileMany ??= ""; SnapGap = In(SnapGap, 0, 40, 8); Pins ??= new(); Folders ??= new(); Theme ??= ""; Appearance ??= "system";
         return this;
     }

@@ -29,7 +29,7 @@ public sealed class WindowTracker : IDisposable
     public event Action? Changed;            // set of windows changed
     public event Action? MinimizedChanged;   // a window was minimized or restored
     public event Action? Moved;              // the active window moved or changed size
-    public event Action<IntPtr>? Minimizing, Shown;
+    public event Action<IntPtr>? Minimizing, Shown, Gone;
     public event Action? ForegroundChanged;  // active app or full-screen state changed
     public event Action? Raised;             // any window came to the front, one of Pier's own included
 
@@ -53,6 +53,7 @@ public sealed class WindowTracker : IDisposable
         if (obj != 0 || child != 0 || h == IntPtr.Zero) return;
         if (ev == 0x0016) Minimizing?.Invoke(h);
         if (ev == 0x8002) { Taskbar.OnShown(h); Shown?.Invoke(h); }
+        if (ev is 0x8001 or 0x8003) Gone?.Invoke(h);
         if (ev == 0x0003) { UpdateForeground(); Raised?.Invoke(); }
         else if (ev == 0x8001) { if (!_apps.ContainsKey(h)) return; }
         else if (ev is 0x8002 or 0x8003 && ((long)Native.GetWindowLongPtrW(h, Native.GWL_STYLE) & 0x40000000) != 0) return; // child control

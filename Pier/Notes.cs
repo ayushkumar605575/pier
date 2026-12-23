@@ -17,6 +17,7 @@ public sealed class DayNote { public string Text { get; set; } = ""; public stri
 internal static class Notes
 {
     private static Dictionary<string, List<DayNote>>? _all;
+    public static event Action? Changed;
     private static string FilePath => Path.Combine(Settings.Dir, "notes.json");
     private static string Key(DateTime d) => d.ToString("yyyy-MM-dd", CultureInfo.InvariantCulture);
 
@@ -55,9 +56,18 @@ internal static class Notes
     }
     private static bool Save()
     {
-        try { Directory.CreateDirectory(Settings.Dir); File.WriteAllText(FilePath + ".tmp", JsonSerializer.Serialize(_all, new JsonSerializerOptions { WriteIndented = true })); File.Move(FilePath + ".tmp", FilePath, true); return true; }
+        try { Directory.CreateDirectory(Settings.Dir); File.WriteAllText(FilePath + ".tmp", JsonSerializer.Serialize(_all, new JsonSerializerOptions { WriteIndented = true })); File.Move(FilePath + ".tmp", FilePath, true); Changed?.Invoke(); return true; }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { Osd.Message("\uE783", L.T("The note couldn't be saved"), null); return false; }
     }
+
+    /// <summary>The first note that comes due within the given time.</summary>
+    public static (DateTime At, DayNote Note)? Next(TimeSpan within, DayNote? but)
+    {
+        var now = DateTime.Now; (DateTime At, DayNote Note)? first = null;
+        foreach (var day in new[] { now.Date, now.Date.AddDays(1) }) foreach (var n in On(day)) if (!n.Told && n != but && n.Time.Length > 0 && At(Key(day), n.Time) is { } t && t > now && t - now <= within && !(first?.At <= t)) first = (t, n);
+        return first;
+    }
+    public static int Minutes(DateTime at) => Math.Max(1, (int)Math.Ceiling((at - DateTime.Now).TotalMinutes - 0.02));
 
     /// <summary>Reads "9", "9:30", "14.00" or "2 pm". Empty means no time; null means it isn't one.</summary>
     public static string? ReadTime(string s)
