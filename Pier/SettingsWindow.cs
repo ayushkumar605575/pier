@@ -105,8 +105,9 @@ public sealed partial class SettingsWindow : Window
     }
     private void StagePage()
     {
-        Check("One app at a time, the others at the side", S.Stage, v => S.Stage = v);
-        Pick("Side strip", new[] { ("auto", "Slide away when a window needs room"), ("always", "Always show") }, S.StageStrip, v => S.StageStrip = v); Pick("Side", new[] { ("left", "Left"), ("right", "Right") }, S.StageSide, v => S.StageSide = v); Check("Clicking the desktop puts the front app aside", S.StageDesktop, v => S.StageDesktop = v); Slide("Picture size", 120, 280, 20, S.StageSize, v => S.StageSize = v);
+        var page = _page; Check("One app at a time, the others at the side", S.Stage, v => S.Stage = v);
+        Pick("Side strip", new[] { ("auto", "Slide away when a window needs room"), ("always", "Always show") }, S.StageStrip, v => S.StageStrip = v, () => { Changed(); Again(page, StagePage); }); if (S.StageStrip != "always") Check("Hide the strip while all windows are minimized", S.StageHideEmpty, v => S.StageHideEmpty = v);
+        Pick("Side", new[] { ("left", "Left"), ("right", "Right") }, S.StageSide, v => S.StageSide = v); Check("Clicking the desktop puts the front app aside", S.StageDesktop, v => S.StageDesktop = v); Slide("Picture size", 120, 280, 20, S.StageSize, v => S.StageSize = v);
         if (S.StageExcluded.Count > 0) { Button b = null!; b = Push(L.T("Include {0} apps again", S.StageExcluded.Count), () => { S.StageExcluded.Clear(); b.IsEnabled = false; Changed(); }); }
         Head("Groups"); Note("Drag one picture onto another to keep those apps together. Drag a picture towards the middle of the screen to add it to the apps in front. Right-click a group to split it.");
         if (S.StageGroups.Count > 0) { Button u = null!; u = Push("Split all groups", () => { S.StageGroups.Clear(); u.IsEnabled = false; Changed(); }); }

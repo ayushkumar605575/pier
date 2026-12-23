@@ -177,7 +177,7 @@ internal sealed class StageManager : IDisposable
     public void Reveal() { if (!_busy && !_closed && _drag == null) Settle(); }
     private void Settle()
     {
-        _shown = _inside || !Yielding && (_peeking || _app.Settings.StageStrip == "always" || !Covered());
+        _shown = _inside || !Yielding && (_peeking || _app.Settings.StageStrip == "always" || !Covered() && !(_app.Settings.StageHideEmpty && Empty));
         for (int i = 0; i < _cards.Count; i++) Send(_cards[i], i, _cards.Count, _shown);
     }
     /// <summary>On the way from the edge or from one picture to the next: the strip stays open for a moment, as long as the pointer moves and stays within it.</summary>
@@ -187,6 +187,8 @@ internal sealed class StageManager : IDisposable
         bool moved = p.X != _was.X || p.Y != _was.Y; _was = p; return moved && p.X >= l && p.X < l + Strip && p.Y >= _mon.Bounds.Top && p.Y < _mon.Bounds.Bottom;
     }
     private bool Yielding => _app.Settings.HideMaximized && _app.Tracker.MaximizedOn(_mon.Handle) || _app.Focus.Dimming;
+    /// <summary>Every window on this screen is minimized: only the desktop is left.</summary>
+    private bool Empty => !_app.Tracker.Windows.Any(w => !w.Minimized && Native.IsWindowVisible(w.Handle) && Native.MonitorFromWindow(w.Handle, 2) == _mon.Handle);
     private bool Covered()
     {
         int l = Right ? _mon.Bounds.Right - (int)Strip : _mon.Bounds.Left, r = l + (int)Strip;
