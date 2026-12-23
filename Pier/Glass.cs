@@ -56,6 +56,7 @@ internal sealed class Glass : IDisposable
         _shape = c.CreateRoundedRectangleGeometry(); _pane.Clip = c.CreateGeometricClip(_shape); _target.Root = _pane;
     }
 
+    internal IntPtr Handle => _src.Handle;
     /// <summary>Covers the same area as its owner, just beneath it.</summary>
     public void Place(int x, int y, int w, int h) { if (!_gone) Native.SetWindowPos(_src.Handle, _owner, x, y, w, h, Native.SWP_NOACTIVATE | 0x40); }
     public void Shape(double x, double y, double w, double h, double radius)
