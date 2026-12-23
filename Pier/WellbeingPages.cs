@@ -203,7 +203,7 @@ public sealed partial class SettingsWindow
         for (int i = 0; i < 7; i++)
         {
             int d = (first + i) % 7; var b = new System.Windows.Controls.Primitives.ToggleButton { Content = names.AbbreviatedDayNames[d], IsChecked = s.Days.Contains(d), Style = (Style)FindResource("Day") }; AutomationProperties.SetName(b, names.DayNames[d]);
-            b.Click += (_, _) => { if (b.IsChecked == true) s.Days.Add(d); else s.Days.Remove(d); W.Edited(); }; days.Children.Add(b);
+            Ui.Switched(b, on => { if (on) s.Days.Add(d); else s.Days.Remove(d); W.Edited(); }); days.Children.Add(b);
         }
         Row("Days", days);
         void At(string t, string now, Action<string> set)

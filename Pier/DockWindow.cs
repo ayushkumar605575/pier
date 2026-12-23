@@ -96,14 +96,15 @@ public sealed class DockWindow : Window
         var s = _app.Settings; string look = $"{s.IconSize} {s.Magnify} {s.Reflection}"; bool fresh = look != _look;
         _look = look; _size = s.IconSize; _mag = s.Magnify; _gap = s.Spacing; _edgeGap = s.EdgeGap;
         var old = fresh ? new() : _slots.Where(x => x.App != null).GroupBy(x => x.App!.Id).ToDictionary(g => g.Key, g => g.First());
-        var list = new List<Slot> { !fresh && _slots.Count > 0 ? _slots[0] : Make(Kind.Launchpad, null) };
+        var list = new List<Slot>(); if (s.Launchpad) list.Add(_slots.Find(x => !fresh && x.Kind == Kind.Launchpad) ?? Make(Kind.Launchpad, null));
         foreach (var id in s.Pins) if (Catalog.Find(id) is { } a) list.Add(Take(a, true));
         var extra = Extra().ToList();
-        if (extra.Count > 0) { list.Add(Make(Kind.Separator, null)); foreach (var a in extra) list.Add(Take(a, false)); }
-        list.Add(Make(Kind.Separator, null)); var small = Small();
+        if (extra.Count > 0) { Divide(); foreach (var a in extra) list.Add(Take(a, false)); }
+        Divide(); var small = Small();
         foreach (var w in small) { var x = _slots.FirstOrDefault(o => !fresh && o.Win?.Handle == w.Handle) ?? Make(Kind.Window, null); x.Win = w; x.Label = w.Title; list.Add(x); }
         if (small.Count > 0) { _shots ??= new DockShots(_hwnd, _mon); _shots.Keep(small.Select(w => w.Handle)); _shots.Show(IsVisible && !_hidden); } else { _shots?.Dispose(); _shots = null; }
         list.Add(!fresh && _slots.Count > 0 ? _slots[^1] : Make(Kind.Trash, null));
+        void Divide() { if (list.Count > 0) list.Add(Make(Kind.Separator, null)); }
         Slot Take(AppEntry a, bool pinned) { var x = old.TryGetValue(a.Id, out var o) ? o : Make(a.Id.StartsWith("sep:") ? Kind.Separator : Kind.App, a); x.Pinned = pinned; return x; }
 
         _slots = list; _press = null; SetHover(null);

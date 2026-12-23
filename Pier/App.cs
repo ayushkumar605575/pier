@@ -244,6 +244,7 @@ public sealed class App : Application
     internal async void ToggleLaunchpad(Native.MonitorInfo m)
     {
         if (_launchpad != null) { _launchpad.Finish(); return; }
+        if (!Settings.Launchpad) { Osd.Message("\uF0E2", L.T("Launchpad is off. Click to turn it on."), () => { Settings.Launchpad = true; ApplySettings(); }); return; } // a shortcut key or a hot corner still asked for it
         Preview.Dismiss();
         var w = _launchpad = new LaunchpadWindow(this, m);
         w.Closed += (_, _) => { _launchpad = null; Trim(); };

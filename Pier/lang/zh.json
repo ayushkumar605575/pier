@@ -533,5 +533,8 @@
  "click for the whole day": "点击查看全天",
  "under a minute": "不到一分钟",
  "No exact times were recorded on this day.": "这一天没有记录确切时间。",
- "Hide the strip while all windows are minimized": "所有窗口都最小化时隐藏侧边条"
+ "Hide the strip while all windows are minimized": "所有窗口都最小化时隐藏侧边条",
+ "Use Launchpad": "使用启动台",
+ "Launchpad is off. Click to turn it on.": "启动台已关闭。点击即可开启。",
+ "When it is off, its icon in the dock, the search button in the top bar and its menu entry are gone. Your folders and hidden apps are kept.": "关闭后，程序坞中的图标、顶栏的搜索按钮和菜单项都会消失。文件夹和隐藏的应用会保留。"
 }

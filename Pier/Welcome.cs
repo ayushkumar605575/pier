@@ -24,7 +24,7 @@ internal sealed class WelcomeWindow : Window
         var card = new StackPanel(); _body.Children.Add(new Border { Child = card, CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1), Margin = new Thickness(0, 16, 0, 0) }.Themed(Border.BackgroundProperty, "Card").Themed(Border.BorderBrushProperty, "Line"));
         void Check(string t, string more, bool v, Action<bool> set)
         {
-            if (card.Children.Count > 0) card.Children.Add(new Border { Height = 1, Margin = new Thickness(16, 0, 0, 0) }.Themed(Border.BackgroundProperty, "Line")); var c = new CheckBox { IsChecked = v, VerticalAlignment = VerticalAlignment.Center }; c.Click += (_, _) => { set(c.IsChecked == true); _app.ApplySettings(); }; System.Windows.Automation.AutomationProperties.SetName(c, L.T(t));
+            if (card.Children.Count > 0) card.Children.Add(new Border { Height = 1, Margin = new Thickness(16, 0, 0, 0) }.Themed(Border.BackgroundProperty, "Line")); var c = new CheckBox { IsChecked = v, VerticalAlignment = VerticalAlignment.Center }; Ui.Switched(c, on => { set(on); _app.ApplySettings(); }); System.Windows.Automation.AutomationProperties.SetName(c, L.T(t));
             var row = new DockPanel { Margin = new Thickness(16, 9, 14, 9) }; DockPanel.SetDock(c, Dock.Right); row.Children.Add(c); var text = new StackPanel { Margin = new Thickness(0, 0, 16, 0) }; text.Children.Add(Ui.Label(t)); var m = Ui.Label(more, 11.5, "SubText"); m.TextWrapping = TextWrapping.Wrap; text.Children.Add(m); row.Children.Add(text); card.Children.Add(row);
         }
         Check("Hide the Windows taskbar while Pier runs", "It comes back when you quit Pier.", S.HideTaskbar, v => S.HideTaskbar = v);
@@ -43,7 +43,7 @@ internal sealed class WelcomeWindow : Window
         foreach (var (key, name) in all)
         {
             var pic = new Canvas { Width = 118, Height = 70, Clip = new RectangleGeometry(new Rect(0, 0, 118, 70), 6, 6) }; draw(key, pic); var t = new TextBlock { Text = L.T(name), FontSize = 12.5, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 7, 0, 0) }.Themed(TextBlock.ForegroundProperty, "Text");
-            var b = new RadioButton { GroupName = head, IsChecked = key == now, Style = (Style)FindResource("Choice"), Margin = new Thickness(0, 0, 12, 0), Content = new StackPanel { Children = { pic, t } } }; System.Windows.Automation.AutomationProperties.SetName(b, L.T(name)); b.Click += (_, _) => { set(key); _app.ApplySettings(); }; row.Children.Add(b);
+            var b = new RadioButton { GroupName = head, IsChecked = key == now, Style = (Style)FindResource("Choice"), Margin = new Thickness(0, 0, 12, 0), Content = new StackPanel { Children = { pic, t } } }; System.Windows.Automation.AutomationProperties.SetName(b, L.T(name)); Ui.Switched(b, on => { if (!on) return; set(key); _app.ApplySettings(); }); row.Children.Add(b);
         }
         _body.Children.Add(row);
     }

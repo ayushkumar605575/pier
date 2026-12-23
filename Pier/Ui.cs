@@ -23,6 +23,8 @@ internal static class Ui
 
     public static TextBlock Glyph(string g, double size = 14) { var t = Label(g, size); t.FontFamily = Glyphs; return t; }
 
+    /// <summary>For switches and choices. The Click event isn't enough: Narrator and other helpers change them without a click.</summary>
+    public static void Switched(System.Windows.Controls.Primitives.ToggleButton b, Action<bool> act) { b.Checked += (_, _) => act(true); b.Unchecked += (_, _) => act(false); }
     public static MenuItem Item(string text, Action click, bool enabled = true, bool check = false)
     {
         var m = new MenuItem { Header = L.T(text).Replace("_", "__"), IsEnabled = enabled, IsChecked = check };
