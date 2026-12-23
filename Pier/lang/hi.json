@@ -573,5 +573,11 @@
  "Show what I use most first": "सबसे ज़्यादा इस्तेमाल होने वाली चीज़ें पहले दिखाएँ",
  "Pier counts how often you open each app, command and settings page from Launchpad. The counts stay on this PC. What you type and which files you open are never kept.": "Pier गिनता है कि आप Launchpad से हर ऐप, कमांड और सेटिंग पेज कितनी बार खोलते हैं। यह गिनती इसी पीसी पर रहती है। आप क्या लिखते हैं और कौन सी फ़ाइलें खोलते हैं, यह कभी नहीं रखा जाता।",
  "Forget what I used": "मेरा इस्तेमाल भूल जाएँ",
- "Save": "सहेजें"
+ "Save": "सहेजें",
+ "External monitors": "बाहरी मॉनिटर",
+ "External monitor": "बाहरी मॉनिटर",
+ "Change the brightness of external monitors": "बाहरी मॉनिटरों की चमक बदलें",
+ "{0}: the brightness can't be changed": "{0}: चमक नहीं बदली जा सकती",
+ "Adds a slider for each monitor to the quick settings. The brightness keys in Shortcuts then change the screen with the window in use. Not every monitor allows it, and a few react badly, so save your work before the first try. If Windows stops while a monitor is tried, Pier turns this off again.": "त्वरित सेटिंग में हर मॉनिटर के लिए एक स्लाइडर जोड़ता है। तब शॉर्टकट की चमक वाली कुंजियाँ उस स्क्रीन को बदलती हैं जिसकी विंडो इस्तेमाल में है। हर मॉनिटर इसकी अनुमति नहीं देता और कुछ ठीक से काम नहीं करते, इसलिए पहली बार आज़माने से पहले अपना काम सहेज लें। मॉनिटर आज़माते समय Windows रुक जाए, तो Pier इसे फिर बंद कर देता है।",
+ "Brightness of external monitors was turned off, because the PC or Pier stopped while it was being tried.": "बाहरी मॉनिटरों की चमक बंद कर दी गई, क्योंकि इसे आज़माते समय पीसी या Pier रुक गया था।"
 }

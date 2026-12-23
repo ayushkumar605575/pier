@@ -53,8 +53,8 @@ public static class Actions
             case "voldown": app.Status.Audio.Level -= 0.05; break;
             case "mute": app.Status.Audio.Muted = !app.Status.Audio.Muted; break;
             case "micmute": using (var mic = new Audio(_ => { }, () => { }, true)) if (mic.Available) { mic.Muted = !mic.Muted; Osd.Message(mic.Muted ? "\uF781" : "\uE720", L.T(mic.Muted ? "Microphone off" : "Microphone on"), null); } break;
-            case "brightup": Bright(0.1); break;
-            case "brightdown": Bright(-0.1); break;
+            case "brightup": Bright(app, 0.1); break;
+            case "brightdown": Bright(app, -0.1); break;
             case "profile": Profiles.Next(app); break;
             case "stageswitch": app.StageSwitch(false); break;
             case "minimize": app.MinimizeActive(); break;
@@ -71,7 +71,11 @@ public static class Actions
         }
     }
 
-    private static void Bright(double by) { if (Brightness.Get() is not double b) return; b = Math.Clamp(b + by, 0, 1); Brightness.Set(b); Osd.Level("\uE706", b); }
+    private static async void Bright(App app, double by)
+    {
+        if (app.MonitorInUse() is { } d) { if (await Monitors.Step(d, by) is { } now) Osd.Level("\uE706", now); else App.NoAnswer(d); return; }
+        if (Brightness.Get() is not double b) return; b = Math.Clamp(b + by, 0, 1); Brightness.Set(b); Osd.Level("\uE706", b);
+    }
 
     /// <summary>Actions that make sense for a screen corner.</summary>
     public static readonly string[] CornerActions = { "launchpad", "tasks", "desktop", "start", "lock", "screenoff", "taskbar", "dock", "bar", "stage", "icons" };

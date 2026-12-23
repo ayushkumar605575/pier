@@ -573,5 +573,11 @@
  "Show what I use most first": "よく使うものを先に表示",
  "Pier counts how often you open each app, command and settings page from Launchpad. The counts stay on this PC. What you type and which files you open are never kept.": "Launchpad から各アプリ、コマンド、設定ページを開いた回数を数えます。回数はこの PC の中だけに残ります。入力した内容や開いたファイルは保存しません。",
  "Forget what I used": "使用履歴を消去",
- "Save": "保存"
+ "Save": "保存",
+ "External monitors": "外部モニター",
+ "External monitor": "外部モニター",
+ "Change the brightness of external monitors": "外部モニターの明るさを変える",
+ "{0}: the brightness can't be changed": "{0}: 明るさを変更できません",
+ "Adds a slider for each monitor to the quick settings. The brightness keys in Shortcuts then change the screen with the window in use. Not every monitor allows it, and a few react badly, so save your work before the first try. If Windows stops while a monitor is tried, Pier turns this off again.": "クイック設定に各モニターのスライダーを追加します。「ショートカット」の明るさキーは、使用中のウィンドウがある画面を変えるようになります。対応していないモニターや、不具合を起こすモニターもあるため、初めて試す前に作業を保存してください。試している間に Windows が停止した場合、Pier はこの機能をオフに戻します。",
+ "Brightness of external monitors was turned off, because the PC or Pier stopped while it was being tried.": "試している間に PC または Pier が停止したため、外部モニターの明るさをオフにしました。"
 }

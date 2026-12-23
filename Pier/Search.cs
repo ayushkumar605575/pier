@@ -73,6 +73,7 @@ internal static class Search
             case "dark": case "light": return rest.Length > 0 || Theme.SystemIsDark() == (word == "dark") ? null : Do(L.T(word == "dark" ? "Switch Windows to dark" : "Switch Windows to light"), "\uE793", Actions.ToggleDark);
             case "mute": return rest.Length > 0 ? null : Do(L.T("Mute"), "\uE74F", () => Actions.Run("mute"));
             case "volume": case "vol": return percent == null || !app.Status.Audio.Available ? null : Do(L.T("Volume: {0}%", percent), "\uE995", () => { var a = app.Status.Audio; if (a.Muted && percent > 0) a.Muted = false; a.Level = percent.Value / 100.0; });
+            case "brightness" when percent != null && app.MonitorInUse() is { } d: return Do(L.T("Brightness: {0}%", percent), "\uE706", async () => { if (await Monitors.Set(d, percent.Value / 100.0)) Osd.Level("\uE706", percent.Value / 100.0); else App.NoAnswer(d); }, d.Name);
             case "brightness": return percent == null || Brightness.Get() == null ? null : Do(L.T("Brightness: {0}%", percent), "\uE706", () => Brightness.Set(percent.Value / 100.0));
             default: return Reminder(rest, DateTime.Now) is not { } r ? null : Do(L.T("Remind me: {0}", r.Text), "\uEA8F", () => { if (Notes.Add(r.At.Date, r.Text, r.At.ToString("HH:mm", CultureInfo.InvariantCulture))) Osd.Message("\uEA8F", L.T("Reminder set for {0}", When(r.At)), null); }, When(r.At));
         }

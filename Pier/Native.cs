@@ -168,6 +168,20 @@ internal static class Native
     [DllImport("user32", ExactSpelling = true)] private static extern bool GetLastInputInfo(ref LASTINPUT i);
     /// <summary>Seconds since the last key press or mouse movement. Windows tells only when that was, not what it was.</summary>
     public static double Idle() { var i = new LASTINPUT { Size = 8 }; return GetLastInputInfo(ref i) ? unchecked((uint)Environment.TickCount - i.Time) / 1000.0 : 0; }
+    // External monitors: which there are, and their brightness.
+    [StructLayout(LayoutKind.Sequential, Pack = 4)] public struct DisplayPath { public long SourceAdapter; public uint SourceId, SourceMode, SourceState; public long TargetAdapter; public uint TargetId, TargetMode, Technology, Rotation, Scaling, RateUp, RateDown, Lines; public int Available; public uint TargetState, Flags; }
+    [StructLayout(LayoutKind.Sequential, Pack = 4, CharSet = CharSet.Unicode)] public struct DisplaySourceName { public int Type, Size; public long Adapter; public uint Id; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 32)] public string Device; }
+    [StructLayout(LayoutKind.Sequential, Pack = 4, CharSet = CharSet.Unicode)] public struct DisplayTargetName { public int Type, Size; public long Adapter; public uint Id, Flags, Technology; public ushort Maker, Product; public uint Connector; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 64)] public string Name; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Path; }
+    [StructLayout(LayoutKind.Sequential, Pack = 1, CharSet = CharSet.Unicode)] public struct PhysicalMonitor { public IntPtr Handle; [MarshalAs(UnmanagedType.ByValTStr, SizeConst = 128)] public string Description; }
+    [DllImport("user32", ExactSpelling = true)] public static extern int GetDisplayConfigBufferSizes(uint flags, out uint paths, out uint modes);
+    [DllImport("user32", ExactSpelling = true)] public static extern int QueryDisplayConfig(uint flags, ref uint paths, [Out] DisplayPath[] path, ref uint modes, [Out] byte[] mode, IntPtr topology);
+    [DllImport("user32", ExactSpelling = true)] public static extern int DisplayConfigGetDeviceInfo(ref DisplaySourceName name);
+    [DllImport("user32", ExactSpelling = true)] public static extern int DisplayConfigGetDeviceInfo(ref DisplayTargetName name);
+    [DllImport("dxva2", ExactSpelling = true)] public static extern bool GetNumberOfPhysicalMonitorsFromHMONITOR(IntPtr monitor, out uint n);
+    [DllImport("dxva2", ExactSpelling = true)] public static extern bool GetPhysicalMonitorsFromHMONITOR(IntPtr monitor, uint n, [Out] PhysicalMonitor[] list);
+    [DllImport("dxva2", ExactSpelling = true)] public static extern bool DestroyPhysicalMonitors(uint n, [In] PhysicalMonitor[] list);
+    [DllImport("dxva2", ExactSpelling = true)] public static extern bool GetVCPFeatureAndVCPFeatureReply(IntPtr h, byte code, IntPtr type, out uint now, out uint most);
+    [DllImport("dxva2", ExactSpelling = true)] public static extern bool SetVCPFeature(IntPtr h, byte code, uint value);
     // Asks Windows not to go to sleep by itself. It counts for the calling thread, and ends with it.
     [DllImport("kernel32", ExactSpelling = true)] public static extern uint SetThreadExecutionState(uint state);
     // The whole screen without colours, for bedtime mode. The matrix has 5 x 5 numbers.
