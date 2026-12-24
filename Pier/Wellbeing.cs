@@ -22,7 +22,7 @@ internal sealed class Wellbeing : IDisposable
     private static readonly string[] Free = { "Microsoft.Windows.Explorer", "windows.immersivecontrolpanel_cw5n1h2txyewy!microsoft.windows.immersivecontrolpanel" };
     private readonly App _app; private readonly Meter _meter; private readonly DispatcherTimer _due = new(DispatcherPriority.Background);
     private readonly Dictionary<string, DateTime> _passes = new(StringComparer.OrdinalIgnoreCase); private readonly HashSet<string> _warned = new(StringComparer.OrdinalIgnoreCase);
-    private HashSet<string>? _open; private DateTime _day = DateTime.Today, _saved = DateTime.Now, _breakAfter; private DateTime? _focusSkip, _focusTold, _bedSkip, _bedTold; private bool _locked, _closed, _byHand, _inBedtime;
+    private bool _open; private List<Win> _seen = new(); private readonly Dictionary<IntPtr, string> _elsewhere = new(); /* windows on other workspaces */ private DateTime _day = DateTime.Today, _saved = DateTime.Now, _breakAfter; private DateTime? _focusSkip, _focusTold, _bedSkip, _bedTold; private bool _locked, _closed, _byHand, _inBedtime;
     private double _eyes, _move; private string? _last, _held; private long _heldAt, _minute; private IntPtr _stuck; private WellCard? _card; private Dictionary<DateTime, UseDay>? _demo;
 
     public UseBook Book { get; private set; } public WellRules Rules { get; private set; }
@@ -57,11 +57,18 @@ internal sealed class Wellbeing : IDisposable
     private void Booked(string id, string name, DateTime from, DateTime to) { double s = (to - from).TotalSeconds; _eyes += s; _move += s; if (Rules.Record && _demo == null) Book.Add(id, name, from, to); }
     private void Front() { if (Own() == (_last != null)) Look(); } // while one of Pier's own windows is in front, the app behind it isn't in use
     private void Mine(object? s, EventArgs e) => _app.Dispatcher.BeginInvoke(Front); // the tracker doesn't hear of Pier's own windows
-    /// <summary>An app counts as opened when its first window appears.</summary>
+    /// <summary>An app counts as opened when its first window appears, but not when the user only comes to the workspace it is on.</summary>
     private void Windows()
     {
-        var now = new HashSet<string>(StringComparer.OrdinalIgnoreCase); foreach (var w in _app.Tracker.Windows) { if (_open != null && Rules.Record && _demo == null && !_open.Contains(w.App.Id) && !now.Contains(w.App.Id)) Book.Opened(w.App.Id, w.App.Name); now.Add(w.App.Id); }
-        _open = now;
+        var wins = _app.Tracker.Windows; var here = wins.Select(w => w.Handle).ToHashSet(); bool arrived = _app.Tracker.Arrived;
+        foreach (var w in _seen) if (!here.Contains(w.Handle) && Native.IsWindow(w.Handle) && !Workspace.Has(w.Handle)) _elsewhere[w.Handle] = w.App.Id;
+        foreach (var h in _elsewhere.Keys.Where(h => !Native.IsWindow(h)).ToList()) _elsewhere.Remove(h);
+        if (_open && !arrived && Rules.Record && _demo == null)
+        {
+            var before = _seen.Select(w => w.App.Id).Concat(_elsewhere.Values).ToHashSet(StringComparer.OrdinalIgnoreCase);
+            foreach (var w in wins) if (before.Add(w.App.Id)) Book.Opened(w.App.Id, w.App.Name);
+        }
+        foreach (var h in here) _elsewhere.Remove(h); _seen = wins; _open = true;
     }
     private void OnSession(object s, SessionSwitchEventArgs e) => _app.Dispatcher.BeginInvoke(() =>
     {

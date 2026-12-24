@@ -210,6 +210,7 @@ public sealed class DockWindow : Window
         double fixedPart = 2 * Pad + (_slots.Count - icons) * sep + icons * _gap;
         _unit = Math.Min(_size, Math.Max(16, (max - fixedPart) / icons));
         _margin = (_mag - 1) * _unit * 2.6 + (Side ? 20 : 90); // room for magnified icons and long labels at the ends
+        _margin = Math.Min(_margin, Math.Max(0, ((Side ? _mon.Bounds.Height : _mon.Bounds.Width) / k - fixedPart - icons * _unit) / 2)); // Windows cuts off a window longer than the screen, and with it the end of the dock
         double at = _margin + Pad;
         foreach (var x in _slots) { x.RestW = x.Kind == Kind.Separator ? sep : _unit + _gap; x.RestX = at; at += x.RestW; }
         _width = at + Pad + _margin; _depth = _unit * _mag + DotRoom + 2 * Pad + _edgeGap + (Side ? 240 : 34);

@@ -37,7 +37,7 @@ public sealed class LaunchpadWindow : Window
         if (Wallpaper() is { } wall) _root.Children.Add(new Image { Source = wall, Stretch = Stretch.UniformToFill });
         else _root.Children.Add(new Rectangle { Fill = new SolidColorBrush(Tint) });
         _search = new TextBox { Width = 420, FontSize = 16, Padding = new Thickness(8, 5, 8, 5), Foreground = Brushes.White, CaretBrush = Brushes.White, Background = new SolidColorBrush(Color.FromArgb(0x38, 255, 255, 255)), BorderThickness = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 44, 0, 16) };
-        System.Windows.Automation.AutomationProperties.SetName(_search, "Search apps");
+        System.Windows.Automation.AutomationProperties.SetName(_search, L.T("Search apps"));
         _pause.Tick += (_, _) => { _pause.Stop(); if (_wanted) ReadFiles(); if (_asking) ReadInside(); };
         _search.TextChanged += (_, _) => { _page = _selected = 0; _inside = null; _pause.Stop(); _asking = app.Settings.SearchInside && !_noIndex && Inside.Question(_search.Text, 1) != null; _wanted = app.Settings.SearchFiles && _files == null && _search.Text.Trim().Length > 1; if (_asking || _wanted) _pause.Start(); Filter(); };
         PreviewMouseMove += (_, e) => { var p = e.GetPosition(this); _moved = _pointer is { } was && was != p; _pointer = p; }; // rows that appear under a resting pointer are reported as a move too, and mustn't take the selection

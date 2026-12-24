@@ -594,5 +594,16 @@
  "Switch windows": "विंडो बदलें",
  "Hold the keys for \"Switch windows\" or \"Switch apps in Stage Manager\", move with the arrow keys, and let go to switch.": "\"विंडो बदलें\" या \"Stage Manager में ऐप बदलें\" की कुंजियाँ दबाए रखें, तीर कुंजियों से चुनें और बदलने के लिए छोड़ दें।",
  "{0} more": "{0} और",
- "Close all in group": "समूह की सभी बंद करें"
+ "Close all in group": "समूह की सभी बंद करें",
+ "Couldn't open this item.": "यह आइटम नहीं खुल सका।",
+ "Edit icon": "आइकन बदलें",
+ "Original picture": "मूल चित्र",
+ "Choose picture…": "चित्र चुनें…",
+ "Use original": "मूल इस्तेमाल करें",
+ "Search apps": "ऐप खोजें",
+ "Add Ctrl, Alt or Win": "Ctrl, Alt या Win जोड़ें",
+ "Already used by another app": "दूसरा ऐप इसे इस्तेमाल करता है",
+ "That file isn't a Pier settings file.": "यह Pier की सेटिंग फ़ाइल नहीं है।",
+ "Reset all Pier settings, including pinned apps?": "पिन किए गए ऐप सहित Pier की सभी सेटिंग रीसेट करें?",
+ "Hibernate now?": "अभी हाइबरनेट करें?"
 }

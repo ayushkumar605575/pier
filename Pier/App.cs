@@ -75,6 +75,7 @@ public sealed class App : Application
             return IntPtr.Zero;
         });
         Native.RegisterShellHookWindow(_listener.Handle); var bright = BrightnessSetting; Native.RegisterPowerSettingNotification(_listener.Handle, ref bright, 0);
+        _later.UnionWith(Settings.SavedAside.Select(OnTop.Window).Where(h => h != IntPtr.Zero)); if (Settings.SavedAside.Count > 0) { Settings.SavedAside = new(); Settings.Save(); }
         Build(); DayWallpaper.Update(Settings); Profiles.Follow(this, Native.Monitors().Count);
         Status.Minute += () => { if (Settings.WallpaperFolder.Length > 0) DayWallpaper.Update(Settings); };
         Tracker.Minimizing += h => { if (Settings.Stage) _stages.ForEach(s => s.Left(h)); else if (Animated && Environment.TickCount64 > _quietUntil && Tracker.Windows.FirstOrDefault(w => w.Handle == h) is { } w && !Settings.NoAnimation.Contains(w.App.Id)) Animate(w, false, null); };
@@ -82,9 +83,9 @@ public sealed class App : Application
         Status.VolumeChanged += () => { var a = Status.Audio; if (Settings.Popups && !_fullscreen && Environment.TickCount64 > Actions.OutputNamed && !_bars.Any(b => b.PopupOpen)) Osd.Level(Osd.Speaker(a), a.Muted ? 0 : a.Level); };
         PowerMode.Apply(Settings, true); Notices();
         Tracker.Moved += () => { _bars.ForEach(b => b.Fit()); FitIsland(); Remember(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Reveal()); };
-        Tracker.Changed += () => { _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); };
+        Tracker.Changed += () => { if (_later.Count > 0) BringLater(); _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); };
         Tracker.MinimizedChanged += () => { _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); }; // a window that took a moment to come back
-        Tracker.ForegroundChanged += () => { Remember(); _docks.ForEach(d => d.Alert(Tracker.ActiveApp?.Id, false)); if (Settings.Stage && Settings.StageDesktop && Native.Class(Tracker.Foreground) is "Progman" or "WorkerW") _stages.ForEach(s => s.Clear()); Taskbar.Rehide(); _bars.ForEach(b => { b.OnActive(); b.Fit(); }); FitIsland(); Visibility(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
+        Tracker.ForegroundChanged += () => { Remember(); _docks.ForEach(d => d.Alert(Tracker.ActiveApp?.Id, false)); if (Settings.Stage && Settings.StageDesktop && Native.Class(Tracker.Foreground) is "Progman" or "WorkerW") DesktopClicked(); Taskbar.Rehide(); _bars.ForEach(b => { b.OnActive(); b.Fit(); }); FitIsland(); Visibility(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
         Status.Minute += () => { Power.Sample(); Notes.Remind(); }; Power.Sample(); Notes.Remind(); Tracker.Raised += Focus.Follow; Tracker.ForegroundChanged += Focus.Follow; Tracker.Changed += Focus.Follow;
         Tracker.Raised += Taskbar.Rehide; Tracker.Raised += AboveOnTop;
         Tracker.Raised += () => { CornersOnTop(); CornersAgain(); }; // a taskbar that was clicked, for example
@@ -114,7 +115,8 @@ public sealed class App : Application
     /// <summary>Creates the dock and bar for each chosen monitor.</summary>
     private void Build()
     {
-        Monitors.Forget(); var aside = _stages.SelectMany(s => s.PutAside).ToList(); bool own = _settingsWindow?.IsActive == true; if (!Settings.Stage) _stages.ForEach(s => s.BringBack(!own));
+        if (_stages.Count == 0) Tracker.Kept.Clear(); // Stage Manager was just turned on: that is a choice for one app at a time
+        Monitors.Forget(); var aside = _stages.SelectMany(s => s.PutAside).ToList(); bool own = _settingsWindow?.IsActive == true; if (!Settings.Stage) _stages.ForEach(s => s.BringBack(_later, !own)); else { aside.AddRange(_later); _later.Clear(); }
         var screens = Native.Monitors().Where(m => m.Primary || Settings.AllMonitors).Select(m => m.Device).ToHashSet(); uint side = Settings.DockEdge switch { "left" => 0u, "right" => 2u, _ => 3u };
         AppBar.Rebuild(CloseAll, (screen, edge) => screens.Contains(screen) && (edge == 1 ? Settings.TopBar && !Settings.TopBarAutoHide && !(Settings.TopBarHideMaximized && Native.Monitors().Find(m => m.Device == screen) is { } on && Tracker.MaximizedOn(on.Handle)) : edge == side && Settings.DockMode == "reserve"));
         Genie.TakeOver(Settings, Settings.Minimize != "windows" && !Settings.Stage); Snapper.TakeOver(Settings, Settings.SnapDrag); Snap?.Dispose(); Snap = new Snapper(this); BindKeys(); _press?.Dispose(); _press = Settings.Stage ? new MinimizePress(Going, () => Genie.Hush(Settings, 1200)) : null;
@@ -227,11 +229,27 @@ public sealed class App : Application
     }
     /// <summary>Where a window is, or will be when it comes back.</summary>
     internal Native.RECT Place(IntPtr h) => Native.IsIconic(h) && _spots.TryGetValue(h, out var r) ? r : Native.RestoredRect(h);
+    /// <summary>
+    /// Windows that Stage Manager had put aside on other workspaces when it was turned off. They come back once the user is there: Windows
+    /// often minimizes them again on arrival if they were restored from afar.
+    /// </summary>
+    private readonly HashSet<IntPtr> _later = new();
+    private void BringLater()
+    {
+        _later.RemoveWhere(h => !Native.IsWindow(h)); var here = Tracker.Windows.Select(w => w.Handle).Where(_later.Contains).ToList();
+        foreach (var h in here) { _later.Remove(h); if (Native.IsIconic(h)) Native.ShowWindowAsync(h, 4); }
+    }
+    /// <summary>Windows also makes the desktop active on the way to another workspace. A moment later it is known which of the two it was.</summary>
+    private async void DesktopClicked()
+    {
+        if (Tracker.Switching) return; await System.Threading.Tasks.Task.Delay(120);
+        if (!Tracker.Switching && Native.Class(Native.GetForegroundWindow()) is "Progman" or "WorkerW") _stages.ForEach(s => s.Clear());
+    }
     public void UpdateStages() => _stages.ForEach(s => s.Update());
     public void ToggleDock() => _docks.ForEach(d => d.ToggleByUser());
     public void RebuildDocks() => _docks.ForEach(d => d.Rebuild());
     public void ResetDocks() => _docks.ForEach(d => d.Reset());
-    public void Replace(Settings s, string? profile = null) { bool open = profile != null && _settingsWindow != null; if (open) _settingsWindow!.Close(); s.Profile = profile ?? Settings.Profile; s.SavedDocking = Settings.SavedDocking; s.SavedTaskbarState = Settings.SavedTaskbarState; s.SavedMinAnimate = Settings.SavedMinAnimate; s.SavedWallpaper = Settings.SavedWallpaper; s.SavedLight = Settings.SavedLight; s.SavedTheme = Settings.SavedTheme; s.ThemeSet = Settings.ThemeSet; s.ThemeAt = Settings.ThemeAt; s.SavedOnTop = Settings.SavedOnTop; Settings = s; ApplySettings(); if (open) { ShowSettings(); _settingsWindow!.Open("Profiles"); } }
+    public void Replace(Settings s, string? profile = null) { bool open = profile != null && _settingsWindow != null; if (open) _settingsWindow!.Close(); s.Profile = profile ?? Settings.Profile; s.SavedDocking = Settings.SavedDocking; s.SavedTaskbarState = Settings.SavedTaskbarState; s.SavedMinAnimate = Settings.SavedMinAnimate; s.SavedWallpaper = Settings.SavedWallpaper; s.SavedLight = Settings.SavedLight; s.SavedTheme = Settings.SavedTheme; s.ThemeSet = Settings.ThemeSet; s.ThemeAt = Settings.ThemeAt; s.SavedOnTop = Settings.SavedOnTop; s.SavedAside = Settings.SavedAside; Settings = s; ApplySettings(); if (open) { ShowSettings(); _settingsWindow!.Open("Profiles"); } }
     private bool _raising;
     /// <summary>Puts the rounded and the hot corners back on top. A window that was clicked or placed since then would cover them.</summary>
     private void CornersOnTop()
@@ -316,9 +334,21 @@ public sealed class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         SystemEvents.DisplaySettingsChanged -= OnDisplay; SystemEvents.UserPreferenceChanged -= OnPreference;
-        _bluetooth?.Dispose(); _stages.ForEach(s => s.BringBack()); CloseAll(); _press?.Dispose(); Snap?.Dispose(); Genie.TakeOver(Settings, false); Snapper.TakeOver(Settings, false);
+        _bluetooth?.Dispose(); _stages.ForEach(s => s.BringBack(_later)); CloseAll(); _press?.Dispose(); Snap?.Dispose(); Genie.TakeOver(Settings, false); Snapper.TakeOver(Settings, false);
         OnTop.Restore(Settings); Monitors.Leave(); Awake.Dispose(); Well?.Dispose(); Island?.Dispose(); Focus?.Dispose(); Preview?.Close(); Tracker?.Dispose(); Status?.Dispose(); _listener?.Dispose();
-        Taskbar.Restore(Settings); base.OnExit(e);
+        Taskbar.Restore(Settings); if (_later.Count > 0) BringAll();
+        base.OnExit(e);
+    }
+
+    /// <summary>
+    /// Pier ends while windows are still at the side on other workspaces. They are written down, because Windows may minimize them again if Pier
+    /// starts once more before the user goes there. On an empty workspace they stay minimized: Windows could make one of them active and go to its workspace.
+    /// </summary>
+    private void BringAll()
+    {
+        Settings.SavedAside = _later.Where(Native.IsWindow).Select(OnTop.Key).ToList(); Settings.Save();
+        Thread.Sleep(300); var front = Native.GetForegroundWindow(); if (Tracker.Windows.All(w => w.Handle != front)) return; // Windows has given the bar's room back by now
+        foreach (var h in _later) if (Native.IsWindow(h) && Native.IsIconic(h)) Native.ShowWindowAsync(h, 4);
     }
 
     private async System.Threading.Tasks.Task Bench(string file)

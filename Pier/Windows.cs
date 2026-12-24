@@ -1,7 +1,9 @@
 using System;
 using System.Collections.Generic;
 using System.Linq;
+using System.Runtime.InteropServices;
 using System.Windows.Threading;
+using Microsoft.Win32;
 
 namespace Pier;
 
@@ -22,6 +24,33 @@ public sealed record Win(IntPtr Handle, AppEntry App)
     /// <summary>Minimizes without Windows moving the focus to some other window.</summary>
     public void PutAside() => Native.ShowWindowAsync(Handle, 7);
     public void Close() => Native.PostMessageW(Handle, 0x10, IntPtr.Zero, IntPtr.Zero);
+}
+
+/// <summary>Windows' workspaces (virtual desktops). Only which one is in use, and whether a window belongs to it.</summary>
+internal static class Workspace
+{
+    [ComImport, Guid("AA509086-5CA9-4C25-8F95-589D3C07B48A")] private class Manager { }
+    [ComImport, Guid("A5CD92FF-29BE-454C-8D04-D82879FB3F1B"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface IManager { [PreserveSig] int IsHere(IntPtr h, out int here); }
+    private const string Explorer = @"Software\Microsoft\Windows\CurrentVersion\Explorer\"; private static IManager? _manager;
+
+    /// <summary>The workspace in use, or an empty ID while there has only ever been one.</summary>
+    public static Guid Current()
+    {
+        foreach (var path in new[] { "VirtualDesktops", $@"SessionInfo\{_session}\VirtualDesktops" /* older versions of Windows 10 */ })
+        {
+            using var k = Registry.CurrentUser.OpenSubKey(Explorer + path); if (k?.GetValue("CurrentVirtualDesktop") is byte[] { Length: 16 } id) return new Guid(id);
+        }
+        return default;
+    }
+    private static readonly int _session = System.Diagnostics.Process.GetCurrentProcess().SessionId;
+
+    /// <summary>Does this window belong to the workspace in use? While one slides in, windows of both can be visible.</summary>
+    public static bool Has(IntPtr h)
+    {
+        try { _manager ??= (IManager)new Manager(); int result = _manager.IsHere(h, out int here); if (result == 0) return here != 0; if (result == unchecked((int)0x8002802B)) return true; /* it belongs to none */ } catch (Exception e) when (e is COMException or InvalidCastException) { }
+        _manager = null; return true; // Explorer may have restarted: ask a new one next time
+    }
 }
 
 /// <summary>
@@ -65,6 +94,7 @@ public sealed class WindowTracker : IDisposable
         if (ev == 0x0003) { UpdateForeground(); Raised?.Invoke(); }
         else if (ev == 0x8001) { if (!_apps.ContainsKey(h)) return; }
         else if (ev is 0x8002 or 0x8003 && ((long)Native.GetWindowLongPtrW(h, Native.GWL_STYLE) & 0x40000000) != 0) return; // child control
+        if (ev is 0x8017 or 0x8018) _merge.Stop(); // windows of a workspace come and go one by one: look once they have all done so
         if (!_merge.IsEnabled) _merge.Start();
     }
 
@@ -98,9 +128,17 @@ public sealed class WindowTracker : IDisposable
     /// <summary>Forget which app each window belongs to, after the app list was reloaded.</summary>
     public void Reset() { _apps.Clear(); Rescan(); }
 
+    private Guid? _workspace; private long _switched = -10000;
+    /// <summary>The windows that were open when the user came to this workspace. Stage Manager leaves them as they are until the user changes something.</summary>
+    internal HashSet<IntPtr> Kept { get; private set; } = new();
+    /// <summary>Did the last look find the user on another workspace than before?</summary>
+    internal bool Arrived { get; private set; }
+    /// <summary>Is the user on the way to another workspace, or only just there?</summary>
+    internal bool Switching => Environment.TickCount64 - _switched < 700 || Workspace.Current() != _workspace;
+
     public void Rescan()
     {
-        var found = new List<Win>(); var seen = new HashSet<IntPtr>(); var nameless = new HashSet<IntPtr>();
+        var before = Windows.Select(w => w.Handle).ToHashSet(); var found = new List<Win>(); var seen = new HashSet<IntPtr>(); var nameless = new HashSet<IntPtr>();
         Native.EnumWindows((h, _) =>
         {
             if (!CouldBeApp(h)) return true;
@@ -112,7 +150,7 @@ public sealed class WindowTracker : IDisposable
                 if (pid == _self) return true;
                 _apps[h] = app = Catalog.Match(Native.AppId(h) ?? Native.PackagedId(pid), Native.ExePath(pid));
             }
-            if (app != null) found.Add(new Win(h, app));
+            if (app != null && (before.Contains(h) || Native.IsIconic(h) || Workspace.Has(h))) found.Add(new Win(h, app)); // Windows is asked only about those that weren't there last time
             return true;
         }, IntPtr.Zero);
         WatchNames(nameless);
@@ -122,6 +160,7 @@ public sealed class WindowTracker : IDisposable
         found = found.OrderBy(w => order.GetValueOrDefault(w.Handle, int.MaxValue)).ToList();
         bool changed = !found.SequenceEqual(Windows);
         Windows = found; var small = found.Where(w => w.Minimized).Select(w => w.Handle).ToList(); bool sizes = !small.SequenceEqual(_small); _small = small;
+        var at = Workspace.Current(); Arrived = at != _workspace; if (Arrived) { if (_workspace != null) { Kept = found.Where(w => !w.Minimized).Select(w => w.Handle).ToHashSet(); _switched = Environment.TickCount64; } _workspace = at; }
         _used.RemoveAll(h => !Native.IsWindow(h)); UpdateForeground(); // first, so that nobody acts on a new window while the previous app still counts as active
         if (changed) Changed?.Invoke(); else if (sizes) MinimizedChanged?.Invoke();
     }
@@ -168,6 +207,8 @@ public sealed class WindowTracker : IDisposable
             && ((long)Native.GetWindowLongPtrW(h, Native.GWL_STYLE) & 0x00C00000) != 0x00C00000;
     }
 
+    /// <summary>Is this a hidden store app, or a window on another workspace?</summary>
+    internal static bool Cloaked(IntPtr h) => Native.DwmGetWindowAttribute(h, 14, out int cloaked, 4) == 0 && cloaked != 0;
     private static bool IsAppWindow(IntPtr h) => CouldBeApp(h) && Native.Text(h).Length > 0;
     /// <summary>Everything an app window needs, except perhaps a title.</summary>
     private static bool CouldBeApp(IntPtr h)
@@ -176,7 +217,7 @@ public sealed class WindowTracker : IDisposable
         long ex = (long)Native.GetWindowLongPtrW(h, Native.GWL_EXSTYLE);
         if ((ex & Native.WS_EX_TOOLWINDOW) != 0) return false;
         if ((ex & Native.WS_EX_APPWINDOW) == 0 && (Native.GetWindow(h, 4) != IntPtr.Zero || (ex & Native.WS_EX_NOACTIVATE) != 0)) return false;
-        if (Native.DwmGetWindowAttribute(h, 14, out int cloaked, 4) == 0 && cloaked != 0) return false; // hidden store app or other desktop
+        if (Cloaked(h)) return false;
         return Native.Class(h) is not ("Progman" or "WorkerW" or "Windows.UI.Core.CoreWindow");
     }
 

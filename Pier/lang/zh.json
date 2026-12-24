@@ -594,5 +594,16 @@
  "Switch windows": "切换窗口",
  "Hold the keys for \"Switch windows\" or \"Switch apps in Stage Manager\", move with the arrow keys, and let go to switch.": "按住“切换窗口”或“在 Stage Manager 中切换应用”的按键，用方向键选择，松开即可切换。",
  "{0} more": "还有 {0} 个",
- "Close all in group": "关闭整个组"
+ "Close all in group": "关闭整个组",
+ "Couldn't open this item.": "无法打开此项目。",
+ "Edit icon": "编辑图标",
+ "Original picture": "原始图片",
+ "Choose picture…": "选择图片…",
+ "Use original": "使用原始图标",
+ "Search apps": "搜索应用",
+ "Add Ctrl, Alt or Win": "请加上 Ctrl、Alt 或 Win",
+ "Already used by another app": "已被其他应用使用",
+ "That file isn't a Pier settings file.": "该文件不是 Pier 设置文件。",
+ "Reset all Pier settings, including pinned apps?": "重置所有 Pier 设置，包括固定的应用？",
+ "Hibernate now?": "现在休眠吗？"
 }

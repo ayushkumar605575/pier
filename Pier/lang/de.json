@@ -594,5 +594,16 @@
  "Switch windows": "Fenster wechseln",
  "Hold the keys for \"Switch windows\" or \"Switch apps in Stage Manager\", move with the arrow keys, and let go to switch.": "Die Tasten für „Fenster wechseln“ oder „Apps in Stage Manager wechseln“ gedrückt halten, mit den Pfeiltasten auswählen und zum Wechseln loslassen.",
  "{0} more": "{0} weitere",
- "Close all in group": "Alle der Gruppe schließen"
+ "Close all in group": "Alle der Gruppe schließen",
+ "Couldn't open this item.": "Das Element konnte nicht geöffnet werden.",
+ "Edit icon": "Symbol bearbeiten",
+ "Original picture": "Originalbild",
+ "Choose picture…": "Bild auswählen…",
+ "Use original": "Original verwenden",
+ "Search apps": "Apps suchen",
+ "Add Ctrl, Alt or Win": "Strg, Alt oder Win dazu",
+ "Already used by another app": "Schon von anderer App belegt",
+ "That file isn't a Pier settings file.": "Das ist keine Pier-Einstellungsdatei.",
+ "Reset all Pier settings, including pinned apps?": "Alle Pier-Einstellungen zurücksetzen, auch die angehefteten Apps?",
+ "Hibernate now?": "Jetzt in den Ruhezustand wechseln?"
 }
