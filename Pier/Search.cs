@@ -51,20 +51,22 @@ internal static class Search
         return Catalog.Find(key) is { } a ? new("Apps", a.Name, "", "", a, null, a.Launch, key) : null;
     }
 
+    /// <summary>A whole number in the digits of any script: \d in the patterns below also finds those of Hindi or Arabic, which int.Parse can't read.</summary>
+    private static int Whole(string digits) => digits.Aggregate(0, (n, c) => n * 10 + (int)char.GetNumericValue(c));
     /// <summary>A whole command, such as "timer 25" or "remind 14:30 Call the dentist". It comes first in the list, so that Enter runs it.</summary>
     internal static Found? Typed(App app, string q)
     {
         static Found Do(string title, string glyph, Action run, string detail = "") => new("Commands", title, detail, glyph, null, null, run);
         var m = Regex.Match(q.Trim(), @"^(timer|awake|stopwatch|dark|light|mute|volume|vol|brightness|remind|break|bedtime|limit)(?:\s+(.+))?$", RegexOptions.IgnoreCase); if (!m.Success) return null; string word = m.Groups[1].Value.ToLowerInvariant(), rest = m.Groups[2].Value.Trim();
-        int? percent = Regex.Match(rest, @"^(\d{1,3})\s*%?$") is { Success: true } p && int.Parse(p.Groups[1].Value) is var v and <= 100 ? v : null;
+        int? percent = Regex.Match(rest, @"^(\d{1,3})\s*%?$") is { Success: true } p && Whole(p.Groups[1].Value) is var v and <= 100 ? v : null;
         switch (word)
         {
             case "timer":
-                double minutes = app.Settings.FocusMinutes; if (rest.Length > 0) { var t = Regex.Match(rest, @"^(\d{1,3})\s*(m|min|mins|minutes?|h|hours?)?$", RegexOptions.IgnoreCase); if (!t.Success) return null; minutes = int.Parse(t.Groups[1].Value) * (t.Groups[2].Value.StartsWith("h", StringComparison.OrdinalIgnoreCase) ? 60 : 1); }
+                double minutes = app.Settings.FocusMinutes; if (rest.Length > 0) { var t = Regex.Match(rest, @"^(\d{1,3})\s*(m|min|mins|minutes?|h|hours?)?$", RegexOptions.IgnoreCase); if (!t.Success) return null; minutes = Whole(t.Groups[1].Value) * (t.Groups[2].Value.StartsWith("h", StringComparison.OrdinalIgnoreCase) ? 60 : 1); }
                 return minutes is < 1 or > 600 ? null : Do(L.T("Start the focus timer: {0} min", minutes), "\uE916", () => app.Focus.Start(minutes));
             case "awake":
                 if (rest.Length == 0) return Do(L.T("Keep the PC awake") + ": " + L.T(app.Awake.On ? "Turn off" : "Until I turn it off"), Awake.Glyph, app.Awake.Toggle); if (rest.Equals("off", StringComparison.OrdinalIgnoreCase)) return app.Awake.On ? Do(L.T("Keep the PC awake") + ": " + L.T("Turn off"), Awake.Glyph, app.Awake.Stop) : null;
-                var span = Regex.Match(rest, @"^(\d{1,4})\s*(m|min|mins|minutes?|h|hours?)?$", RegexOptions.IgnoreCase); if (!span.Success) return null; int stay = int.Parse(span.Groups[1].Value) * (span.Groups[2].Value.StartsWith("h", StringComparison.OrdinalIgnoreCase) ? 60 : 1);
+                var span = Regex.Match(rest, @"^(\d{1,4})\s*(m|min|mins|minutes?|h|hours?)?$", RegexOptions.IgnoreCase); if (!span.Success) return null; int stay = Whole(span.Groups[1].Value) * (span.Groups[2].Value.StartsWith("h", StringComparison.OrdinalIgnoreCase) ? 60 : 1);
                 return stay is < 1 or > 1440 ? null : Do(L.T("Keep the PC awake") + ": " + L.T("Until {0}", When(DateTime.Now.AddMinutes(stay))), Awake.Glyph, () => app.Awake.Start(stay));
             case "stopwatch": return rest.Length > 0 ? null : Do(L.T(Actions.Names["stopwatch"]), "\uE916", () => Actions.Run("stopwatch"));
             case "break": return rest.Length > 0 ? null : Do(L.T(Actions.Names["break"]), Wellbeing.MoveGlyph, () => Actions.Run("break"));
@@ -82,7 +84,7 @@ internal static class Search
     private static (string Title, Action Set)? Limit(App app, string rest)
     {
         var m = Regex.Match(rest, @"^(.+?)\s+(?:(\d{1,4})\s*(m|min|mins|minutes?|h|hours?)?|(off))$", RegexOptions.IgnoreCase); if (!m.Success) return null; string name = m.Groups[1].Value; bool off = m.Groups[4].Success; var r = app.Well.Rules;
-        int minutes = off ? 0 : int.Parse(m.Groups[2].Value) * (m.Groups[3].Value.StartsWith("h", StringComparison.OrdinalIgnoreCase) ? 60 : 1); if (minutes > 1440) return null;
+        int minutes = off ? 0 : Whole(m.Groups[2].Value) * (m.Groups[3].Value.StartsWith("h", StringComparison.OrdinalIgnoreCase) ? 60 : 1); if (minutes > 1440) return null;
         var a = Catalog.Apps.Concat(app.Tracker.Windows.Select(w => w.App)).Where(x => x.IsProgram && Wellbeing.CanHold(x) && (!off || r.Limits.ContainsKey(x.Id))).Select(x => (App: x, Score: Score(x.Name, name))).Where(x => x.Score > 0).OrderByDescending(x => x.Score).FirstOrDefault().App; if (a == null) return null;
         if (off) return (L.T("Remove the limit for {0}", a.Name), () => { r.Limits.Remove(a.Id); app.Well.Edited(); });
         if (!r.Record) return (L.T("Limits need Screen time, which is off."), () => { app.ShowSettings(); app.OpenSettings("Screen time"); }); // recording is never turned on by the way
@@ -95,7 +97,7 @@ internal static class Search
         string text; DateTime at; var m = Regex.Match(s, @"^in\s+(\d{1,3})\s*(m|min|mins|minutes?|h|hours?)\s+(.+)$", RegexOptions.IgnoreCase);
         if (m.Success)
         {
-            at = now.AddMinutes(int.Parse(m.Groups[1].Value) * (m.Groups[2].Value.StartsWith("h", StringComparison.OrdinalIgnoreCase) ? 60 : 1)); if (at.Second > 0) at = at.AddMinutes(1); at = at.Date.AddHours(at.Hour).AddMinutes(at.Minute); text = m.Groups[3].Value; // reminders come on the full minute
+            at = now.AddMinutes(Whole(m.Groups[1].Value) * (m.Groups[2].Value.StartsWith("h", StringComparison.OrdinalIgnoreCase) ? 60 : 1)); if (at.Second > 0) at = at.AddMinutes(1); at = at.Date.AddHours(at.Hour).AddMinutes(at.Minute); text = m.Groups[3].Value; // reminders come on the full minute
         }
         else
         {

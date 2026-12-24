@@ -40,7 +40,7 @@ public static class Theme
                 string json = Path.Combine(_folder, "theme.json"), icons = Path.Combine(_folder, "icons");
                 if (File.Exists(json))
                     foreach (var kv in JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(json)) ?? new())
-                        if (c.ContainsKey(kv.Key)) c[kv.Key] = kv.Value;
+                        if (kv.Value != null && c.ContainsKey(kv.Key)) c[kv.Key] = kv.Value;
                 if (Directory.Exists(icons)) foreach (var f in Directory.GetFiles(icons, "*.png")) _icons[Path.GetFileNameWithoutExtension(f)] = f;
             }
             catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { }
