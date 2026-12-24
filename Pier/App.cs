@@ -82,10 +82,10 @@ public sealed class App : Application
         Tracker.Shown += h => { if (Settings.Popups) Osd.HideNative(h); Island.DragSeen(h); }; Tracker.Gone += h => Island.DragGone(h);
         Status.VolumeChanged += () => { var a = Status.Audio; if (Settings.Popups && Environment.TickCount64 > Actions.OutputNamed && !_bars.Any(b => b.PopupOpen)) Osd.Level(Osd.Speaker(a), a.Muted ? 0 : a.Level); };
         PowerMode.Apply(Settings, true); Notices();
-        Tracker.Moved += () => { _bars.ForEach(b => b.Fit()); FitIsland(); Remember(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Reveal()); };
+        Tracker.Moved += () => { _bars.ForEach(b => b.Fit()); FitIsland(); Remember(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Reveal()); OtherScreen(); };
         Tracker.Changed += () => { if (_later.Count > 0) BringLater(); _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); };
         Tracker.MinimizedChanged += () => { _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); }; // a window that took a moment to come back
-        Tracker.ForegroundChanged += () => { Remember(); _docks.ForEach(d => d.Alert(Tracker.ActiveApp?.Id, false)); if (Settings.Stage && Settings.StageDesktop && Native.Class(Tracker.Foreground) is "Progman" or "WorkerW") DesktopClicked(); Taskbar.Rehide(); _bars.ForEach(b => { b.OnActive(); b.Fit(); }); FitIsland(); Visibility(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
+        Tracker.ForegroundChanged += () => { Remember(); _stands = (Tracker.Foreground, Native.MonitorFromWindow(Tracker.Foreground, 2)); _docks.ForEach(d => d.Alert(Tracker.ActiveApp?.Id, false)); if (Settings.Stage && Settings.StageDesktop && Native.Class(Tracker.Foreground) is "Progman" or "WorkerW") DesktopClicked(); Taskbar.Rehide(); _bars.ForEach(b => { b.OnActive(); b.Fit(); }); FitIsland(); Visibility(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
         Status.Minute += () => { Power.Sample(); Notes.Remind(); }; Power.Sample(); Notes.Remind(); Tracker.Raised += Focus.Follow; Tracker.ForegroundChanged += Focus.Follow; Tracker.Changed += Focus.Follow;
         Tracker.Raised += Taskbar.Rehide; Tracker.Raised += AboveOnTop;
         Tracker.Raised += () => { CornersOnTop(); CornersAgain(); }; // a taskbar that was clicked, for example
@@ -121,16 +121,18 @@ public sealed class App : Application
         AppBar.Rebuild(CloseAll, (screen, edge) => screens.Contains(screen) && (edge == 1 ? Settings.TopBar && !Settings.TopBarAutoHide && !(Settings.TopBarHideMaximized && Native.Monitors().Find(m => m.Device == screen) is { } on && Tracker.MaximizedOn(on.Handle)) : edge == side && Settings.DockMode == "reserve"));
         Genie.TakeOver(Settings, Settings.Minimize != "windows" && !Settings.Stage); Snapper.TakeOver(Settings, Settings.SnapDrag); Snap?.Dispose(); Snap = new Snapper(this); BindKeys(); _press?.Dispose(); _press = Settings.Stage ? new MinimizePress(Going, () => Genie.Hush(Settings, 1200)) : null;
         if (Settings.HideTaskbar) Taskbar.Hide(Settings); else Taskbar.Restore(Settings);
-        foreach (var m in Native.Monitors().Where(m => m.Primary || Settings.AllMonitors))
+        foreach (var m in Native.Monitors())
         {
-            if (Settings.TopBar) { var b = new TopBarWindow(this, m); _bars.Add(b); b.Show(); b.Place(); KeepUnderCorners(b); }
+            bool whole = m.Primary || Settings.AllMonitors; // Stage Manager works on every screen, each for itself; the bar, the dock and the corners where the user wants them
+            if (whole && Settings.TopBar) { var b = new TopBarWindow(this, m); _bars.Add(b); b.Show(); b.Place(); KeepUnderCorners(b); }
             if (Settings.Stage) { var s = new StageManager(this, m); s.Adopt(aside); _stages.Add(s); }
+            if (!whole) continue;
             var d = new DockWindow(this, m); _docks.Add(d); d.Show(); d.Place(); KeepUnderCorners(d);
             foreach (var (corner, action) in Settings.Corners) if (Actions.Names.ContainsKey(action)) { var c = new HotCorner(m, corner, action); _extras.Add(c); c.Show(); }
             if (Settings.ScreenRadius >= 2) for (int i = 0; i < 4; i++) { var c = new RoundCorner(m, i % 2 == 0, i < 2, Settings.ScreenRadius); _extras.Add(c); c.Show(); }
         }
         if (Settings.Island && Native.Monitors().Find(m => m.Primary) is { } main) { _island = new IslandWindow(this, main, _bars.Find(b => b.Monitor == main.Handle)); KeepUnderCorners(_island); }
-        Island.Refresh(); Visibility(); if (own) _settingsWindow?.Activate(); // the windows brought back mustn't cover it
+        _stands = (Tracker.Foreground, Native.MonitorFromWindow(Tracker.Foreground, 2)); Island.Refresh(); Visibility(); if (own) _settingsWindow?.Activate(); // the windows brought back mustn't cover it
     }
 
     private void CloseAll()
@@ -243,9 +245,18 @@ public sealed class App : Application
     private async void DesktopClicked()
     {
         if (Tracker.Switching) return; await System.Threading.Tasks.Task.Delay(120);
-        if (!Tracker.Switching && Native.Class(Native.GetForegroundWindow()) is "Progman" or "WorkerW") _stages.ForEach(s => s.Clear());
+        if (!Tracker.Switching && Native.Class(Native.GetForegroundWindow()) is "Progman" or "WorkerW" && Native.GetCursorPos(out var p)) _stages.Find(s => s.Holds(p))?.Clear(); // only the screen that was clicked
     }
     public void UpdateStages() => _stages.ForEach(s => s.Update());
+    private (IntPtr Window, IntPtr Monitor) _stands;
+    /// <summary>The window in use was taken to another screen, which isn't a change of the active app: both screens look again, once it has come to rest.</summary>
+    private async void OtherScreen()
+    {
+        var h = Tracker.Foreground; var now = (h, Native.MonitorFromWindow(h, 2)); if (_stages.Count < 2 || now == _stands) return;
+        bool moved = _stands.Window == h; _stands = now; if (!moved) return;
+        for (int i = 0; i < 40; i++) { Native.GetWindowRect(h, out var was); await System.Threading.Tasks.Task.Delay(250); if (!Native.GetWindowRect(h, out var r) || r.Equals(was)) break; }
+        UpdateStages();
+    }
     public void ToggleDock() => _docks.ForEach(d => d.ToggleByUser());
     public void RebuildDocks() => _docks.ForEach(d => d.Rebuild());
     public void ResetDocks() => _docks.ForEach(d => d.Reset());
@@ -277,6 +288,8 @@ public sealed class App : Application
 
     /// <summary>Steps aside for a full-screen app, on that app's monitor only.</summary>
     public void Recheck() { Tracker.UpdateForeground(); Visibility(); }
+    /// <summary>The screen that a full-screen app fills, or zero.</summary>
+    internal IntPtr FullscreenOn => _fullscreen ? Native.MonitorFromWindow(Tracker.Foreground, 2) : IntPtr.Zero;
     private void Visibility()
     {
         _fullscreen = Tracker.Fullscreen; var full = _fullscreen ? Native.MonitorFromWindow(Tracker.Foreground, 2) : IntPtr.Zero;
@@ -288,8 +301,6 @@ public sealed class App : Application
     /// <summary>Applies settings shortly after the last change, so dragging a slider rebuilds once.</summary>
     public void ApplySettings()
     {
-    /// <summary>The screen that a full-screen app fills, or zero.</summary>
-    internal IntPtr FullscreenOn => _fullscreen ? Native.MonitorFromWindow(Tracker.Foreground, 2) : IntPtr.Zero;
         if (_apply == null) { _apply = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) }; _apply.Tick += (_, _) => { _apply.Stop(); Settings.Save(); Well.Theme(); Theme.Apply(Settings); Status.Configure(Settings); L.Load(Settings.Language); PowerMode.Apply(Settings, true); DayWallpaper.Update(Settings); Notices(); Build(); }; }
         _apply.Stop(); _apply.Start();
     }

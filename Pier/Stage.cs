@@ -182,9 +182,10 @@ internal sealed class StageManager : IDisposable
     public void Update()
     {
         if (_busy || _closed || _drag != null) { _missed = true; return; } _missed = false;
-        var here = Here(); var real = Native.GetForegroundWindow(); var active = here.Find(w => w.Handle == real)?.App ?? _app.Tracker.ActiveApp; var before = _front; // what is really in front is never put aside
+        var here = Here(); var real = Native.GetForegroundWindow(); var active = here.Find(w => w.Handle == real)?.App ?? (Native.MonitorFromWindow(_app.Tracker.Foreground, 2) == _mon.Handle ? _app.Tracker.ActiveApp : null); var before = _front; // what is really in front is never put aside. An app used on another screen changes nothing here
         if (active != null && here.Any(w => w.App == active && !w.Minimized)) _front = Key(active);
         else if (_front != null && !here.Any(w => Key(w.App) == _front && !w.Minimized)) _front = null;
+        if (_front == null && active == null && Native.MonitorFromWindow(_app.Tracker.Foreground, 2) != _mon.Handle && ByUse(here.Where(w => !w.Minimized && !_put.Contains(w.Handle))) is { Count: > 0 } open) _front = Key(open[0].App); // the user is at another screen: here the app used last stays in front
         foreach (var w in here) if (w.Minimized) _app.Tracker.Kept.Remove(w.Handle);
         var kept = Kept(here); bool held = false;
         if (kept.Count > 0)
@@ -484,5 +485,7 @@ internal sealed class StageManager : IDisposable
     /// <summary>Shows everything set aside again, then the front app, unless Pier's own Settings window is being used. Windows on other workspaces are only added to the list.</summary>
     public void BringBack(HashSet<IntPtr> later, bool front = true) { foreach (var h in _put) if (Native.IsWindow(h)) { if (!Workspace.Has(h)) later.Add(h); /* also one that is open now: Windows may still minimize it */ else if (Native.IsIconic(h)) Native.ShowWindowAsync(h, 4); } _put.Clear(); if (front && _front != null) _app.Tracker.Windows.FirstOrDefault(w => Key(w.App) == _front && !w.Minimized)?.Activate(); }
     internal IEnumerable<IntPtr> PutAside => _put;
-    internal void Adopt(IEnumerable<IntPtr> windows) { foreach (var h in windows) _put.Add(h); }
+    /// <summary>Takes over the windows that stand on this screen; the other screens have their own.</summary>
+    internal void Adopt(IEnumerable<IntPtr> windows) { foreach (var h in windows) if (Native.MonitorFromWindow(h, 2) == _mon.Handle) _put.Add(h); }
+    internal bool Holds(Native.POINT p) => p.X >= _mon.Bounds.Left && p.X < _mon.Bounds.Right && p.Y >= _mon.Bounds.Top && p.Y < _mon.Bounds.Bottom;
 }
