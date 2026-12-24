@@ -171,9 +171,9 @@ public sealed partial class SettingsWindow : Window
         Head("Light and dark through the day"); var page = _page; Check("Switch between light and dark at set times", S.ThemeTimes, v => S.ThemeTimes = v, () => { Changed(); Again(page, LookPage); });
         if (S.ThemeTimes) { At("Dark from", S.DarkFrom, v => S.DarkFrom = v, Changed); At("Light from", S.LightFrom, v => S.LightFrom = v, Changed); }
         Note("Changes the theme of Windows and of the apps that follow it. A theme you choose yourself stays until the next change, and bedtime mode goes first. Your own theme comes back when you turn this off or close Pier.");
-        Head("Wallpaper through the day"); var path = Ui.Label(S.WallpaperFolder.Length > 0 ? S.WallpaperFolder : "Off", 12, "SubText"); path.MaxWidth = 320; Row("Folder of pictures", path);
+        Head("Wallpaper through the day"); var path = Ui.Label(S.WallpaperFolder.Length > 0 ? S.WallpaperFolder : L.T("Off"), 12, "SubText"); path.MaxWidth = 320; Row("Folder of pictures", path);
         Push("Choose a folder of pictures…", () => { var d = new Microsoft.Win32.OpenFolderDialog(); if (d.ShowDialog() == true) { S.WallpaperFolder = path.Text = d.FolderName; Changed(); } });
-        Push("Turn off and restore my wallpaper", () => { S.WallpaperFolder = ""; path.Text = "Off"; Changed(); });
+        Push("Turn off and restore my wallpaper", () => { S.WallpaperFolder = ""; path.Text = L.T("Off"); Changed(); });
     }
     private void ShortcutsPage()
     {
@@ -202,9 +202,9 @@ public sealed partial class SettingsWindow : Window
             if (key is Key.Delete or Key.Back) { S.Hotkeys.Remove(action); box.Text = ""; Changed(); return; }
             if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin) return;
             var m = Keyboard.Modifiers; string text = (m.HasFlag(ModifierKeys.Control) ? "Ctrl+" : "") + (m.HasFlag(ModifierKeys.Alt) ? "Alt+" : "") + (m.HasFlag(ModifierKeys.Shift) ? "Shift+" : "") + (m.HasFlag(ModifierKeys.Windows) ? "Win+" : "") + key;
-            if (!Actions.Parse(text, out var mods, out uint _k) || mods == 4) { box.Text = "Add Ctrl, Alt or Win"; return; }
+            if (!Actions.Parse(text, out var mods, out uint _k) || mods == 4) { box.Text = L.T("Add Ctrl, Alt or Win"); return; }
             S.Hotkeys[action] = text; box.Text = text; Changed(); await System.Threading.Tasks.Task.Delay(600);
-            if (S.Hotkeys.GetValueOrDefault(action) == text && !_app.KeyWorks(action)) { S.Hotkeys.Remove(action); box.Text = "Already used by another app"; S.Save(); }
+            if (S.Hotkeys.GetValueOrDefault(action) == text && !_app.KeyWorks(action)) { S.Hotkeys.Remove(action); box.Text = L.T("Already used by another app"); S.Save(); }
         };
         return box;
     }
@@ -234,9 +234,9 @@ public sealed partial class SettingsWindow : Window
         Head("Power mode"); Pick("When plugged in", PowerMode.Modes, S.PowerPlugged, v => S.PowerPlugged = v); Pick("On battery", PowerMode.Modes, S.PowerBattery, v => S.PowerBattery = v);
         Push("Run the first setup again", () => { Close(); _app.ShowWelcome(); });
         Head("Backup");
-        Push("Save my settings to a file…", () => { var d = new Microsoft.Win32.SaveFileDialog { FileName = "pier-settings.json", Filter = "Pier settings|*.json" }; if (d.ShowDialog() == true && !S.Export(d.FileName)) MessageBox.Show("Couldn't write that file.", "Pier"); });
-        Push("Load settings from a file…", () => { var d = new Microsoft.Win32.OpenFileDialog { Filter = "Pier settings|*.json" }; if (d.ShowDialog() != true) return; if (Settings.Import(d.FileName) is { } s) { _app.Replace(s); Close(); } else MessageBox.Show("That file isn't a Pier settings file.", "Pier"); });
-        Push("Reset everything", () => { if (MessageBox.Show("Reset all Pier settings, including pinned apps?", "Pier", MessageBoxButton.OKCancel) == MessageBoxResult.OK) { _app.Replace(new Settings()); Close(); } });
+        Push("Save my settings to a file…", () => { var d = new Microsoft.Win32.SaveFileDialog { FileName = "pier-settings.json", Filter = "Pier settings|*.json" }; if (d.ShowDialog() == true && !S.Export(d.FileName)) MessageBox.Show(L.T("Couldn't write that file."), "Pier"); });
+        Push("Load settings from a file…", () => { var d = new Microsoft.Win32.OpenFileDialog { Filter = "Pier settings|*.json" }; if (d.ShowDialog() != true) return; if (Settings.Import(d.FileName) is { } s) { _app.Replace(s); Close(); } else MessageBox.Show(L.T("That file isn't a Pier settings file."), "Pier"); });
+        Push("Reset everything", () => { if (MessageBox.Show(L.T("Reset all Pier settings, including pinned apps?"), "Pier", MessageBoxButton.OKCancel) == MessageBoxResult.OK) { _app.Replace(new Settings()); Close(); } });
         Head("Privacy"); Note("Pier never connects to the internet. Everything it saves is in this folder:"); Push("Open settings folder", () => { Directory.CreateDirectory(Settings.ThemesDir); Shell.Open(Settings.Dir); });
     }
 }

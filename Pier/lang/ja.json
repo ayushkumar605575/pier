@@ -594,5 +594,16 @@
  "Switch windows": "ウィンドウを切り替える",
  "Hold the keys for \"Switch windows\" or \"Switch apps in Stage Manager\", move with the arrow keys, and let go to switch.": "「ウィンドウを切り替える」または「Stage Managerでアプリを切り替える」のキーを押したまま矢印キーで選び、離すと切り替わります。",
  "{0} more": "他 {0} 件",
- "Close all in group": "グループをすべて閉じる"
+ "Close all in group": "グループをすべて閉じる",
+ "Couldn't open this item.": "この項目を開けませんでした。",
+ "Edit icon": "アイコンを編集",
+ "Original picture": "元の画像",
+ "Choose picture…": "画像を選択…",
+ "Use original": "元に戻す",
+ "Search apps": "アプリを検索",
+ "Add Ctrl, Alt or Win": "Ctrl、Alt、Win を加える",
+ "Already used by another app": "ほかのアプリが使用中",
+ "That file isn't a Pier settings file.": "これは Pier の設定ファイルではありません。",
+ "Reset all Pier settings, including pinned apps?": "固定したアプリも含めて Pier の設定をすべてリセットしますか?",
+ "Hibernate now?": "今すぐ休止状態にしますか?"
 }

@@ -199,14 +199,14 @@ internal sealed class IconWindow : Window
     public IconWindow(App app, AppEntry a)
     {
         var old = app.Settings.Icons.GetValueOrDefault(a.Id); string? image = old?.Image;
-        Title = "Edit icon"; Width = 360; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize; WindowStartupLocation = WindowStartupLocation.CenterScreen; SetResourceReference(BackgroundProperty, "Panel");
+        Title = L.T("Edit icon"); Width = 360; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize; WindowStartupLocation = WindowStartupLocation.CenterScreen; SetResourceReference(BackgroundProperty, "Panel");
         var name = new TextBox { Text = old?.Name ?? a.Name, Padding = new Thickness(4), Margin = new Thickness(0, 4, 0, 12) }; var file = Ui.Label(image ?? "Original picture", 12, "SubText"); file.Margin = new Thickness(0, 6, 0, 12);
-        var pick = new Button { Content = "Choose picture…", Padding = new Thickness(10, 3, 10, 3), HorizontalAlignment = HorizontalAlignment.Left };
+        var pick = new Button { Content = L.T("Choose picture…"), Padding = new Thickness(10, 3, 10, 3), HorizontalAlignment = HorizontalAlignment.Left };
         pick.Click += (_, _) => { var d = new Microsoft.Win32.OpenFileDialog { Filter = "Pictures|*.png;*.ico;*.jpg;*.jpeg;*.bmp" }; if (d.ShowDialog() == true) { image = d.FileName; file.Text = image; } };
         var size = new Slider { Minimum = 0.5, Maximum = 1.5, Value = old?.Scale ?? 1, Margin = new Thickness(0, 4, 0, 14) };
         void Save(IconEdit? e) { if (e == null) app.Settings.Icons.Remove(a.Id); else app.Settings.Icons[a.Id] = e; app.Settings.Save(); app.ResetDocks(); Close(); }
-        var ok = new Button { Content = "Save", IsDefault = true, Padding = new Thickness(16, 3, 16, 3) }; ok.Click += (_, _) => Save(new IconEdit { Name = name.Text.Trim().Length == 0 || name.Text.Trim() == a.Name ? null : name.Text.Trim(), Image = image, Scale = size.Value });
-        var reset = new Button { Content = "Use original", Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(8, 0, 0, 0) }; reset.Click += (_, _) => Save(null);
+        var ok = new Button { Content = L.T("Save"), IsDefault = true, Padding = new Thickness(16, 3, 16, 3) }; ok.Click += (_, _) => Save(new IconEdit { Name = name.Text.Trim().Length == 0 || name.Text.Trim() == a.Name ? null : name.Text.Trim(), Image = image, Scale = size.Value });
+        var reset = new Button { Content = L.T("Use original"), Padding = new Thickness(10, 3, 10, 3), Margin = new Thickness(8, 0, 0, 0) }; reset.Click += (_, _) => Save(null);
         Content = new StackPanel { Margin = new Thickness(20), Children = { Ui.Label("Name"), name, pick, file, Ui.Label("Size"), size, new StackPanel { Orientation = Orientation.Horizontal, Children = { ok, reset } } } };
     }
 }

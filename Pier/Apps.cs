@@ -29,7 +29,7 @@ public static class Shell
         try { Process.Start(new ProcessStartInfo(target, args) { UseShellExecute = true, Verb = admin ? "runas" : "" })?.Dispose(); }
         catch (System.ComponentModel.Win32Exception e) when (e.NativeErrorCode == 1223) { } // the user said no to the Windows prompt
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or FileNotFoundException or InvalidOperationException)
-        { MessageBox.Show($"Couldn't open this item.\n\n{e.Message}", "Pier"); }
+        { MessageBox.Show(L.T("Couldn't open this item.") + "\n\n" + e.Message, "Pier"); }
     }
 }
 

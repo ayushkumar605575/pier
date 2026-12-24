@@ -441,7 +441,7 @@ public sealed partial class TopBarWindow : Window
         if (_app.Settings.Launchpad) m.Items.Add(Ui.Item("Launchpad", () => _app.ToggleLaunchpad(_mon))); m.Items.Add(Ui.Item("Pier settings…", _app.ShowSettings));
         m.Items.Add(new Separator());
         m.Items.Add(Ui.Item("About this PC", () => Shell.Open("ms-settings:about"))); m.Items.Add(Ui.Item("Windows settings", () => Shell.Open("ms-settings:"))); m.Items.Add(Ui.Item("Task Manager", () => Shell.Open("taskmgr.exe"))); m.Items.Add(Ui.Item("App store", () => Shell.Open("ms-windows-store:"))); m.Items.Add(new Separator());
-        m.Items.Add(Ui.Item("Sleep", () => Native.SetSuspendState(false, false, false))); m.Items.Add(Ui.Item("Hibernate…", () => { if (MessageBox.Show("Hibernate now?", "Pier", MessageBoxButton.OKCancel) == MessageBoxResult.OK) Native.SetSuspendState(true, false, false); }));
+        m.Items.Add(Ui.Item("Sleep", () => Native.SetSuspendState(false, false, false))); m.Items.Add(Ui.Item("Hibernate…", () => { if (MessageBox.Show(L.T("Hibernate now?"), "Pier", MessageBoxButton.OKCancel) == MessageBoxResult.OK) Native.SetSuspendState(true, false, false); }));
         m.Items.Add(Ui.Item("Lock", () => Native.LockWorkStation()));
         m.Items.Add(Ui.Item("Sign out…", () => Ask("Sign out now?", "/l")));
         m.Items.Add(Ui.Item("Restart…", () => Ask("Restart this PC now?", "/r /t 0")));
