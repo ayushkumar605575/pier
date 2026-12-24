@@ -12,7 +12,7 @@ The SDK may be installed per user, while the `dotnet` on PATH has only runtimes 
     dotnet publish Pier -c Release -r win-x64 --no-self-contained -o ..\Pier-app
     powershell -ExecutionPolicy Bypass -File make-setup.ps1   # both installers + SHA256SUMS.txt into ..\release
 
-`make-setup.ps1` also replaces `..\Pier-app` and `..\Pier-Setup.exe`. These output folders are outside the repository.
+`make-setup.ps1` also replaces `..\Pier-app` and `..\Pier-Setup.exe`. These output folders are outside the repository. The standalone installer leaves out the .NET parts Pier can't need (`LeftOut` in `Pier.csproj`). Before adding one there, or using more of .NET, run Pier from a `--self-contained` build and open every window: a missing part shows only when something asks for it.
 
 There is no test project or linter. To check a change, use the built `Pier.exe` with:
 

@@ -16,7 +16,7 @@ A macOS-style dock, top bar and app launcher for Windows 10/11. It never connect
 
 Two installers on the [Releases page](https://github.com/ayushkumar605575/pier/releases/latest), for Windows 10 (2004 or later) and 11, 64-bit:
 
-- `Pier-Setup-Standalone.exe` (77 MB) includes everything. Choose this one if unsure.
+- `Pier-Setup-Standalone.exe` (52 MB) includes everything. Choose this one if unsure.
 - `Pier-Setup.exe` (7 MB) needs Microsoft's free .NET 8 Desktop Runtime (x64).
 
 They are not code-signed yet, so Windows may warn about an unknown publisher; `SHA256SUMS.txt` lets you check a download.
