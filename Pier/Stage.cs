@@ -128,9 +128,15 @@ internal sealed class StageManager : IDisposable
     /// <summary>Takes one app out of its group.</summary>
     public static void Leave(App app, string id) { foreach (var g in app.Settings.StageGroups) g.Remove(id); app.Settings.StageGroups.RemoveAll(g => g.Count < 2); app.Settings.Save(); app.UpdateStages(); }
 
-    private List<Win> Here() => _app.Tracker.Windows.Where(w => Native.IsWindowVisible(w.Handle) /* the list is a moment behind: one just closed must not get a picture */ && !_app.Settings.StageExcluded.Contains(w.App.Id) && !OnTop.Has(_app.Settings, w.Handle) && Native.MonitorFromWindow(w.Handle, 2) == _mon.Handle).ToList();
-    /// <summary>The app's windows that are open in front, the one used last first.</summary>
-    private List<Win> Front(List<Win> here) => _front == null ? new() : ByUse(here.Where(w => Key(w.App) == _front && !w.Minimized));
+    private List<Win> Here() => _app.Tracker.Windows.Where(w => Native.IsWindowVisible(w.Handle) && !WindowTracker.Cloaked(w.Handle) /* the list is a moment behind: one just closed, or left behind on another workspace, must not get a picture */ && !_app.Settings.StageExcluded.Contains(w.App.Id) && !OnTop.Has(_app.Settings, w.Handle) && Native.MonitorFromWindow(w.Handle, 2) == _mon.Handle).ToList();
+    /// <summary>
+    /// Does this window belong to those in front? Besides the app in front these are the windows that were open when the user came to this
+    /// workspace: they stay together until one is minimized, or another app is brought in.
+    /// </summary>
+    private bool InFront(Win w) => _front != null && (Key(w.App) == _front || _app.Tracker.Kept.Contains(w.Handle));
+    private List<Win> Kept(List<Win> here) => here.Where(w => !w.Minimized && _app.Tracker.Kept.Contains(w.Handle)).ToList();
+    /// <summary>The windows that are open in front, the one used last first.</summary>
+    private List<Win> Front(List<Win> here) => _front == null ? new() : ByUse(here.Where(w => InFront(w) && !w.Minimized));
     /// <summary>The one used last first. Windows of one group stand together.</summary>
     private List<Win> ByUse(IEnumerable<Win> wins)
     {
@@ -154,7 +160,7 @@ internal sealed class StageManager : IDisposable
     }
 
     /// <summary>Would this window, if minimized now, fly to the strip?</summary>
-    public bool Flies(IntPtr h) => _front != null && !_put.Contains(h) && Here().Any(w => w.Handle == h && Key(w.App) == _front && !w.Minimized);
+    public bool Flies(IntPtr h) => _front != null && !_put.Contains(h) && Here().Any(w => w.Handle == h && InFront(w) && !w.Minimized);
     /// <summary>
     /// The user minimized a window: it flies to the strip, and the others in front stay. While some stay, Windows shows an animation of its own,
     /// unless Pier knew beforehand (Going) and paused it. If it does, the flight's slow start covers it.
@@ -164,8 +170,8 @@ internal sealed class StageManager : IDisposable
         if (_front == null || _put.Contains(h)) return;
         for (int i = 0; i < 12 && !Native.IsIconic(h); i++) await System.Threading.Tasks.Task.Delay(8); // it is announced just before it happens
         if (_busy || _closed || _drag != null || _front == null || !Native.IsIconic(h) || _cards.Any(c => c.Win.Handle == h)) return;
-        var here = Here(); if (here.Find(w => w.Handle == h) is not { } win || Key(win.App) != _front) return;
-        _coming.Remove(h); _out.Remove(h); _cards.Insert(0, Fresh(win)); _aim = 0; if (Front(here).Count == 0) _front = null; Peek(); Settle();
+        var here = Here(); if (here.Find(w => w.Handle == h) is not { } win || !InFront(win)) return;
+        _app.Tracker.Kept.Remove(h); _coming.Remove(h); _out.Remove(h); _cards.Insert(0, Fresh(win)); _aim = 0; var front = Front(here); if (front.All(w => Key(w.App) != _front)) _front = front.Count == 0 ? null : Key(front[0].App); Peek(); Settle();
     }
 
     /// <summary>Is this window on its way back? It still counts as minimized for a moment.</summary>
@@ -179,22 +185,29 @@ internal sealed class StageManager : IDisposable
         var here = Here(); var real = Native.GetForegroundWindow(); var active = here.Find(w => w.Handle == real)?.App ?? _app.Tracker.ActiveApp; var before = _front; // what is really in front is never put aside
         if (active != null && here.Any(w => w.App == active && !w.Minimized)) _front = Key(active);
         else if (_front != null && !here.Any(w => Key(w.App) == _front && !w.Minimized)) _front = null;
+        foreach (var w in here) if (w.Minimized) _app.Tracker.Kept.Remove(w.Handle);
+        var kept = Kept(here); bool held = false;
+        if (kept.Count > 0)
+        {
+            _front ??= Key(ByUse(kept)[0].App); held = kept.Any(w => Key(w.App) == _front);
+            if (held) _app.Tracker.Kept.UnionWith(here.Where(w => Key(w.App) == _front && !w.Minimized).Select(w => w.Handle)); else _app.Tracker.Kept.ExceptWith(here.Select(w => w.Handle)); // another app was brought in: from now on one at a time
+        }
 
         var starts = here.Where(w => !w.Minimized).ToDictionary(w => w.Handle, w => Local(_app.Place(w.Handle))); // newly set-aside ones fly from the screen
         if (_front != null) _app.Quietly(() =>
         {
-            foreach (var w in here) if (Key(w.App) != _front && !w.Minimized) { _app.Hush(); _put.Add(w.Handle); w.PutAside(); }
-            if (_front == before || !Grouped(_front)) return;
+            foreach (var w in here) if (!InFront(w) && !w.Minimized) { _app.Hush(); _put.Add(w.Handle); w.PutAside(); }
+            if (_front == before || held || !Grouped(_front)) return;
             bool any = false; foreach (var w in here) if (Key(w.App) == _front && w.Minimized && _put.Remove(w.Handle)) { any = true; _app.Hush(); Expect(w.Handle); Native.ShowWindowAsync(w.Handle, 4); } // the rest of the group comes along
             if (any) Native.SetWindowPos(_app.Tracker.Foreground, IntPtr.Zero, 0, 0, 0, 0, Native.SWP_NOACTIVATE | Native.SWP_NOMOVE | Native.SWP_NOSIZE);
         });
-        _put.RemoveWhere(h => !Native.IsWindow(h)); foreach (var w in here) if (Key(w.App) == _front && !w.Minimized) { _put.Remove(w.Handle); _coming.Remove(w.Handle); }
+        _put.RemoveWhere(h => !Native.IsWindow(h)); foreach (var w in here) if (InFront(w) && !w.Minimized) { _put.Remove(w.Handle); _coming.Remove(w.Handle); }
 
-        var aside = ByUse(here.Where(w => Key(w.App) != _front || w.Minimized && !Coming(w.Handle))); bool arrived = false;
+        var aside = ByUse(here.Where(w => !InFront(w) || w.Minimized && !Coming(w.Handle))); bool arrived = false;
         foreach (var c in _cards.Where(c => aside.All(w => w.Handle != c.Win.Handle)).ToList()) Remove(c);
         foreach (var w in aside) if (_cards.All(c => c.Win.Handle != w.Handle)) { arrived |= _out.Contains(w.Handle); _cards.Add(_out.Contains(w.Handle) && w.Minimized && !_put.Contains(w.Handle) ? Fresh(w) : NewCard(w, starts.GetValueOrDefault(w.Handle))); }
         _cards.Sort((a, b) => aside.FindIndex(w => w.Handle == a.Win.Handle) - aside.FindIndex(w => w.Handle == b.Win.Handle));
-        if (arrived) _aim = 0; if ((_front != before || arrived) && before != null && _cards.Count > 0) Peek();
+        if (arrived) _aim = 0; if ((_front != before && !held || arrived) && before != null && _cards.Count > 0) Peek();
         var front = Front(here); _out = front.Select(w => w.Handle).ToHashSet(); Settle(); Ready(front);
     }
 
@@ -237,7 +250,7 @@ internal sealed class StageManager : IDisposable
     private bool Covered()
     {
         int l = Right ? _mon.Bounds.Right - (int)Strip : _mon.Bounds.Left, r = l + (int)Strip;
-        return _front != null && _app.Tracker.Windows.Any(w => Key(w.App) == _front && !w.Minimized && Native.MonitorFromWindow(w.Handle, 2) == _mon.Handle && Native.GetWindowRect(w.Handle, out var x) && x.Left < r - Margin && x.Right > l + Margin);
+        return _front != null && _app.Tracker.Windows.Any(w => InFront(w) && !w.Minimized && Native.MonitorFromWindow(w.Handle, 2) == _mon.Handle && Native.GetWindowRect(w.Handle, out var x) && x.Left < r - Margin && x.Right > l + Margin);
     }
 
     // ---- the wheel --------------------------------------------------------------------------------------------
@@ -285,7 +298,7 @@ internal sealed class StageManager : IDisposable
     /// </summary>
     private void Switch(Card c, bool join = false)
     {
-        if (_busy || c.Flying) return; _busy = true; string key = Key(c); bool with = join || key == _front; var here = Here();
+        if (_busy || c.Flying) return; _busy = true; string key = Key(c); var here = Here(); bool with = join || key == _front || Kept(here).Any(w => Key(w.App) == key);
         if (!with && Grouped(key)) _flying.AddRange(_cards.Where(x => x != c && Key(x) == key).Reverse()); _flying.Add(c); // the chosen one last: it gets the keyboard
         foreach (var x in _flying) { x.Flying = true; x.Hover = false; Register(x); _cards.Remove(x); }
         if (!with) Aside(here.Where(w => Key(w.App) != key && !w.Minimized), Front(here));
@@ -301,7 +314,7 @@ internal sealed class StageManager : IDisposable
     /// <summary>Puts windows aside, and gives those that were in front their pictures at the top of the strip.</summary>
     private void Aside(IEnumerable<Win> wins, List<Win> front)
     {
-        var from = front.Select(w => Local(_app.Place(w.Handle))).ToList(); _app.Quietly(() => { foreach (var w in wins) { _app.Hush(); _put.Add(w.Handle); w.PutAside(); } });
+        var from = front.Select(w => Local(_app.Place(w.Handle))).ToList(); _app.Quietly(() => { foreach (var w in wins) { _app.Hush(); _app.Tracker.Kept.Remove(w.Handle); _put.Add(w.Handle); w.PutAside(); } });
         for (int i = 0; i < front.Count; i++) _cards.Insert(i, NewCard(front[i], from[i])); if (front.Count > 0) _aim = 0;
     }
     /// <summary>The desktop was clicked: put the front app aside as well.</summary>
