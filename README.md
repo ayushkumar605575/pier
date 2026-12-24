@@ -4,9 +4,9 @@ A macOS-style dock, top bar and app launcher for Windows 10/11. It never connect
 
 ![The dock, top bar and two open windows](screenshots/desktop.png)
 
-**Stage Manager** keeps one app in front and the others at the side as live pictures.
+**Stage Manager** keeps one app in front and every other window at the side as a live picture, on a wheel you can turn.
 
-![Stage Manager with three apps at the side](screenshots/stage-manager.png)
+![Stage Manager with five windows on a wheel at the side, one of them pointed at and showing its close button](screenshots/stage-manager.png)
 
 | Launchpad | Settings |
 |---|---|
