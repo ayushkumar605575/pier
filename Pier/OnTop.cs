@@ -10,8 +10,8 @@ namespace Pier;
 internal static class OnTop
 {
     private const uint Flags = Native.SWP_NOMOVE | Native.SWP_NOSIZE | Native.SWP_NOACTIVATE | 0x4000; // asynchronous: a hung app can't hold Pier up
-    private static string Key(IntPtr h) { Native.GetWindowThreadProcessId(h, out var pid); return $"{(long)h}:{pid}"; } // with the process, as Windows uses window numbers again
-    private static IntPtr Window(string key) => long.TryParse(key.Split(':')[0], out var n) && Native.IsWindow(new IntPtr(n)) && Key(new IntPtr(n)) == key ? new IntPtr(n) : IntPtr.Zero;
+    internal static string Key(IntPtr h) { Native.GetWindowThreadProcessId(h, out var pid); return $"{(long)h}:{pid}"; } // with the process, as Windows uses window numbers again
+    internal static IntPtr Window(string key) => long.TryParse(key.Split(':')[0], out var n) && Native.IsWindow(new IntPtr(n)) && Key(new IntPtr(n)) == key ? new IntPtr(n) : IntPtr.Zero;
 
     /// <summary>Is it above the others now, whoever put it there?</summary>
     public static bool Is(IntPtr h) => ((long)Native.GetWindowLongPtrW(h, Native.GWL_EXSTYLE) & Native.WS_EX_TOPMOST) != 0;

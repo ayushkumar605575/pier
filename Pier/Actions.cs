@@ -26,7 +26,7 @@ public static class Actions
     /// <summary>In front of an app's ID: a shortcut key that opens this app.</summary>
     public const string AppKey = "app:";
     public static bool Exists(string a) => Names.ContainsKey(a) || a.StartsWith(AppKey) || a.StartsWith(Layouts.Key);
-    private static List<IntPtr> _minimized = new();
+    private static readonly List<IntPtr> _minimized = new();
 
     public static void Run(string a)
     {
@@ -100,8 +100,9 @@ public static class Actions
     private static void Desktop(App app)
     {
         var open = app.Tracker.Windows.Where(w => !w.Minimized).ToList();
-        if (open.Count > 0) { _minimized = open.Select(w => w.Handle).ToList(); app.Quietly(() => open.ForEach(w => w.Minimize())); }
-        else { foreach (var h in Enumerable.Reverse(_minimized)) if (Native.IsWindow(h)) Native.ShowWindowAsync(h, 4); _minimized.Clear(); }
+        _minimized.RemoveAll(h => !Native.IsWindow(h)); var here = _minimized.Where(Workspace.Has).ToList(); _minimized.RemoveAll(here.Contains); // those of another workspace wait until the user is there
+        if (open.Count > 0) { _minimized.AddRange(open.Select(w => w.Handle)); app.Quietly(() => open.ForEach(w => w.Minimize())); }
+        else foreach (var h in Enumerable.Reverse(here)) Native.ShowWindowAsync(h, 4);
     }
 
     /// <summary>Reads "Ctrl+Alt+Space" into the numbers Windows wants.</summary>

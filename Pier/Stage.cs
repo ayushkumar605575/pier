@@ -481,8 +481,8 @@ internal sealed class StageManager : IDisposable
         if (_closed) return; _closed = true; _pacer?.Stop();
         _leave.Stop(); _enter.Stop(); _peek.Stop(); _roll.Stop(); _snap.Stop(); foreach (var c in _cards.Concat(_flying).ToList()) Remove(c); Ready(Array.Empty<Win>()); _input.Close(); _layer.Dispose();
     }
-    /// <summary>Shows everything set aside again, then the front app, unless Pier's own Settings window is being used.</summary>
-    public void BringBack(bool front = true) { foreach (var h in _put) if (Native.IsWindow(h) && Native.IsIconic(h)) Native.ShowWindowAsync(h, 4); _put.Clear(); if (front && _front != null) _app.Tracker.Windows.FirstOrDefault(w => Key(w.App) == _front && !w.Minimized)?.Activate(); }
+    /// <summary>Shows everything set aside again, then the front app, unless Pier's own Settings window is being used. Windows on other workspaces are only added to the list.</summary>
+    public void BringBack(HashSet<IntPtr> later, bool front = true) { foreach (var h in _put) if (Native.IsWindow(h)) { if (!Workspace.Has(h)) later.Add(h); /* also one that is open now: Windows may still minimize it */ else if (Native.IsIconic(h)) Native.ShowWindowAsync(h, 4); } _put.Clear(); if (front && _front != null) _app.Tracker.Windows.FirstOrDefault(w => Key(w.App) == _front && !w.Minimized)?.Activate(); }
     internal IEnumerable<IntPtr> PutAside => _put;
     internal void Adopt(IEnumerable<IntPtr> windows) { foreach (var h in windows) _put.Add(h); }
 }
