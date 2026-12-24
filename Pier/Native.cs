@@ -141,6 +141,8 @@ internal static class Native
     [StructLayout(LayoutKind.Sequential)] public struct WINDOWPLACEMENT { public int Length, Flags, ShowCmd; public POINT Min, Max; public RECT Normal; }
     [StructLayout(LayoutKind.Sequential)] public struct ANIMATIONINFO { public int Size, MinAnimate; }
     [DllImport("user32", ExactSpelling = true)] public static extern bool GetWindowPlacement(IntPtr h, ref WINDOWPLACEMENT p);
+    [DllImport("user32", ExactSpelling = true)] public static extern bool SetWindowPlacement(IntPtr h, ref WINDOWPLACEMENT p);
+    public static WINDOWPLACEMENT Placement(IntPtr h) { var p = new WINDOWPLACEMENT { Length = Marshal.SizeOf<WINDOWPLACEMENT>() }; GetWindowPlacement(h, ref p); return p; }
     [DllImport("user32", ExactSpelling = true)] public static extern bool RegisterHotKey(IntPtr h, int id, uint mods, uint key);
     [DllImport("user32", ExactSpelling = true)] public static extern bool UnregisterHotKey(IntPtr h, int id);
     [DllImport("user32", ExactSpelling = true)] public static extern bool RegisterShellHookWindow(IntPtr h); // only posts "window flashed" messages to us

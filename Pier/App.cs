@@ -76,16 +76,16 @@ public sealed class App : Application
         });
         Native.RegisterShellHookWindow(_listener.Handle); var bright = BrightnessSetting; Native.RegisterPowerSettingNotification(_listener.Handle, ref bright, 0);
         _later.UnionWith(Settings.SavedAside.Select(OnTop.Window).Where(h => h != IntPtr.Zero)); if (Settings.SavedAside.Count > 0) { Settings.SavedAside = new(); Settings.Save(); }
-        Build(); DayWallpaper.Update(Settings); Profiles.Follow(this, Native.Monitors().Count);
+        Lost(); Build(); DayWallpaper.Update(Settings); Profiles.Follow(this, Native.Monitors().Count);
         Status.Minute += () => { if (Settings.WallpaperFolder.Length > 0) DayWallpaper.Update(Settings); };
         Tracker.Minimizing += h => { if (Settings.Stage) _stages.ForEach(s => s.Left(h)); else if (Animated && Environment.TickCount64 > _quietUntil && Tracker.Windows.FirstOrDefault(w => w.Handle == h) is { } w && !Settings.NoAnimation.Contains(w.App.Id)) Animate(w, false, null); };
         Tracker.Shown += h => { if (Settings.Popups) Osd.HideNative(h); Island.DragSeen(h); }; Tracker.Gone += h => Island.DragGone(h);
         Status.VolumeChanged += () => { var a = Status.Audio; if (Settings.Popups && Environment.TickCount64 > Actions.OutputNamed && !_bars.Any(b => b.PopupOpen)) Osd.Level(Osd.Speaker(a), a.Muted ? 0 : a.Level); };
         PowerMode.Apply(Settings, true); Notices();
         Tracker.Moved += () => { _bars.ForEach(b => b.Fit()); FitIsland(); Remember(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Reveal()); OtherScreen(); };
-        Tracker.Changed += () => { if (_later.Count > 0) BringLater(); _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); };
-        Tracker.MinimizedChanged += () => { _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); }; // a window that took a moment to come back
-        Tracker.ForegroundChanged += () => { Remember(); _stands = (Tracker.Foreground, Native.MonitorFromWindow(Tracker.Foreground, 2)); _docks.ForEach(d => d.Alert(Tracker.ActiveApp?.Id, false)); if (Settings.Stage && Settings.StageDesktop && Native.Class(Tracker.Foreground) is "Progman" or "WorkerW") DesktopClicked(); Taskbar.Rehide(); _bars.ForEach(b => { b.OnActive(); b.Fit(); }); FitIsland(); Visibility(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
+        Tracker.Changed += () => { Homes(); if (_later.Count > 0) BringLater(); _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); };
+        Tracker.MinimizedChanged += () => { Homes(); InSight(); _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); }; // a window that took a moment to come back
+        Tracker.ForegroundChanged += () => { InSight(); Remember(); _stands = (Tracker.Foreground, Native.MonitorFromWindow(Tracker.Foreground, 2)); _docks.ForEach(d => d.Alert(Tracker.ActiveApp?.Id, false)); if (Settings.Stage && Settings.StageDesktop && Native.Class(Tracker.Foreground) is "Progman" or "WorkerW") DesktopClicked(); Taskbar.Rehide(); _bars.ForEach(b => { b.OnActive(); b.Fit(); }); FitIsland(); Visibility(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
         Status.Minute += () => { Power.Sample(); Notes.Remind(); }; Power.Sample(); Notes.Remind(); Tracker.Raised += Focus.Follow; Tracker.ForegroundChanged += Focus.Follow; Tracker.Changed += Focus.Follow;
         Tracker.Raised += Taskbar.Rehide; Tracker.Raised += AboveOnTop;
         Tracker.Raised += () => { CornersOnTop(); CornersAgain(); }; // a taskbar that was clicked, for example
@@ -248,6 +248,44 @@ public sealed class App : Application
         if (!Tracker.Switching && Native.Class(Native.GetForegroundWindow()) is "Progman" or "WorkerW" && Native.GetCursorPos(out var p)) _stages.Find(s => s.Holds(p))?.Clear(); // only the screen that was clicked
     }
     public void UpdateStages() => _stages.ForEach(s => s.Update());
+    private readonly HashSet<IntPtr> _lost = new(), _moved = new(); private readonly Dictionary<IntPtr, (string Screen, Native.RECT Place)> _homes = new(); private int _count;
+    /// <summary>Notes where minimized windows on the other screens belong, because once a screen has gone, Windows gives them places that no longer exist.</summary>
+    private void Homes()
+    {
+        if (_count < 2 && _homes.Count == 0) return; var mons = Native.Monitors(); if (mons.Count != _count) return; // a screen is just coming or going
+        foreach (var h in _homes.Keys.Where(h => !Native.IsWindow(h)).ToList()) { _homes.Remove(h); _moved.Remove(h); }
+        foreach (var w in Tracker.Windows)
+        {
+            bool known = _homes.TryGetValue(w.Handle, out var home); if (known && (_moved.Contains(w.Handle) || mons.All(m => m.Device != home.Screen))) continue; // its screen is away, or it is about to go home
+            if (w.Minimized && mons.Find(m => m.Handle == Native.MonitorFromWindow(w.Handle, 2)) is { Primary: false } on) _homes[w.Handle] = (on.Device, Native.Placement(w.Handle).Normal); else if (known) _homes.Remove(w.Handle);
+        }
+    }
+    /// <summary>The screen is back: windows that Pier had to move meanwhile go home, and those at the side stay there. Windows returns the others itself.</summary>
+    private async void Home()
+    {
+        var mons = Native.Monitors(); var back = _moved.Where(h => Native.IsWindow(h) && _homes.TryGetValue(h, out var home) && mons.Any(m => m.Device == home.Screen)).ToList(); if (back.Count == 0) return;
+        for (int pass = 0; pass < 2; pass++) // a screen with another scale makes Windows resize it once in between
+        {
+            foreach (var h in back) { var p = Native.Placement(h); p.ShowCmd = Native.IsIconic(h) ? 7 : p.ShowCmd == 3 ? 3 : 4; p.Flags |= 4; /* a hung app can't hold Pier up */ p.Normal = _homes[h].Place; Native.SetWindowPlacement(h, ref p); }
+            await System.Threading.Tasks.Task.Delay(150);
+        }
+        _moved.ExceptWith(back); UpdateStages();
+    }
+    /// <summary>A screen went away: Windows moves the open windows to another one, but a minimized window would open where that screen was, out of sight.</summary>
+    private void Lost()
+    {
+        int n = Native.Monitors().Count; if (n < _count) _lost.UnionWith(Tracker.Windows.Where(w => w.Minimized).Select(w => w.Handle)); else if (n > _count) _lost.Clear(); _count = n; // once the screen is back, Windows puts them there again
+    }
+    private void InSight()
+    {
+        foreach (var w in Tracker.Windows)
+        {
+            if (w.Minimized || !(_lost.Remove(w.Handle) || w.Handle == Tracker.Foreground && Native.MonitorFromWindow(w.Handle, 0) == IntPtr.Zero)) continue;
+            if (Native.Monitors().Find(m => m.Handle == Native.MonitorFromWindow(w.Handle, 2)) is not { Work: var a }) continue;
+            if (_homes.ContainsKey(w.Handle)) _moved.Add(w.Handle); var f = Snapper.Frame(w.Handle); int wide = Math.Min(f.Width, a.Width), high = Math.Min(f.Height, a.Height), l = Math.Clamp(f.Left, a.Left, a.Right - wide), t = Math.Clamp(f.Top, a.Top, a.Bottom - high);
+            if (l != f.Left || t != f.Top || wide != f.Width || high != f.Height) _ = Snap.Put(w.Handle, new Native.RECT { Left = l, Top = t, Right = l + wide, Bottom = t + high }, true);
+        }
+    }
     private (IntPtr Window, IntPtr Monitor) _stands;
     /// <summary>The window in use was taken to another screen, which isn't a change of the active app: both screens look again, once it has come to rest.</summary>
     private async void OtherScreen()
@@ -329,7 +367,7 @@ public sealed class App : Application
 
     private void OnDisplay(object? s, EventArgs e) => Dispatcher.BeginInvoke(() =>
     {
-        Build(); Focus.Rebuild(); if (_screens == null) { _screens = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) }; _screens.Tick += (_, _) => { _screens.Stop(); Profiles.Follow(this, Native.Monitors().Count); }; } // docking a laptop sends several of these
+        Lost(); Build(); Focus.Rebuild(); if (_screens == null) { _screens = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) }; _screens.Tick += (_, _) => { _screens.Stop(); Home(); Profiles.Follow(this, Native.Monitors().Count); }; } // docking a laptop sends several of these
         _screens.Stop(); _screens.Start();
     });
     private void OnPreference(object s, UserPreferenceChangedEventArgs e)

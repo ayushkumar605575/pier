@@ -40,6 +40,7 @@ var allowedImports = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     "wlanapi!WlanQueryInterface", "wlanapi!WlanSetInterface", "wlanapi!WlanConnect", "wlanapi!WlanDisconnect",
     "advapi32!RegNotifyChangeKeyValue", // wakes Pier when Windows' own list of apps using the microphone or camera changes
     "user32!GetKeyboardLayoutList",
+    "user32!SetWindowPlacement", // puts a minimized window back on its screen when that is plugged in again; reads nothing
     "user32!GetMessageExtraInfo", // tells whether a click in one of Pier's own windows came from a finger
     "user32!GetLastInputInfo", // how long ago the last input was, never what it was: screen time stops counting when nobody is there
     "kernel32!SetThreadExecutionState", // "Keep awake": asks Windows not to go to sleep by itself; reads nothing
