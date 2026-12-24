@@ -77,9 +77,10 @@ internal sealed class Snapper : IDisposable
         }
         if (what == "next")
         {
-            if (mons.Count < 2) return; var to = mons[(mons.IndexOf(mon) + 1) % mons.Count]; double fx = (double)to.Work.Width / mon.Work.Width, fy = (double)to.Work.Height / mon.Work.Height;
+            if (mons.Count < 2) return; bool max = IsMax(h); if (max) now = Native.NormalRect(h); var to = mons[(mons.IndexOf(mon) + 1) % mons.Count]; double fx = (double)to.Work.Width / mon.Work.Width, fy = (double)to.Work.Height / mon.Work.Height;
             int L(int v) => to.Work.Left + (int)((v - mon.Work.Left) * fx); int T(int v) => to.Work.Top + (int)((v - mon.Work.Top) * fy);
-            Remember(h, now, "next", 0); _ = Put(h, new Native.RECT { Left = L(now.Left), Right = L(now.Right), Top = T(now.Top), Bottom = T(now.Bottom) }, false, true); return;
+            Remember(h, now, "next", 0); _ = Take(new Native.RECT { Left = L(now.Left), Right = L(now.Right), Top = T(now.Top), Bottom = T(now.Bottom) }); return;
+            async Task Take(Native.RECT at) { await Put(h, at, false, true); if (max) Native.ShowWindowAsync(h, 3); } // a maximized window stays maximized, as with Windows' own keys
         }
         if (!Places.ContainsKey(what)) return;
         int step = _windows.TryGetValue(h, out var m) && m.Place == what && Near(now, m.Placed) ? (m.Step + 1) % 3 : 0; // pressed again: half, two thirds, one third
