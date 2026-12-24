@@ -80,7 +80,7 @@ public sealed class App : Application
         Status.Minute += () => { if (Settings.WallpaperFolder.Length > 0) DayWallpaper.Update(Settings); };
         Tracker.Minimizing += h => { if (Settings.Stage) _stages.ForEach(s => s.Left(h)); else if (Animated && Environment.TickCount64 > _quietUntil && Tracker.Windows.FirstOrDefault(w => w.Handle == h) is { } w && !Settings.NoAnimation.Contains(w.App.Id)) Animate(w, false, null); };
         Tracker.Shown += h => { if (Settings.Popups) Osd.HideNative(h); Island.DragSeen(h); }; Tracker.Gone += h => Island.DragGone(h);
-        Status.VolumeChanged += () => { var a = Status.Audio; if (Settings.Popups && !_fullscreen && Environment.TickCount64 > Actions.OutputNamed && !_bars.Any(b => b.PopupOpen)) Osd.Level(Osd.Speaker(a), a.Muted ? 0 : a.Level); };
+        Status.VolumeChanged += () => { var a = Status.Audio; if (Settings.Popups && Environment.TickCount64 > Actions.OutputNamed && !_bars.Any(b => b.PopupOpen)) Osd.Level(Osd.Speaker(a), a.Muted ? 0 : a.Level); };
         PowerMode.Apply(Settings, true); Notices();
         Tracker.Moved += () => { _bars.ForEach(b => b.Fit()); FitIsland(); Remember(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Reveal()); };
         Tracker.Changed += () => { if (_later.Count > 0) BringLater(); _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); };
@@ -101,7 +101,7 @@ public sealed class App : Application
     private void BrightnessChanged(int percent)
     {
         bool charging = Power.Read().Charging, show = _percent >= 0 && percent != _percent && charging == _charging; _percent = percent; _charging = charging; _bars.ForEach(b => b.ShowBrightness(percent));
-        if (show && Settings.Popups && !_fullscreen && !_bars.Any(b => b.PopupOpen)) Osd.Level("\uE706", percent / 100.0);
+        if (show && Settings.Popups && !_bars.Any(b => b.PopupOpen)) Osd.Level("\uE706", percent / 100.0);
     }
 
     /// <summary>Returns memory used by startup, Launchpad or the settings to Windows, once, when the app is quiet again.</summary>
@@ -288,6 +288,8 @@ public sealed class App : Application
     /// <summary>Applies settings shortly after the last change, so dragging a slider rebuilds once.</summary>
     public void ApplySettings()
     {
+    /// <summary>The screen that a full-screen app fills, or zero.</summary>
+    internal IntPtr FullscreenOn => _fullscreen ? Native.MonitorFromWindow(Tracker.Foreground, 2) : IntPtr.Zero;
         if (_apply == null) { _apply = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) }; _apply.Tick += (_, _) => { _apply.Stop(); Settings.Save(); Well.Theme(); Theme.Apply(Settings); Status.Configure(Settings); L.Load(Settings.Language); PowerMode.Apply(Settings, true); DayWallpaper.Update(Settings); Notices(); Build(); }; }
         _apply.Stop(); _apply.Start();
     }
