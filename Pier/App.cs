@@ -255,7 +255,7 @@ public sealed class App : Application
     private void CornersOnTop()
     {
         if (_raising || _extras.Count == 0) return; _raising = true;
-        Dispatcher.BeginInvoke(DispatcherPriority.Render, () => { _raising = false; foreach (var x in _extras) Native.SetWindowPos(Ui.Handle(x), Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOACTIVATE | Native.SWP_NOMOVE | Native.SWP_NOSIZE); });
+        Dispatcher.BeginInvoke(DispatcherPriority.Render, () => { _raising = false; foreach (var x in _extras) if (Ui.Live(x) is var h && h != IntPtr.Zero) Native.SetWindowPos(h, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOACTIVATE | Native.SWP_NOMOVE | Native.SWP_NOSIZE); });
     }
     private static readonly int[] Again = { 150, 350, 1000, 2500, 6000 }; private DispatcherTimer? _again; private int _step;
     /// <summary>Looks again a few times. Opening Start lifts the taskbar above everything, and it comes down later, in front of the corners, without an event.</summary>
@@ -268,7 +268,7 @@ public sealed class App : Application
     /// <summary>Windows' events leave out Pier's own windows, so the bar and the dock tell when they moved up.</summary>
     private void KeepUnderCorners(Window w) => System.Windows.Interop.HwndSource.FromHwnd(Ui.Handle(w))?.AddHook((IntPtr h, int m, IntPtr p, IntPtr l, ref bool _) =>
     {
-        if (m == 0x46 && _extras.Count > 0 && (System.Runtime.InteropServices.Marshal.ReadInt32(l, 32) & 4) == 0) System.Runtime.InteropServices.Marshal.WriteIntPtr(l, 8, Ui.Handle(w is TopBarWindow bar && _island is { Ready: true } island && island.Monitor == bar.Monitor ? island : _extras[0])); // about to move up: only as far as just below the lowest corner, so that they never blink. The bar stays below its island too: an order given here is taken as it is, even if it puts a window in front of one it owns
+        if (m == 0x46 && _extras.Count > 0 && (System.Runtime.InteropServices.Marshal.ReadInt32(l, 32) & 4) == 0 && Ui.Live(w is TopBarWindow bar && _island is { Ready: true } island && island.Monitor == bar.Monitor ? island : _extras[0]) is var top && top != IntPtr.Zero /* on quitting, WPF closes the windows one after another, and the corners of the first screen before the bar of the second */) System.Runtime.InteropServices.Marshal.WriteIntPtr(l, 8, top); // about to move up: only as far as just below the lowest corner, so that they never blink. The bar stays below its island too: an order given here is taken as it is, even if it puts a window in front of one it owns
         if (m == 0x47 && (System.Runtime.InteropServices.Marshal.ReadInt32(l, 32) & 4) == 0) CornersOnTop(); // position changed, stacking order included
         return IntPtr.Zero;
     });

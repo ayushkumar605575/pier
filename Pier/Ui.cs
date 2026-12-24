@@ -20,6 +20,9 @@ internal static class Ui
         return h.EnsureHandle();
     }
 
+    /// <summary>The window's handle, or zero once it has been closed: Handle would throw then.</summary>
+    public static IntPtr Live(Window w) => new WindowInteropHelper(w).Handle;
+
     /// <summary>True if the click being handled came from a finger or pen. Windows marks such clicks, also when it passes them on as mouse input.</summary>
     public static bool ByTouch(System.Windows.Input.MouseEventArgs e) => e.StylusDevice != null || ((long)Native.GetMessageExtraInfo() & 0xFFFFFF00) == 0xFF515700;
 
