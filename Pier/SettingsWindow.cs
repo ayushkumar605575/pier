@@ -27,7 +27,7 @@ public sealed partial class SettingsWindow : Window
             var page = new StackPanel { Margin = new Thickness(28, 0, 24, 24), MaxWidth = 720 }; int i = _pages.Count;
             var tab = new RadioButton { Content = L.T(name), Tag = glyph, GroupName = "pages", FontSize = 13, Style = (Style)FindResource("Nav") }; tab.Checked += (_, _) => Open(i); tabs.Children.Add(tab); _pages.Add((name, tab, page, fill));
         }
-        Page("Dock", "\uE75B", DockPage); Page("Windows", "\uE737", WindowsPage); Page("Stage Manager", "\uE7C4", StagePage); Page("Top bar", "\uE8FD", BarPage); Page("Launchpad", "\uF0E2", LaunchpadPage); Page("Look", "\uE790", LookPage); Page("Shortcuts", "\uE765", ShortcutsPage); Page("Screen time", "\uE9D9", ScreenTimePage); Page("Wellbeing", Wellbeing.Glyph, WellbeingPage); Page("Profiles", "\uE77B", ProfilesPage); Page("General", "\uE713", GeneralPage);
+        Page("Dock", "\uE75B", DockPage); Page("Windows", "\uE737", WindowsPage); Page("Stage Manager", "\uE7C4", StagePage); Page("Top bar", "\uE8FD", BarPage); Page("Launchpad", "\uF0E2", LaunchpadPage); Page("Clipboard", "\uF0E3", ClipPage); Page("Look", "\uE790", LookPage); Page("Shortcuts", "\uE765", ShortcutsPage); Page("Screen time", "\uE9D9", ScreenTimePage); Page("Wellbeing", Wellbeing.Glyph, WellbeingPage); Page("Profiles", "\uE77B", ProfilesPage); Page("General", "\uE713", GeneralPage);
         SourceInitialized += (_, _) => Frame(); Activated += (_, _) => Frame(); Open(0);
     }
     /// <summary>Windows draws the title bar; this only tells it dark or light.</summary>
@@ -175,6 +175,19 @@ public sealed partial class SettingsWindow : Window
         Head("Short names"); Note("Right-click a search result in Launchpad to give it a short name, such as \"ff\" for Firefox.");
         foreach (var (key, text) in S.Aliases.OrderBy(a => a.Value, StringComparer.CurrentCultureIgnoreCase).ToList()) { string name = Search.Keyed(_app, key)?.Title ?? key; var edit = new Button { Content = text, MinWidth = 70, Padding = new Thickness(12, 4, 12, 4) }; AutomationProperties.SetName(edit, L.T("Short name") + ": " + text); edit.Click += (_, _) => LaunchpadWindow.AskShortName(_app, key, name, () => Again(page, LaunchpadPage)); NamedRow(name, edit, () => { S.Aliases.Remove(key); S.Save(); Again(page, LaunchpadPage); }); }
         if (S.LaunchpadHidden.Count > 0) { Button b = null!; b = Push(L.T("Show {0} hidden apps again", S.LaunchpadHidden.Count), () => { S.LaunchpadHidden.Clear(); b.IsEnabled = false; Changed(); }); }
+    }
+    private void ClipPage()
+    {
+        var page = _page; void Redo() => Again(page, ClipPage);
+        Check("Remember what I copy", S.ClipHistory, v => S.ClipHistory = v, () => { Changed(); Redo(); });
+        Note("Texts, links, files and pictures you copy. Click one in the list to copy it again. Everything stays on this PC, in memory only, and is gone when Pier closes. Whatever a password manager marks as secret is never kept. Turning this off deletes the list.");
+        if (!S.ClipHistory) return;
+        Row("Shortcut key", KeyBox("clipboard")); Push("Open the list", () => Actions.Run("clipboard"));
+        Head("What to keep"); Slide("How many", 10, 200, 10, S.ClipMost, v => S.ClipMost = v); Check("Pictures too", S.ClipPictures, v => S.ClipPictures = v);
+        Check("Keep it after a restart", S.ClipKeep, v => S.ClipKeep = v); Note("Then the list is also saved in Pier's folder, encrypted so that only your Windows account can open it. Pictures are saved only if they are pinned.");
+        Head("Apps to leave out"); foreach (var id in S.ClipSkip.ToList()) AppRow(id, null, () => { S.ClipSkip.Remove(id); Changed(); Redo(); });
+        AddApp("Never keep anything from", S.ClipSkip, id => { S.ClipSkip.Add(id); Changed(); Redo(); }, () => Catalog.Apps.Select(a => (a.Id, a.Name)).ToList());
+        Button b = null!; Head("Delete"); b = Push("Delete everything, also what is pinned", () => { _app.Clips?.Clear(true); b.IsEnabled = false; });
     }
     private void LookPage()
     {

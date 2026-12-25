@@ -1,5 +1,5 @@
-// Runs after every build of Pier and fails the build if the app gains a network, hook,
-// injection, clipboard, location or notification API. Native imports are an allowlist:
+// Runs after every build of Pier and fails the build if the app gains a network, hook, injection,
+// location or notification API, or one for the clipboard beyond what the history needs. Native imports are an allowlist:
 // anything not named here is rejected, so new ones need a deliberate edit to this file.
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
@@ -67,6 +67,13 @@ var allowedImports = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     "dwmapi!DwmFlush", "dwmapi!DwmUnregisterThumbnail", "dwmapi!DwmUpdateThumbnailProperties", "dwmapi!DwmQueryThumbnailSourceSize",
     "shell32!SHAppBarMessage", "shell32!SHCreateItemFromParsingName", "shell32!SHGetPropertyStoreForWindow",
     "shell32!SHQueryRecycleBinW", "shell32!SHEmptyRecycleBinW", "ole32!PropVariantClear",
+    // The clipboard history, which the user has to turn on (Clips.cs, the only file that uses these). Reading, and putting an entry back when the
+    // user picks it. The ready-made classes of .NET and Windows stay banned, so that nothing else in Pier can touch the clipboard by the way.
+    "user32!AddClipboardFormatListener", "user32!RemoveClipboardFormatListener", "user32!GetClipboardSequenceNumber", "user32!GetClipboardOwner",
+    "user32!OpenClipboard", "user32!CloseClipboard", "user32!EmptyClipboard", "user32!IsClipboardFormatAvailable", "user32!GetClipboardData",
+    "user32!SetClipboardData", "user32!RegisterClipboardFormatW", "shell32!DragQueryFileW",
+    "kernel32!GlobalAlloc", "kernel32!GlobalFree", "kernel32!GlobalReAlloc", "kernel32!GlobalLock", "kernel32!GlobalUnlock", "kernel32!GlobalSize",
+    "crypt32!CryptProtectData", "crypt32!CryptUnprotectData", "kernel32!LocalFree", // encrypts the history on disk for this Windows user
     "gdi32!GetObjectW", "gdi32!GetDIBits", "gdi32!DeleteObject", "gdi32!CreateCompatibleDC", "gdi32!DeleteDC",
 };
 

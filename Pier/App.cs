@@ -99,6 +99,7 @@ public sealed class App : Application
             if (m is >= 0x400 and < 0x500 && _badges != null) { done = true; return _badges.Got(m, w, l); }
             if (m == restarted) Dispatcher.BeginInvoke(() => { AppBar.Forget(); Build(); });
             else if (m == quit) Dispatcher.BeginInvoke(Shutdown);
+            else if (m == 0x31D) Clips?.Arrived(); // something was copied; Windows says so only while the clipboard history is on
             else if (m == shell && (long)w is (4 or 0x8004)) Dispatcher.BeginInvoke(Tracker.UpdateForeground); // another window became active; the ordinary event for this doesn't always come
             else if (m == shell && (long)w == 0x8006 && Tracker.Windows.FirstOrDefault(x => x.Handle == l) is { } win && Tracker.ActiveApp != win.App && Environment.TickCount64 > _calmUntil) _docks.ForEach(d => d.Bounce(win.App));
             else if (m == 0x219 && (long)w is 0x8000 or 0x8004 && l != IntPtr.Zero && System.Runtime.InteropServices.Marshal.ReadInt32(l, 4) == 2) DiskChanged((long)w == 0x8000, System.Runtime.InteropServices.Marshal.ReadInt32(l, 12)); // a disk came or went
@@ -118,7 +119,7 @@ public sealed class App : Application
         Tracker.Changed += () => { _badges?.Clean(); Homes(); if (_later.Count > 0) BringLater(); _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); };
         Tracker.MinimizedChanged += () => { Homes(); Fit(); InSight(); _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); }; // a window that took a moment to come back
         Tracker.ForegroundChanged += () => { Fit(); InSight(); Remember(); _stands = (Tracker.Foreground, Native.MonitorFromWindow(Tracker.Foreground, 2)); _docks.ForEach(d => d.Alert(Tracker.ActiveApp?.Id, false)); if (Settings.Stage && Settings.StageDesktop && Native.Class(Tracker.Foreground) is "Progman" or "WorkerW") DesktopClicked(); Taskbar.Rehide(); _bars.ForEach(b => { b.OnActive(); b.Fit(); }); FitIsland(); Visibility(); CarryIsland(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
-        Tracker.Opening = Opening; Remembering();
+        Tracker.Opening = Opening; Remembering(); Clipping();
         Tracker.FilledChanged += () => { _bars.ForEach(b => b.Fit()); FitIsland(); Visibility(); CarryIsland(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
         Status.Minute += () => { Power.Sample(); Notes.Remind(); }; Power.Sample(); Notes.Remind(); Tracker.Raised += Focus.Follow; Tracker.ForegroundChanged += Focus.Follow; Tracker.Changed += Focus.Follow;
         Tracker.Raised += Taskbar.Rehide; Tracker.Raised += AboveOnTop; Tracker.Raised += () => _island?.Raise();
@@ -139,7 +140,7 @@ public sealed class App : Application
     }
 
     /// <summary>Returns memory used by startup, Launchpad or the settings to Windows, once, when the app is quiet again.</summary>
-    private async void Trim()
+    internal async void Trim()
     {
         await System.Threading.Tasks.Task.Delay(2000);
         if (_launchpad == null && _settingsWindow == null) Tidy();
@@ -223,6 +224,9 @@ public sealed class App : Application
     internal void Marked() => _docks.ForEach(d => d.UpdateMarks());
     private Places? _places;
     /// <summary>Remembers where apps are, or stops and forgets it.</summary>
+    /// <summary>The clipboard history, or null while it is off. Turning it off deletes what it kept.</summary>
+    internal Clips? Clips { get; private set; }
+    private void Clipping() { if (Posing) return; if (Settings.ClipHistory) { if (Clips == null) Clips = new Clips(this, _listener!.Handle); else Clips.Apply(); } else { ClipWindow.Shut(); if (Clips != null) Clips.End(); else Clips.Delete(); Clips = null; } }
     private void Remembering() { if (_snapshot != null || _bench != null) return; if (Settings.ReturnApps) _places ??= new Places(this); else { _places?.Dispose(); _places = null; Places.Forget(); } }
     internal IntPtr ScreenOf(IntPtr h) => _places?.ScreenOf(h) ?? Native.MonitorFromWindow(h, 2);
     private void Opening(Win w)
@@ -415,7 +419,7 @@ public sealed class App : Application
     /// <summary>Applies settings shortly after the last change, so dragging a slider rebuilds once.</summary>
     public void ApplySettings()
     {
-        if (_apply == null) { _apply = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) }; _apply.Tick += (_, _) => { _apply.Stop(); Settings.Save(); Well.Theme(); Theme.Apply(Settings); Status.Configure(Settings); L.Load(Settings.Language); PowerMode.Apply(Settings, true); DayWallpaper.Update(Settings); Notices(); Remembering(); Build(); }; }
+        if (_apply == null) { _apply = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) }; _apply.Tick += (_, _) => { _apply.Stop(); Settings.Save(); Well.Theme(); Theme.Apply(Settings); Status.Configure(Settings); L.Load(Settings.Language); PowerMode.Apply(Settings, true); DayWallpaper.Update(Settings); Notices(); Remembering(); Clipping(); Build(); }; }
         _apply.Stop(); _apply.Start();
     }
 
@@ -464,7 +468,7 @@ public sealed class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         SystemEvents.DisplaySettingsChanged -= OnDisplay; SystemEvents.UserPreferenceChanged -= OnPreference;
-        _places?.Dispose(); /* before the windows at the side come back */ _bluetooth?.Dispose(); _stages.ForEach(s => s.BringBack(_later)); CloseAll(); _press?.Dispose(); Snap?.Dispose(); Genie.TakeOver(Settings, false); Snapper.TakeOver(Settings, false);
+        _places?.Dispose(); /* before the windows at the side come back */ Clips?.Dispose(); _bluetooth?.Dispose(); _stages.ForEach(s => s.BringBack(_later)); CloseAll(); _press?.Dispose(); Snap?.Dispose(); Genie.TakeOver(Settings, false); Snapper.TakeOver(Settings, false);
         _badges?.Leave(); OnTop.Restore(Settings); Monitors.Leave(); Awake.Dispose(); Well?.Dispose(); Island?.Dispose(); Focus?.Dispose(); Preview?.Close(); Tracker?.Dispose(); Status?.Dispose(); _listener?.Dispose();
         Taskbar.Restore(Settings); if (_later.Count > 0) BringAll();
         base.OnExit(e);
@@ -533,6 +537,7 @@ public sealed class App : Application
             Island.Offer(true); Take("drop"); Island.Offer(false); Watch.Stop(); Island.DemoMore(false); Well.Rules.FocusTimes = new Schedule { On = true, From = "00:00", To = "23:59" }; Island.Refresh(); island.Choose("calm"); Take("calm"); island.Pose(true, true); Take("calm-open", true); Well.Rules.FocusTimes.On = false; island.Choose(null);
         }
         ShowSettings(); await System.Threading.Tasks.Task.Delay(300); for (int i = 0; i < _settingsWindow!.PageCount; i++) { _settingsWindow.Open(i); await System.Threading.Tasks.Task.Delay(80); Save(_settingsWindow, "settings" + i); } _settingsWindow.Close();
+        var clip = ClipWindow.Demo(this); await System.Threading.Tasks.Task.Delay(100); Save(clip, "clipboard"); clip.Close();
         ToggleLaunchpad(Native.Monitors().First(m => m.Primary)); var lp = _launchpad; await System.Threading.Tasks.Task.Delay(900); if (lp != null) Save(lp, "launchpad");
         if (Tracker.Windows.Count > 0) { var sw = WindowSwitcher.Demo(this); await System.Threading.Tasks.Task.Delay(500); Save(sw, "switcher"); sw.Close(); }
         Shutdown();

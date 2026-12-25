@@ -581,7 +581,7 @@ public sealed class DockWindow : Window
             if (System.IO.Directory.Exists(downloads)) add.Items.Add(Ui.Item("Downloads, fanned out", () => { _app.Settings.FolderView[stack] = "fan"; _app.TogglePin(stack); }, true, _app.Settings.Pins.Contains(stack)));
             add.Items.Add(Ui.Item("Command or link…", () => new CommandWindow(_app).Show()));
             add.Items.Add(Ui.Item("Separator", () => _app.TogglePin("sep:" + Guid.NewGuid().ToString("N")[..8]))); add.Items.Add(new Separator());
-            foreach (var id in new[] { "calendar", "clock", "start", "tasks", "desktop" }) { string pin = "sys:" + id; add.Items.Add(Ui.Item(Actions.Names[id], () => _app.TogglePin(pin), true, _app.Settings.Pins.Contains(pin))); }
+            foreach (var id in new[] { "calendar", "clock", "start", "tasks", "desktop", "clipboard" }) { string pin = "sys:" + id; add.Items.Add(Ui.Item(Actions.Names[id], () => _app.TogglePin(pin), true, _app.Settings.Pins.Contains(pin))); }
             Add(add);
             var mode = new MenuItem { Header = L.T("Dock behaviour") };
             foreach (var (key, name) in SettingsWindow.DockModes) mode.Items.Add(Ui.Item(name, () => { _app.Settings.DockMode = key; _app.ApplySettings(); }, true, _app.Settings.DockMode == key));
@@ -623,7 +623,7 @@ public sealed class DockWindow : Window
 /// <summary>Icons Pier draws itself.</summary>
 internal static class Drawn
 {
-    public static ImageSource For(string id) => id == "sys:calendar" ? Calendar() : id == "sys:clock" ? Clock() : id.StartsWith("cmd:") ? Tile("\uE756") : Tile(id switch { "sys:start" => "", "sys:tasks" => "\uE7C4", _ => "\uE7F4" });
+    public static ImageSource For(string id) => id == "sys:calendar" ? Calendar() : id == "sys:clock" ? Clock() : id.StartsWith("cmd:") ? Tile("\uE756") : Tile(id switch { "sys:start" => "", "sys:tasks" => "\uE7C4", "sys:clipboard" => "\uF0E3", _ => "\uE7F4" });
 
     private static ImageSource Draw(Action<DrawingContext> f) { var g = new DrawingGroup(); using (var dc = g.Open()) { dc.DrawRectangle(Brushes.Transparent, null, new Rect(0, 0, 100, 100)); f(dc); } g.Freeze(); var i = new DrawingImage(g); i.Freeze(); return i; }
     private static FormattedText Text(string s, double size, Brush b, FontFamily f, FontWeight w) => new(s, System.Globalization.CultureInfo.CurrentCulture, FlowDirection.LeftToRight, new Typeface(f, FontStyles.Normal, w, FontStretches.Normal), size, b, 1);
