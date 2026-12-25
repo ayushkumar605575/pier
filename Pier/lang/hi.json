@@ -615,5 +615,7 @@
  "With several screens, follow the one in use": "कई स्क्रीन होने पर इस्तेमाल हो रही स्क्रीन पर जाएँ",
  "After a restart": "रीस्टार्ट के बाद",
  "Open each app where it was last": "हर ऐप वहीं खोलें जहाँ वह पिछली बार था",
- "The first window of each app goes back to its screen and place. After that, Pier leaves the app alone. Only apps and places are remembered, not titles or documents.": "हर ऐप की पहली विंडो अपनी स्क्रीन और जगह पर लौट जाती है। उसके बाद Pier उस ऐप को नहीं छेड़ता। केवल ऐप और जगहें याद रखी जाती हैं, शीर्षक या दस्तावेज़ नहीं।"
+ "The first window of each app goes back to its screen and place. After that, Pier leaves the app alone. Only apps and places are remembered, not titles or documents.": "हर ऐप की पहली विंडो अपनी स्क्रीन और जगह पर लौट जाती है। उसके बाद Pier उस ऐप को नहीं छेड़ता। केवल ऐप और जगहें याद रखी जाती हैं, शीर्षक या दस्तावेज़ नहीं।",
+ "Show the progress and badges of programs on their icons": "प्रोग्रामों की प्रगति और बैज उनके आइकन पर दिखाएँ",
+ "Works while Pier hides the Windows taskbar. Programs that were open before Pier show them after their next start.": "यह तब काम करता है जब Pier Windows टास्कबार को छिपाता है। Pier से पहले खुले प्रोग्राम इन्हें अगली बार शुरू होने पर दिखाते हैं।"
 }

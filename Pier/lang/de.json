@@ -615,5 +615,7 @@
  "With several screens, follow the one in use": "Bei mehreren Bildschirmen dem benutzten folgen",
  "After a restart": "Nach einem Neustart",
  "Open each app where it was last": "Jede App dort öffnen, wo sie zuletzt war",
- "The first window of each app goes back to its screen and place. After that, Pier leaves the app alone. Only apps and places are remembered, not titles or documents.": "Das erste Fenster jeder App kehrt an seinen Bildschirm und Platz zurück. Danach lässt Pier die App in Ruhe. Gemerkt werden nur Apps und Plätze, keine Titel oder Dokumente."
+ "The first window of each app goes back to its screen and place. After that, Pier leaves the app alone. Only apps and places are remembered, not titles or documents.": "Das erste Fenster jeder App kehrt an seinen Bildschirm und Platz zurück. Danach lässt Pier die App in Ruhe. Gemerkt werden nur Apps und Plätze, keine Titel oder Dokumente.",
+ "Show the progress and badges of programs on their icons": "Fortschritt und Abzeichen von Programmen auf ihren Symbolen zeigen",
+ "Works while Pier hides the Windows taskbar. Programs that were open before Pier show them after their next start.": "Funktioniert, solange Pier die Windows-Taskleiste ausblendet. Programme, die schon vor Pier offen waren, zeigen sie nach ihrem nächsten Start."
 }

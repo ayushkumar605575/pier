@@ -615,5 +615,7 @@
  "With several screens, follow the one in use": "使用多个屏幕时，跟随正在使用的屏幕",
  "After a restart": "重新启动后",
  "Open each app where it was last": "在上次的位置打开每个应用",
- "The first window of each app goes back to its screen and place. After that, Pier leaves the app alone. Only apps and places are remembered, not titles or documents.": "每个应用的第一个窗口会回到原来的屏幕和位置。之后 Pier 不再移动该应用。只记住应用和位置，不记住标题或文档。"
+ "The first window of each app goes back to its screen and place. After that, Pier leaves the app alone. Only apps and places are remembered, not titles or documents.": "每个应用的第一个窗口会回到原来的屏幕和位置。之后 Pier 不再移动该应用。只记住应用和位置，不记住标题或文档。",
+ "Show the progress and badges of programs on their icons": "在图标上显示程序的进度和徽标",
+ "Works while Pier hides the Windows taskbar. Programs that were open before Pier show them after their next start.": "在 Pier 隐藏 Windows 任务栏时有效。在 Pier 之前已打开的程序会在下次启动后显示。"
 }

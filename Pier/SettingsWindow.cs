@@ -93,6 +93,7 @@ public sealed partial class SettingsWindow : Window
         Head("Icons");
         Slide("Icon size", 24, 96, 4, S.IconSize, v => S.IconSize = v); Slide("Magnification", 1, 2.2, 0.1, S.Magnify, v => S.Magnify = v); Slide("Space between icons", 0, 30, 2, S.Spacing, v => S.Spacing = v); Slide("Distance from the screen edge", 0, 40, 2, S.EdgeGap, v => S.EdgeGap = v);
         Check("Lock icons in place", S.LockIcons, v => S.LockIcons = v); Check("Show names", S.Labels, v => S.Labels = v); Check("Show a dot under running apps", S.Dots, v => S.Dots = v); Check("Show running apps that aren't pinned", S.ShowRunning, v => S.ShowRunning = v);
+        Check("Show the progress and badges of programs on their icons", S.TaskBadges, v => S.TaskBadges = v); Note("Works while Pier hides the Windows taskbar. Programs that were open before Pier show them after their next start.");
         Check("Bounce icons when apps open or need attention", S.Bounce, v => S.Bounce = v); Check("List recent files in right-click menus", S.RecentFiles, v => S.RecentFiles = v);
         if (S.HiddenApps.Count > 0) { Button b = null!; b = Push(L.T("Show {0} hidden apps again", S.HiddenApps.Count), () => { S.HiddenApps.Clear(); b.IsEnabled = false; Changed(); }); }
         Head("Appearance");

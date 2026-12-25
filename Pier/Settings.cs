@@ -29,6 +29,7 @@ public sealed class Settings
     public bool Glass { get; set; } = true;            // blur what is behind the dock and top bar
     public bool Tiles { get; set; } = true;            // put every icon on a rounded tile
     public bool Popups { get; set; } = true;           // Pier's own volume and brightness pop-up
+    public bool TaskBadges { get; set; } = true;       // progress and badges of programs on their dock icons, while the taskbar is hidden
     public bool ReturnApps { get; set; } = true;       // after a restart, the first window of each app goes back to where the app was (places.json)
     public bool DiskNotices { get; set; } = true;
     public string PowerPlugged { get; set; } = "";     // power mode to use when plugged in; empty: leave alone

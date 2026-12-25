@@ -71,7 +71,7 @@ public sealed class App : Application
             if (args[i] == "--render") { DrawWithCard(args[i + 1] == "gpu"); _fixedDrawing = true; } // the same for every window, to compare
             if (args[i] == "--snapshot") _snapshot = Path.GetFullPath(args[i + 1]); // renders our own windows to PNG and exits
         }
-        if (args.Contains("--restore")) { var s = Settings.Load(); Taskbar.Restore(s); Genie.TakeOver(s, false); Snapper.TakeOver(s, false); Evening.TakeOver(s, false, false); Daylight.Restore(s); OnTop.Restore(s); return 0; }
+        if (args.Contains("--restore")) { var s = Settings.Load(); Taskbar.Restore(s); Badges.Restore(); Genie.TakeOver(s, false); Snapper.TakeOver(s, false); Evening.TakeOver(s, false, false); Daylight.Restore(s); OnTop.Restore(s); return 0; }
         if (args.Contains("--quit")) { var open = Native.FindWindowW(null, "Pier Listener"); if (open != IntPtr.Zero) Native.PostMessageW(open, Native.RegisterWindowMessageW("PierQuit"), IntPtr.Zero, IntPtr.Zero); return 0; } // used by the installer // brings the taskbar back after a forced kill
         using var one = new Mutex(true, @"Local\Pier.Dock", out bool first);
         if (!first) return 0;
@@ -94,8 +94,9 @@ public sealed class App : Application
         Status = new Status(Settings); Focus = new FocusTimer(this); Well = new Wellbeing(this); if (Settings.Appearance == "system" && Theme.Dark != Theme.SystemIsDark()) Theme.Apply(Settings); /* bedtime mode just changed it */ Island = new IslandState(this); Island.Changed += () => _bars.ForEach(b => b.IslandChanged()); Preview = new PreviewWindow(this); Preview.Dismissed += () => _docks.ForEach(d => d.Evaluate()); // a hidden dock waits for its preview to close
         uint restarted = Native.RegisterWindowMessageW("TaskbarCreated"), shell = Native.RegisterWindowMessageW("SHELLHOOK"), quit = Native.RegisterWindowMessageW("PierQuit"); // Explorer restarted; an app is flashing
         _listener = new HwndSource(new HwndSourceParameters("Pier Listener") { Width = 0, Height = 0, WindowStyle = 0, ExtendedWindowStyle = (int)Native.WS_EX_TOOLWINDOW });
-        _listener.AddHook((IntPtr h, int m, IntPtr w, IntPtr l, ref bool _) =>
+        _listener.AddHook((IntPtr h, int m, IntPtr w, IntPtr l, ref bool done) =>
         {
+            if (m is >= 0x400 and < 0x500 && _badges != null) { done = true; return _badges.Got(m, w, l); }
             if (m == restarted) Dispatcher.BeginInvoke(() => { AppBar.Forget(); Build(); });
             else if (m == quit) Dispatcher.BeginInvoke(Shutdown);
             else if (m == shell && (long)w is (4 or 0x8004)) Dispatcher.BeginInvoke(Tracker.UpdateForeground); // another window became active; the ordinary event for this doesn't always come
@@ -114,7 +115,7 @@ public sealed class App : Application
         Status.VolumeChanged += () => { var a = Status.Audio; if (Settings.Popups && Environment.TickCount64 > Actions.OutputNamed && !_bars.Any(b => b.PopupOpen)) Osd.Level(Osd.Speaker(a), a.Muted ? 0 : a.Level); };
         PowerMode.Apply(Settings, true); Notices();
         Tracker.Moved += () => { _bars.ForEach(b => b.Fit()); FitIsland(); CarryIsland(); Remember(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Reveal()); OtherScreen(); };
-        Tracker.Changed += () => { Homes(); if (_later.Count > 0) BringLater(); _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); };
+        Tracker.Changed += () => { _badges?.Clean(); Homes(); if (_later.Count > 0) BringLater(); _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); };
         Tracker.MinimizedChanged += () => { Homes(); Fit(); InSight(); _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); }; // a window that took a moment to come back
         Tracker.ForegroundChanged += () => { Fit(); InSight(); Remember(); _stands = (Tracker.Foreground, Native.MonitorFromWindow(Tracker.Foreground, 2)); _docks.ForEach(d => d.Alert(Tracker.ActiveApp?.Id, false)); if (Settings.Stage && Settings.StageDesktop && Native.Class(Tracker.Foreground) is "Progman" or "WorkerW") DesktopClicked(); Taskbar.Rehide(); _bars.ForEach(b => { b.OnActive(); b.Fit(); }); FitIsland(); Visibility(); CarryIsland(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
         Tracker.Opening = Opening; Remembering();
@@ -154,6 +155,7 @@ public sealed class App : Application
         AppBar.Rebuild(CloseAll, (screen, edge) => screens.Contains(screen) && (edge == 1 ? Settings.TopBar && !Settings.TopBarAutoHide && !(Settings.TopBarHideMaximized && Native.Monitors().Find(m => m.Device == screen) is { } on && Tracker.MaximizedOn(on.Handle)) : edge == side && Settings.DockMode == "reserve"));
         Genie.TakeOver(Settings, Settings.Minimize != "windows" && !Settings.Stage); Snapper.TakeOver(Settings, Settings.SnapDrag); Snap?.Dispose(); Snap = new Snapper(this); BindKeys(); _press?.Dispose(); _press = Settings.Stage ? new MinimizePress(Going, () => Genie.Hush(Settings, 1200)) : null;
         if (Settings.HideTaskbar) Taskbar.Hide(Settings); else Taskbar.Restore(Settings);
+        if (Settings.HideTaskbar && Settings.TaskBadges && _snapshot == null) (_badges ??= new Badges(this, _listener!.Handle)).Take(); else _badges?.Leave();
         foreach (var m in Native.Monitors())
         {
             bool whole = m.Primary || Settings.AllMonitors; // Stage Manager works on every screen, each for itself; the bar, the dock and the corners where the user wants them
@@ -214,6 +216,9 @@ public sealed class App : Application
     }
     /// <summary>The user went on to another app, so nobody is waited for any more.</summary>
     internal void NoGuest() => _guest = null;
+    private Badges? _badges;
+    internal (int State, double Value, System.Windows.Media.Imaging.BitmapSource? Icon) MarkOf(string app) => _badges?.For(app) ?? default;
+    internal void Marked() => _docks.ForEach(d => d.UpdateMarks());
     private Places? _places;
     /// <summary>Remembers where apps are, or stops and forgets it.</summary>
     private void Remembering() { if (_snapshot != null || _bench != null) return; if (Settings.ReturnApps) _places ??= new Places(this); else { _places?.Dispose(); _places = null; Places.Forget(); } }
@@ -450,7 +455,7 @@ public sealed class App : Application
     /// <summary>On a crash: put the taskbar back first, then leave a local note. Nothing is sent anywhere.</summary>
     private void Fail(Exception? x)
     {
-        try { Taskbar.Restore(Settings); Genie.TakeOver(Settings, false); Snapper.TakeOver(Settings, false); Evening.TakeOver(Settings, false, false); Daylight.Restore(Settings); OnTop.Restore(Settings); Directory.CreateDirectory(Settings.Dir); File.WriteAllText(Path.Combine(Settings.Dir, "crash.txt"), $"{DateTime.Now}\n{x}"); }
+        try { Taskbar.Restore(Settings); Badges.Restore(); Genie.TakeOver(Settings, false); Snapper.TakeOver(Settings, false); Evening.TakeOver(Settings, false, false); Daylight.Restore(Settings); OnTop.Restore(Settings); Directory.CreateDirectory(Settings.Dir); File.WriteAllText(Path.Combine(Settings.Dir, "crash.txt"), $"{DateTime.Now}\n{x}"); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
@@ -458,7 +463,7 @@ public sealed class App : Application
     {
         SystemEvents.DisplaySettingsChanged -= OnDisplay; SystemEvents.UserPreferenceChanged -= OnPreference;
         _places?.Dispose(); /* before the windows at the side come back */ _bluetooth?.Dispose(); _stages.ForEach(s => s.BringBack(_later)); CloseAll(); _press?.Dispose(); Snap?.Dispose(); Genie.TakeOver(Settings, false); Snapper.TakeOver(Settings, false);
-        OnTop.Restore(Settings); Monitors.Leave(); Awake.Dispose(); Well?.Dispose(); Island?.Dispose(); Focus?.Dispose(); Preview?.Close(); Tracker?.Dispose(); Status?.Dispose(); _listener?.Dispose();
+        _badges?.Leave(); OnTop.Restore(Settings); Monitors.Leave(); Awake.Dispose(); Well?.Dispose(); Island?.Dispose(); Focus?.Dispose(); Preview?.Close(); Tracker?.Dispose(); Status?.Dispose(); _listener?.Dispose();
         Taskbar.Restore(Settings); if (_later.Count > 0) BringAll();
         base.OnExit(e);
     }

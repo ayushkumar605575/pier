@@ -615,5 +615,7 @@
  "With several screens, follow the one in use": "複数の画面では、使用中の画面に移動する",
  "After a restart": "再起動後",
  "Open each app where it was last": "各アプリを最後にあった場所で開く",
- "The first window of each app goes back to its screen and place. After that, Pier leaves the app alone. Only apps and places are remembered, not titles or documents.": "各アプリの最初のウィンドウが、元の画面と位置に戻ります。その後、Pierはそのアプリを動かしません。記憶するのはアプリと位置だけで、タイトルや文書は記憶しません。"
+ "The first window of each app goes back to its screen and place. After that, Pier leaves the app alone. Only apps and places are remembered, not titles or documents.": "各アプリの最初のウィンドウが、元の画面と位置に戻ります。その後、Pierはそのアプリを動かしません。記憶するのはアプリと位置だけで、タイトルや文書は記憶しません。",
+ "Show the progress and badges of programs on their icons": "プログラムの進行状況とバッジをアイコンに表示",
+ "Works while Pier hides the Windows taskbar. Programs that were open before Pier show them after their next start.": "PierがWindowsのタスクバーを隠している間に機能します。Pierより先に開いていたプログラムは、次回の起動後に表示されます。"
 }
