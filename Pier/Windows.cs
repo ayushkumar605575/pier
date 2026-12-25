@@ -62,12 +62,17 @@ public sealed class WindowTracker : IDisposable
     public List<Win> Windows { get; private set; } = new();
     public IntPtr Foreground { get; private set; }
     public AppEntry? ActiveApp { get; private set; }
-    public bool Fullscreen { get; private set; }
+    /// <summary>Does the window in use fill its screen?</summary>
+    public bool Fullscreen => _filled.ContainsValue(Foreground);
+    /// <summary>Does a full-screen window fill this screen, whether it is in use or not?</summary>
+    public bool FilledOn(IntPtr monitor) => _filled.ContainsKey(monitor);
+    public bool Filled => _filled.Count > 0;
     public event Action? Changed;            // set of windows changed
     public event Action? MinimizedChanged;   // a window was minimized or restored
     public event Action? Moved;              // the active window moved or changed size
     public event Action<IntPtr>? Minimizing, Shown, Gone;
     public event Action? ForegroundChanged;  // active app or full-screen state changed
+    public event Action? FilledChanged;      // a full-screen window came or went on a screen that isn't in use
     public event Action? Raised;             // any window came to the front, one of Pier's own included
 
     private readonly Native.WinEventProc _cb, _moved, _named;
@@ -109,9 +114,29 @@ public sealed class WindowTracker : IDisposable
     }
     private void OnMoved(IntPtr hook, uint ev, IntPtr h, int obj, int child, uint thread, uint time)
     {
-        if (obj != 0 || child != 0 || h != Foreground) return;
+        if (obj != 0 || child != 0 || h != Foreground && !_full.ContainsValue(h)) return;
         if (_moveTimer == null) { _moveTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(150) }; _moveTimer.Tick += (_, _) => { _moveTimer.Stop(); UpdateForeground(); Moved?.Invoke(); }; }
         if (!_moveTimer.IsEnabled) _moveTimer.Start();
+    }
+
+    // The full-screen window of each screen. It stays one while the user works on another screen, until it is left, closed or minimized, or another
+    // window is used in front of it. _filled leaves out those on another workspace.
+    private readonly Dictionary<IntPtr, IntPtr> _full = new(); private Dictionary<IntPtr, IntPtr> _filled = new(); private readonly Dictionary<uint, IntPtr> _fullHooks = new();
+    /// <summary>Looks at them again, and at the window that is in front now, if any. True if something changed.</summary>
+    private bool Fill(IntPtr h)
+    {
+        if (h != IntPtr.Zero && Native.IsWindowVisible(h) && !Native.IsIconic(h) && Native.Class(h) is not ("Progman" or "WorkerW")) { var at = Native.MonitorFromWindow(h, 2); if (IsFullscreen(h)) _full[at] = h; else _full.Remove(at); }
+        if (_full.Count == 0 && _filled.Count == 0) return false;
+        foreach (var (at, w) in _full.ToList()) if (!Native.IsWindow(w) || !Native.IsWindowVisible(w) || Native.IsIconic(w) || Native.MonitorFromWindow(w, 2) != at || !IsFullscreen(w)) _full.Remove(at);
+        var now = _full.Where(x => !Cloaked(x.Value)).ToDictionary(x => x.Key, x => x.Value); if (now.Count == _filled.Count && now.All(x => _filled.TryGetValue(x.Key, out var w) && w == x.Value)) return false;
+        _filled = now; return true;
+    }
+    /// <summary>Leaving full screen is only a change of size, so those not in use are watched too, each for its thread only and only while there are any.</summary>
+    private void WatchFull()
+    {
+        if (_full.Count == 0 && _fullHooks.Count == 0) return; var threads = _full.Values.Select(w => Native.GetWindowThreadProcessId(w, out _)).Where(t => t != 0 && t != _moveThread).ToHashSet();
+        foreach (var t in _fullHooks.Keys.Where(t => !threads.Contains(t)).ToList()) { Native.UnhookWinEvent(_fullHooks[t]); _fullHooks.Remove(t); }
+        foreach (var t in threads) if (!_fullHooks.ContainsKey(t)) _fullHooks[t] = Native.ListenThread(0x800B, _moved, t);
     }
 
     // Some apps show a window first and give it a title later. Titles are watched only for the threads of such windows, and only until they have one.
@@ -185,15 +210,14 @@ public sealed class WindowTracker : IDisposable
         Native.GetWindowThreadProcessId(h, out var pid);
         if (h == IntPtr.Zero || pid == _self || Native.Class(h) is "XamlExplorerHostIslandWindow" or "ForegroundStaging") // keep the last real app while our own menus, or Windows' snapping choices or window switcher, are open
         {
-            if (Fullscreen && !(Native.IsWindow(Foreground) && !Native.IsIconic(Foreground) && IsFullscreen(Foreground))) { Fullscreen = false; ForegroundChanged?.Invoke(); } // but not a full-screen one that has gone
-            return;
+            bool had = Fullscreen; if (!Fill(IntPtr.Zero)) return; // but not a full-screen one that has gone
+            WatchFull(); if (had != Fullscreen) ForegroundChanged?.Invoke(); else FilledChanged?.Invoke(); return;
         }
         if (!_apps.ContainsKey(h) && IsAppWindow(h)) { if (!_merge.IsEnabled) _merge.Start(); return; } // just opened: the next rescan finds out whose it is
         var app = Windows.FirstOrDefault(w => w.Handle == h)?.App; if (_used.Count == 0 || _used[0] != h) { var main = Main(h); if (Windows.Any(w => w.Handle == main)) { _used.Remove(main); _used.Insert(0, main); } }
-        bool full = IsFullscreen(h);
-        if (h == Foreground && app == ActiveApp && full == Fullscreen) return;
-        WatchMoves(h); Foreground = h; ActiveApp = app; Fullscreen = full;
-        ForegroundChanged?.Invoke();
+        bool was = Fullscreen, filled = Fill(h), same = h == Foreground && app == ActiveApp; if (same && !filled) return;
+        WatchMoves(h); Foreground = h; ActiveApp = app; WatchFull();
+        if (same && was == Fullscreen) FilledChanged?.Invoke(); else ForegroundChanged?.Invoke();
     }
 
     private static bool IsFullscreen(IntPtr h)
@@ -221,5 +245,5 @@ public sealed class WindowTracker : IDisposable
         return Native.Class(h) is not ("Progman" or "WorkerW" or "Windows.UI.Core.CoreWindow");
     }
 
-    public void Dispose() { if (_moveHook != IntPtr.Zero) Native.UnhookWinEvent(_moveHook); _moveTimer?.Stop(); foreach (var h in _nameHooks.Values) Native.UnhookWinEvent(h); _nameHooks.Clear(); foreach (var h in _hooks) Native.UnhookWinEvent(h); _hooks.Clear(); _merge.Stop(); }
+    public void Dispose() { if (_moveHook != IntPtr.Zero) Native.UnhookWinEvent(_moveHook); _moveTimer?.Stop(); foreach (var h in _fullHooks.Values) Native.UnhookWinEvent(h); _fullHooks.Clear(); foreach (var h in _nameHooks.Values) Native.UnhookWinEvent(h); _nameHooks.Clear(); foreach (var h in _hooks) Native.UnhookWinEvent(h); _hooks.Clear(); _merge.Stop(); }
 }

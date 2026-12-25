@@ -35,7 +35,7 @@ Only one instance can run (a mutex, regardless of `--data`): if Pier is already 
 **`App.cs` is the hub.** It owns the settings, the shared services and all windows, and connects service events to windows. `Build()` closes and recreates every dock, bar, stage and corner window for each monitor; it runs at startup, on display changes, when Explorer restarts and after settings changes. State that must survive a rebuild can't live only in those windows.
 
 **Services raise events, windows react:**
-- `WindowTracker` (`Windows.cs`) follows other apps' windows through out-of-context WinEvent hooks and merges bursts into one rescan. A `Win` is a handle plus its `AppEntry`.
+- `WindowTracker` (`Windows.cs`) follows other apps' windows through out-of-context WinEvent hooks and merges bursts into one rescan. A `Win` is a handle plus its `AppEntry`. `Fullscreen` is about the window in use; `FilledOn(monitor)` also counts a full-screen window on a screen that isn't in use. Ask that before showing something on a screen. When only such a window comes or goes, the event is `FilledChanged`, not `ForegroundChanged`, whose listeners would take it for a click.
 - `Status` (`TopBarWindow.cs`) supplies the clock's `Minute` event, volume, disks and other system state.
 - `Catalog` and `Icons` (`Apps.cs`) list Start menu apps, match windows to apps and load icons. App IDs are the keys used throughout settings; `sys:*` (an action from `Actions.cs`), `cmd:*` (a user's command or link, in `Settings.Commands`) and `sep:*` (a separator) are entries Pier draws itself.
 - A hidden "Pier Listener" window in `App.cs` receives hot keys, shell-hook, device and power messages.
