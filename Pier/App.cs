@@ -345,6 +345,7 @@ public sealed class App : Application
     internal IntPtr FullscreenOn => _fullscreen ? Native.MonitorFromWindow(Tracker.Foreground, 2) : IntPtr.Zero;
     private void Visibility()
     {
+        if (_docks.Concat<Window>(_bars).Concat(_extras).Any(w => Ui.Live(w) == IntPtr.Zero)) return; // quitting: WPF closes the windows one after another, and a closed one can't be shown
         _fullscreen = Tracker.Fullscreen; var full = _fullscreen ? Native.MonitorFromWindow(Tracker.Foreground, 2) : IntPtr.Zero;
         foreach (var d in _docks) d.SetVisible(d.Monitor != full); foreach (var b in _bars) b.SetVisible(b.Monitor != full); _island?.SetVisible(_island.Monitor != full);
         foreach (var s in _stages) s.Show(s.Monitor != full);
