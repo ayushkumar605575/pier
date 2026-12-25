@@ -611,5 +611,6 @@
  "Ctrl+click an app in the dock or in Launchpad to open it beside the current one. They share the screen until you bring in another app.": "ドックまたはLaunchpadのアプリをCtrl+クリックすると、現在のアプリと並べて開きます。別のアプリを前面に出すまで、画面を共有します。",
  "Messages from programs": "プログラムからのメッセージ",
  "Messages from your scripts and programs": "自分のスクリプトやプログラムからのメッセージ",
- "Any program on this PC can then leave a short message or its progress in a folder, and the island shows it. Pier never runs anything from there. The README has examples, also for Claude Code.": "有効にすると、このPCのどのプログラムも短いメッセージや進行状況をフォルダーに置けるようになり、アイランドに表示されます。Pierがそこから何かを実行することはありません。READMEにClaude Code用を含む例があります。"
+ "Any program on this PC can then leave a short message or its progress in a folder, and the island shows it. Pier never runs anything from there. The README has examples, also for Claude Code.": "有効にすると、このPCのどのプログラムも短いメッセージや進行状況をフォルダーに置けるようになり、アイランドに表示されます。Pierがそこから何かを実行することはありません。READMEにClaude Code用を含む例があります。",
+ "With several screens, follow the one in use": "複数の画面では、使用中の画面に移動する"
 }

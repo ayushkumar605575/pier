@@ -611,5 +611,6 @@
  "Ctrl+click an app in the dock or in Launchpad to open it beside the current one. They share the screen until you bring in another app.": "Ctrl+clic sur une application du dock ou du Launchpad l’ouvre à côté de l’actuelle. Elles partagent l’écran jusqu’à ce que vous affichiez une autre application.",
  "Messages from programs": "Messages des programmes",
  "Messages from your scripts and programs": "Messages de vos scripts et programmes",
- "Any program on this PC can then leave a short message or its progress in a folder, and the island shows it. Pier never runs anything from there. The README has examples, also for Claude Code.": "Tout programme de ce PC peut alors déposer un court message ou sa progression dans un dossier, et l'îlot l'affiche. Pier n'exécute jamais rien de ce dossier. Le README contient des exemples, y compris pour Claude Code."
+ "Any program on this PC can then leave a short message or its progress in a folder, and the island shows it. Pier never runs anything from there. The README has examples, also for Claude Code.": "Tout programme de ce PC peut alors déposer un court message ou sa progression dans un dossier, et l'îlot l'affiche. Pier n'exécute jamais rien de ce dossier. Le README contient des exemples, y compris pour Claude Code.",
+ "With several screens, follow the one in use": "Avec plusieurs écrans, suivre celui qui est utilisé"
 }
