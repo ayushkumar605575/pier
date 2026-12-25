@@ -656,5 +656,10 @@
  "Unpin": "Desanclar",
  "Show desktop on this screen": "Mostrar el escritorio en esta pantalla",
  "Switch windows on this screen": "Cambiar de ventana en esta pantalla",
- "No windows are open on this screen": "No hay ventanas abiertas en esta pantalla"
+ "No windows are open on this screen": "No hay ventanas abiertas en esta pantalla",
+ "Darken what I'm not using": "Oscurecer lo que no uso",
+ "Only the window in use": "Solo la ventana en uso",
+ "The other screens too": "También las demás pantallas",
+ "How dark, in percent": "Oscuridad, en porcentaje",
+ "The dock, the top bar and windows kept on top stay bright, and so does a screen that a full-screen app fills. The focus timer can also do this only while it runs, with the same darkness.": "El dock, la barra superior y las ventanas que se mantienen delante siguen claros, igual que una pantalla ocupada por una aplicación a pantalla completa. El temporizador de concentración también puede hacerlo solo mientras funciona, con la misma oscuridad."
 }

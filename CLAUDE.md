@@ -84,6 +84,8 @@ Each picture is cut into columns, and Windows draws every column separately, so 
 
 **Live window pictures** (previews, Stage Manager, minimized windows in the dock, the minimize animation) are DWM thumbnails drawn by Windows. Pier never reads other windows' pixels. They need a window but no drawing by WPF, so `Layer.ClickThrough` also disposes the `CompositionTarget`: WPF would otherwise keep a picture as large as the window (over 20 MB for a full screen). Use it only for windows that Windows draws.
 
+**Darkening** (`Focus.cs`) is one shade per screen just beneath the window in use, for the focus timer (`FocusDim`) and for `Dim`, which is on all the time. `FocusTimer.Dimming` is only about the timer: then the strip of Stage Manager stays away, too.
+
 **Quitting** closes the windows one after another before `OnExit` runs (WPF does that), so code that Windows can call meanwhile, such as window hooks, must get handles with `Ui.Live`, which is zero for a closed window; `Ui.Handle` throws and ends Pier.
 
 ## Conventions

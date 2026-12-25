@@ -121,7 +121,7 @@ public sealed class App : Application
         Tracker.ForegroundChanged += () => { Fit(); InSight(); Remember(); _stands = (Tracker.Foreground, Native.MonitorFromWindow(Tracker.Foreground, 2)); _docks.ForEach(d => d.Alert(Tracker.ActiveApp?.Id, false)); if (Settings.Stage && Settings.StageDesktop && Native.Class(Tracker.Foreground) is "Progman" or "WorkerW") DesktopClicked(); Taskbar.Rehide(); _bars.ForEach(b => { b.OnActive(); b.Fit(); }); FitIsland(); Visibility(); CarryIsland(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
         Tracker.Opening = Opening; Remembering(); Clipping();
         Tracker.FilledChanged += () => { _bars.ForEach(b => b.Fit()); FitIsland(); Visibility(); CarryIsland(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
-        Status.Minute += () => { Power.Sample(); Notes.Remind(); }; Power.Sample(); Notes.Remind(); Tracker.Raised += Focus.Follow; Tracker.ForegroundChanged += Focus.Follow; Tracker.Changed += Focus.Follow;
+        Status.Minute += () => { Power.Sample(); Notes.Remind(); }; Power.Sample(); Notes.Remind(); Tracker.Raised += Focus.Follow; Tracker.ForegroundChanged += Focus.Follow; Tracker.Changed += Focus.Follow; Tracker.FilledChanged += Focus.Follow; if (!Posing) Focus.Apply();
         Tracker.Raised += Taskbar.Rehide; Tracker.Raised += AboveOnTop; Tracker.Raised += () => _island?.Raise();
         Tracker.Raised += () => { CornersOnTop(); CornersAgain(); }; // a taskbar that was clicked, for example
         SystemEvents.DisplaySettingsChanged += OnDisplay; SystemEvents.UserPreferenceChanged += OnPreference;
@@ -423,7 +423,7 @@ public sealed class App : Application
     /// <summary>Applies settings shortly after the last change, so dragging a slider rebuilds once.</summary>
     public void ApplySettings()
     {
-        if (_apply == null) { _apply = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) }; _apply.Tick += (_, _) => { _apply.Stop(); Settings.Save(); Well.Theme(); Theme.Apply(Settings); Status.Configure(Settings); L.Load(Settings.Language); PowerMode.Apply(Settings, true); DayWallpaper.Update(Settings); Notices(); Remembering(); Clipping(); Build(); }; }
+        if (_apply == null) { _apply = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) }; _apply.Tick += (_, _) => { _apply.Stop(); Settings.Save(); Well.Theme(); Theme.Apply(Settings); Status.Configure(Settings); L.Load(Settings.Language); PowerMode.Apply(Settings, true); DayWallpaper.Update(Settings); Notices(); Remembering(); Clipping(); Build(); Focus.Apply(); }; }
         _apply.Stop(); _apply.Start();
     }
 

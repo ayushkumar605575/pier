@@ -656,5 +656,10 @@
  "Unpin": "ピン留めを外す",
  "Show desktop on this screen": "この画面のデスクトップを表示",
  "Switch windows on this screen": "この画面のウィンドウを切り替える",
- "No windows are open on this screen": "この画面には開いているウィンドウがありません"
+ "No windows are open on this screen": "この画面には開いているウィンドウがありません",
+ "Darken what I'm not using": "使っていない部分を暗くする",
+ "Only the window in use": "使用中のウィンドウだけ",
+ "The other screens too": "ほかの画面も",
+ "How dark, in percent": "暗さ（％）",
+ "The dock, the top bar and windows kept on top stay bright, and so does a screen that a full-screen app fills. The focus timer can also do this only while it runs, with the same darkness.": "Dock、トップバー、常に手前に表示しているウィンドウは明るいままです。全画面のアプリが表示されている画面も同じです。集中タイマーは、動いている間だけ同じ暗さにすることもできます。"
 }

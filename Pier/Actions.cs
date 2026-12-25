@@ -15,7 +15,7 @@ public static class Actions
     {
         ["launchpad"] = "Launchpad", ["tasks"] = "Show all windows", ["desktop"] = "Show desktop", ["desktophere"] = "Show desktop on this screen", ["start"] = "Start menu", ["lock"] = "Lock screen",
         ["screenoff"] = "Turn screen off", ["taskbar"] = "Show or hide taskbar", ["dock"] = "Show or hide dock", ["bar"] = "Show or hide top bar", ["island"] = "Show or hide the island", ["stage"] = "Stage Manager", ["stagenext"] = "Next app in Stage Manager", ["switch"] = "Switch windows", ["switchhere"] = "Switch windows on this screen", ["stageswitch"] = "Switch apps in Stage Manager", ["minimize"] = "Minimize the active window", ["focus"] = "Start or stop the focus timer", ["stopwatch"] = "Start or pause the stopwatch", ["break"] = "Take a break", ["bedtime"] = "Turn bedtime mode on or off", ["calendar"] = "Calendar", ["clock"] = "Clock", ["icons"] = "Show or hide desktop icons",
-        ["ontop"] = "Keep the active window on top", ["nextwindow"] = "Next window of the same app", ["awake"] = "Keep the PC awake", ["tray"] = "Show the tray icons", ["clipboard"] = "Clipboard history",
+        ["ontop"] = "Keep the active window on top", ["nextwindow"] = "Next window of the same app", ["awake"] = "Keep the PC awake", ["tray"] = "Show the tray icons", ["clipboard"] = "Clipboard history", ["dim"] = "Darken what I'm not using",
         ["volup"] = "Volume up", ["voldown"] = "Volume down", ["mute"] = "Mute", ["output"] = "Next sound output", ["micmute"] = "Mute microphone", ["brightup"] = "Brightness up", ["brightdown"] = "Brightness down", ["profile"] = "Next profile"
     };
     static Actions()
@@ -76,6 +76,7 @@ public static class Actions
             case "awake": app.Awake.Toggle(); break;
             case "tray": Taskbar.Peek(); break;
             case "clipboard": ClipWindow.Toggle(app); break;
+            case "dim": app.Settings.Dim = !app.Settings.Dim; app.Settings.Save(); app.Focus.Apply(); break;
         }
     }
 

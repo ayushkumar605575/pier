@@ -656,5 +656,10 @@
  "Unpin": "取消固定",
  "Show desktop on this screen": "在此屏幕上显示桌面",
  "Switch windows on this screen": "切换此屏幕上的窗口",
- "No windows are open on this screen": "此屏幕上没有打开的窗口"
+ "No windows are open on this screen": "此屏幕上没有打开的窗口",
+ "Darken what I'm not using": "将我未使用的内容变暗",
+ "Only the window in use": "仅使用中的窗口",
+ "The other screens too": "其他屏幕也变暗",
+ "How dark, in percent": "暗度（百分比）",
+ "The dock, the top bar and windows kept on top stay bright, and so does a screen that a full-screen app fills. The focus timer can also do this only while it runs, with the same darkness.": "程序坞、顶栏和置于最前的窗口保持明亮，被全屏应用占满的屏幕也是如此。专注计时器也可以只在运行期间这样做，暗度相同。"
 }

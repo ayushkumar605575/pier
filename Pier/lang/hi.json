@@ -656,5 +656,10 @@
  "Unpin": "अनपिन करें",
  "Show desktop on this screen": "इस स्क्रीन पर डेस्कटॉप दिखाएँ",
  "Switch windows on this screen": "इस स्क्रीन की विंडो बदलें",
- "No windows are open on this screen": "इस स्क्रीन पर कोई विंडो खुली नहीं है"
+ "No windows are open on this screen": "इस स्क्रीन पर कोई विंडो खुली नहीं है",
+ "Darken what I'm not using": "जो मैं उपयोग नहीं कर रहा, उसे गहरा करें",
+ "Only the window in use": "केवल उपयोग हो रही विंडो",
+ "The other screens too": "दूसरी स्क्रीन भी",
+ "How dark, in percent": "कितना गहरा, प्रतिशत में",
+ "The dock, the top bar and windows kept on top stay bright, and so does a screen that a full-screen app fills. The focus timer can also do this only while it runs, with the same darkness.": "डॉक, ऊपरी पट्टी और सबसे ऊपर रखी गई विंडो चमकीली रहती हैं, और वह स्क्रीन भी जिसे कोई फ़ुल-स्क्रीन ऐप भरता है। फ़ोकस टाइमर भी यही, उतनी ही गहराई से, केवल अपने चलने के दौरान कर सकता है।"
 }

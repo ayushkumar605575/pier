@@ -111,6 +111,11 @@ public sealed partial class SettingsWindow : Window
         foreach (var l in S.Layouts.ToList()) { var open = new Button { Content = L.T("Open"), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0) }; AutomationProperties.SetName(open, L.T("Open") + ": " + l.Name); open.Click += (_, _) => Layouts.Open(_app, l); NamedRow(l.Name, new StackPanel { Orientation = Orientation.Horizontal, Children = { open, KeyBox(l.Id) } }, () => { Layouts.Remove(_app, l.Id); Redo(); }); }
         Push("Save the windows open now…", () => Layouts.Ask(_app, Redo));
         Head("Previews"); Check("Show previews when pointing at an app", S.Previews, v => S.Previews = v); Slide("Preview size", 120, 400, 20, S.PreviewSize, v => S.PreviewSize = v); Slide("Delay before showing", 100, 1500, 100, S.PreviewDelay, v => S.PreviewDelay = v);
+        if (Glass.Works)
+        {
+            void Soft() { S.Save(); _app.Focus.Apply(); } Head("Only the window in use"); Check("Darken everything but the window in use", S.Dim, v => S.Dim = v, Soft); Check("The other screens too", S.DimScreens, v => S.DimScreens = v, Soft); Slide("How dark, in percent", 10, 80, 5, Math.Round(S.DimStrength * 100), v => S.DimStrength = v / 100, Soft);
+            Note("The dock, the top bar and windows kept on top stay bright, and so does a screen that a full-screen app fills. The focus timer can also do this only while it runs, with the same darkness.");
+        }
         Head("Hot corners"); var all = new[] { ("", "Nothing") }.Concat(Actions.CornerActions.Select(n => (n, Actions.Names[n]))).ToArray();
         foreach (var (key, name) in new[] { ("top-left", "Top left"), ("top-right", "Top right"), ("bottom-left", "Bottom left"), ("bottom-right", "Bottom right") }) Pick(name, all, S.Corners.GetValueOrDefault(key, ""), v => { if (v.Length == 0) S.Corners.Remove(key); else S.Corners[key] = v; });
     }

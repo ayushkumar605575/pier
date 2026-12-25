@@ -656,5 +656,10 @@
  "Unpin": "Détacher",
  "Show desktop on this screen": "Afficher le bureau sur cet écran",
  "Switch windows on this screen": "Changer de fenêtre sur cet écran",
- "No windows are open on this screen": "Aucune fenêtre n'est ouverte sur cet écran"
+ "No windows are open on this screen": "Aucune fenêtre n'est ouverte sur cet écran",
+ "Darken what I'm not using": "Assombrir ce que je n'utilise pas",
+ "Only the window in use": "Seulement la fenêtre utilisée",
+ "The other screens too": "Les autres écrans aussi",
+ "How dark, in percent": "Obscurité, en pour cent",
+ "The dock, the top bar and windows kept on top stay bright, and so does a screen that a full-screen app fills. The focus timer can also do this only while it runs, with the same darkness.": "Le dock, la barre supérieure et les fenêtres gardées au premier plan restent clairs, tout comme un écran rempli par une application en plein écran. Le minuteur de concentration peut aussi le faire seulement pendant qu'il tourne, avec la même obscurité."
 }
