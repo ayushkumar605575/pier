@@ -96,12 +96,12 @@ internal sealed class News : IDisposable
 
     // ---- what the user does --------------------------------------------------------------------------------
 
-    private bool InFront(Item i) => _app.Tracker.ActiveApp is { } a && i.Entry?.Same(a) == true;
+    private bool InFront(Item i) => _app.Tracker.ActiveApp is { } a && i.Entry?.Id == a.Id;
     private void Front() { if (Items.Count == 0) return; int gone = Items.RemoveAll(InFront); if (gone > 0) { Count = Math.Max(0, Math.Min(Count - gone, Count)); if (Items.Count == 0) Count = 0; _changed(); } }
     /// <summary>Brings the app forward, or starts it. What a click on the notification itself would open stays with Windows, which doesn't tell.</summary>
     public void Open(Item i)
     {
-        var a = i.Entry; if (a == null) Centre(); else if (_app.Tracker.ByUse().Find(w => a.Same(w.App)) is { } w) _app.Restore(w); else a.Launch(); Drop(i);
+        var a = i.Entry; if (a == null) Centre(); else if (_app.Tracker.ByUse().Find(w => w.App.Id == a.Id) is { } w) _app.Restore(w); else a.Launch(); Drop(i);
     }
     /// <summary>Windows' own list, with the buttons that some notifications have.</summary>
     public static void Centre() => Shell.Open("ms-actioncenter:");

@@ -629,5 +629,6 @@
  "Show their text, not only the title": "不仅显示标题，也显示内容",
  "Keep Windows' own pop-ups away": "不显示 Windows 自己的弹出通知",
  "Show when Do Not Disturb is on, and count silent notifications": "开启请勿打扰时显示，并统计静音通知数",
- "Buttons such as Reply or Answer are only in Windows' own pop-up and notification centre. Turn an app off below to keep its Windows pop-up instead.": "“回复”或“接听”等按钮只在 Windows 自己的弹出通知和通知中心里。若要保留某个应用的 Windows 弹出通知，请在下方将其关闭。"
+ "Buttons such as Reply or Answer are only in Windows' own pop-up and notification centre. Turn an app off below to keep its Windows pop-up instead.": "“回复”或“接听”等按钮只在 Windows 自己的弹出通知和通知中心里。若要保留某个应用的 Windows 弹出通知，请在下方将其关闭。",
+ "Always in front, except in full screen": "始终置于最前（全屏时除外）"
 }

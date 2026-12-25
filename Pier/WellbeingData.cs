@@ -38,17 +38,20 @@ public sealed class UseDay
     public int Hour(int h) => Apps.Values.Sum(a => a.Hours[h]);
     public AppUse Of(string id, string name) { if (!Apps.TryGetValue(id, out var a)) Apps[id] = a = new(); if (name.Length > 0) a.Name = name; return a; }
 
+    /// <summary>The ID an app has now, for one from a file.</summary>
+    internal static Func<string, string> Now { get; set; } = id => id;
     /// <summary>A file edited by hand may hold anything.</summary>
     internal UseDay Clean()
     {
         var apps = new Dictionary<string, AppUse>(StringComparer.OrdinalIgnoreCase); Unlocks = Math.Max(0, Unlocks);
-        foreach (var (id, a) in Apps ?? new()) if (a?.Hours is { Length: 24 }) { a.Name ??= ""; a.Opened = Math.Max(0, a.Opened); for (int i = 0; i < 24; i++) a.Hours[i] = Math.Clamp(a.Hours[i], 0, 3600); a.Tidy(Array.Empty<int>()); apps[id] = a; }
+        foreach (var (id, a) in Apps ?? new()) if (a?.Hours is { Length: 24 }) { a.Name ??= ""; a.Opened = Math.Max(0, a.Opened); for (int i = 0; i < 24; i++) a.Hours[i] = Math.Clamp(a.Hours[i], 0, 3600); a.Tidy(Array.Empty<int>()); if (!apps.TryAdd(Now(id), a)) Add(apps[Now(id)], a); }
         Apps = apps; return this;
     }
     internal void Join(UseDay other)
     {
-        Unlocks += other.Unlocks; foreach (var (id, a) in other.Apps) { var mine = Of(id, a.Name); mine.Opened += a.Opened; for (int i = 0; i < 24; i++) mine.Hours[i] = Math.Min(3600, mine.Hours[i] + a.Hours[i]); mine.Tidy(a.Times); }
+        Unlocks += other.Unlocks; foreach (var (id, a) in other.Apps) Add(Of(id, a.Name), a);
     }
+    private static void Add(AppUse mine, AppUse a) { mine.Opened += a.Opened; for (int i = 0; i < 24; i++) mine.Hours[i] = Math.Min(3600, mine.Hours[i] + a.Hours[i]); mine.Tidy(a.Times); }
 }
 
 /// <summary>The days, one small file each, in the folder "usage" of the settings folder. Only today is held in memory.</summary>
@@ -160,10 +163,10 @@ public sealed class WellRules
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { try { System.IO.File.Copy(file, file + ".bad", true); } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { } }
         r ??= new(); r.Clean(); r.File = file; return r;
     }
-    private void Clean()
+    internal void Clean()
     {
-        static Dictionary<string, int> Whole(Dictionary<string, int>? d, int most) { var n = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase); foreach (var (k, v) in d ?? new()) n[k] = Math.Clamp(v, 0, most); return n; }
-        static List<string> Names(List<string>? l) => (l ?? new()).Where(x => !string.IsNullOrWhiteSpace(x)).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        static Dictionary<string, int> Whole(Dictionary<string, int>? d, int most) { var n = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase); foreach (var (k, v) in (d ?? new()).OrderBy(x => UseDay.Now(x.Key) != x.Key)) n[UseDay.Now(k)] = Math.Clamp(v, 0, most); return n; } // the old ID comes last and wins: that limit was the one that worked
+        static List<string> Names(List<string>? l) => (l ?? new()).Where(x => !string.IsNullOrWhiteSpace(x)).Select(UseDay.Now).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
         Limits = Whole(Limits, 1440); Extra = Whole(Extra, 2 * 86400); ExtraDay ??= ""; DayLimit = Math.Clamp(DayLimit, 0, 1440); Always = Names(Always); FocusApps = Names(FocusApps); Slow = Names(Slow);
         EyeEvery = Math.Clamp(EyeEvery, 5, 120); MoveEvery = Math.Clamp(MoveEvery, 15, 240); BedRemind = Math.Clamp(BedRemind, 0, 120); (FocusTimes ??= new()).Clean("09:00", "17:00"); (Bedtime ??= new()).Clean("22:30", "07:00");
     }

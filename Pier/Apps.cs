@@ -14,10 +14,7 @@ namespace Pier;
 public sealed record AppEntry(string Id, string Name, string? Exe)
 {
     public const string ExePrefix = "exe:";
-    /// <summary>The program that the Start menu's shortcut starts. Exe stays empty for such an app, because settings were saved for years under the ID that its windows get without it ("exe:" and the path).</summary>
-    public string? Target { get; init; }
-    /// <summary>The same app, although one of the two is known only by its program file.</summary>
-    public bool Same(AppEntry o) => Id == o.Id || o.Exe != null && (string.Equals(Target, o.Exe, StringComparison.OrdinalIgnoreCase) || Id == "Microsoft.Windows.Explorer" && o.Exe.EndsWith("\\explorer.exe", StringComparison.OrdinalIgnoreCase));
+
     /// <summary>Entries drawn by Pier: sys:calendar, sys:start, sys:tasks, sys:desktop, sep:N.</summary>
     public bool BuiltIn => Id.StartsWith("sys:") || Id.StartsWith("sep:") || Id.StartsWith("cmd:");
     public bool IsFolder => Id.StartsWith(ExePrefix) && Directory.Exists(Id[ExePrefix.Length..]);
@@ -73,7 +70,11 @@ public static class Catalog
         Apps = list;
         _byId = new(StringComparer.OrdinalIgnoreCase); _byExe = new(StringComparer.OrdinalIgnoreCase);
         foreach (var a in list) { _byId.TryAdd(a.Id, a); if (a.Exe != null) _byExe.TryAdd(a.Exe, a); }
+        if (_byId.TryGetValue("Microsoft.Windows.Explorer", out var files)) _byExe[Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.Windows), "explorer.exe")] = files; // its shortcut names no program
     }
+
+    /// <summary>The ID an app has now. Up to 0.15.0 most apps' windows had one made of the program's path, although the Start menu knew the app, and settings hold such IDs; an app may also have come to the Start menu later.</summary>
+    public static string Current(string id) => id.StartsWith(AppEntry.ExePrefix, StringComparison.Ordinal) && _byExe.TryGetValue(id[AppEntry.ExePrefix.Length..], out var a) ? a.Id : id;
 
     public static AppEntry? Find(string id)
     {
@@ -113,13 +114,15 @@ public static class Catalog
         if (Native.SHCreateItemFromParsingName("shell:AppsFolder", IntPtr.Zero, ref iid, out var root) != 0 || root is not Native.IShellItem2 folder) return result;
         if (folder.BindToHandler(IntPtr.Zero, ref enumItems, ref iidEnum, out var en) != 0 || en is not Native.IEnumShellItems items) return result;
         var target = new Native.PROPERTYKEY { Fmt = new Guid("B9B4B3FC-2B51-4A42-B5D8-324146AFCF25"), Pid = 2 }; // shortcut target
+        var args = new Native.PROPERTYKEY { Fmt = new Guid("436F2667-14E2-4FEB-B30A-146C53B5B674"), Pid = 100 };
         while (items.Next(1, out var o, out var got) == 0 && got == 1 && o is Native.IShellItem2 it)
         {
             if (it.GetDisplayName(0, out var name) == 0 && it.GetDisplayName(0x80018001, out var id) == 0 && !string.IsNullOrEmpty(name) && !string.IsNullOrEmpty(id)
                 && !id.Contains("://")) // skip web links from the Start menu
             {
-                if (it.GetString(ref target, out var to) != 0 || string.IsNullOrEmpty(to)) to = null;
-                result.Add(new AppEntry(id, name, Path.IsPathRooted(id) ? id : null) { Target = to });
+                string? exe = Path.IsPathRooted(id) ? id : null; // one with arguments only borrows the program: a command prompt isn't "Developer Command Prompt"
+                if (exe == null && it.GetString(ref target, out var to) == 0 && to != null && to.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) && Path.IsPathRooted(to) && (it.GetString(ref args, out var with) != 0 || string.IsNullOrWhiteSpace(with))) exe = to;
+                result.Add(new AppEntry(id, name, exe));
             }
             Marshal.ReleaseComObject(it);
         }

@@ -21,7 +21,7 @@ internal static class Learn
         {
             if (_all != null) return _all;
             try { if (File.Exists(FilePath)) _all = JsonSerializer.Deserialize<Dictionary<string, Use>>(File.ReadAllText(FilePath)); } catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { }
-            _all = (_all ?? new()).Where(u => u.Value != null && double.IsFinite(u.Value.Score)).ToDictionary(u => u.Key, u => u.Value); return _all;
+            _all = (_all ?? new()).Where(u => u.Value != null && double.IsFinite(u.Value.Score)).GroupBy(u => Catalog.Current(u.Key)).ToDictionary(g => g.Key, g => g.MaxBy(u => u.Value.Score).Value); return _all;
         }
     }
     internal static double Faded(double score, double days) => score * Math.Pow(0.5, Math.Max(0, days) / HalfLife);

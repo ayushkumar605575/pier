@@ -223,7 +223,7 @@ internal sealed partial class IslandWindow : Window
         _inside.Clip = _shape; _root.Children.Add(new Path { Data = _shape, Fill = Brushes.Black }); _root.Children.Add(_inside); _root.Children.Add(_circle); Content = _root;
         _hwnd = Ui.Handle(this); Native.MakeOverlay(_hwnd); Belong(bar);
         _enter.Tick += (_, _) => { if (Told) return; _enter.Stop(); _open = true; Decide(); }; // a message stays where it is while the pointer goes to click it
-        _leave.Tick += (_, _) => { if (IsMouseCaptureWithin || _open && In(_was)) return; _was = default; _leave.Stop(); _over = _open = false; _pick = null; Decide(); _bar?.LetGo(); };
+        _leave.Tick += (_, _) => { if (IsMouseCaptureWithin || _menu?.IsOpen == true || _open && In(_was)) return; _was = default; _leave.Stop(); _over = _open = false; _pick = null; Decide(); _bar?.LetGo(); };
         _second.Tick += (_, _) => _view?.Second?.Invoke();
         _tidy.Tick += (_, _) => { _tidy.Stop(); _used = false; _moves = 0; App.Tidy(); }; // what the open island used, or several movements, once it has been still for a while
         Shelf.Accept(this, app); AddHandler(DropEvent, new DragEventHandler((_, _) => { if (Shelf.All.Count == 0) return; _pick = "shelf"; Decide(); _leave.Stop(); _leave.Start(); }), true);
@@ -254,13 +254,15 @@ internal sealed partial class IslandWindow : Window
     /// <summary>In use by the pointer.</summary>
     internal bool Held => IsVisible && _over;
     /// <summary>In use, and it would go with the bar. A top bar that hides by itself waits for it.</summary>
-    internal bool NeedsBar => Held && Covers;
+    internal bool NeedsBar => Held && !_app.Settings.IslandTop && Covers;
     /// <summary>A message is under the pointer, and may be about to be clicked.</summary>
     internal bool Reading => Held && Told;
     private bool Told => _view?.Key is "note" or "news";
     internal bool Ready => _allowed && !_closed;
     /// <summary>Over the window in use, with no bar around it, only what is new or waiting is shown. Elsewhere the island stays when the bar hides.</summary>
-    private bool Quiet => (_bar == null || _bar.Away) && Covers;
+    private bool Quiet => !_app.Settings.IslandTop && (_bar == null || _bar.Away) && Covers;
+    /// <summary>Another window came forward, perhaps one that is kept on top as well.</summary>
+    internal void Raise() { if (IsVisible && !_closed && _app.Settings.IslandTop && _menu?.IsOpen != true) Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOACTIVATE | Native.SWP_NOMOVE | Native.SWP_NOSIZE | 0x200 /* not its bar */); }
     private const double Reach = 155; // from the middle to the end of the widest resting pill and its circle. Always the same, or the island would come and go with its own width
     /// <summary>The window in use reaches under the resting island: it is maximized, or placed at the top of the screen.</summary>
     private bool Covers
@@ -333,9 +335,10 @@ internal sealed partial class IslandWindow : Window
             default: if (!_open) { _open = true; Decide(); } break; // at once, without the short wait. It closes when the pointer leaves
         }
     }
+    private ContextMenu? _menu; // the island waits for it: with nothing left to show it would hide, and its menu with it
     private void Menu()
     {
-        var m = new ContextMenu(); m.Items.Add(Ui.Item("Pier settings…", () => { _app.ShowSettings(); _app.OpenSettings("Top bar"); }));
+        var m = _menu = new ContextMenu(); m.Items.Add(Ui.Item("Pier settings…", () => { _app.ShowSettings(); _app.OpenSettings("Top bar"); }));
         if (Shelf.All.Count > 0) m.Items.Add(Ui.Item("Clear the shelf", Shelf.Clear)); m.Items.Add(Ui.Item(Actions.Names["stopwatch"], () => Actions.Run("stopwatch"))); m.Items.Add(Ui.Item("Hide the island", () => { _app.Settings.Island = false; _app.ApplySettings(); })); Ui.Open(this, m);
     }
     /// <summary>Sideways on a touchpad: the next or the previous song, once for each swipe.</summary>

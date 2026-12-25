@@ -629,5 +629,6 @@
  "Show their text, not only the title": "Auch ihren Text zeigen, nicht nur den Titel",
  "Keep Windows' own pop-ups away": "Windows' eigene Pop-ups fernhalten",
  "Show when Do Not Disturb is on, and count silent notifications": "Zeigen, wenn „Nicht stören“ an ist, und stumme Benachrichtigungen zählen",
- "Buttons such as Reply or Answer are only in Windows' own pop-up and notification centre. Turn an app off below to keep its Windows pop-up instead.": "Knöpfe wie Antworten oder Annehmen gibt es nur im Pop-up und in der Benachrichtigungszentrale von Windows. Schalte eine App unten aus, um stattdessen ihr Windows-Pop-up zu behalten."
+ "Buttons such as Reply or Answer are only in Windows' own pop-up and notification centre. Turn an app off below to keep its Windows pop-up instead.": "Knöpfe wie Antworten oder Annehmen gibt es nur im Pop-up und in der Benachrichtigungszentrale von Windows. Schalte eine App unten aus, um stattdessen ihr Windows-Pop-up zu behalten.",
+ "Always in front, except in full screen": "Immer im Vordergrund, außer im Vollbild"
 }
