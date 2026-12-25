@@ -661,5 +661,9 @@
  "Only the window in use": "Solo la ventana en uso",
  "The other screens too": "También las demás pantallas",
  "How dark, in percent": "Oscuridad, en porcentaje",
- "The dock, the top bar and windows kept on top stay bright, and so does a screen that a full-screen app fills. The focus timer can also do this only while it runs, with the same darkness.": "El dock, la barra superior y las ventanas que se mantienen delante siguen claros, igual que una pantalla ocupada por una aplicación a pantalla completa. El temporizador de concentración también puede hacerlo solo mientras funciona, con la misma oscuridad."
+ "The dock, the top bar and windows kept on top stay bright, and so does a screen that a full-screen app fills. The focus timer can also do this only while it runs, with the same darkness.": "El dock, la barra superior y las ventanas que se mantienen delante siguen claros, igual que una pantalla ocupada por una aplicación a pantalla completa. El temporizador de concentración también puede hacerlo solo mientras funciona, con la misma oscuridad.",
+ "Empty part of the bar": "Parte vacía de la barra",
+ "Turn the mouse wheel there for the volume": "Cambiar allí el volumen con la rueda del ratón",
+ "Double-click": "Doble clic",
+ "Middle-click": "Clic con el botón central"
 }

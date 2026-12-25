@@ -661,5 +661,9 @@
  "Only the window in use": "Nur das aktive Fenster",
  "The other screens too": "Auch die anderen Bildschirme",
  "How dark, in percent": "Wie dunkel, in Prozent",
- "The dock, the top bar and windows kept on top stay bright, and so does a screen that a full-screen app fills. The focus timer can also do this only while it runs, with the same darkness.": "Dock, obere Leiste und Fenster, die im Vordergrund gehalten werden, bleiben hell, ebenso ein Bildschirm, den eine Vollbild-App füllt. Der Fokus-Timer kann das auch nur tun, solange er läuft, mit derselben Dunkelheit."
+ "The dock, the top bar and windows kept on top stay bright, and so does a screen that a full-screen app fills. The focus timer can also do this only while it runs, with the same darkness.": "Dock, obere Leiste und Fenster, die im Vordergrund gehalten werden, bleiben hell, ebenso ein Bildschirm, den eine Vollbild-App füllt. Der Fokus-Timer kann das auch nur tun, solange er läuft, mit derselben Dunkelheit.",
+ "Empty part of the bar": "Leerer Teil der Leiste",
+ "Turn the mouse wheel there for the volume": "Lautstärke dort mit dem Mausrad ändern",
+ "Double-click": "Doppelklick",
+ "Middle-click": "Klick mit der mittleren Taste"
 }

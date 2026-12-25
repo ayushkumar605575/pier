@@ -217,6 +217,20 @@ public sealed partial class TopBarWindow : Window
         _app.Status.Changed += Refresh; _app.Focus.Changed += ShowFocus; _app.Well.Changed += ShowTime; _app.Awake.Changed += ShowAwake; ShowTime(); ShowFocus(); Refresh(); OnActive(); Place(); Shelf.Accept(this, _app);
     }
 
+    /// <summary>Is this the bar itself, with nothing of it there? The panels have no background, so between two items the window's own is hit.</summary>
+    private bool Empty(object at) => at == this || at is FrameworkElement e && e.TemplatedParent == this;
+    protected override void OnMouseWheel(MouseWheelEventArgs e)
+    {
+        if (_app.Settings.BarWheel && _app.Status.Audio.Available && Empty(e.OriginalSource)) { e.Handled = true; _app.Status.Audio.Level += 0.02 * e.Delta / 120; } // a touchpad sends many small steps
+        base.OnMouseWheel(e);
+    }
+    protected override void OnMouseDown(MouseButtonEventArgs e)
+    {
+        base.OnMouseDown(e); if (!Empty(e.OriginalSource)) return;
+        string act = e.ChangedButton == MouseButton.Middle ? _app.Settings.BarMiddle : e.ChangedButton == MouseButton.Left && e.ClickCount == 2 ? _app.Settings.BarDouble : ""; if (act.Length == 0) return;
+        e.Handled = true; Dispatcher.BeginInvoke(() => { if (act == "launchpad") _app.ToggleLaunchpad(_mon); else Actions.Run(act); }); // after the click: an action may close this window
+    }
+
     private IntPtr Hook(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled)
     {
         if (msg == AppBar.Message) { if ((int)w == 1) Dispatcher.BeginInvoke(Place); else if ((int)w == 2) Dispatcher.BeginInvoke(_app.Recheck); /* Windows is often wrong about this, and may never say it is over */ }

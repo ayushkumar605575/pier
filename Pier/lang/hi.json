@@ -661,5 +661,9 @@
  "Only the window in use": "केवल उपयोग हो रही विंडो",
  "The other screens too": "दूसरी स्क्रीन भी",
  "How dark, in percent": "कितना गहरा, प्रतिशत में",
- "The dock, the top bar and windows kept on top stay bright, and so does a screen that a full-screen app fills. The focus timer can also do this only while it runs, with the same darkness.": "डॉक, ऊपरी पट्टी और सबसे ऊपर रखी गई विंडो चमकीली रहती हैं, और वह स्क्रीन भी जिसे कोई फ़ुल-स्क्रीन ऐप भरता है। फ़ोकस टाइमर भी यही, उतनी ही गहराई से, केवल अपने चलने के दौरान कर सकता है।"
+ "The dock, the top bar and windows kept on top stay bright, and so does a screen that a full-screen app fills. The focus timer can also do this only while it runs, with the same darkness.": "डॉक, ऊपरी पट्टी और सबसे ऊपर रखी गई विंडो चमकीली रहती हैं, और वह स्क्रीन भी जिसे कोई फ़ुल-स्क्रीन ऐप भरता है। फ़ोकस टाइमर भी यही, उतनी ही गहराई से, केवल अपने चलने के दौरान कर सकता है।",
+ "Empty part of the bar": "पट्टी का खाली हिस्सा",
+ "Turn the mouse wheel there for the volume": "वहाँ माउस व्हील से वॉल्यूम बदलें",
+ "Double-click": "डबल-क्लिक",
+ "Middle-click": "बीच के बटन से क्लिक"
 }

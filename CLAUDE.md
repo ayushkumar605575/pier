@@ -50,7 +50,7 @@ Three windows are partial classes spread over several files: `TopBarWindow` (men
 
 `Daylight` acts once per change of theme (`ThemeAt`), so a theme chosen by hand stays until the next one. While `Evening` holds the dark theme, it changes only `SavedLight`, the theme `Evening` will put back; so when both are undone, `Evening` comes first.
 
-**Actions.** `Actions.Names` and `Actions.Run` define everything that hot corners, shortcut keys and built-in dock icons can do; add new commands to both. Settings offers a shortcut key for each one in `Names` (except calendar and clock); hot corners, and mostly Launchpad search, offer only those in `CornerActions`.
+**Actions.** `Actions.Names` and `Actions.Run` define everything that hot corners, shortcut keys and built-in dock icons can do; add new commands to both. Settings offers a shortcut key for each one in `Names` (except calendar and clock); hot corners, and mostly Launchpad search, offer only those in `CornerActions`; the empty part of the top bar offers `BarActions`.
 
 Two kinds of ID are also valid actions, for shortcut keys: `app:` plus an app ID, and a layout's `layout:*` ID. `Actions.Exists` accepts both.
 

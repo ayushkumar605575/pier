@@ -95,6 +95,8 @@ public static class Actions
 
     /// <summary>Actions that make sense for a screen corner.</summary>
     public static readonly string[] CornerActions = { "launchpad", "tasks", "switch", "switchhere", "desktop", "desktophere", "start", "lock", "screenoff", "taskbar", "dock", "bar", "stage", "icons", "clipboard" };
+    /// <summary>And for the empty part of the top bar.</summary>
+    public static readonly string[] BarActions = CornerActions.Concat(new[] { "mute", "micmute", "output", "awake", "focus", "dim", "minimize" }).ToArray();
 
     /// <summary>The same as right-clicking the desktop and choosing View > Show desktop icons.</summary>
     private static void DesktopIcons()

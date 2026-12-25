@@ -661,5 +661,9 @@
  "Only the window in use": "使用中のウィンドウだけ",
  "The other screens too": "ほかの画面も",
  "How dark, in percent": "暗さ（％）",
- "The dock, the top bar and windows kept on top stay bright, and so does a screen that a full-screen app fills. The focus timer can also do this only while it runs, with the same darkness.": "Dock、トップバー、常に手前に表示しているウィンドウは明るいままです。全画面のアプリが表示されている画面も同じです。集中タイマーは、動いている間だけ同じ暗さにすることもできます。"
+ "The dock, the top bar and windows kept on top stay bright, and so does a screen that a full-screen app fills. The focus timer can also do this only while it runs, with the same darkness.": "Dock、トップバー、常に手前に表示しているウィンドウは明るいままです。全画面のアプリが表示されている画面も同じです。集中タイマーは、動いている間だけ同じ暗さにすることもできます。",
+ "Empty part of the bar": "バーの空いている部分",
+ "Turn the mouse wheel there for the volume": "そこでマウスホイールを回して音量を変える",
+ "Double-click": "ダブルクリック",
+ "Middle-click": "中央ボタンのクリック"
 }

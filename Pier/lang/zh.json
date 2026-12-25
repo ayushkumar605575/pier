@@ -661,5 +661,9 @@
  "Only the window in use": "仅使用中的窗口",
  "The other screens too": "其他屏幕也变暗",
  "How dark, in percent": "暗度（百分比）",
- "The dock, the top bar and windows kept on top stay bright, and so does a screen that a full-screen app fills. The focus timer can also do this only while it runs, with the same darkness.": "程序坞、顶栏和置于最前的窗口保持明亮，被全屏应用占满的屏幕也是如此。专注计时器也可以只在运行期间这样做，暗度相同。"
+ "The dock, the top bar and windows kept on top stay bright, and so does a screen that a full-screen app fills. The focus timer can also do this only while it runs, with the same darkness.": "程序坞、顶栏和置于最前的窗口保持明亮，被全屏应用占满的屏幕也是如此。专注计时器也可以只在运行期间这样做，暗度相同。",
+ "Empty part of the bar": "顶栏的空白处",
+ "Turn the mouse wheel there for the volume": "在那里滚动鼠标滚轮调节音量",
+ "Double-click": "双击",
+ "Middle-click": "中键单击"
 }
