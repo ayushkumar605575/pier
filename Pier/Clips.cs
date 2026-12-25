@@ -1,0 +1,336 @@
+using System;
+using System.Collections.Generic;
+using System.IO;
+using System.Linq;
+using System.Runtime.InteropServices;
+using System.Text;
+using System.Text.Json;
+using System.Threading;
+using System.Threading.Tasks;
+using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Controls;
+using System.Windows.Input;
+using System.Windows.Media;
+using System.Windows.Media.Imaging;
+using System.Windows.Threading;
+
+namespace Pier;
+
+/// <summary>Something that was copied: a text, some files (only where they are), or a picture as PNG.</summary>
+public sealed class Clip
+{
+    public string? Text { get; set; } public List<string>? Files { get; set; } public byte[]? Picture { get; set; }
+    public string App { get; set; } = ""; public DateTime At { get; set; } public bool Pinned { get; set; }
+    internal bool Same(Clip o) => Text != null ? Text == o.Text : Files != null ? o.Files != null && Files.SequenceEqual(o.Files, StringComparer.OrdinalIgnoreCase) : o.Picture != null && Picture.AsSpan().SequenceEqual(o.Picture);
+    internal bool IsLink => Text is { Length: < 2000 } t && !t.Any(char.IsWhiteSpace) && Uri.TryCreate(t, UriKind.Absolute, out var u) && u.Scheme is "http" or "https";
+    internal bool Holds(string s) => Text != null ? Text.Contains(s, StringComparison.CurrentCultureIgnoreCase) : Files?.Any(f => f.Contains(s, StringComparison.CurrentCultureIgnoreCase)) == true;
+}
+
+/// <summary>Windows' clipboard. Nothing else in Pier may touch it.</summary>
+internal static class Board
+{
+    private const int MostText = 500_000, MostPng = 12 << 20, MostRaw = 80 << 20; private const uint UnicodeText = 13, Dib = 8, Drop = 15;
+    [DllImport("user32", ExactSpelling = true)] public static extern bool AddClipboardFormatListener(IntPtr h);
+    [DllImport("user32", ExactSpelling = true)] public static extern bool RemoveClipboardFormatListener(IntPtr h);
+    [DllImport("user32", ExactSpelling = true)] public static extern uint GetClipboardSequenceNumber();
+    [DllImport("user32", ExactSpelling = true)] public static extern IntPtr GetClipboardOwner();
+    [DllImport("user32", ExactSpelling = true)] private static extern bool OpenClipboard(IntPtr h);
+    [DllImport("user32", ExactSpelling = true)] private static extern bool CloseClipboard();
+    [DllImport("user32", ExactSpelling = true)] private static extern bool EmptyClipboard();
+    [DllImport("user32", ExactSpelling = true)] private static extern bool IsClipboardFormatAvailable(uint f);
+    [DllImport("user32", ExactSpelling = true)] private static extern IntPtr GetClipboardData(uint f);
+    [DllImport("user32", ExactSpelling = true)] private static extern IntPtr SetClipboardData(uint f, IntPtr m);
+    [DllImport("user32", ExactSpelling = true, CharSet = CharSet.Unicode)] private static extern uint RegisterClipboardFormatW(string name);
+    [DllImport("shell32", ExactSpelling = true, CharSet = CharSet.Unicode)] private static extern uint DragQueryFileW(IntPtr drop, uint i, [Out] char[]? name, uint n);
+    [DllImport("kernel32", ExactSpelling = true)] private static extern IntPtr GlobalAlloc(uint flags, nuint n);
+    [DllImport("kernel32", ExactSpelling = true)] private static extern IntPtr GlobalFree(IntPtr m);
+    [DllImport("kernel32", ExactSpelling = true)] private static extern IntPtr GlobalReAlloc(IntPtr m, nuint n, uint flags);
+    [DllImport("kernel32", ExactSpelling = true)] private static extern IntPtr GlobalLock(IntPtr m);
+    [DllImport("kernel32", ExactSpelling = true)] private static extern bool GlobalUnlock(IntPtr m);
+    [DllImport("kernel32", ExactSpelling = true)] private static extern nuint GlobalSize(IntPtr m);
+    private static readonly uint Png = RegisterClipboardFormatW("PNG"), Effect = RegisterClipboardFormatW("Preferred DropEffect"), Allowed = RegisterClipboardFormatW("CanIncludeInClipboardHistory"), Cloud = RegisterClipboardFormatW("CanUploadToCloudClipboard");
+    private static readonly uint[] Secret = { RegisterClipboardFormatW("ExcludeClipboardContentFromMonitorProcessing"), RegisterClipboardFormatW("Clipboard Viewer Ignore") };
+
+    /// <summary>Another program may have it open for a moment.</summary>
+    private static bool Open(IntPtr h, int tries) { for (int i = 0; i < tries; i++) { if (OpenClipboard(h)) return true; Thread.Sleep(25); } return false; }
+    private static byte[]? Bytes(uint f, int most)
+    {
+        var m = GetClipboardData(f); if (m == IntPtr.Zero) return null; long n = (long)GlobalSize(m); if (n <= 0 || n > most) return null; var p = GlobalLock(m); if (p == IntPtr.Zero) return null;
+        try { var b = new byte[n]; Marshal.Copy(p, b, 0, (int)n); return b; } finally { GlobalUnlock(m); if (n > Large) GlobalReAlloc(m, 16, 2); }
+    }
+    /// <summary>Windows gives each program that reads or writes a copy of its own and keeps it there until the next copy: 20 MB for a picture of the whole screen. A large one is made small once it isn't needed; the clipboard itself keeps everything.</summary>
+    private const long Large = 1 << 20;
+
+    /// <summary>What is on the clipboard now. Null if it is empty, too large, of another kind, or marked as secret, as password managers do. It can take long when the other program has to prepare it first, so never on the interface's thread.</summary>
+    public static Clip? Read(bool pictures)
+    {
+        byte[]? png = null, raw = null;
+        if (!Open(IntPtr.Zero, 8)) return null;
+        try
+        {
+            if (Secret.Any(IsClipboardFormatAvailable) || IsClipboardFormatAvailable(Allowed) && Bytes(Allowed, 64) is not { Length: >= 4 } or [0, 0, 0, 0, ..]) return null;
+            if (IsClipboardFormatAvailable(Drop))
+            {
+                var d = GetClipboardData(Drop); if (d == IntPtr.Zero) return null; uint n = DragQueryFileW(d, 0xFFFFFFFF, null, 0); if (n is 0 or > 500) return null; var files = new List<string>();
+                for (uint i = 0; i < n; i++) { var name = new char[DragQueryFileW(d, i, null, 0) + 1]; DragQueryFileW(d, i, name, (uint)name.Length); files.Add(new string(name, 0, name.Length - 1)); }
+                return new Clip { Files = files };
+            }
+            if (IsClipboardFormatAvailable(UnicodeText))
+            {
+                if (Bytes(UnicodeText, MostText * 2) is not { } b) return null; string s = Encoding.Unicode.GetString(b); int end = s.IndexOf('\0'); if (end >= 0) s = s[..end]; return string.IsNullOrWhiteSpace(s) ? null : new Clip { Text = s };
+            }
+            if (!pictures) return null;
+            if (IsClipboardFormatAvailable(Png)) png = Bytes(Png, MostPng); if (png is not [0x89, 0x50, 0x4E, 0x47, ..]) { png = null; if (IsClipboardFormatAvailable(Dib)) raw = Bytes(Dib, MostRaw); }
+        }
+        finally { CloseClipboard(); }
+        png ??= raw != null ? Pack(raw) : null; return png is { Length: <= MostPng } ? new Clip { Picture = png } : null; // packed only after the clipboard is free again
+    }
+    /// <summary>A picture as Windows hands it over, made small.</summary>
+    private static byte[]? Pack(byte[] d)
+    {
+        if (d.Length < 40) return null; int head = BitConverter.ToInt32(d, 0), w = BitConverter.ToInt32(d, 4), h = BitConverter.ToInt32(d, 8), bits = BitConverter.ToInt16(d, 14), pack = BitConverter.ToInt32(d, 16);
+        if (head < 40 || head > d.Length || w is <= 0 or > 32000 || h == 0 || Math.Abs((long)h) > 32000 || bits is not (24 or 32) || pack is not (0 or 3)) return null; int from = head + (pack == 3 && head == 40 ? 12 : 0), stride = (w * bits / 8 + 3) / 4 * 4, high = Math.Abs(h);
+        if (from + (long)stride * high > d.Length) return null; if (h > 0) for (int a = 0, b = high - 1; a < b; a++, b--) { var x = d.AsSpan(from + a * stride, stride); var y = d.AsSpan(from + b * stride, stride); Swap(x, y); } // it is stored from bottom to top
+        var pin = GCHandle.Alloc(d, GCHandleType.Pinned);
+        try { var enc = new PngBitmapEncoder(); enc.Frames.Add(BitmapFrame.Create(BitmapSource.Create(w, high, 96, 96, bits == 24 ? PixelFormats.Bgr24 : PixelFormats.Bgr32, null, pin.AddrOfPinnedObject() + from, stride * high, stride))); using var s = new MemoryStream(); enc.Save(s); return s.ToArray(); }
+        catch (Exception e) when (Odd(e)) { return null; }
+        finally { pin.Free(); }
+        static void Swap(Span<byte> a, Span<byte> b) { Span<byte> t = stackalloc byte[4096]; for (int i = 0; i < a.Length; i += t.Length) { int n = Math.Min(t.Length, a.Length - i); a.Slice(i, n).CopyTo(t); b.Slice(i, n).CopyTo(a[i..]); t[..n].CopyTo(b[i..]); } }
+    }
+    internal static bool Odd(Exception e) => e is NotSupportedException or ArgumentException or InvalidOperationException or IOException or FormatException or COMException or OverflowException or UnauthorizedAccessException;
+
+    /// <summary>An entry in the shapes that other programs ask for.</summary>
+    public static List<(uint Format, byte[] Data)> Shapes(Clip c)
+    {
+        if (c.Text != null) return new() { (UnicodeText, Encoding.Unicode.GetBytes(c.Text + "\0")) };
+        if (c.Files != null)
+        {
+            var names = Encoding.Unicode.GetBytes(string.Join("\0", c.Files) + "\0\0"); var d = new byte[20 + names.Length]; d[0] = 20; d[16] = 1; names.CopyTo(d, 20); return new() { (Drop, d), (Effect, new byte[] { 1, 0, 0, 0 }) }; // to copy, never to move
+        }
+        var all = new List<(uint, byte[])> { (Png, c.Picture!) };
+        try
+        {
+            var p = new FormatConvertedBitmap(BitmapFrame.Create(new MemoryStream(c.Picture!), BitmapCreateOptions.None, BitmapCacheOption.OnLoad), PixelFormats.Bgr32, null, 0); int stride = p.PixelWidth * 4; var d = new byte[40 + stride * p.PixelHeight];
+            foreach (var (at, v) in new[] { (0, 40), (4, p.PixelWidth), (8, -p.PixelHeight), (12, 1 | 32 << 16), (20, stride * p.PixelHeight) }) BitConverter.TryWriteBytes(d.AsSpan(at), v);
+            p.CopyPixels(d, stride, 40); for (int a = 0, b = p.PixelHeight - 1; a < b; a++, b--) { var t = d.AsSpan(40 + a * stride, stride).ToArray(); d.AsSpan(40 + b * stride, stride).CopyTo(d.AsSpan(40 + a * stride)); t.CopyTo(d, 40 + b * stride); } BitConverter.TryWriteBytes(d.AsSpan(8), p.PixelHeight); // from bottom to top: some programs know nothing else
+            all.Add((Dib, d));
+        }
+        catch (Exception e) when (Odd(e)) { }
+        return all;
+    }
+    public static bool Write(IntPtr owner, List<(uint Format, byte[] Data)> shapes)
+    {
+        if (!Open(owner, 8)) return false; bool any = false; var large = new List<IntPtr>();
+        try
+        {
+            EmptyClipboard();
+            foreach (var (f, d) in shapes.Append((Cloud, new byte[4]))) // the last one asks Windows not to send it to the user's other devices, should that be on
+            {
+                var m = GlobalAlloc(2, (nuint)d.Length); if (m == IntPtr.Zero) continue; var p = GlobalLock(m); if (p == IntPtr.Zero) { GlobalFree(m); continue; }
+                Marshal.Copy(d, 0, p, d.Length); GlobalUnlock(m); if (SetClipboardData(f, m) == IntPtr.Zero) GlobalFree(m); else { any |= f != Cloud; if (d.Length > Large) large.Add(m); } // from then on it is Windows'
+            }
+        }
+        finally { CloseClipboard(); }
+        foreach (var m in large) GlobalReAlloc(m, 16, 2); return any;
+    }
+}
+
+/// <summary>Files that only this Windows user can read, on this PC (Windows' data protection).</summary>
+internal static class Sealed
+{
+    [StructLayout(LayoutKind.Sequential)] private struct Blob { public int N; public IntPtr P; }
+    [DllImport("crypt32", ExactSpelling = true, SetLastError = true)] private static extern bool CryptProtectData(ref Blob from, IntPtr name, IntPtr extra, IntPtr none, IntPtr ask, uint flags, out Blob to);
+    [DllImport("crypt32", ExactSpelling = true, SetLastError = true)] private static extern bool CryptUnprotectData(ref Blob from, IntPtr name, IntPtr extra, IntPtr none, IntPtr ask, uint flags, out Blob to);
+    [DllImport("kernel32", ExactSpelling = true)] private static extern IntPtr LocalFree(IntPtr m);
+    public static byte[]? Close(byte[] d) => Do(d, true); public static byte[]? Open(byte[] d) => Do(d, false);
+    private static byte[]? Do(byte[] d, bool close)
+    {
+        var pin = GCHandle.Alloc(d, GCHandleType.Pinned);
+        try
+        {
+            var from = new Blob { N = d.Length, P = pin.AddrOfPinnedObject() }; if (!(close ? CryptProtectData(ref from, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 1, out var to) : CryptUnprotectData(ref from, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, 1, out to))) return null;
+            try { var b = new byte[to.N]; Marshal.Copy(to.P, b, 0, to.N); return b; } finally { LocalFree(to.P); }
+        }
+        finally { pin.Free(); }
+    }
+}
+
+/// <summary>
+/// The clipboard history. Only if the user turned it on. Windows tells Pier when something was copied, so nothing is asked repeatedly. It is kept in
+/// memory; only with "Keep it after a restart" it is also written to clips.dat, encrypted for this Windows user. It is never sent anywhere.
+/// </summary>
+internal sealed class Clips : IDisposable
+{
+    private const long MostBytes = 24 << 20; private static readonly object _disk = new(); private static string FilePath => Path.Combine(Settings.Dir, "clips.dat");
+    /// <summary>Password managers whose copies are left out even if they forget to mark them.</summary>
+    private static readonly HashSet<string> Vaults = new(StringComparer.OrdinalIgnoreCase) { "KeePass", "KeePassXC", "1Password", "Bitwarden", "Dashlane", "LastPass", "Enpass", "ProtonPass", "Proton Pass", "NordPass", "RoboForm", "KeeperPasswordManager" };
+    private readonly App _app; private readonly IntPtr _hwnd; private volatile uint _own; private bool _reading, _again, _closed, _dirty; private int _writing; private Task? _saving;
+    private readonly DispatcherTimer _soon = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(120) }, _save = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(5) };
+    /// <summary>The newest first.</summary>
+    public List<Clip> Items { get; } = new();
+    public event Action? Changed;
+
+    public Clips(App app, IntPtr hwnd)
+    {
+        _app = app; _hwnd = hwnd; if (hwnd == IntPtr.Zero) return; // only for a picture of the window
+        _soon.Tick += (_, _) => { _soon.Stop(); Read(); }; _save.Tick += (_, _) => { _save.Stop(); Save(false); }; if (app.Settings.ClipKeep) Load(); Board.AddClipboardFormatListener(hwnd); Apply();
+    }
+    /// <summary>The settings may have changed.</summary>
+    public void Apply()
+    {
+        var s = _app.Settings; int had = Items.Count; Items.RemoveAll(c => c.Picture != null && !s.ClipPictures || s.ClipSkip.Contains(c.App)); Fit(); if (Items.Count != had) Note();
+        if (!s.ClipKeep) { _save.Stop(); Forget(); } else if (Items.Count > 0 && !File.Exists(FilePath)) Note();
+    }
+    /// <summary>Windows says that something was copied. Programs often do it in several steps, so it is read a moment later.</summary>
+    public void Arrived() { _soon.Stop(); _soon.Start(); }
+
+    private async void Read()
+    {
+        if (_reading) { _again = true; return; } if (Board.GetClipboardSequenceNumber() == _own) return; // put there by Pier
+        Native.GetWindowThreadProcessId(Board.GetClipboardOwner(), out var pid); var active = _app.Tracker.ActiveApp; bool pictures = _app.Settings.ClipPictures; _reading = true;
+        var (clip, exe, id) = await Task.Run(() => { string? x = pid != 0 ? Native.ExePath(pid) : null; if (Vault(x) || Vault(active?.Exe)) return (null, x, null); var c = Board.Read(pictures); if (c?.Picture != null) App.Tidy(); /* the raw picture may be 30 MB */ return (c, x, pid != 0 ? Native.PackagedId(pid) : null); });
+        _reading = false; if (_closed) return; if (_again) { _again = false; _soon.Start(); } if (clip == null) return;
+        var from = exe != null ? Catalog.Match(id, exe) : null; var s = _app.Settings; if (from != null && s.ClipSkip.Contains(from.Id) || active != null && s.ClipSkip.Contains(active.Id)) return;
+        clip.App = (from != null && _app.Tracker.Windows.Any(w => w.App.Id == from.Id) ? from : active ?? from)?.Id ?? ""; clip.At = DateTime.Now; Add(clip); // Store apps copy through a helper of Windows
+    }
+    private static bool Vault(string? exe) => exe != null && Vaults.Contains(Path.GetFileNameWithoutExtension(exe));
+    internal void Add(Clip c)
+    {
+        int at = Items.FindIndex(c.Same); if (at >= 0) { c.Pinned = Items[at].Pinned; Items.RemoveAt(at); } Items.Insert(0, c); Fit(); Note();
+    }
+    /// <summary>Lets go of the oldest that aren't pinned.</summary>
+    private void Fit()
+    {
+        int most = (int)_app.Settings.ClipMost, n = 0; long size = Items.Where(c => c.Pinned).Sum(Size); foreach (var c in Items.Where(c => !c.Pinned).ToList()) { long own = Size(c); if (n >= most || n > 0 && size + own > MostBytes) Items.Remove(c); else { n++; size += own; } }
+        static long Size(Clip c) => (c.Picture?.LongLength ?? 0) + 2L * (c.Text?.Length ?? 0);
+    }
+    private void Note() { _dirty = true; if (_app.Settings.ClipKeep && _hwnd != IntPtr.Zero) { _save.Stop(); _save.Start(); } Changed?.Invoke(); }
+
+    /// <summary>Puts an entry on the clipboard again.</summary>
+    public async void Use(Clip c)
+    {
+        bool done = await Task.Run(() => { bool ok = Board.Write(_hwnd, Board.Shapes(c)); if (ok) _own = Board.GetClipboardSequenceNumber(); if (c.Picture != null) App.Tidy(); return ok; }); if (_closed) return; if (done && Items.Remove(c)) { Items.Insert(0, c); Note(); }
+        Osd.Message(done ? "\uE8C8" : "\uE783", L.T(done ? "Copied. Paste it with Ctrl+V." : "Another program is using the clipboard. Try again."), null);
+    }
+    public void Remove(Clip c) { if (Items.Remove(c)) { Note(); Now(); } }
+    public void Pin(Clip c) { c.Pinned = !c.Pinned; Note(); }
+    public void Clear(bool pinned) { if (Items.RemoveAll(c => pinned || !c.Pinned) > 0) { Note(); Now(); } }
+    /// <summary>What was deleted leaves the disk at once.</summary>
+    private void Now() { _save.Stop(); Save(false); }
+    public void Skip(string app) { var l = _app.Settings.ClipSkip; if (app.Length > 0 && !l.Contains(app)) { l.Add(app); _app.Settings.Save(); } Apply(); Now(); }
+
+    // ---- after a restart -----------------------------------------------------------------------------------
+
+    private void Load()
+    {
+        try { if (File.Exists(FilePath) && Sealed.Open(File.ReadAllBytes(FilePath)) is { } d) Items.AddRange((JsonSerializer.Deserialize<List<Clip>>(d) ?? new()).Where(c => c != null && (c.Text != null || c.Files is { Count: > 0 } || c.Picture != null))); foreach (var c in Items) c.App = Catalog.Current(c.App ?? ""); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { }
+    }
+    /// <summary>Pictures are only written if they are pinned: they would be written again with every copy.</summary>
+    private void Save(bool now)
+    {
+        if (!_dirty || !_app.Settings.ClipKeep) return; _dirty = false; var all = Items.Where(c => c.Picture == null || c.Pinned).Select(c => new Clip { Text = c.Text, Files = c.Files, Picture = c.Picture, App = c.App, At = c.At, Pinned = c.Pinned }).ToList(); int turn = Interlocked.Increment(ref _writing); string file = FilePath;
+        void Do()
+        {
+            try { if (Sealed.Close(JsonSerializer.SerializeToUtf8Bytes(all)) is not { } d) return; lock (_disk) { if (turn != Volatile.Read(ref _writing)) return; Directory.CreateDirectory(Path.GetDirectoryName(file)!); File.WriteAllBytes(file + ".tmp", d); File.Move(file + ".tmp", file, true); } }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        }
+        if (now) Do(); else _saving = Task.Run(Do);
+    }
+    private void Forget() { Interlocked.Increment(ref _writing); Delete(); }
+    /// <summary>Nothing stays behind on the disk.</summary>
+    public static void Delete() { lock (_disk) foreach (var f in new[] { FilePath, FilePath + ".tmp" }) try { if (File.Exists(f)) File.Delete(f); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
+    /// <summary>Turned off: everything it kept is gone.</summary>
+    public void End() { Items.Clear(); Forget(); _dirty = false; Dispose(); }
+    public void Dispose() { if (_closed) return; _closed = true; _soon.Stop(); _save.Stop(); if (_hwnd == IntPtr.Zero) return; Board.RemoveClipboardFormatListener(_hwnd); _saving?.Wait(2000); Save(true); }
+
+    /// <summary>Made-up entries for --snapshot.</summary>
+    internal static Clips Demo(App app)
+    {
+        var c = new Clips(app, IntPtr.Zero); void Put(string? text, bool pin = false, params string[] files) => c.Items.Add(new Clip { Text = text, Files = files.Length > 0 ? files.ToList() : null, Pinned = pin, App = "Microsoft.Windows.Explorer", At = DateTime.Today.AddHours(9) });
+        Put("Kind regards\nAnna", true); Put("Are you coming on Friday? We start at seven, and there will be cake for everybody who helped."); Put(null, false, @"C:\Users\Public\Documents\Report.docx", @"C:\Users\Public\Documents\Plan.xlsx"); Put("12 Harbour Street"); return c;
+    }
+}
+
+/// <summary>The list, opened by a key, a hot corner, the dock or Launchpad. It takes the keyboard while it is open and gives it back afterwards, so that Ctrl+V goes where the user was.</summary>
+internal sealed class ClipWindow : Window
+{
+    private const double Wide = 440, High = 560; private const int Most = 60;
+    private static ClipWindow? _now; private readonly App _app; private readonly Clips _clips; private readonly IntPtr _before; private readonly double _k; private bool _done, _ready;
+    private readonly TextBox _find = new() { Width = double.NaN, FontSize = 14 }; private readonly StackPanel _list = new(); private readonly ScrollViewer _scroll; private readonly TextBlock _none; private readonly List<(Border Row, Clip Clip)> _rows = new(); private int _at;
+
+    public static void Toggle(App app)
+    {
+        if (_now != null) { _now.Finish(true); return; } if (app.Clips is not { } c) { Osd.Message("\uF0E3", L.T("Clipboard history is off. Click to turn it on."), () => { app.ShowSettings(); app.OpenSettings("Clipboard"); }); return; }
+        var at = Native.MonitorFromWindow(Native.GetForegroundWindow(), 2); var mons = Native.Monitors(); new ClipWindow(app, c, mons.Find(m => m.Handle == at) ?? mons.First(m => m.Primary)).Start();
+    }
+    internal static ClipWindow Demo(App app) { var w = new ClipWindow(app, Clips.Demo(app), Native.Monitors().First(m => m.Primary)) { ShowActivated = false }; w.Show(); return w; }
+    public static void Shut() => _now?.Finish(false);
+
+    private ClipWindow(App app, Clips clips, Native.MonitorInfo mon)
+    {
+        _app = app; _clips = clips; _k = mon.Scale; _before = Native.GetForegroundWindow(); Title = "Pier Clipboard"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; Topmost = true; UseLayoutRounding = true; SetResourceReference(BackgroundProperty, "Panel"); AutomationProperties.SetName(this, L.T("Clipboard history"));
+        var clear = Ui.Button(Ui.Glyph("\uE74D", 14), () => _clips.Clear(false), new Thickness(9, 7, 9, 7), 7); clear.ToolTip = L.T("Delete all except pinned"); clear.Margin = new Thickness(8, 0, 0, 0); AutomationProperties.SetName(clear, L.T("Delete all except pinned")); AutomationProperties.SetName(_find, L.T("Search"));
+        var top = new DockPanel { Margin = new Thickness(14, 14, 14, 10) }; DockPanel.SetDock(clear, Dock.Right); top.Children.Add(clear); top.Children.Add(_find);
+        var help = Ui.Label("Enter copies, Delete removes, Ctrl+P pins", 11.5, "SubText"); help.Margin = new Thickness(18, 7, 18, 11); _none = Ui.Label("", 13, "SubText"); _none.TextWrapping = TextWrapping.Wrap; _none.TextAlignment = TextAlignment.Center; _none.Margin = new Thickness(40, 60, 40, 0); _none.VerticalAlignment = VerticalAlignment.Top;
+        _scroll = new ScrollViewer { Content = _list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Padding = new Thickness(8, 0, 2, 0) }; var all = new DockPanel(); DockPanel.SetDock(top, Dock.Top); DockPanel.SetDock(help, Dock.Bottom); all.Children.Add(top); all.Children.Add(help); all.Children.Add(new Grid { Children = { _scroll, _none } }); Content = all;
+        var h = Ui.Handle(this); Native.MakeOverlay(h, false); int round = 2; Native.DwmSetWindowAttribute(h, 33, ref round, 4); int w = (int)(Wide * _k), high = Math.Min((int)(High * _k), mon.Work.Height); Ui.Put(h, mon.Work.Left + (mon.Work.Width - w) / 2, mon.Work.Top + (mon.Work.Height - high) / 2, w, high);
+        _find.TextChanged += (_, _) => { _rows.Clear(); _at = 0; Fill(); }; PreviewKeyDown += Press; Deactivated += (_, _) => { if (_ready) Finish(false); }; _clips.Changed += Fill; Fill();
+    }
+    private void Start() { _now = this; Show(); Native.TakeKeyboard(Ui.Handle(this)); Activate(); _find.Focus(); _ready = true; }
+    private void Finish(bool back) { if (_done) return; _done = true; if (_now == this) _now = null; if (back && Native.IsWindow(_before)) Native.SetForegroundWindow(_before); /* while Pier still has the focus, and may hand it on */ Close(); }
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e) { base.OnClosing(e); _done = true; if (_now == this) _now = null; }
+    protected override void OnClosed(EventArgs e) { base.OnClosed(e); _clips.Changed -= Fill; _app.Trim(); }
+
+    private void Press(object o, KeyEventArgs e)
+    {
+        bool ctrl = Keyboard.Modifiers == ModifierKeys.Control; var now = _at < _rows.Count ? _rows[_at].Clip : null; e.Handled = true;
+        switch (e.Key)
+        {
+            case Key.Down: Pick(_at + 1); break; case Key.Up: Pick(_at - 1); break; case Key.PageDown: Pick(_at + 6); break; case Key.PageUp: Pick(_at - 6); break;
+            case Key.Enter: if (now != null) Choose(now); break; case Key.Escape: if (_find.Text.Length > 0) _find.Clear(); else Finish(true); break;
+            case Key.P when ctrl: if (now != null) _clips.Pin(now); break;
+            case Key.Delete when _find.SelectionLength == 0 && _find.CaretIndex == _find.Text.Length: if (now != null) _clips.Remove(now); break;
+            default: e.Handled = false; break;
+        }
+    }
+    private void Choose(Clip c) { Finish(true); _clips.Use(c); }
+    private void Pick(int i)
+    {
+        if (_rows.Count == 0) return; if (_at < _rows.Count) _rows[_at].Row.BorderBrush = Brushes.Transparent; _at = Math.Clamp(i, 0, _rows.Count - 1); _rows[_at].Row.SetResourceReference(Border.BorderBrushProperty, "Accent"); _rows[_at].Row.BringIntoView();
+    }
+
+    private void Fill()
+    {
+        if (_done) return; string s = _find.Text.Trim(); var chosen = _at < _rows.Count ? _rows[_at].Clip : null; var fit = _clips.Items.Where(c => s.Length == 0 || c.Holds(s) || Wellbeing.NameOf(c.App).Contains(s, StringComparison.CurrentCultureIgnoreCase)).OrderByDescending(c => c.Pinned).Take(Most).ToList();
+        _rows.Clear(); _list.Children.Clear(); foreach (var c in fit) { var r = Row(c); _rows.Add((r, c)); _list.Children.Add(r); }
+        _none.Text = fit.Count > 0 ? "" : L.T(s.Length > 0 ? "Nothing found" : "Copy something, and it appears here."); int same = _rows.FindIndex(r => r.Clip == chosen); Pick(same >= 0 ? same : _at);
+    }
+    private Border Row(Clip c)
+    {
+        FrameworkElement what; string name;
+        if (c.Picture != null) { var im = new Image { MaxHeight = 84, MaxWidth = 300, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 2, 0, 4) }; RenderOptions.SetBitmapScalingMode(im, BitmapScalingMode.HighQuality); Thumb(im, c.Picture, (int)(84 * _k)); what = im; name = L.T("Picture"); }
+        else
+        {
+            name = c.Files != null ? c.Files.Count == 1 ? Path.GetFileName(c.Files[0].TrimEnd('\\')) : L.T("{0} files", c.Files.Count) + ": " + string.Join(", ", c.Files.Take(4).Select(f => Path.GetFileName(f.TrimEnd('\\')))) : Short(c.Text!);
+            var t = Ui.Label("", 13); t.Text = name; t.TextWrapping = TextWrapping.Wrap; t.MaxHeight = 36; t.LineHeight = 17.5; t.LineStackingStrategy = LineStackingStrategy.BlockLineHeight; what = t;
+        }
+        var about = Ui.Label("", 11.5, "SubText"); string app = c.App.Length > 0 ? Wellbeing.NameOf(c.App) : ""; about.Text = (app.Length > 0 ? app + "  ·  " : "") + c.At.ToString(c.At.Date == DateTime.Today ? "t" : "g"); about.Margin = new Thickness(0, 2, 0, 0);
+        var icon = Ui.Glyph(c.Picture != null ? "\uE91B" : c.Files != null ? "\uE8B7" : c.IsLink ? "\uE71B" : "\uE8D2", 15); icon.Margin = new Thickness(2, 1, 12, 0); icon.VerticalAlignment = VerticalAlignment.Top; icon.Opacity = 0.7;
+        var pin = Ui.Button(Ui.Glyph(c.Pinned ? "\uE841" : "\uE718", 13), () => _clips.Pin(c), new Thickness(7, 6, 7, 6), 7); pin.VerticalAlignment = VerticalAlignment.Top; pin.Opacity = c.Pinned ? 1 : 0.45; pin.ToolTip = L.T(c.Pinned ? "Unpin" : "Pin"); AutomationProperties.SetName(pin, L.T(c.Pinned ? "Unpin" : "Pin"));
+        var row = new DockPanel(); DockPanel.SetDock(icon, Dock.Left); DockPanel.SetDock(pin, Dock.Right); row.Children.Add(icon); row.Children.Add(pin); row.Children.Add(new StackPanel { Children = { what, about } });
+        var b = Ui.Button(row, () => Choose(c), new Thickness(9, 8, 5, 8), 9); b.BorderThickness = new Thickness(1.5); b.BorderBrush = Brushes.Transparent; b.Margin = new Thickness(0, 0, 6, 2); AutomationProperties.SetName(b, name);
+        b.MouseRightButtonUp += (_, e) =>
+        {
+            e.Handled = true; var m = new ContextMenu(); m.Items.Add(Ui.Item("Copy", () => Choose(c))); m.Items.Add(Ui.Item(c.Pinned ? "Unpin" : "Pin", () => _clips.Pin(c))); m.Items.Add(Ui.Item("Delete", () => _clips.Remove(c)));
+            if (app.Length > 0) { m.Items.Add(new Separator()); m.Items.Add(Ui.Item(L.T("Never keep anything from {0}", app), () => _clips.Skip(c.App))); } Ui.Open(this, m);
+        };
+        return b;
+    }
+    private static string Short(string t) { var s = new StringBuilder(); foreach (char c in t) { if (s.Length >= 240) break; if (char.IsWhiteSpace(c) || char.IsControl(c)) { if (s.Length > 0 && s[^1] != ' ') s.Append(' '); } else s.Append(c); } return s.ToString(); }
+    private static async void Thumb(Image im, byte[] png, int high) => im.Source = await Task.Run(() =>
+    {
+        try { var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelHeight = high; b.StreamSource = new MemoryStream(png); b.EndInit(); b.Freeze(); return (ImageSource?)b; } catch (Exception e) when (Board.Odd(e)) { return null; }
+    });
+}

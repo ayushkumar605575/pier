@@ -108,6 +108,11 @@ public sealed class Settings
     public bool NotifyQuiet { get; set; } = true;      // a sign for Do Not Disturb, with the number of silent ones
     public List<string> NotifySkip { get; set; } = new() { "Microsoft.WindowsAlarms_8wekyb3d8bbwe!App" }; // apps that keep Windows' pop-up: alarms need its buttons
     public Dictionary<string, int> SavedBanners { get; set; } = new(); // the user's "Show notification banners" for each app
+    public bool ClipHistory { get; set; }              // the last things copied. Off at first: what is copied can be private
+    public bool ClipPictures { get; set; } = true;
+    public bool ClipKeep { get; set; }                 // also after a restart, encrypted in clips.dat
+    public double ClipMost { get; set; } = 50;         // pinned ones don't count
+    public List<string> ClipSkip { get; set; } = new(); // apps from which nothing is kept
     public bool IslandSignals { get; set; }            // messages that the user's own programs leave in a folder. Off at first: any program could
     public List<string> Clocks { get; set; } = new();  // time zones under the calendar
     public bool ShowNetSpeed { get; set; }
@@ -169,13 +174,13 @@ public sealed class Settings
         static double In(double v, double lo, double hi, double or) => double.IsFinite(v) ? Math.Clamp(v, lo, hi) : or;
         Spacing = In(Spacing, 0, 30, 8); EdgeGap = In(EdgeGap, 0, 40, 6); DockOpacity = In(DockOpacity, 0.05, 1, 0.45); PreviewSize = In(PreviewSize, 120, 400, 208);
         PreviewDelay = In(PreviewDelay, 100, 2000, 400); AnimationSpeed = In(AnimationSpeed, 0.3, 3, 1); LaunchpadIcon = In(LaunchpadIcon, 40, 110, 72); ScreenRadius = In(ScreenRadius, 0, 40, 0);
-        StageSize = In(StageSize, 120, 280, 180); StageExcluded ??= new(); SavedAside ??= new(); StageGroups ??= new(); StageGroups.RemoveAll(g => g == null || g.Count < 2); StageSide ??= "left"; StageStrip ??= "auto"; HiddenApps ??= new(); LaunchpadHidden ??= new(); Icons ??= new(); Corners ??= new(); Hotkeys ??= new(); SavedOnTop ??= new(); NotifySkip ??= new(); SavedBanners ??= new(); Aliases ??= new(); foreach (var k in Aliases.Where(a => string.IsNullOrWhiteSpace(a.Value)).Select(a => a.Key).ToList()) Aliases.Remove(k);
+        StageSize = In(StageSize, 120, 280, 180); StageExcluded ??= new(); SavedAside ??= new(); StageGroups ??= new(); StageGroups.RemoveAll(g => g == null || g.Count < 2); StageSide ??= "left"; StageStrip ??= "auto"; HiddenApps ??= new(); LaunchpadHidden ??= new(); Icons ??= new(); Corners ??= new(); Hotkeys ??= new(); SavedOnTop ??= new(); NotifySkip ??= new(); ClipSkip ??= new(); ClipMost = In(ClipMost, 10, 200, 50); SavedBanners ??= new(); Aliases ??= new(); foreach (var k in Aliases.Where(a => string.IsNullOrWhiteSpace(a.Value)).Select(a => a.Key).ToList()) Aliases.Remove(k);
         Layouts ??= new(); Layouts.RemoveAll(l => l?.Windows == null || l.Id == null || !l.Id.StartsWith(Pier.Layouts.Key)); foreach (var l in Layouts) { l.Name ??= ""; l.Windows.RemoveAll(w => w?.App == null); foreach (var w in l.Windows) { w.Screen ??= ""; w.X = In(w.X, -1, 1, 0); w.Y = In(w.Y, -1, 1, 0); w.W = In(w.W, 0.02, 2, 1); w.H = In(w.H, 0.02, 2, 1); } } WallpaperFolder ??= ""; DateFormat ??= ""; TimeFormat ??= "";
         SkipOutputs ??= new(); if (Schedule.Time(DarkFrom) == null) DarkFrom = "19:00"; if (Schedule.Time(LightFrom) == null) LightFrom = "07:00";
         Clocks ??= new(); Clocks.RemoveAll(string.IsNullOrWhiteSpace); if (Clocks.Count > 6) Clocks.RemoveRange(6, Clocks.Count - 6); Accent ??= ""; WeekStart ??= ""; Commands ??= new(); FolderView ??= new(); FolderSort ??= new(); NoAnimation ??= new(); ShowDelay = In(ShowDelay, 0, 1000, 0); PowerPlugged ??= ""; PowerBattery ??= ""; Language ??= ""; DockMode ??= "overlay"; DockEdge ??= "bottom"; Minimize ??= "genie";
         FocusMinutes = In(FocusMinutes, 1, 180, 25); Profile ??= ""; ProfileOne ??= ""; ProfileMany ??= ""; SnapGap = In(SnapGap, 0, 40, 8); Pins ??= new(); Folders ??= new(); Theme ??= ""; Appearance ??= "system";
         static void Full<T>(Dictionary<string, T> d) where T : class { foreach (var k in d.Where(x => x.Value == null).Select(x => x.Key).ToList()) d.Remove(k); } // a file edited by hand may hold empty entries
-        foreach (var l in new[] { Pins, NoAnimation, HiddenApps, LaunchpadHidden, NotifySkip, SkipOutputs, StageExcluded, SavedOnTop, SavedAside }.Concat(StageGroups)) l.RemoveAll(x => x == null); StageGroups.RemoveAll(g => g.Count < 2);
+        foreach (var l in new[] { Pins, NoAnimation, HiddenApps, LaunchpadHidden, NotifySkip, ClipSkip, SkipOutputs, StageExcluded, SavedOnTop, SavedAside }.Concat(StageGroups)) l.RemoveAll(x => x == null); StageGroups.RemoveAll(g => g.Count < 2);
         Full(Commands); Full(FolderView); Full(FolderSort); Full(Icons); Full(Corners); Full(Hotkeys); Folders.RemoveAll(f => f == null); foreach (var f in Folders) { f.Name ??= ""; (f.Apps ??= new()).RemoveAll(x => x == null); } foreach (var x in Commands.Values) { x.Name ??= ""; x.Target ??= ""; x.Args ??= ""; }
         return this;
     }
@@ -186,7 +191,7 @@ public sealed class Settings
         bool any = false; string To(string id) { string n = now(id); any |= n != id; return n; }
         void All(List<string> l) { var n = l.Select(To).ToList(); if (n.SequenceEqual(l)) return; l.Clear(); l.AddRange(n.Distinct()); }
         void Keys<T>(Dictionary<string, T> d, string before = "") { foreach (var k in d.Keys.Where(k => k.StartsWith(before, StringComparison.Ordinal)).ToList()) { string n = before + To(k[before.Length..]); if (n == k) continue; d.TryAdd(n, d[k]); d.Remove(k); } }
-        foreach (var l in new[] { Pins, NoAnimation, HiddenApps, LaunchpadHidden, StageExcluded }.Concat(StageGroups).Concat(Folders.Select(f => f.Apps))) All(l); StageGroups.RemoveAll(g => g.Count < 2);
+        foreach (var l in new[] { Pins, NoAnimation, HiddenApps, LaunchpadHidden, StageExcluded, ClipSkip }.Concat(StageGroups).Concat(Folders.Select(f => f.Apps))) All(l); StageGroups.RemoveAll(g => g.Count < 2);
         Keys(Icons); Keys(Aliases); Keys(Hotkeys, "app:"); foreach (var w in Layouts.SelectMany(l => l.Windows)) w.App = To(w.App); return any;
     }
 

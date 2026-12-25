@@ -15,7 +15,7 @@ public static class Actions
     {
         ["launchpad"] = "Launchpad", ["tasks"] = "Show all windows", ["desktop"] = "Show desktop", ["start"] = "Start menu", ["lock"] = "Lock screen",
         ["screenoff"] = "Turn screen off", ["taskbar"] = "Show or hide taskbar", ["dock"] = "Show or hide dock", ["bar"] = "Show or hide top bar", ["island"] = "Show or hide the island", ["stage"] = "Stage Manager", ["stagenext"] = "Next app in Stage Manager", ["switch"] = "Switch windows", ["stageswitch"] = "Switch apps in Stage Manager", ["minimize"] = "Minimize the active window", ["focus"] = "Start or stop the focus timer", ["stopwatch"] = "Start or pause the stopwatch", ["break"] = "Take a break", ["bedtime"] = "Turn bedtime mode on or off", ["calendar"] = "Calendar", ["clock"] = "Clock", ["icons"] = "Show or hide desktop icons",
-        ["ontop"] = "Keep the active window on top", ["nextwindow"] = "Next window of the same app", ["awake"] = "Keep the PC awake", ["tray"] = "Show the tray icons",
+        ["ontop"] = "Keep the active window on top", ["nextwindow"] = "Next window of the same app", ["awake"] = "Keep the PC awake", ["tray"] = "Show the tray icons", ["clipboard"] = "Clipboard history",
         ["volup"] = "Volume up", ["voldown"] = "Volume down", ["mute"] = "Mute", ["output"] = "Next sound output", ["micmute"] = "Mute microphone", ["brightup"] = "Brightness up", ["brightdown"] = "Brightness down", ["profile"] = "Next profile"
     };
     static Actions()
@@ -73,6 +73,7 @@ public static class Actions
             case "nextwindow": if (app.Tracker.ActiveApp is { } active) app.Step(active, 1); break;
             case "awake": app.Awake.Toggle(); break;
             case "tray": Taskbar.Peek(); break;
+            case "clipboard": ClipWindow.Toggle(app); break;
         }
     }
 
@@ -90,7 +91,7 @@ public static class Actions
     }
 
     /// <summary>Actions that make sense for a screen corner.</summary>
-    public static readonly string[] CornerActions = { "launchpad", "tasks", "switch", "desktop", "start", "lock", "screenoff", "taskbar", "dock", "bar", "stage", "icons" };
+    public static readonly string[] CornerActions = { "launchpad", "tasks", "switch", "desktop", "start", "lock", "screenoff", "taskbar", "dock", "bar", "stage", "icons", "clipboard" };
 
     /// <summary>The same as right-clicking the desktop and choosing View > Show desktop icons.</summary>
     private static void DesktopIcons()
