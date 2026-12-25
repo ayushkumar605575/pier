@@ -84,8 +84,8 @@ public sealed class App : Application
         PowerMode.Apply(Settings, true); Notices();
         Tracker.Moved += () => { _bars.ForEach(b => b.Fit()); FitIsland(); Remember(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Reveal()); OtherScreen(); };
         Tracker.Changed += () => { Homes(); if (_later.Count > 0) BringLater(); _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); };
-        Tracker.MinimizedChanged += () => { Homes(); InSight(); _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); }; // a window that took a moment to come back
-        Tracker.ForegroundChanged += () => { InSight(); Remember(); _stands = (Tracker.Foreground, Native.MonitorFromWindow(Tracker.Foreground, 2)); _docks.ForEach(d => d.Alert(Tracker.ActiveApp?.Id, false)); if (Settings.Stage && Settings.StageDesktop && Native.Class(Tracker.Foreground) is "Progman" or "WorkerW") DesktopClicked(); Taskbar.Rehide(); _bars.ForEach(b => { b.OnActive(); b.Fit(); }); FitIsland(); Visibility(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
+        Tracker.MinimizedChanged += () => { Homes(); Fit(); InSight(); _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); }; // a window that took a moment to come back
+        Tracker.ForegroundChanged += () => { Fit(); InSight(); Remember(); _stands = (Tracker.Foreground, Native.MonitorFromWindow(Tracker.Foreground, 2)); _docks.ForEach(d => d.Alert(Tracker.ActiveApp?.Id, false)); if (Settings.Stage && Settings.StageDesktop && Native.Class(Tracker.Foreground) is "Progman" or "WorkerW") DesktopClicked(); Taskbar.Rehide(); _bars.ForEach(b => { b.OnActive(); b.Fit(); }); FitIsland(); Visibility(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
         Status.Minute += () => { Power.Sample(); Notes.Remind(); }; Power.Sample(); Notes.Remind(); Tracker.Raised += Focus.Follow; Tracker.ForegroundChanged += Focus.Follow; Tracker.Changed += Focus.Follow;
         Tracker.Raised += Taskbar.Rehide; Tracker.Raised += AboveOnTop;
         Tracker.Raised += () => { CornersOnTop(); CornersAgain(); }; // a taskbar that was clicked, for example
@@ -269,7 +269,19 @@ public sealed class App : Application
             foreach (var h in back) { var p = Native.Placement(h); p.ShowCmd = Native.IsIconic(h) ? 7 : p.ShowCmd == 3 ? 3 : 4; p.Flags |= 4; /* a hung app can't hold Pier up */ p.Normal = _homes[h].Place; Native.SetWindowPlacement(h, ref p); }
             await System.Threading.Tasks.Task.Delay(150);
         }
-        _moved.ExceptWith(back); UpdateStages();
+        foreach (var h in back) if (Native.IsIconic(h)) _fit[h] = _homes[h].Place; _moved.ExceptWith(back); UpdateStages();
+    }
+    private readonly Dictionary<IntPtr, Native.RECT> _fit = new();
+    /// <summary>A window that went home minimized from a screen with another scale is resized by Windows once more when it opens, to half or double: then it gets its own size back.</summary>
+    private async void Fit()
+    {
+        foreach (var (h, to) in _fit.ToList())
+        {
+            if (Native.IsWindow(h) && Native.IsIconic(h)) continue; _fit.Remove(h); if (_lost.Contains(h)) continue;
+            await System.Threading.Tasks.Task.Delay(120); if (!Native.IsWindow(h)) continue; // that happens a moment after it has opened
+            var p = Native.Placement(h); if (p.ShowCmd != 1 || p.Normal.Left != to.Left || p.Normal.Top != to.Top || p.Normal.Equals(to)) continue; // moved or maximized since: its size is the user's
+            p.ShowCmd = 4; p.Flags |= 4; p.Normal = to; Native.SetWindowPlacement(h, ref p);
+        }
     }
     /// <summary>A screen went away: Windows moves the open windows to another one, but a minimized window would open where that screen was, out of sight.</summary>
     private void Lost()
@@ -280,12 +292,15 @@ public sealed class App : Application
     {
         foreach (var w in Tracker.Windows)
         {
-            if (w.Minimized || !(_lost.Remove(w.Handle) || w.Handle == Tracker.Foreground && Native.MonitorFromWindow(w.Handle, 0) == IntPtr.Zero)) continue;
+            if (w.Minimized || !(_lost.Contains(w.Handle) || w.Handle == Tracker.Foreground && Native.MonitorFromWindow(w.Handle, 0) == IntPtr.Zero)) continue;
+            var f = Snapper.Frame(w.Handle); if (f.Left < -30000 || Native.IsIconic(w.Handle)) { Look(); continue; } _lost.Remove(w.Handle); // just coming back: for a moment it still has the place and the size of a minimized one
             if (Native.Monitors().Find(m => m.Handle == Native.MonitorFromWindow(w.Handle, 2)) is not { Work: var a }) continue;
-            if (_homes.ContainsKey(w.Handle)) _moved.Add(w.Handle); var f = Snapper.Frame(w.Handle); int wide = Math.Min(f.Width, a.Width), high = Math.Min(f.Height, a.Height), l = Math.Clamp(f.Left, a.Left, a.Right - wide), t = Math.Clamp(f.Top, a.Top, a.Bottom - high);
+            if (_homes.ContainsKey(w.Handle)) _moved.Add(w.Handle); int wide = Math.Min(f.Width, a.Width), high = Math.Min(f.Height, a.Height), l = Math.Clamp(f.Left, a.Left, a.Right - wide), t = Math.Clamp(f.Top, a.Top, a.Bottom - high);
             if (l != f.Left || t != f.Top || wide != f.Width || high != f.Height) _ = Snap.Put(w.Handle, new Native.RECT { Left = l, Top = t, Right = l + wide, Bottom = t + high }, true);
         }
     }
+    private int _looks; private bool _looking;
+    private async void Look() { if (_looking || _looks >= 20) return; _looking = true; _looks++; await System.Threading.Tasks.Task.Delay(100); _looking = false; InSight(); if (!_looking) _looks = 0; }
     private (IntPtr Window, IntPtr Monitor) _stands;
     /// <summary>The window in use was taken to another screen, which isn't a change of the active app: both screens look again, once it has come to rest.</summary>
     private async void OtherScreen()
