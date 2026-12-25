@@ -32,10 +32,10 @@ internal sealed class Snapper : IDisposable
     };
     public static void UseSuggested(Settings s) { foreach (var (a, k) in Suggested) if (!s.Hotkeys.ContainsKey(a) && !s.Hotkeys.ContainsValue(k)) s.Hotkeys[a] = k; }
 
-    private sealed class Memory { public Native.RECT Before, Placed; public string Place = ""; public int Step; public bool Max; }
+    private sealed class Memory { public Native.RECT Before, Placed; public double Scale = 1; public string Place = ""; public int Step; public bool Max; } // Scale: of the screen on which Before was taken
     private readonly App _app; private readonly Dictionary<IntPtr, Memory> _windows = new();
     private readonly Native.WinEventProc _cb; private IntPtr _hook; private readonly DispatcherTimer _drag = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(20) };
-    private IntPtr _moving; private Native.RECT _start; private bool _wasMax; private string? _zone; private Native.MonitorInfo? _zoneMon; private Window? _hint; private List<Native.MonitorInfo> _mons = new();
+    private IntPtr _moving; private Native.RECT _start; private bool _wasMax, _moved; private double _scale = 1; private string? _zone; private Native.MonitorInfo? _zoneMon; private Window? _hint; private List<Native.MonitorInfo> _mons = new();
 
     public Snapper(App app)
     {
@@ -69,7 +69,7 @@ internal sealed class Snapper : IDisposable
         var h = _app.Tracker.Foreground; if (_app.Tracker.Fullscreen || !_app.Tracker.Windows.Any(w => w.Handle == h && !w.Minimized)) return;
         var mons = Native.Monitors(); var mon = mons.Find(m => m.Handle == Native.MonitorFromWindow(h, 2)); if (mon == null) return;
         Native.GetWindowRect(h, out var now);
-        if (what == "undo") { if (!_windows.Remove(h, out var old)) return; if (old.Max) Native.ShowWindowAsync(h, 3); else _ = Put(h, old.Before, false); return; }
+        if (what == "undo") { if (!_windows.Remove(h, out var old)) return; if (old.Max) Native.ShowWindowAsync(h, 3); else _ = Put(h, old.Before, false, old.Scale != mon.Scale); return; }
         if (what == "center")
         {
             var f = Frame(h); int w = Math.Min(f.Width, mon.Work.Width), t = Math.Min(f.Height, mon.Work.Height), l = mon.Work.Left + (mon.Work.Width - w) / 2, y = mon.Work.Top + (mon.Work.Height - t) / 2;
@@ -97,9 +97,11 @@ internal sealed class Snapper : IDisposable
     {
         foreach (var gone in _windows.Keys.Where(k => !Native.IsWindow(k)).ToList()) _windows.Remove(gone);
         bool max = _moving == h ? _wasMax : IsMax(h); if (max) now = Native.NormalRect(h); // its size before it was maximized
-        if (!_windows.TryGetValue(h, out var m)) _windows[h] = m = new Memory { Before = now, Max = max }; else if (max || !Same(now, m.Placed)) { m.Before = now; m.Max = max; } // changed by hand since
+        bool known = _windows.TryGetValue(h, out var m); if (m == null) _windows[h] = m = new Memory();
+        if (!known || max || !Same(now, m.Placed)) { m.Before = now; m.Max = max; m.Scale = _moving == h ? _scale : ScaleOf(h, Native.Monitors()); } // new, or changed by hand since
         m.Place = place; m.Step = step;
     }
+    private static double ScaleOf(IntPtr h, List<Native.MonitorInfo> mons) { var at = Native.MonitorFromWindow(h, 2); return mons.Find(m => m.Handle == at)?.Scale ?? 1; }
     /// <summary>Is this window still where Pier put it?</summary>
     public bool Holds(IntPtr h) => _windows.TryGetValue(h, out var m) && Places.ContainsKey(m.Place) && Native.GetWindowRect(h, out var r) && Near(r, m.Placed);
     private static bool IsMax(IntPtr h) => ((long)Native.GetWindowLongPtrW(h, Native.GWL_STYLE) & 0x01000000) != 0;
@@ -130,7 +132,7 @@ internal sealed class Snapper : IDisposable
         if (ev == 0x000A)
         {
             if (!_app.Tracker.Windows.Any(w => w.Handle == h)) return;
-            _moving = h; _wasMax = IsMax(h); Native.GetWindowRect(h, out _start); _mons = Native.Monitors(); _zone = null; _drag.Start();
+            _moving = h; _moved = false; _wasMax = IsMax(h); Native.GetWindowRect(h, out _start); _mons = Native.Monitors(); _scale = ScaleOf(h, _mons); _zone = null; _drag.Start();
         }
         else if (h == _moving && h != IntPtr.Zero) { Native.GetCursorPos(out var p); Drop(p); }
     }
@@ -144,7 +146,8 @@ internal sealed class Snapper : IDisposable
     private void Follow(Native.POINT p)
     {
         Native.GetWindowRect(_moving, out var now); string? zone = null; Native.MonitorInfo? mon = null;
-        if (_wasMax ? now.Left != _start.Left || now.Top != _start.Top : now.Width == _start.Width && now.Height == _start.Height && (now.Left != _start.Left || now.Top != _start.Top)) // moved, not resized
+        _moved |= _wasMax ? now.Left != _start.Left || now.Top != _start.Top : now.Width == _start.Width && now.Height == _start.Height && (now.Left != _start.Left || now.Top != _start.Top); // not resized
+        if (_moved) // stays so for the whole drag: on the way to a screen with another scale Windows changes the size too
         { mon = _mons.Find(m => p.X >= m.Bounds.Left && p.X < m.Bounds.Right && p.Y >= m.Bounds.Top && p.Y < m.Bounds.Bottom); if (mon != null) zone = Zone(p.X, p.Y, mon.Bounds, mon.Scale); }
         if (zone == _zone && mon == _zoneMon) return; _zone = zone; _zoneMon = mon; Hint();
     }
@@ -152,9 +155,10 @@ internal sealed class Snapper : IDisposable
     {
         Follow(p); _drag.Stop(); var h = _moving; var zone = _zone; var mon = _zoneMon; _zone = null; Hint(); Native.GetWindowRect(h, out var now);
         if (zone != null && mon != null) Place(h, zone, mon);
-        else if (_windows.TryGetValue(h, out var m) && Same(now, m.Placed) && !Near(now, m.Placed)) // pulled away: back to its old size under the pointer
+        else if (_windows.TryGetValue(h, out var m) && (Same(now, m.Placed) || _moved && Same(_start, m.Placed)) && !Near(now, m.Placed)) // pulled away: back to its old size under the pointer
         {
-            _windows.Remove(h); int w = m.Before.Width; double at = now.Width == 0 ? 0 : Math.Clamp((double)(p.X - now.Left) / now.Width, 0, 1); int l = p.X - (int)(at * w); _ = Put(h, new Native.RECT { Left = l, Top = now.Top, Right = l + w, Bottom = now.Top + m.Before.Height }, false);
+            double grown = _wasMax || _start.Width == 0 ? 1 : (double)now.Width / _start.Width, scale = _mons.Select(o => o.Scale).DefaultIfEmpty(_scale).MinBy(o => Math.Abs(o / _scale - grown)) / m.Scale; // the old size, in the pixels of the screen it is on now
+            _windows.Remove(h); int w = (int)Math.Round(m.Before.Width * scale), high = (int)Math.Round(m.Before.Height * scale); double at = now.Width == 0 ? 0 : Math.Clamp((double)(p.X - now.Left) / now.Width, 0, 1); int l = p.X - (int)(at * w); _ = Put(h, new Native.RECT { Left = l, Top = now.Top, Right = l + w, Bottom = now.Top + high }, false, scale != 1);
         }
         _moving = IntPtr.Zero;
     }
