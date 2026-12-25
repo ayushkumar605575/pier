@@ -2,7 +2,7 @@
 
 This file provides guidance to Claude Code (claude.ai/code) when working with code in this repository.
 
-Pier is a macOS-style dock, top bar, Launchpad and Stage Manager for Windows 10/11 (C#, WPF, .NET 8). Two rules shape the whole design: it works fully offline, and it uses almost no CPU when idle.
+Pier is a macOS-style dock, top bar, Launchpad and Stage Manager for Windows 10/11 (C#, WPF, .NET 10). Two rules shape the whole design: it works fully offline, and it uses almost no CPU when idle.
 
 ## Commands
 

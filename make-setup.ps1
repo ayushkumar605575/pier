@@ -1,5 +1,5 @@
 # Builds Pier and packs it into installers, in ..\release:
-#   Pier-Setup.exe             small; the PC needs Microsoft's .NET 8 Desktop Runtime
+#   Pier-Setup.exe             small; the PC needs Microsoft's .NET 10 Desktop Runtime
 #   Pier-Setup-Standalone.exe  larger; the runtime is included, nothing else is needed
 # SHA256SUMS.txt lists their checksums. ..\Pier-Setup.exe is a copy of the small one.
 #   powershell -ExecutionPolicy Bypass -File make-setup.ps1 [-Thumbprint ID] [-TimestampServer ADDRESS]

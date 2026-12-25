@@ -1,7 +1,7 @@
 <Project Sdk="Microsoft.NET.Sdk">
   <PropertyGroup>
     <OutputType>WinExe</OutputType>
-    <TargetFramework>net8.0-windows10.0.19041.0</TargetFramework>
+    <TargetFramework>net10.0-windows10.0.19041.0</TargetFramework>
     <UseWPF>true</UseWPF>
     <Nullable>enable</Nullable>
     <ImplicitUsings>disable</ImplicitUsings>
@@ -28,10 +28,10 @@
   </ItemGroup>
   <Target Name="DropChecker" AfterTargets="Publish"><Delete Files="$(PublishDir)Pier.PrivacyCheck.exe;$(PublishDir)Pier.PrivacyCheck.deps.json;$(PublishDir)Pier.PrivacyCheck.runtimeconfig.json" /></Target>
   <!-- The standalone installer brings .NET along. Left out of it are the parts no window of Pier can need: Windows Forms and designers, Visual Basic, databases, network protocols, debugging,
-       tools that read other programs' windows, and the looks of Windows XP to 7. What WPF may load by itself stays, such as D3DCompiler (its drawing), Ribbon (searched when styles are read: without it Settings crashes) and Aero2, AeroLite and Classic (looks of Windows 10 and 11).
+       tools that read other programs' windows, the looks of Windows XP to 7 and WPF's Fluent look, which Pier never asks for. What WPF may load by itself stays, such as D3DCompiler (its drawing), Ribbon (searched when styles are read: without it Settings crashes) and Aero2, AeroLite and Classic (looks of Windows 10 and 11).
        Leaving them out here, not deleting them afterwards, keeps Pier.deps.json right: .NET doesn't start if a file listed there is missing. -->
   <PropertyGroup>
-    <LeftOut>^(System\.Windows\.Forms.*|WindowsFormsIntegration|System\.Design|System\.Drawing\.Design|Microsoft\.VisualBasic.*|System\.Data.*|System\.Transactions.*|System\.DirectoryServices|PresentationFramework-SystemData|PresentationFramework\.(Luna|Royale|Aero)|UIAutomationClient.*|System\.Net\.(Http.*|Mail|Sockets|Security|Quic|Ping|NameResolution|NetworkInformation|WebSockets.*|WebProxy)|msquic|mscordaccore.*|mscordbi|Microsoft\.DiaSymReader.*|createdump|clrgc|System\.Diagnostics\.EventLog\.Messages)$</LeftOut>
+    <LeftOut>^(System\.Windows\.Forms.*|WindowsFormsIntegration|System\.Design|System\.Drawing\.Design|Microsoft\.VisualBasic.*|System\.Data.*|System\.Transactions.*|System\.DirectoryServices|PresentationFramework-SystemData|PresentationFramework\.(Luna|Royale|Aero|Fluent)|UIAutomationClient.*|System\.Linq\.AsyncEnumerable|System\.Net\.(ServerSentEvents|Http.*|Mail|Sockets|Security|Quic|Ping|NameResolution|NetworkInformation|WebSockets.*|WebProxy)|msquic|mscordaccore.*|mscordbi|Microsoft\.DiaSymReader.*|createdump|clrgc(exp)?|System\.Diagnostics\.EventLog\.Messages)$</LeftOut>
   </PropertyGroup>
   <Target Name="LeaveOut" AfterTargets="ResolveRuntimePackAssets" Condition="'$(SelfContained)' == 'true'">
     <ItemGroup>
@@ -43,7 +43,7 @@
   <ItemGroup><PublishReadyToRunExclude Include="Microsoft.Windows.SDK.NET.dll" /></ItemGroup>
   <!-- The build fails if the app references anything outside its privacy rules. -->
   <Target Name="PrivacyCheck" AfterTargets="Build">
-    <Exec Command="&quot;$(NetCoreRoot)dotnet&quot; &quot;$(MSBuildProjectDirectory)\..\Pier.PrivacyCheck\bin\$(Configuration)\net8.0\Pier.PrivacyCheck.dll&quot; &quot;$(TargetPath)&quot;" />
+    <Exec Command="&quot;$(NetCoreRoot)dotnet&quot; &quot;$(MSBuildProjectDirectory)\..\Pier.PrivacyCheck\bin\$(Configuration)\net10.0\Pier.PrivacyCheck.dll&quot; &quot;$(TargetPath)&quot;" />
   </Target>
   <ItemGroup><None Include="lang\*.json" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
 </Project>
