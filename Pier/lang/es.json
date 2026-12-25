@@ -608,5 +608,8 @@
  "Hibernate now?": "¿Hibernar ahora?",
  "Open beside the current app": "Abrir junto a la aplicación actual",
  "Always open apps beside the current one": "Abrir siempre las aplicaciones junto a la actual",
- "Ctrl+click an app in the dock or in Launchpad to open it beside the current one. They share the screen until you bring in another app.": "Ctrl+clic en una aplicación del dock o de Launchpad la abre junto a la actual. Comparten la pantalla hasta que traigas otra aplicación."
+ "Ctrl+click an app in the dock or in Launchpad to open it beside the current one. They share the screen until you bring in another app.": "Ctrl+clic en una aplicación del dock o de Launchpad la abre junto a la actual. Comparten la pantalla hasta que traigas otra aplicación.",
+ "Messages from programs": "Mensajes de programas",
+ "Messages from your scripts and programs": "Mensajes de tus scripts y programas",
+ "Any program on this PC can then leave a short message or its progress in a folder, and the island shows it. Pier never runs anything from there. The README has examples, also for Claude Code.": "Cualquier programa de este PC puede dejar entonces un mensaje corto o su progreso en una carpeta, y la isla lo muestra. Pier nunca ejecuta nada de ahí. El README tiene ejemplos, también para Claude Code."
 }

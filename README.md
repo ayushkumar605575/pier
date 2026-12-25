@@ -64,6 +64,19 @@ Right-click an empty part of the dock for Settings or Quit.
 - World clocks: add up to six time zones in Settings > Top bar. They stand under the calendar.
 - The island (Settings > Top bar, off at first) is a black pill at the top centre of the main screen. It shows music, the focus timer, volume, brightness, the charger, Bluetooth devices, disks, reminders, and apps that start using the microphone or camera. Point at it or click it to open it (it closes when the pointer leaves), scroll for the volume, middle-click to play or pause. It can't show other apps' notifications, because Pier never reads them.
 - The island also shows browser downloads in your Downloads folder (size so far; browsers don't tell the full size there), a stopwatch with laps, notes with a time 30 minutes ahead, a full battery, and Wi-Fi or a VPN coming and going. Small symbols lead from one to the other. Swipe sideways on it, or drag it, for the next or previous song. Each part has a switch in Settings > Top bar.
+- Messages from your own programs in the island (Settings > Top bar, off at first): a script writes a small file into `%LOCALAPPDATA%\Pier\island`, writes it again when something changes and deletes it when it is over. Pier only shows the text; it never runs anything from there.
+
+      {"text": "Building the installer", "progress": 40}
+      {"text": "The build failed", "state": "wait", "app": "WindowsTerminal.exe"}
+
+  The file name is up to you (`build.json`), one file for each message, at most 4 KB. `progress` goes from 0 to 100. `state` is `busy` (as without it), `wait` (you are needed) or `done`. A click brings the newest window of `app` forward, and the message goes once you are there. Without `app`, one that is `done` is shown only for a moment. Files older than two hours are deleted.
+
+  Claude Code can tell when it is at work, needs you or is done. Add this to `hooks` in `%USERPROFILE%\.claude\settings.json`, with `Code.exe` as the app if you use it in VS Code:
+
+      "UserPromptSubmit": [{"hooks": [{"type": "command", "shell": "powershell", "async": true, "command": "Set-Content $env:LOCALAPPDATA\\Pier\\island\\claude.json '{\"text\":\"Claude is working\"}'"}]}],
+      "Notification": [{"matcher": "permission_prompt", "hooks": [{"type": "command", "shell": "powershell", "async": true, "command": "Set-Content $env:LOCALAPPDATA\\Pier\\island\\claude.json '{\"text\":\"Claude needs you\",\"state\":\"wait\",\"app\":\"WindowsTerminal.exe\"}'"}]}],
+      "Stop": [{"hooks": [{"type": "command", "shell": "powershell", "async": true, "command": "Set-Content $env:LOCALAPPDATA\\Pier\\island\\claude.json '{\"text\":\"Claude is done\",\"state\":\"done\",\"app\":\"WindowsTerminal.exe\"}'"}]}],
+      "SessionEnd": [{"hooks": [{"type": "command", "shell": "powershell", "command": "Remove-Item $env:LOCALAPPDATA\\Pier\\island\\claude.json -ErrorAction Ignore"}]}]
 - File shelf: drop files on the island or the top bar and drag them out again later. Only their locations are kept, in `%LOCALAPPDATA%\Pier\shelf.json`; the files stay where they are, and dragging one out copies it.
 - Light and dark at set times (Settings > Look, off at first): changes the Windows theme twice a day. A theme you choose yourself stays until the next change. During bedtime mode Windows stays dark. Your own theme comes back when you turn this off or quit Pier; after a forced kill, run `Pier.exe --restore`.
 - Screen time (Settings > Screen time, off at first): when each app was in use, how often it was opened and how often the PC was unlocked, for 90 days, in `%LOCALAPPDATA%\Pier\usage`. Never window titles or websites. The timeline shows one line per app; click it to see two hours from close up. Counting stops when the PC is locked, asleep or unused for 5 minutes, but goes on during music, video and full-screen apps. You can save the history as a table or delete it.

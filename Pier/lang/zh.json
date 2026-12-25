@@ -608,5 +608,8 @@
  "Hibernate now?": "现在休眠吗？",
  "Open beside the current app": "在当前应用旁边打开",
  "Always open apps beside the current one": "始终在当前应用旁边打开应用",
- "Ctrl+click an app in the dock or in Launchpad to open it beside the current one. They share the screen until you bring in another app.": "按住 Ctrl 单击程序坞或启动台中的应用，可在当前应用旁边打开它。在您调出其他应用之前，它们共用屏幕。"
+ "Ctrl+click an app in the dock or in Launchpad to open it beside the current one. They share the screen until you bring in another app.": "按住 Ctrl 单击程序坞或启动台中的应用，可在当前应用旁边打开它。在您调出其他应用之前，它们共用屏幕。",
+ "Messages from programs": "来自程序的消息",
+ "Messages from your scripts and programs": "来自您的脚本和程序的消息",
+ "Any program on this PC can then leave a short message or its progress in a folder, and the island shows it. Pier never runs anything from there. The README has examples, also for Claude Code.": "启用后，此电脑上的任何程序都可以在一个文件夹中留下简短消息或进度，并由灵动岛显示。Pier 绝不会运行其中的任何内容。README 中有示例，也包括 Claude Code 的示例。"
 }
