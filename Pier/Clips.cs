@@ -63,7 +63,8 @@ internal static class Board
     private const long Large = 1 << 20;
 
     /// <summary>What is on the clipboard now. Null if it is empty, too large, of another kind, or marked as secret, as password managers do. It can take long when the other program has to prepare it first, so never on the interface's thread.</summary>
-    public static Clip? Read(bool pictures)
+    /// <param name="peek">For a picture it is enough to know that there is one: the clip then holds an empty one.</param>
+    public static Clip? Read(bool pictures, bool peek = false)
     {
         byte[]? png = null, raw = null;
         if (!Open(IntPtr.Zero, 8)) return null;
@@ -80,6 +81,7 @@ internal static class Board
             {
                 if (Bytes(UnicodeText, MostText * 2) is not { } b) return null; string s = Encoding.Unicode.GetString(b); int end = s.IndexOf('\0'); if (end >= 0) s = s[..end]; return string.IsNullOrWhiteSpace(s) ? null : new Clip { Text = s };
             }
+            if (peek && (IsClipboardFormatAvailable(Png) || IsClipboardFormatAvailable(Dib))) return new Clip { Picture = Array.Empty<byte>() };
             if (!pictures) return null;
             if (IsClipboardFormatAvailable(Png)) png = Bytes(Png, MostPng); if (png is not [0x89, 0x50, 0x4E, 0x47, ..]) { png = null; if (IsClipboardFormatAvailable(Dib)) raw = Bytes(Dib, MostRaw); }
         }
@@ -157,7 +159,7 @@ internal static class Sealed
 }
 
 /// <summary>
-/// The clipboard history. Only if the user turned it on. Windows tells Pier when something was copied, so nothing is asked repeatedly. It is kept in
+/// The clipboard history. Only if the user turned it on. When only the island wants to know what was copied (Offers.cs), it holds nothing but the last copy. Windows tells Pier when something was copied, so nothing is asked repeatedly. It is kept in
 /// memory; only with "Keep it after a restart" it is also written to clips.dat, encrypted for this Windows user. It is never sent anywhere.
 /// </summary>
 internal sealed class Clips : IDisposable
@@ -169,30 +171,38 @@ internal sealed class Clips : IDisposable
     private readonly DispatcherTimer _soon = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(120) }, _save = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(5) };
     /// <summary>The newest first.</summary>
     public List<Clip> Items { get; } = new();
+    /// <summary>The whole history, not only the last copy.</summary>
+    public bool Whole { get; }
+    /// <summary>What Ctrl+V would paste now. Null if Pier doesn't know it or it is secret.</summary>
+    public Clip? Current { get; private set; }
+    private void Now(Clip? c) { Current = c; _app.Offers?.Copied(); }
+    /// <summary>The island offers a copy only for a while. Without the history nothing of it is kept any longer.</summary>
+    internal void Expire() { if (Whole) return; Items.Clear(); Current = null; }
+    private bool Keeps => Whole && _app.Settings.ClipKeep;
     public event Action? Changed;
 
-    public Clips(App app, IntPtr hwnd)
+    public Clips(App app, IntPtr hwnd, bool whole)
     {
-        _app = app; _hwnd = hwnd; if (hwnd == IntPtr.Zero) return; // only for a picture of the window
-        _soon.Tick += (_, _) => { _soon.Stop(); Read(); }; _save.Tick += (_, _) => { _save.Stop(); Save(false); }; if (app.Settings.ClipKeep) Load(); Board.AddClipboardFormatListener(hwnd); Apply();
+        _app = app; _hwnd = hwnd; Whole = whole; if (hwnd == IntPtr.Zero) return; // only for a picture of the window
+        _soon.Tick += (_, _) => { _soon.Stop(); Read(); }; _save.Tick += (_, _) => { _save.Stop(); Save(false); }; if (Keeps) Load(); Board.AddClipboardFormatListener(hwnd); Apply();
     }
     /// <summary>The settings may have changed.</summary>
     public void Apply()
     {
-        var s = _app.Settings; int had = Items.Count; Items.RemoveAll(c => c.Picture != null && !s.ClipPictures || s.ClipSkip.Contains(c.App)); Fit(); if (Items.Count != had) Note();
-        if (!s.ClipKeep) { _save.Stop(); Forget(); } else if (Items.Count > 0 && !File.Exists(FilePath)) Note();
+        var s = _app.Settings; int had = Items.Count; Items.RemoveAll(c => Whole && c.Picture != null && !s.ClipPictures || s.ClipSkip.Contains(c.App)); Fit(); if (Items.Count != had) Note();
+        if (!Keeps) { _save.Stop(); Forget(); } else if (Items.Count > 0 && !File.Exists(FilePath)) Note();
     }
     /// <summary>Windows says that something was copied. Programs often do it in several steps, so it is read a moment later.</summary>
-    public void Arrived() { _soon.Stop(); _soon.Start(); }
+    public void Arrived() { if (Board.GetClipboardSequenceNumber() != _own) Now(null); _soon.Stop(); _soon.Start(); }
 
     private async void Read()
     {
         if (_reading) { _again = true; return; } if (Board.GetClipboardSequenceNumber() == _own) return; // put there by Pier
         Native.GetWindowThreadProcessId(Board.GetClipboardOwner(), out var pid); var active = _app.Tracker.ActiveApp; bool pictures = _app.Settings.ClipPictures; _reading = true;
-        var (clip, exe, id) = await Task.Run(() => { string? x = pid != 0 ? Native.ExePath(pid) : null; if (Vault(x) || Vault(active?.Exe)) return (null, x, null); var c = Board.Read(pictures); if (c?.Picture != null) App.Tidy(); /* the raw picture may be 30 MB */ return (c, x, pid != 0 ? Native.PackagedId(pid) : null); });
-        _reading = false; if (_closed) return; if (_again) { _again = false; _soon.Start(); } if (clip == null) return;
+        var (clip, exe, id) = await Task.Run(() => { string? x = pid != 0 ? Native.ExePath(pid) : null; if (Vault(x) || Vault(active?.Exe)) return (null, x, null); var c = Board.Read(pictures, !Whole); if (c?.Picture != null) App.Tidy(); /* the raw picture may be 30 MB */ return (c, x, pid != 0 ? Native.PackagedId(pid) : null); });
+        _reading = false; if (_closed) return; bool old = _again; if (_again) { _again = false; _soon.Start(); } if (clip == null) return;
         var from = exe != null ? Catalog.Match(id, exe) : null; var s = _app.Settings; if (from != null && s.ClipSkip.Contains(from.Id) || active != null && s.ClipSkip.Contains(active.Id)) return;
-        clip.App = (from != null && _app.Tracker.Windows.Any(w => w.App.Id == from.Id) ? from : active ?? from)?.Id ?? ""; clip.At = DateTime.Now; Add(clip); // Store apps copy through a helper of Windows
+        clip.App = (from != null && _app.Tracker.Windows.Any(w => w.App.Id == from.Id) ? from : active ?? from)?.Id ?? ""; clip.At = DateTime.Now; Add(clip); if (!old) Now(clip); // Store apps copy through a helper of Windows
     }
     private static bool Vault(string? exe) => exe != null && Vaults.Contains(Path.GetFileNameWithoutExtension(exe));
     internal void Add(Clip c)
@@ -202,23 +212,28 @@ internal sealed class Clips : IDisposable
     /// <summary>Lets go of the oldest that aren't pinned.</summary>
     private void Fit()
     {
-        int most = (int)_app.Settings.ClipMost, n = 0; long size = Items.Where(c => c.Pinned).Sum(Size); foreach (var c in Items.Where(c => !c.Pinned).ToList()) { long own = Size(c); if (n >= most || n > 0 && size + own > MostBytes) Items.Remove(c); else { n++; size += own; } }
+        int most = Whole ? (int)_app.Settings.ClipMost : 1, n = 0; long size = Items.Where(c => c.Pinned).Sum(Size); foreach (var c in Items.Where(c => !c.Pinned).ToList()) { long own = Size(c); if (n >= most || n > 0 && size + own > MostBytes) Items.Remove(c); else { n++; size += own; } }
         static long Size(Clip c) => (c.Picture?.LongLength ?? 0) + 2L * (c.Text?.Length ?? 0);
     }
-    private void Note() { _dirty = true; if (_app.Settings.ClipKeep && _hwnd != IntPtr.Zero) { _save.Stop(); _save.Start(); } Changed?.Invoke(); }
+    private void Note() { _dirty = true; if (Keeps && _hwnd != IntPtr.Zero) { _save.Stop(); _save.Start(); } Changed?.Invoke(); }
 
     /// <summary>Puts an entry on the clipboard again.</summary>
+    public async Task<bool> Put(Clip c)
+    {
+        bool done = await Task.Run(() => { bool ok = Board.Write(_hwnd, Board.Shapes(c)); if (ok) _own = Board.GetClipboardSequenceNumber(); if (c.Picture != null) App.Tidy(); return ok; }); if (_closed) return false; if (done && Items.Remove(c)) { Items.Insert(0, c); Note(); }
+        if (done) Now(c); return done;
+    }
     public async void Use(Clip c)
     {
-        bool done = await Task.Run(() => { bool ok = Board.Write(_hwnd, Board.Shapes(c)); if (ok) _own = Board.GetClipboardSequenceNumber(); if (c.Picture != null) App.Tidy(); return ok; }); if (_closed) return; if (done && Items.Remove(c)) { Items.Insert(0, c); Note(); }
+        bool done = await Put(c); if (_closed) return;
         Osd.Message(done ? "\uE8C8" : "\uE783", L.T(done ? "Copied. Paste it with Ctrl+V." : "Another program is using the clipboard. Try again."), null);
     }
-    public void Remove(Clip c) { if (Items.Remove(c)) { Note(); Now(); } }
+    public void Remove(Clip c) { if (Items.Remove(c)) { Note(); Wipe(); } }
     public void Pin(Clip c) { c.Pinned = !c.Pinned; Note(); }
-    public void Clear(bool pinned) { if (Items.RemoveAll(c => pinned || !c.Pinned) > 0) { Note(); Now(); } }
+    public void Clear(bool pinned) { if (Items.RemoveAll(c => pinned || !c.Pinned) > 0) { Note(); Wipe(); } }
     /// <summary>What was deleted leaves the disk at once.</summary>
-    private void Now() { _save.Stop(); Save(false); }
-    public void Skip(string app) { var l = _app.Settings.ClipSkip; if (app.Length > 0 && !l.Contains(app)) { l.Add(app); _app.Settings.Save(); } Apply(); Now(); }
+    private void Wipe() { _save.Stop(); Save(false); }
+    public void Skip(string app) { var l = _app.Settings.ClipSkip; if (app.Length > 0 && !l.Contains(app)) { l.Add(app); _app.Settings.Save(); } Apply(); Wipe(); }
 
     // ---- after a restart -----------------------------------------------------------------------------------
 
@@ -230,7 +245,7 @@ internal sealed class Clips : IDisposable
     /// <summary>Pictures are only written if they are pinned: they would be written again with every copy.</summary>
     private void Save(bool now)
     {
-        if (!_dirty || !_app.Settings.ClipKeep) return; _dirty = false; var all = Items.Where(c => c.Picture == null || c.Pinned).Select(c => new Clip { Text = c.Text, Files = c.Files, Picture = c.Picture, App = c.App, At = c.At, Pinned = c.Pinned }).ToList(); int turn = Interlocked.Increment(ref _writing); string file = FilePath;
+        if (!_dirty || !Keeps) return; _dirty = false; var all = Items.Where(c => c.Picture == null || c.Pinned).Select(c => new Clip { Text = c.Text, Files = c.Files, Picture = c.Picture, App = c.App, At = c.At, Pinned = c.Pinned }).ToList(); int turn = Interlocked.Increment(ref _writing); string file = FilePath;
         void Do()
         {
             try { if (Sealed.Close(JsonSerializer.SerializeToUtf8Bytes(all)) is not { } d) return; lock (_disk) { if (turn != Volatile.Read(ref _writing)) return; Directory.CreateDirectory(Path.GetDirectoryName(file)!); File.WriteAllBytes(file + ".tmp", d); File.Move(file + ".tmp", file, true); } }
@@ -248,7 +263,7 @@ internal sealed class Clips : IDisposable
     /// <summary>Made-up entries for --snapshot.</summary>
     internal static Clips Demo(App app)
     {
-        var c = new Clips(app, IntPtr.Zero); void Put(string? text, bool pin = false, params string[] files) => c.Items.Add(new Clip { Text = text, Files = files.Length > 0 ? files.ToList() : null, Pinned = pin, App = "Microsoft.Windows.Explorer", At = DateTime.Today.AddHours(9) });
+        var c = new Clips(app, IntPtr.Zero, true); void Put(string? text, bool pin = false, params string[] files) => c.Items.Add(new Clip { Text = text, Files = files.Length > 0 ? files.ToList() : null, Pinned = pin, App = "Microsoft.Windows.Explorer", At = DateTime.Today.AddHours(9) });
         Put("Kind regards\nAnna", true); Put("Are you coming on Friday? We start at seven, and there will be cake for everybody who helped."); Put(null, false, @"C:\Users\Public\Documents\Report.docx", @"C:\Users\Public\Documents\Plan.xlsx"); Put("12 Harbour Street"); return c;
     }
 }
@@ -262,7 +277,7 @@ internal sealed class ClipWindow : Window
 
     public static void Toggle(App app)
     {
-        if (_now != null) { _now.Finish(true); return; } if (app.Clips is not { } c) { Osd.Message("\uF0E3", L.T("Clipboard history is off. Click to turn it on."), () => { app.ShowSettings(); app.OpenSettings("Clipboard"); }); return; }
+        if (_now != null) { _now.Finish(true); return; } if (app.Clips is not { Whole: true } c) { Osd.Message("\uF0E3", L.T("Clipboard history is off. Click to turn it on."), () => { app.ShowSettings(); app.OpenSettings("Clipboard"); }); return; }
         var at = Native.MonitorFromWindow(Native.GetForegroundWindow(), 2); var mons = Native.Monitors(); new ClipWindow(app, c, mons.Find(m => m.Handle == at) ?? mons.First(m => m.Primary)).Start();
     }
     internal static ClipWindow Demo(App app) { var w = new ClipWindow(app, Clips.Demo(app), Native.Monitors().First(m => m.Primary)) { ShowActivated = false }; w.Show(); return w; }
@@ -313,7 +328,7 @@ internal sealed class ClipWindow : Window
         if (c.Picture != null) { var im = new Image { MaxHeight = 84, MaxWidth = 300, HorizontalAlignment = HorizontalAlignment.Left, Margin = new Thickness(0, 2, 0, 4) }; RenderOptions.SetBitmapScalingMode(im, BitmapScalingMode.HighQuality); Thumb(im, c.Picture, (int)(84 * _k)); what = im; name = L.T("Picture"); }
         else
         {
-            name = c.Files != null ? c.Files.Count == 1 ? Path.GetFileName(c.Files[0].TrimEnd('\\')) : L.T("{0} files", c.Files.Count) + ": " + string.Join(", ", c.Files.Take(4).Select(f => Path.GetFileName(f.TrimEnd('\\')))) : Short(c.Text!);
+            name = Called(c);
             var t = Ui.Label("", 13); t.Text = name; t.TextWrapping = TextWrapping.Wrap; t.MaxHeight = 36; t.LineHeight = 17.5; t.LineStackingStrategy = LineStackingStrategy.BlockLineHeight; what = t;
         }
         var about = Ui.Label("", 11.5, "SubText"); string app = c.App.Length > 0 ? Wellbeing.NameOf(c.App) : ""; about.Text = (app.Length > 0 ? app + "  ·  " : "") + c.At.ToString(c.At.Date == DateTime.Today ? "t" : "g"); about.Margin = new Thickness(0, 2, 0, 0);
@@ -328,6 +343,8 @@ internal sealed class ClipWindow : Window
         };
         return b;
     }
+    /// <summary>The names of the files, or the beginning of the text in one line.</summary>
+    internal static string Called(Clip c) => c.Files != null ? c.Files.Count == 1 ? Path.GetFileName(c.Files[0].TrimEnd('\\')) : L.T("{0} files", c.Files.Count) + ": " + string.Join(", ", c.Files.Take(4).Select(f => Path.GetFileName(f.TrimEnd('\\')))) : Short(c.Text!);
     private static string Short(string t) { var s = new StringBuilder(); foreach (char c in t) { if (s.Length >= 240) break; if (char.IsWhiteSpace(c) || char.IsControl(c)) { if (s.Length > 0 && s[^1] != ' ') s.Append(' '); } else s.Append(c); } return s.ToString(); }
     private static async void Thumb(Image im, byte[] png, int high) => im.Source = await Task.Run(() =>
     {

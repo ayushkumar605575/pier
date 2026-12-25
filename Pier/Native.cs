@@ -106,6 +106,16 @@ internal static class Native
         if (SetForegroundWindow(h) && GetForegroundWindow() == h) return;
         var nothing = new NOINPUT(); SendInput(1, ref nothing, Marshal.SizeOf<NOINPUT>()); SetForegroundWindow(h);
     }
+    [StructLayout(LayoutKind.Explicit, Size = 40)] private struct KEYINPUT { [FieldOffset(0)] public int Type; [FieldOffset(8)] public ushort Key; [FieldOffset(12)] public uint Flags; } // an INPUT for the keyboard
+    [DllImport("user32", ExactSpelling = true, EntryPoint = "SendInput")] private static extern uint SendKeys(uint n, KEYINPUT[] keys, int size);
+    /// <summary>Ctrl+V, and never anything else: the only keys Pier sends, and only because the user clicked "Paste" in the island (Offers.Paste).</summary>
+    public static void PressPaste()
+    {
+        KEYINPUT K(ushort key, bool up) => new() { Type = 1, Key = key, Flags = up ? 2u : 0 }; var all = new[] { K(0x11, false), K(0x56, false), K(0x56, true), K(0x11, true) }; SendKeys(4, all, Marshal.SizeOf<KEYINPUT>());
+    }
+    private static readonly uint _hello = RegisterWindowMessageW("Pier Reaches You");
+    /// <summary>Windows lets no program send keys to one that runs as administrator, and doesn't say so. It does say so for a message, so an empty one that no program knows is tried first.</summary>
+    public static bool Reachable(IntPtr h) => PostMessageW(h, _hello, IntPtr.Zero, IntPtr.Zero);
     [DllImport("user32", ExactSpelling = true)] public static extern bool ShowWindow(IntPtr h, int cmd);
     [DllImport("user32", ExactSpelling = true)] public static extern bool ShowWindowAsync(IntPtr h, int cmd);
     [DllImport("user32", ExactSpelling = true)] public static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);

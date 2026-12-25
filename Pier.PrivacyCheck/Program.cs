@@ -51,7 +51,7 @@ var allowedImports = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     "user32!GetKeyboardLayoutList",
     "user32!SetWindowPlacement", // puts a minimized window back on its screen when that is plugged in again; reads nothing
     "user32!GetMessageExtraInfo", // tells whether a click in one of Pier's own windows came from a finger
-    "user32!SendInput", // one empty mouse event (Native.TakeKeyboard), so that Launchpad gets the keyboard when a hot corner opens it; Pier never sends keys, clicks or movement
+    "user32!SendInput", // one empty mouse event (Native.TakeKeyboard), so that Launchpad gets the keyboard when a hot corner opens it; and Ctrl+V (Native.PressPaste), only when the user clicks "Paste" in the island. Pier never sends other keys, clicks or movement
     "user32!GetLastInputInfo", // how long ago the last input was, never what it was: screen time stops counting when nobody is there
     "kernel32!SetThreadExecutionState", // "Keep awake": asks Windows not to go to sleep by itself; reads nothing
     // Brightness of external monitors. CapabilitiesRequestAndCapabilitiesReply and GetMonitorCapabilities are left out on purpose: reading a
@@ -67,6 +67,7 @@ var allowedImports = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     "dwmapi!DwmFlush", "dwmapi!DwmUnregisterThumbnail", "dwmapi!DwmUpdateThumbnailProperties", "dwmapi!DwmQueryThumbnailSourceSize",
     "shell32!SHAppBarMessage", "shell32!SHCreateItemFromParsingName", "shell32!SHGetPropertyStoreForWindow",
     "shell32!SHQueryRecycleBinW", "shell32!SHEmptyRecycleBinW", "ole32!PropVariantClear",
+    "shell32!SHAssocEnumHandlers", // which programs Windows recommends for a file type (Offers.cs): tells a writing app from a music player; opens nothing
     // The clipboard history, which the user has to turn on (Clips.cs, the only file that uses these). Reading, and putting an entry back when the
     // user picks it. The ready-made classes of .NET and Windows stay banned, so that nothing else in Pier can touch the clipboard by the way.
     "user32!AddClipboardFormatListener", "user32!RemoveClipboardFormatListener", "user32!GetClipboardSequenceNumber", "user32!GetClipboardOwner",

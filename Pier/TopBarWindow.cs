@@ -151,6 +151,23 @@ public sealed class Status : IDisposable
         catch (System.Runtime.InteropServices.COMException) { return null; }
     }
     internal async void MediaSeek(double seconds) { try { if (_session != null) await _session.TryChangePlaybackPositionAsync((long)(seconds * 1e7)); } catch (System.Runtime.InteropServices.COMException) { } }
+    /// <summary>The player of one app, whichever Windows thinks of as the current one: whether it tells Windows what it plays, whether it plays, and the song.</summary>
+    internal async System.Threading.Tasks.Task<(bool Known, bool Playing, string Title)> PlayerOf(AppEntry app)
+    {
+        try
+        {
+            if (Of(app) is not { } s) return (false, false, ""); bool plays = s.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing; var p = await s.TryGetMediaPropertiesAsync();
+            return (true, plays, p == null ? "" : string.IsNullOrEmpty(p.Artist) ? p.Title ?? "" : $"{p.Title} – {p.Artist}");
+        }
+        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { return (false, false, ""); }
+    }
+    private GlobalSystemMediaTransportControlsSession? Of(AppEntry app) => _media?.GetSessions().FirstOrDefault(s => s.SourceAppUserModelId is { Length: > 0 } id && (id.Equals(app.Id, StringComparison.OrdinalIgnoreCase) || app.Exe != null && id.Equals(Path.GetFileName(app.Exe), StringComparison.OrdinalIgnoreCase) || Catalog.Match(id, null)?.Id == app.Id));
+    /// <summary>Starts it. A player that Windows doesn't know yet gets the message of a keyboard's Play key, sent to its own window only.</summary>
+    internal async void PlayIn(AppEntry app, IntPtr h)
+    {
+        try { if (Of(app) is { } s && await s.TryPlayAsync()) return; } catch (System.Runtime.InteropServices.COMException) { }
+        await System.Threading.Tasks.Task.Run(() => Native.SendMessageTimeoutW(h, 0x319, h, (IntPtr)(46 << 16), 2, 2000, out _));
+    }
     public async void Media(int action)
     {
         try
