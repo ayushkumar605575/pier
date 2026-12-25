@@ -151,6 +151,23 @@ public sealed class Status : IDisposable
         catch (System.Runtime.InteropServices.COMException) { return null; }
     }
     internal async void MediaSeek(double seconds) { try { if (_session != null) await _session.TryChangePlaybackPositionAsync((long)(seconds * 1e7)); } catch (System.Runtime.InteropServices.COMException) { } }
+    /// <summary>The player of one app, whichever Windows thinks of as the current one: whether it tells Windows what it plays, whether it plays, and the song.</summary>
+    internal async System.Threading.Tasks.Task<(bool Known, bool Playing, string Title)> PlayerOf(AppEntry app)
+    {
+        try
+        {
+            if (Of(app) is not { } s) return (false, false, ""); bool plays = s.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing; var p = await s.TryGetMediaPropertiesAsync();
+            return (true, plays, p == null ? "" : string.IsNullOrEmpty(p.Artist) ? p.Title ?? "" : $"{p.Title} – {p.Artist}");
+        }
+        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { return (false, false, ""); }
+    }
+    private GlobalSystemMediaTransportControlsSession? Of(AppEntry app) => _media?.GetSessions().FirstOrDefault(s => s.SourceAppUserModelId is { Length: > 0 } id && (id.Equals(app.Id, StringComparison.OrdinalIgnoreCase) || app.Exe != null && id.Equals(Path.GetFileName(app.Exe), StringComparison.OrdinalIgnoreCase) || Catalog.Match(id, null)?.Id == app.Id));
+    /// <summary>Starts it. A player that Windows doesn't know yet gets the message of a keyboard's Play key, sent to its own window only.</summary>
+    internal async void PlayIn(AppEntry app, IntPtr h)
+    {
+        try { if (Of(app) is { } s && await s.TryPlayAsync()) return; } catch (System.Runtime.InteropServices.COMException) { }
+        await System.Threading.Tasks.Task.Run(() => Native.SendMessageTimeoutW(h, 0x319, h, (IntPtr)(46 << 16), 2, 2000, out _));
+    }
     public async void Media(int action)
     {
         try
@@ -274,7 +291,7 @@ public sealed partial class TopBarWindow : Window
     public void OnActive() { Set(_active, _app.Tracker.ActiveApp?.Name ?? "Desktop"); if (_app.Settings.ShowKeyboard) Refresh(); }
 
     private static void Set(TextBlock t, string s) { if (t.Text != s) t.Text = s; } // unchanged text costs no redraw
-    private void ShowFocus() { var f = _app.Focus; if (_app.IslandOn(_mon.Handle) && _app.Island.HasTimer) { _focusBox.Visibility = Visibility.Collapsed; return; } Set(_focusText, f.Text); _focusText.Opacity = f.Paused ? 0.5 : 1; _focusText.Visibility = f.Running ? Visibility.Visible : Visibility.Collapsed; _focusBox.Visibility = f.Running || _app.Settings.ShowFocus ? Visibility.Visible : Visibility.Collapsed; }
+    private void ShowFocus() { var f = _app.Focus; if (_app.IslandShows && _app.Island.HasTimer) { _focusBox.Visibility = Visibility.Collapsed; return; } Set(_focusText, f.Text); _focusText.Opacity = f.Paused ? 0.5 : 1; _focusText.Visibility = f.Running ? Visibility.Visible : Visibility.Collapsed; _focusBox.Visibility = f.Running || _app.Settings.ShowFocus ? Visibility.Visible : Visibility.Collapsed; }
     private void Refresh()
     {
         var s = _app.Status; var p = Power.Read();
@@ -283,7 +300,7 @@ public sealed partial class TopBarWindow : Window
         if (s.Sample != _sample) { _sample = s.Sample; if (opt.ShowMeters) { _cpu.Add(s.Cpu); _mem.Add(s.Memory); } } if (opt.ShowNetSpeed) Set(_speed, s.Speed);
         _useBox.Visibility = s.UseGlyphs.Length > 0 ? Visibility.Visible : Visibility.Collapsed; Set(_use, s.UseGlyphs); _useBox.ToolTip = s.UseText;
         _eject.Visibility = s.HasDisk ? Visibility.Visible : Visibility.Collapsed;
-        _mediaBox.Visibility = s.MediaTitle.Length > 0 && !(_app.IslandOn(_mon.Handle) && _app.Island.HasMusic) ? Visibility.Visible : Visibility.Collapsed;
+        _mediaBox.Visibility = s.MediaTitle.Length > 0 && !(_app.IslandShows && _app.Island.HasMusic) ? Visibility.Visible : Visibility.Collapsed;
         Set(_title, s.MediaTitle); Set(_play, s.Playing ? "\uE769" : "\uE768");
         Set(_net, s.NetGlyph); _net.ToolTip = s.NetText;
         _keyBox.Visibility = _app.Settings.ShowKeyboard ? Visibility.Visible : Visibility.Collapsed; if (_app.Settings.ShowKeyboard) Set(_keys, Layout());

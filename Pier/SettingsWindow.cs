@@ -152,6 +152,14 @@ public sealed partial class SettingsWindow : Window
         Head("Suggestions"); Check("Suggest what fits the moment", S.Hints, v => S.Hints = v, Redo);
         Note("The island then asks, for example, whether to pause the music when a call begins. It follows a few fixed rules and learns nothing. Say \"Not now\" three times in a row, or \"Never again\" once, and that one stops coming.");
         if (S.Hints) { foreach (var (kind, name) in Hints.Kinds) Check(name, !S.HintsOff.Contains(kind), v => { S.HintsOff.Remove(kind); S.HintNos.Remove(kind); if (!v) S.HintsOff.Add(kind); }); Note("At most five a day, and none in full screen, Do Not Disturb, focus or bedtime mode. Finished downloads don't count; they need \"Downloads\" in the island."); }
+        Head("What fits the app in front"); Check("Offer it in the island", S.Offers, v => S.Offers = v, Redo);
+        Note("Copy something and go to an app for writing: the island offers to paste it. Open a music player: it offers to play. After five seconds only a small symbol is left; point at it to open it again. In a browser there is only the symbol.");
+        if (S.Offers)
+        {
+            if (!S.Island) Note("This needs the island, which is off."); foreach (var (kind, name) in Offers.Kinds) Check(name, !S.OffersOff.Contains(kind), v => { S.OffersOff.Remove(kind); if (!v) S.OffersOff.Add(kind); });
+            Check("Show the copied text itself", S.OfferText, v => S.OfferText = v); Note("Pier remembers only the last thing you copied, in memory, for ten minutes. Whatever a password manager marks as secret is never offered. When you click \"Paste\", Pier presses Ctrl+V for you; it sends no other keys.");
+            if (S.OfferSkip.Count > 0) { Head("Apps in which pasting isn't offered"); foreach (var id in S.OfferSkip.ToList()) AppRow(id, null, () => { S.OfferSkip.Remove(id); Redo(); }); }
+        }
         Head("Pop-ups"); Check("Show Pier's volume and brightness pop-up instead of Windows'", S.Popups, v => S.Popups = v); Check("Tell me when a disk is connected or removed", S.DiskNotices, v => S.DiskNotices = v); Check("Tell me when a Bluetooth device connects or leaves", S.BluetoothNotices, v => S.BluetoothNotices = v);
         Head("Clock"); Text("Date format", S.DateFormat, v => S.DateFormat = v); Text("Time format", S.TimeFormat, v => S.TimeFormat = v);
         Pick("First day of the week", new[] { ("", "Match Windows"), ("1", "Monday"), ("0", "Sunday"), ("6", "Saturday") }, S.WeekStart, v => S.WeekStart = v); Check("Show week numbers in the calendar", S.WeekNumbers, v => S.WeekNumbers = v);

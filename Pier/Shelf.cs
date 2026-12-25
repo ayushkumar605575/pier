@@ -33,8 +33,21 @@ internal static class Shelf
         var fresh = files.Where(f => !All.Contains(f, StringComparer.OrdinalIgnoreCase)).ToList(); int room = Most - All.Count;
         _all!.AddRange(fresh.Take(room)); if (fresh.Count > 0 && room > 0) Save(); if (fresh.Count > room) Osd.Message("\uE783", L.T("The shelf can hold up to {0} files", Most), null);
     }
-    public static void Remove(string file) { if (All.Contains(file)) { _all!.Remove(file); Save(); } }
-    public static void Clear() { if (All.Count > 0) { _all!.Clear(); Save(); } }
+    public static void Remove(string file) { if (All.Contains(file)) { _all!.Remove(file); Save(); Drop(file); } }
+    public static void Clear() { if (All.Count > 0) { var all = All.ToList(); _all!.Clear(); Save(); all.ForEach(Drop); } }
+    /// <summary>Copied pictures that the user put here. In Pier's own folder, because Pictures is often sent to OneDrive.</summary>
+    private static string Own => Path.Combine(Settings.Dir, "shelf");
+    /// <summary>A copied picture becomes a file, since the shelf only knows places. It is deleted when it leaves the shelf. False if it couldn't be saved.</summary>
+    public static async Task<bool> Keep(Func<byte[]?> picture)
+    {
+        string? made = await Task.Run(() =>
+        {
+            if (picture() is not { } png) return null; string file = Path.Combine(Own, $"{DateTime.Now:yyyy-MM-dd HH.mm.ss}.png");
+            try { Directory.CreateDirectory(Own); using var f = new FileStream(file, FileMode.CreateNew); f.Write(png); return file; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+        });
+        if (made == null) return false; Add(new[] { made }); if (!All.Contains(made)) Drop(made); return true;
+    }
+    private static void Drop(string file) { try { if (string.Equals(Path.GetDirectoryName(file), Own, StringComparison.OrdinalIgnoreCase)) File.Delete(file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
     /// <summary>Forgets files that were deleted or moved. Looked at on another thread, because a drive may take a while to answer.</summary>
     public static async void Prune()
     {

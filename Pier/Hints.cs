@@ -75,10 +75,10 @@ internal sealed class Hints : IDisposable
     // ---- whether one may appear ----------------------------------------------------------------------------
 
     /// <summary>The user isn't to be disturbed.</summary>
-    private bool Quiet => _app.Tracker.Filled || _app.Focus.Running || _app.Well.FocusUntil(DateTime.Now) != null || _app.Well.BedOn || News.IsQuiet();
+    internal static bool Busy(App app) => app.Tracker.Filled || app.Focus.Running || app.Well.FocusUntil(DateTime.Now) != null || app.Well.BedOn || News.IsQuiet();
     private bool Offer(string kind, string glyph, string text, string why, params (string Name, Action Do)[] yes)
     {
-        if (_app.Settings.HintsOff.Contains(kind) || Quiet) return false; long now = Environment.TickCount64;
+        if (_app.Settings.HintsOff.Contains(kind) || Busy(_app)) return false; long now = Environment.TickCount64;
         bool news = kind == "download"; // would be told anyway, so it doesn't count
         if (!news)
         {
