@@ -57,7 +57,7 @@ public sealed class App : Application
         if (!Settings.HideTaskbar) Taskbar.Restore(Settings); // left over from a crash
         if (Settings.Minimize == "windows") Genie.TakeOver(Settings, false);
         Resources.MergedDictionaries.Add((ResourceDictionary)LoadComponent(new Uri("/Pier;component/Controls.xaml", UriKind.Relative)));
-        L.Load(Settings.Language); Theme.Apply(Settings); Monitors.Folder = Settings.Dir; bool monitorCrash = Monitors.Crashed(); if (monitorCrash) { Settings.MonitorBrightness = false; Settings.Save(); }
+        Ui.DragSliders(); L.Load(Settings.Language); Theme.Apply(Settings); Monitors.Folder = Settings.Dir; bool monitorCrash = Monitors.Crashed(); if (monitorCrash) { Settings.MonitorBrightness = false; Settings.Save(); }
         await Catalog.RefreshAsync();
         Tracker = new WindowTracker(); Tracker.Rescan();
         Status = new Status(Settings); Focus = new FocusTimer(this); Well = new Wellbeing(this); if (Settings.Appearance == "system" && Theme.Dark != Theme.SystemIsDark()) Theme.Apply(Settings); /* bedtime mode just changed it */ Island = new IslandState(this); Island.Changed += () => _bars.ForEach(b => b.IslandChanged()); Preview = new PreviewWindow(this); Preview.Dismissed += () => _docks.ForEach(d => d.Evaluate()); // a hidden dock waits for its preview to close

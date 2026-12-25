@@ -20,6 +20,17 @@ internal static class Ui
         return h.EnsureHandle();
     }
 
+    /// <summary>A press beside a slider's thumb moves the thumb there, and from then on it follows the pointer. WPF by itself does only the first. Called once, at the start.</summary>
+    public static void DragSliders() => EventManager.RegisterClassHandler(typeof(Slider), System.Windows.Input.Mouse.PreviewMouseDownEvent, new System.Windows.Input.MouseButtonEventHandler((o, e) =>
+    {
+        if (e.ChangedButton != System.Windows.Input.MouseButton.Left || o is not Slider { IsMoveToPointEnabled: true } s || s.Template?.FindName("PART_Track", s) is not Track { Thumb: { IsMouseOver: false } thumb }) return;
+        s.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Send, () => // once the slider has moved the thumb
+        {
+            if (e.MouseDevice.LeftButton != System.Windows.Input.MouseButtonState.Pressed || thumb.IsDragging) return;
+            s.UpdateLayout(); thumb.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(e.MouseDevice, e.Timestamp, System.Windows.Input.MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonDownEvent });
+        });
+    }), true);
+
     /// <summary>Puts one of Pier's own windows in its place, topmost. On the way to a screen with another scale WPF resizes it once more, to half or double, so there it is placed again.</summary>
     public static void Put(IntPtr h, int x, int y, int w, int high, uint flags = Native.SWP_NOACTIVATE, IntPtr? after = null)
     {
