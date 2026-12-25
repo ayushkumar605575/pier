@@ -30,14 +30,22 @@ public sealed class App : Application
     internal bool IslandOn(IntPtr monitor) => _island?.Monitor == monitor;
     internal void FitIsland() => _island?.Decide();
 
+    private static bool _fixedDrawing;
+    /// <summary>
+    /// The graphics card draws Launchpad, which fills the screen; the processor draws the rest. The graphics driver takes about 26 MB and 13 threads as soon as it is used at all,
+    /// and the small windows move as smoothly without it, although moving the dock takes about twice the processor time.
+    /// </summary>
+    private static void DrawWithCard(bool on) { if (!_fixedDrawing) RenderOptions.ProcessRenderMode = on ? RenderMode.Default : RenderMode.SoftwareOnly; }
+
     [STAThread]
     public static int Main(string[] args)
     {
+        DrawWithCard(false);
         for (int i = 0; i + 1 < args.Length; i++)
         {
             if (args[i] == "--data") Settings.Dir = Path.GetFullPath(args[i + 1]);
             if (args[i] == "--bench") _bench = Path.GetFullPath(args[i + 1]); // measures startup and animation cost, writes it to a file and exits
-            if (args[i] == "--render") RenderOptions.ProcessRenderMode = args[i + 1] == "gpu" ? RenderMode.Default : RenderMode.SoftwareOnly;
+            if (args[i] == "--render") { DrawWithCard(args[i + 1] == "gpu"); _fixedDrawing = true; } // the same for every window, to compare
             if (args[i] == "--snapshot") _snapshot = Path.GetFullPath(args[i + 1]); // renders our own windows to PNG and exits
         }
         if (args.Contains("--restore")) { var s = Settings.Load(); Taskbar.Restore(s); Genie.TakeOver(s, false); Snapper.TakeOver(s, false); Evening.TakeOver(s, false, false); Daylight.Restore(s); OnTop.Restore(s); return 0; }
@@ -367,8 +375,8 @@ public sealed class App : Application
         if (_launchpad is { Leaving: false }) { _launchpad.Finish(); return; }
         if (!Settings.Launchpad) { Osd.Message("\uF0E2", L.T("Launchpad is off. Click to turn it on."), () => { Settings.Launchpad = true; ApplySettings(); }); return; } // a shortcut key or a hot corner still asked for it
         Preview.Dismiss();
-        var w = _launchpad = new LaunchpadWindow(this, m);
-        w.Closed += (_, _) => { if (_launchpad == w) _launchpad = null; Trim(); }; // another may have been opened while this one was leaving
+        DrawWithCard(true); var w = _launchpad = new LaunchpadWindow(this, m);
+        w.Closed += (_, _) => { if (_launchpad == w) { _launchpad = null; DrawWithCard(false); } Trim(); }; // another may have been opened while this one was leaving
         w.Show();
         int before = Catalog.Apps.Count; await Catalog.UpdateAsync(); // pick up newly installed apps
         if (Catalog.Apps.Count != before) { Tracker.Reset(); _docks.ForEach(d => d.Rebuild()); }
@@ -386,9 +394,12 @@ public sealed class App : Application
         Lost(); Build(); Focus.Rebuild(); if (_screens == null) { _screens = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) }; _screens.Tick += (_, _) => { _screens.Stop(); Home(); Profiles.Follow(this, Native.Monitors().Count); }; } // docking a laptop sends several of these
         _screens.Stop(); _screens.Start();
     });
+    private volatile bool _asked;
+    /// <summary>The theme or accent colour may have changed. Windows sends this for many other settings too, and often several times at once.</summary>
     private void OnPreference(object s, UserPreferenceChangedEventArgs e)
     {
-        if (e.Category == UserPreferenceCategory.General && Settings.Appearance == "system") Dispatcher.BeginInvoke(() => { bool was = Theme.Dark; Theme.Apply(Settings); if (was != Theme.Dark) _docks.ForEach(d => d.Reset()); });
+        if (e.Category != UserPreferenceCategory.General || Settings.Appearance != "system" || _asked) return;
+        _asked = true; Dispatcher.BeginInvoke(() => { _asked = false; bool was = Theme.Dark; Theme.Apply(Settings); if (was != Theme.Dark) _docks.ForEach(d => d.Reset()); });
     }
 
     /// <summary>On a crash: put the taskbar back first, then leave a local note. Nothing is sent anywhere.</summary>

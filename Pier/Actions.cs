@@ -182,29 +182,47 @@ public static class Brightness
     });
 }
 
-/// <summary>Total bytes through real network adapters, from local counters.</summary>
+/// <summary>Bytes through the real network adapters, from local counters. The list of all adapters (often 40 and more) is read once a minute or when one goes; in between only those in use are asked.</summary>
 public sealed class NetSpeed
 {
-    private ulong _in, _out; private long _at;
+    private const int Size = 1352, Flags = 1152, State = 1156, In = 1208, Out = 1280; // MIB_IF_ROW2, which starts with the adapter's LUID
+    private Dictionary<ulong, (ulong In, ulong Out)> _last = new(); private readonly byte[] _row = new byte[Size]; private long _at, _listed = -60_000;
     public (double Down, double Up) Read()
     {
-        if (Native.GetIfTable2(out var t) != 0) return default;
-        ulong i = 0, o = 0;
+        long now = Environment.TickCount64; var read = now - _listed < 60_000 ? InUse() : null;
+        if (read == null) { read = All(); if (read == null) return default; _listed = now; }
+        double s = (now - _at) / 1000.0, i = 0, o = 0; // each adapter by itself: one that just came brings an old total with it
+        foreach (var (id, n) in read) if (_last.TryGetValue(id, out var old) && n.In >= old.In && n.Out >= old.Out) { i += n.In - old.In; o += n.Out - old.Out; }
+        _last = read; _at = now; return s <= 0 ? default : (i / s, o / s);
+    }
+    /// <summary>The network changed: look at all adapters next time.</summary>
+    public void Again() => _listed = -60_000;
+    /// <summary>Null if there are none, or one of them is no longer connected.</summary>
+    private Dictionary<ulong, (ulong In, ulong Out)>? InUse()
+    {
+        if (_last.Count == 0) return null; var all = new Dictionary<ulong, (ulong In, ulong Out)>();
+        foreach (var id in _last.Keys)
+        {
+            BitConverter.TryWriteBytes(_row, id); if (Native.GetIfEntry2(_row) != 0 || BitConverter.ToInt32(_row, State) != 1) return null;
+            all[id] = (BitConverter.ToUInt64(_row, In), BitConverter.ToUInt64(_row, Out));
+        }
+        return all;
+    }
+    private static Dictionary<ulong, (ulong In, ulong Out)>? All()
+    {
+        if (Native.GetIfTable2(out var t) != 0) return null; var all = new Dictionary<ulong, (ulong In, ulong Out)>();
         try
         {
             long n = Marshal.ReadInt64(t);
             for (long k = 0; k < n; k++)
             {
-                var row = t + 8 + (nint)(k * 1352); // MIB_IF_ROW2
-                byte flags = Marshal.ReadByte(row, 1152);
-                if ((flags & 1) == 0 || (flags & 2) != 0 || Marshal.ReadInt32(row, 1156) != 1) continue; // hardware, not a filter, up
-                i += (ulong)Marshal.ReadInt64(row, 1208); o += (ulong)Marshal.ReadInt64(row, 1280);
+                var row = t + 8 + (nint)(k * Size); byte flags = Marshal.ReadByte(row, Flags);
+                if ((flags & 1) == 0 || (flags & 2) != 0 || Marshal.ReadInt32(row, State) != 1) continue; // hardware, not a filter, up
+                all[(ulong)Marshal.ReadInt64(row)] = ((ulong)Marshal.ReadInt64(row, In), (ulong)Marshal.ReadInt64(row, Out));
             }
         }
         finally { Native.FreeMibTable(t); }
-        long now = Environment.TickCount64; double s = (now - _at) / 1000.0;
-        var r = _at == 0 || i < _in || o < _out || s <= 0 ? (0d, 0d) : ((i - _in) / s, (o - _out) / s);
-        _in = i; _out = o; _at = now; return r;
+        return all;
     }
     public static string Text(double b) => b < 1000 ? "0 KB/s" : b < 1e6 ? $"{b / 1e3:0} KB/s" : $"{b / 1e6:0.0} MB/s";
 }
