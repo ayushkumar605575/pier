@@ -111,6 +111,11 @@ public sealed partial class SettingsWindow : Window
         foreach (var l in S.Layouts.ToList()) { var open = new Button { Content = L.T("Open"), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0) }; AutomationProperties.SetName(open, L.T("Open") + ": " + l.Name); open.Click += (_, _) => Layouts.Open(_app, l); NamedRow(l.Name, new StackPanel { Orientation = Orientation.Horizontal, Children = { open, KeyBox(l.Id) } }, () => { Layouts.Remove(_app, l.Id); Redo(); }); }
         Push("Save the windows open now…", () => Layouts.Ask(_app, Redo));
         Head("Previews"); Check("Show previews when pointing at an app", S.Previews, v => S.Previews = v); Slide("Preview size", 120, 400, 20, S.PreviewSize, v => S.PreviewSize = v); Slide("Delay before showing", 100, 1500, 100, S.PreviewDelay, v => S.PreviewDelay = v);
+        if (Glass.Works)
+        {
+            void Soft() { S.Save(); _app.Focus.Apply(); } Head("Only the window in use"); Check("Darken everything but the window in use", S.Dim, v => S.Dim = v, Soft); Check("The other screens too", S.DimScreens, v => S.DimScreens = v, Soft); Slide("How dark, in percent", 10, 80, 5, Math.Round(S.DimStrength * 100), v => S.DimStrength = v / 100, Soft);
+            Note("The dock, the top bar and windows kept on top stay bright, and so does a screen that a full-screen app fills. The focus timer can also do this only while it runs, with the same darkness.");
+        }
         Head("Hot corners"); var all = new[] { ("", "Nothing") }.Concat(Actions.CornerActions.Select(n => (n, Actions.Names[n]))).ToArray();
         foreach (var (key, name) in new[] { ("top-left", "Top left"), ("top-right", "Top right"), ("bottom-left", "Bottom left"), ("bottom-right", "Bottom right") }) Pick(name, all, S.Corners.GetValueOrDefault(key, ""), v => { if (v.Length == 0) S.Corners.Remove(key); else S.Corners[key] = v; });
     }
@@ -127,6 +132,8 @@ public sealed partial class SettingsWindow : Window
     private void BarPage()
     {
         Check("Show the top bar", S.TopBar, v => S.TopBar = v); Check("Hide it until I point at the top edge", S.TopBarAutoHide, v => S.TopBarAutoHide = v); Check("Hide it while a window is maximized", S.TopBarHideMaximized, v => S.TopBarHideMaximized = v); Check("Match the colour of a maximized window", S.TopBarTint, v => S.TopBarTint = v);
+        Head("Empty part of the bar"); Check("Turn the mouse wheel there for the volume", S.BarWheel, v => S.BarWheel = v); var acts = new[] { ("", "Nothing") }.Concat(Actions.BarActions.Select(n => (n, Actions.Names[n]))).ToArray();
+        Pick("Double-click", acts, S.BarDouble, v => S.BarDouble = v); Pick("Middle-click", acts, S.BarMiddle, v => S.BarMiddle = v);
         Head("Show"); Check("CPU and memory use", S.ShowMeters, v => S.ShowMeters = v); Check("Network speed", S.ShowNetSpeed, v => S.ShowNetSpeed = v); Check("Keyboard language", S.ShowKeyboard, v => S.ShowKeyboard = v); Check("Microphone, camera or location in use", S.ShowInUse, v => S.ShowInUse = v); Check("Battery time left", S.ShowBatteryTime, v => S.ShowBatteryTime = v); Check("Focus timer", S.ShowFocus, v => S.ShowFocus = v);
         Head("Island"); Check("Show the island", S.Island, v => S.Island = v); Check("Always in front, except in full screen", S.IslandTop, v => S.IslandTop = v); Check("With several screens, follow the one in use", S.IslandFollows, v => S.IslandFollows = v); Check("Music", S.IslandMusic, v => S.IslandMusic = v); Check("Focus timer", S.IslandTimer, v => S.IslandTimer = v);
         Check("File shelf", S.IslandShelf, v => S.IslandShelf = v); Check("Downloads", S.IslandDownloads, v => S.IslandDownloads = v); Check("Next reminder, 30 minutes before", S.IslandNext, v => S.IslandNext = v); Check("Tell me when Wi-Fi or a VPN connects or drops", S.IslandNetwork, v => S.IslandNetwork = v); Check("Focus at set times and bedtime mode", S.IslandCalm, v => S.IslandCalm = v);
@@ -142,6 +149,9 @@ public sealed partial class SettingsWindow : Window
             Note("Buttons such as Reply or Answer are only in Windows' own pop-up and notification centre. Turn an app off below to keep its Windows pop-up instead.");
             foreach (var a in Banners.Apps().OrderByDescending(a => a.At).Select(a => (Id: a.App, Entry: Catalog.Match(a.App, null))).Where(a => a.Entry != null).DistinctBy(a => a.Entry!.Id).Take(20)) Check(a.Entry!.Name, !S.NotifySkip.Contains(a.Id), v => { S.NotifySkip.Remove(a.Id); if (!v) S.NotifySkip.Add(a.Id); });
         }
+        Head("Suggestions"); Check("Suggest what fits the moment", S.Hints, v => S.Hints = v, Redo);
+        Note("The island then asks, for example, whether to pause the music when a call begins. It follows a few fixed rules and learns nothing. Say \"Not now\" three times in a row, or \"Never again\" once, and that one stops coming.");
+        if (S.Hints) { foreach (var (kind, name) in Hints.Kinds) Check(name, !S.HintsOff.Contains(kind), v => { S.HintsOff.Remove(kind); S.HintNos.Remove(kind); if (!v) S.HintsOff.Add(kind); }); Note("At most five a day, and none in full screen, Do Not Disturb, focus or bedtime mode. Finished downloads don't count; they need \"Downloads\" in the island."); }
         Head("Pop-ups"); Check("Show Pier's volume and brightness pop-up instead of Windows'", S.Popups, v => S.Popups = v); Check("Tell me when a disk is connected or removed", S.DiskNotices, v => S.DiskNotices = v); Check("Tell me when a Bluetooth device connects or leaves", S.BluetoothNotices, v => S.BluetoothNotices = v);
         Head("Clock"); Text("Date format", S.DateFormat, v => S.DateFormat = v); Text("Time format", S.TimeFormat, v => S.TimeFormat = v);
         Pick("First day of the week", new[] { ("", "Match Windows"), ("1", "Monday"), ("0", "Sunday"), ("6", "Saturday") }, S.WeekStart, v => S.WeekStart = v); Check("Show week numbers in the calendar", S.WeekNumbers, v => S.WeekNumbers = v);

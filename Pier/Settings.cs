@@ -92,6 +92,9 @@ public sealed class Settings
     public bool TopBarAutoHide { get; set; }
     public bool TopBarHideMaximized { get; set; }      // hidden only while the window in use is maximized
     public bool TopBarTint { get; set; } = true;       // takes on the colour of a maximized window
+    public bool BarWheel { get; set; }                 // the wheel over the empty part of the bar changes the volume
+    public string BarDouble { get; set; } = "";        // what a double-click there does, and a click with the middle button: an action, or empty
+    public string BarMiddle { get; set; } = "";
     public bool Island { get; set; }                   // the pill at the top centre of the main screen
     public bool IslandMusic { get; set; } = true;      // what it keeps showing, besides news
     public bool IslandTimer { get; set; } = true;
@@ -114,11 +117,17 @@ public sealed class Settings
     public double ClipMost { get; set; } = 50;         // pinned ones don't count
     public List<string> ClipSkip { get; set; } = new(); // apps from which nothing is kept
     public bool IslandSignals { get; set; }            // messages that the user's own programs leave in a folder. Off at first: any program could
+    public bool Hints { get; set; }                    // suggestions that fit the moment (Hints.cs)
+    public List<string> HintsOff { get; set; } = new(); // kinds the user doesn't want
+    public Dictionary<string, int> HintNos { get; set; } = new(); // how often in a row "Not now" was chosen for a kind
     public List<string> Clocks { get; set; } = new();  // time zones under the calendar
     public bool ShowNetSpeed { get; set; }
     public bool ShowFocus { get; set; } = true;        // the focus timer's symbol in the top bar
     public double FocusMinutes { get; set; } = 25;
     public bool FocusDim { get; set; } = true;         // darken everything but the window in use while it runs
+    public bool Dim { get; set; }                      // the same all the time, without the timer
+    public bool DimScreens { get; set; } = true;       // then also the screens that aren't in use
+    public double DimStrength { get; set; } = 0.55;    // how dark, for both
     public bool ShowScreenTime { get; set; } = true;   // today's screen time in the top bar, if it is recorded
     public bool ShowKeyboard { get; set; }
     public bool ShowBatteryTime { get; set; }
@@ -174,13 +183,13 @@ public sealed class Settings
         static double In(double v, double lo, double hi, double or) => double.IsFinite(v) ? Math.Clamp(v, lo, hi) : or;
         Spacing = In(Spacing, 0, 30, 8); EdgeGap = In(EdgeGap, 0, 40, 6); DockOpacity = In(DockOpacity, 0.05, 1, 0.45); PreviewSize = In(PreviewSize, 120, 400, 208);
         PreviewDelay = In(PreviewDelay, 100, 2000, 400); AnimationSpeed = In(AnimationSpeed, 0.3, 3, 1); LaunchpadIcon = In(LaunchpadIcon, 40, 110, 72); ScreenRadius = In(ScreenRadius, 0, 40, 0);
-        StageSize = In(StageSize, 120, 280, 180); StageExcluded ??= new(); SavedAside ??= new(); StageGroups ??= new(); StageGroups.RemoveAll(g => g == null || g.Count < 2); StageSide ??= "left"; StageStrip ??= "auto"; HiddenApps ??= new(); LaunchpadHidden ??= new(); Icons ??= new(); Corners ??= new(); Hotkeys ??= new(); SavedOnTop ??= new(); NotifySkip ??= new(); ClipSkip ??= new(); ClipMost = In(ClipMost, 10, 200, 50); SavedBanners ??= new(); Aliases ??= new(); foreach (var k in Aliases.Where(a => string.IsNullOrWhiteSpace(a.Value)).Select(a => a.Key).ToList()) Aliases.Remove(k);
+        StageSize = In(StageSize, 120, 280, 180); StageExcluded ??= new(); SavedAside ??= new(); StageGroups ??= new(); StageGroups.RemoveAll(g => g == null || g.Count < 2); StageSide ??= "left"; StageStrip ??= "auto"; HiddenApps ??= new(); LaunchpadHidden ??= new(); Icons ??= new(); Corners ??= new(); Hotkeys ??= new(); SavedOnTop ??= new(); NotifySkip ??= new(); ClipSkip ??= new(); HintsOff ??= new(); HintNos ??= new(); ClipMost = In(ClipMost, 10, 200, 50); SavedBanners ??= new(); Aliases ??= new(); foreach (var k in Aliases.Where(a => string.IsNullOrWhiteSpace(a.Value)).Select(a => a.Key).ToList()) Aliases.Remove(k);
         Layouts ??= new(); Layouts.RemoveAll(l => l?.Windows == null || l.Id == null || !l.Id.StartsWith(Pier.Layouts.Key)); foreach (var l in Layouts) { l.Name ??= ""; l.Windows.RemoveAll(w => w?.App == null); foreach (var w in l.Windows) { w.Screen ??= ""; w.X = In(w.X, -1, 1, 0); w.Y = In(w.Y, -1, 1, 0); w.W = In(w.W, 0.02, 2, 1); w.H = In(w.H, 0.02, 2, 1); } } WallpaperFolder ??= ""; DateFormat ??= ""; TimeFormat ??= "";
         SkipOutputs ??= new(); if (Schedule.Time(DarkFrom) == null) DarkFrom = "19:00"; if (Schedule.Time(LightFrom) == null) LightFrom = "07:00";
         Clocks ??= new(); Clocks.RemoveAll(string.IsNullOrWhiteSpace); if (Clocks.Count > 6) Clocks.RemoveRange(6, Clocks.Count - 6); Accent ??= ""; WeekStart ??= ""; Commands ??= new(); FolderView ??= new(); FolderSort ??= new(); NoAnimation ??= new(); ShowDelay = In(ShowDelay, 0, 1000, 0); PowerPlugged ??= ""; PowerBattery ??= ""; Language ??= ""; DockMode ??= "overlay"; DockEdge ??= "bottom"; Minimize ??= "genie";
-        FocusMinutes = In(FocusMinutes, 1, 180, 25); Profile ??= ""; ProfileOne ??= ""; ProfileMany ??= ""; SnapGap = In(SnapGap, 0, 40, 8); Pins ??= new(); Folders ??= new(); Theme ??= ""; Appearance ??= "system";
+        BarDouble ??= ""; BarMiddle ??= ""; DimStrength = In(DimStrength, 0.1, 0.8, 0.55); FocusMinutes = In(FocusMinutes, 1, 180, 25); Profile ??= ""; ProfileOne ??= ""; ProfileMany ??= ""; SnapGap = In(SnapGap, 0, 40, 8); Pins ??= new(); Folders ??= new(); Theme ??= ""; Appearance ??= "system";
         static void Full<T>(Dictionary<string, T> d) where T : class { foreach (var k in d.Where(x => x.Value == null).Select(x => x.Key).ToList()) d.Remove(k); } // a file edited by hand may hold empty entries
-        foreach (var l in new[] { Pins, NoAnimation, HiddenApps, LaunchpadHidden, NotifySkip, ClipSkip, SkipOutputs, StageExcluded, SavedOnTop, SavedAside }.Concat(StageGroups)) l.RemoveAll(x => x == null); StageGroups.RemoveAll(g => g.Count < 2);
+        foreach (var l in new[] { Pins, NoAnimation, HiddenApps, LaunchpadHidden, NotifySkip, ClipSkip, HintsOff, SkipOutputs, StageExcluded, SavedOnTop, SavedAside }.Concat(StageGroups)) l.RemoveAll(x => x == null); StageGroups.RemoveAll(g => g.Count < 2);
         Full(Commands); Full(FolderView); Full(FolderSort); Full(Icons); Full(Corners); Full(Hotkeys); Folders.RemoveAll(f => f == null); foreach (var f in Folders) { f.Name ??= ""; (f.Apps ??= new()).RemoveAll(x => x == null); } foreach (var x in Commands.Values) { x.Name ??= ""; x.Target ??= ""; x.Args ??= ""; }
         return this;
     }

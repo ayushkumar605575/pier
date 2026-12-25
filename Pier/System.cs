@@ -280,7 +280,7 @@ public sealed class Audio : IDisposable
         _flow = _events.Flow = microphone ? 1 : 0;
         try { _enum = (IEnumerator)new Enumerator(); } catch (COMException) { return; }
         _events.Volume = () => post(changed);
-        _events.Device = () => post(() => { Attach(); changed(); });
+        _events.Device = () => post(() => { Attach(); changed(); Switched?.Invoke(); });
         _enum.RegisterEndpointNotificationCallback(_events);
         Attach();
     }
@@ -291,6 +291,8 @@ public sealed class Audio : IDisposable
         if (_enum == null || _enum.GetDefaultAudioEndpoint(_flow, 1, out var d) != 0 || d == null) return;
         if (d.Activate(ref iid, 23, IntPtr.Zero, out var o) == 0) { _vol = o as IVolume; _vol?.RegisterControlChangeNotify(_events); }
     }
+    /// <summary>Another device became the default one.</summary>
+    public event Action? Switched;
     public bool Available => _vol != null;
     public double Level
     {

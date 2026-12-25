@@ -26,9 +26,12 @@ public sealed class Status : IDisposable
     internal System.Collections.Generic.List<(string Kind, string Glyph, string Text)> Using { get; private set; } = new();
     private void ReadUse()
     {
-        var now = InUse.Kinds.Select(k => (k.Key, k.Glyph, k.Name, Apps: InUse.Read(k.Key))).Where(k => k.Apps.Count > 0).ToList();
+        _shows = Shows(_s); var now = InUse.Kinds.Where(k => _shows || k.Key == "microphone").Select(k => (k.Key, k.Glyph, k.Name, Apps: InUse.Read(k.Key))).Where(k => k.Apps.Count > 0).ToList();
+        Mic = string.Join(", ", now.Where(k => k.Key == "microphone").SelectMany(k => k.Apps)); if (!_shows) now.Clear(); // the suggestions need only this
         Using = now.Select(k => (k.Key, k.Glyph, $"{L.T(k.Name)}: {string.Join(", ", k.Apps)}")).ToList(); UseGlyphs = string.Join(" ", now.Select(k => k.Glyph)); UseText = string.Join("\n", now.Select(k => $"{L.T(k.Name)}: {string.Join(", ", k.Apps)}")); Raise();
     }
+    /// <summary>The apps using the microphone, for the suggestions.</summary>
+    internal string Mic { get; private set; } = ""; private bool _shows; private static bool Shows(Settings s) => s.ShowInUse && (s.TopBar || s.Island);
     public Audio Audio { get; }
     public string MediaTitle { get; private set; } = ""; public bool Playing { get; private set; }
     /// <summary>A VPN is connected. Told from the kind of network adapter; no names are read.</summary>
@@ -54,7 +57,7 @@ public sealed class Status : IDisposable
     }
     public void Configure(Settings s)
     {
-        _s = s; Arm(); ReadVpn(); if (s.ShowInUse && (s.TopBar || s.Island)) { if (_inUse == null) { _inUse = new InUse(a => _ui.BeginInvoke(a), ReadUse); ReadUse(); } } else { _inUse?.Dispose(); _inUse = null; UseGlyphs = UseText = ""; Using = new(); }
+        _s = s; Arm(); ReadVpn(); if (Shows(s) || Hints.Listens(s)) { if (_inUse == null) { _inUse = new InUse(a => _ui.BeginInvoke(a), ReadUse); ReadUse(); } else if (_shows != Shows(s)) ReadUse(); } else { _inUse?.Dispose(); _inUse = null; UseGlyphs = UseText = Mic = ""; Using = new(); }
         if ((s.ShowMeters || s.ShowNetSpeed) && s.TopBar) { ReadMeters(); _meterTimer.Start(); }
         else _meterTimer.Stop();
         Raise();
@@ -215,6 +218,20 @@ public sealed partial class TopBarWindow : Window
         HwndSource.FromHwnd(_hwnd)!.AddHook(Hook);
         _hide.Tick += (_, _) => { _hide.Stop(); Place(); };
         _app.Status.Changed += Refresh; _app.Focus.Changed += ShowFocus; _app.Well.Changed += ShowTime; _app.Awake.Changed += ShowAwake; ShowTime(); ShowFocus(); Refresh(); OnActive(); Place(); Shelf.Accept(this, _app);
+    }
+
+    /// <summary>Is this the bar itself, with nothing of it there? The panels have no background, so between two items the window's own is hit.</summary>
+    private bool Empty(object at) => at == this || at is FrameworkElement e && e.TemplatedParent == this;
+    protected override void OnMouseWheel(MouseWheelEventArgs e)
+    {
+        if (_app.Settings.BarWheel && _app.Status.Audio.Available && Empty(e.OriginalSource)) { e.Handled = true; _app.Status.Audio.Level += 0.02 * e.Delta / 120; } // a touchpad sends many small steps
+        base.OnMouseWheel(e);
+    }
+    protected override void OnMouseDown(MouseButtonEventArgs e)
+    {
+        base.OnMouseDown(e); if (!Empty(e.OriginalSource)) return;
+        string act = e.ChangedButton == MouseButton.Middle ? _app.Settings.BarMiddle : e.ChangedButton == MouseButton.Left && e.ClickCount == 2 ? _app.Settings.BarDouble : ""; if (act.Length == 0) return;
+        e.Handled = true; Dispatcher.BeginInvoke(() => { if (act == "launchpad") _app.ToggleLaunchpad(_mon); else Actions.Run(act); }); // after the click: an action may close this window
     }
 
     private IntPtr Hook(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled)

@@ -13,9 +13,9 @@ public static class Actions
 {
     public static readonly Dictionary<string, string> Names = new()
     {
-        ["launchpad"] = "Launchpad", ["tasks"] = "Show all windows", ["desktop"] = "Show desktop", ["start"] = "Start menu", ["lock"] = "Lock screen",
-        ["screenoff"] = "Turn screen off", ["taskbar"] = "Show or hide taskbar", ["dock"] = "Show or hide dock", ["bar"] = "Show or hide top bar", ["island"] = "Show or hide the island", ["stage"] = "Stage Manager", ["stagenext"] = "Next app in Stage Manager", ["switch"] = "Switch windows", ["stageswitch"] = "Switch apps in Stage Manager", ["minimize"] = "Minimize the active window", ["focus"] = "Start or stop the focus timer", ["stopwatch"] = "Start or pause the stopwatch", ["break"] = "Take a break", ["bedtime"] = "Turn bedtime mode on or off", ["calendar"] = "Calendar", ["clock"] = "Clock", ["icons"] = "Show or hide desktop icons",
-        ["ontop"] = "Keep the active window on top", ["nextwindow"] = "Next window of the same app", ["awake"] = "Keep the PC awake", ["tray"] = "Show the tray icons", ["clipboard"] = "Clipboard history",
+        ["launchpad"] = "Launchpad", ["tasks"] = "Show all windows", ["desktop"] = "Show desktop", ["desktophere"] = "Show desktop on this screen", ["start"] = "Start menu", ["lock"] = "Lock screen",
+        ["screenoff"] = "Turn screen off", ["taskbar"] = "Show or hide taskbar", ["dock"] = "Show or hide dock", ["bar"] = "Show or hide top bar", ["island"] = "Show or hide the island", ["stage"] = "Stage Manager", ["stagenext"] = "Next app in Stage Manager", ["switch"] = "Switch windows", ["switchhere"] = "Switch windows on this screen", ["stageswitch"] = "Switch apps in Stage Manager", ["minimize"] = "Minimize the active window", ["focus"] = "Start or stop the focus timer", ["stopwatch"] = "Start or pause the stopwatch", ["break"] = "Take a break", ["bedtime"] = "Turn bedtime mode on or off", ["calendar"] = "Calendar", ["clock"] = "Clock", ["icons"] = "Show or hide desktop icons",
+        ["ontop"] = "Keep the active window on top", ["nextwindow"] = "Next window of the same app", ["awake"] = "Keep the PC awake", ["tray"] = "Show the tray icons", ["clipboard"] = "Clipboard history", ["dim"] = "Darken what I'm not using",
         ["volup"] = "Volume up", ["voldown"] = "Volume down", ["mute"] = "Mute", ["output"] = "Next sound output", ["micmute"] = "Mute microphone", ["brightup"] = "Brightness up", ["brightdown"] = "Brightness down", ["profile"] = "Next profile"
     };
     static Actions()
@@ -42,6 +42,7 @@ public static class Actions
             case "launchpad": app.ToggleLaunchpad(Native.Monitors().First(m => m.Primary)); break;
             case "tasks": if (TaskView()) Shell.Open("shell:::" + Tasks); else app.SwitchWindows(false); break;
             case "desktop": Desktop(app); break;
+            case "desktophere": Desktop(app, app.Pointed().Handle); break;
             case "start": Native.PostMessageW(Native.FindWindowW("Shell_TrayWnd", null), 0x112, new IntPtr(0xF130), IntPtr.Zero); break;
             case "lock": Native.LockWorkStation(); break;
             case "screenoff": app.ScreenOff(); break;
@@ -61,6 +62,7 @@ public static class Actions
             case "brightdown": Bright(app, -0.1); break;
             case "profile": Profiles.Next(app); break;
             case "switch": app.SwitchWindows(false); break;
+            case "switchhere": app.SwitchWindows(false, true); break;
             case "stageswitch": app.StageSwitch(false); break;
             case "minimize": app.MinimizeActive(); break;
             case "focus": app.Focus.Toggle(); break;
@@ -74,6 +76,7 @@ public static class Actions
             case "awake": app.Awake.Toggle(); break;
             case "tray": Taskbar.Peek(); break;
             case "clipboard": ClipWindow.Toggle(app); break;
+            case "dim": app.Settings.Dim = !app.Settings.Dim; app.Settings.Save(); app.Focus.Apply(); break;
         }
     }
 
@@ -91,7 +94,9 @@ public static class Actions
     }
 
     /// <summary>Actions that make sense for a screen corner.</summary>
-    public static readonly string[] CornerActions = { "launchpad", "tasks", "switch", "desktop", "start", "lock", "screenoff", "taskbar", "dock", "bar", "stage", "icons", "clipboard" };
+    public static readonly string[] CornerActions = { "launchpad", "tasks", "switch", "switchhere", "desktop", "desktophere", "start", "lock", "screenoff", "taskbar", "dock", "bar", "stage", "icons", "clipboard" };
+    /// <summary>And for the empty part of the top bar.</summary>
+    public static readonly string[] BarActions = CornerActions.Concat(new[] { "mute", "micmute", "output", "awake", "focus", "dim", "minimize" }).ToArray();
 
     /// <summary>The same as right-clicking the desktop and choosing View > Show desktop icons.</summary>
     private static void DesktopIcons()
@@ -101,11 +106,18 @@ public static class Actions
         if (view != IntPtr.Zero) Native.PostMessageW(view, 0x111, new IntPtr(0x7402), IntPtr.Zero);
     }
 
-    private static void Desktop(App app)
+    /// <param name="screen">Only the windows of this screen, or all if there is none.</param>
+    private static void Desktop(App app, IntPtr screen = default)
     {
-        var open = app.Tracker.Windows.Where(w => !w.Minimized).ToList();
-        _minimized.RemoveAll(h => !Native.IsWindow(h)); var here = _minimized.Where(Workspace.Has).ToList(); _minimized.RemoveAll(here.Contains); // those of another workspace wait until the user is there
-        if (open.Count > 0) { _minimized.AddRange(open.Select(w => w.Handle)); app.Quietly(() => open.ForEach(w => w.Minimize())); }
+        bool On(IntPtr h) => screen == IntPtr.Zero || app.ScreenOf(h) == screen; var stage = app.StageOn(screen); if (stage?.Idle == false) return;
+        var open = app.Tracker.Windows.Where(w => !w.Minimized && On(w.Handle)).ToList(); bool any = open.Count > 0;
+        _minimized.RemoveAll(h => !Native.IsWindow(h)); var here = _minimized.Where(h => Workspace.Has(h) && On(h)).ToList(); _minimized.RemoveAll(here.Contains); // those of another workspace wait until the user is there
+        if (stage != null) // like a click on the desktop: Stage Manager's own windows fly to the strip, and out of it again
+        {
+            if (!any) stage.Back();
+            else { if (app.ScreenOf(Native.GetForegroundWindow()) == screen) Native.TakeKeyboard(Native.FindWindowW("Progman", null)); var gone = stage.Clear(); open.RemoveAll(w => gone.Contains(w.Handle)); } // a window put aside would keep the keyboard
+        }
+        if (any) { _minimized.AddRange(open.Select(w => w.Handle)); app.Quietly(() => open.ForEach(w => w.Minimize())); }
         else foreach (var h in Enumerable.Reverse(here)) Native.ShowWindowAsync(h, 4);
     }
 
