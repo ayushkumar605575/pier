@@ -177,7 +177,7 @@ internal sealed class Clips : IDisposable
     public bool Whole { get; }
     /// <summary>What Ctrl+V would paste now. Null if Pier doesn't know it or it is secret.</summary>
     public Clip? Current { get; private set; }
-    private void Now(Clip? c) { Current = c; _app.Offers?.Copied(); }
+    private void Now(Clip? c) { Current = c; _app.Offers?.Copied(); if (Whole) _app.Island.Told(); /* the card that Ctrl+V would paste is marked */ }
     /// <summary>The island offers a copy only for a while. Without the history nothing of it is kept any longer.</summary>
     internal void Expire() { if (Whole) return; Items.Clear(); Current = null; }
     private bool Keeps => Whole && _app.Settings.ClipKeep;
@@ -204,7 +204,7 @@ internal sealed class Clips : IDisposable
         var (clip, exe, id) = await Task.Run(() => { string? x = pid != 0 ? Native.ExePath(pid) : null; if (Vault(x) || Vault(active?.Exe)) return (null, x, null); var c = Board.Read(pictures, !Whole); if (c?.Picture != null) App.Tidy(); /* the raw picture may be 30 MB */ return (c, x, pid != 0 ? Native.PackagedId(pid) : null); });
         _reading = false; if (_closed) return; bool old = _again; if (_again) { _again = false; _soon.Start(); } if (clip == null) return;
         var from = exe != null ? Catalog.Match(id, exe) : null; var s = _app.Settings; if (from != null && s.ClipSkip.Contains(from.Id) || active != null && s.ClipSkip.Contains(active.Id)) return;
-        clip.App = (from != null && _app.Tracker.Windows.Any(w => w.App.Id == from.Id) ? from : active ?? from)?.Id ?? ""; clip.At = DateTime.Now; Add(clip); if (!old) Now(clip); // Store apps copy through a helper of Windows
+        clip.App = (from != null && _app.Tracker.Windows.Any(w => w.App.Id == from.Id) ? from : active ?? from)?.Id ?? ""; clip.At = DateTime.Now; Add(clip); if (old) return; Now(clip); if (Whole) _app.Island.Copied(clip); // Store apps copy through a helper of Windows
     }
     private static bool Vault(string? exe) => exe != null && Vaults.Contains(Path.GetFileNameWithoutExtension(exe));
     internal void Add(Clip c)
@@ -229,6 +229,14 @@ internal sealed class Clips : IDisposable
     {
         bool done = await Put(c); if (_closed) return;
         Osd.Message(done ? "\uE8C8" : "\uE783", L.T(done ? "Copied. Paste it with Ctrl+V." : "Another program is using the clipboard. Try again."), null);
+    }
+    /// <summary>Presses Ctrl+V in the app that is in use, because the user clicked "Paste". The island never takes the keyboard, so the text cursor is still where it was.</summary>
+    public async Task Paste(Clip c)
+    {
+        var h = Native.GetForegroundWindow(); Native.GetWindowThreadProcessId(h, out uint to); Native.GetWindowThreadProcessId(_app.Tracker.Foreground, out uint meant); if (to == 0 || to != meant) return;
+        if (Current != c && !await Put(c)) { Osd.Message("\uE783", L.T("Another program is using the clipboard. Try again."), null); return; }
+        if (Native.GetForegroundWindow() != h) return; if (!Native.Reachable(h)) { Osd.Message("\uE8C8", L.T("This app runs as administrator. Paste with Ctrl+V."), null); return; }
+        Native.PressPaste();
     }
     public void Remove(Clip c) { if (Items.Remove(c)) { Note(); Wipe(); } }
     public void Pin(Clip c) { c.Pinned = !c.Pinned; Note(); }
@@ -271,7 +279,12 @@ internal sealed class Clips : IDisposable
     internal static Clips Demo(App app)
     {
         var c = new Clips(app, IntPtr.Zero, true); void Put(string? text, bool pin = false, params string[] files) => c.Items.Add(new Clip { Text = text, Files = files.Length > 0 ? files.ToList() : null, Pinned = pin, App = "Microsoft.Windows.Explorer", At = DateTime.Today.AddHours(9), Name = pin ? "regards" : "" });
-        Put("Kind regards\nAnna", true); Put("Are you coming on Friday? We start at seven, and there will be cake for everybody who helped."); Put(null, false, @"C:\Users\Public\Documents\Report.docx", @"C:\Users\Public\Documents\Plan.xlsx"); Put("12 Harbour Street"); return c;
+        Put("Kind regards\nAnna", true); Put("Are you coming on Friday? We start at seven, and there will be cake for everybody who helped."); Put(null, false, @"C:\Users\Public\Documents\Report.docx", @"C:\Users\Public\Documents\Plan.xlsx"); Put("12 Harbour Street"); Put("#FF8A3D"); c.Items.Insert(2, new Clip { Picture = Sunset(), App = "Microsoft.Windows.Explorer", At = DateTime.Today.AddHours(9) }); return c;
+        static byte[] Sunset()
+        {
+            var v = new DrawingVisual(); using (var dc = v.RenderOpen()) { dc.DrawRectangle(new LinearGradientBrush(Color.FromRgb(38, 52, 110), Color.FromRgb(255, 150, 90), 90), null, new Rect(0, 0, 320, 200)); dc.DrawEllipse(Brushes.Moccasin, null, new Point(210, 128), 30, 30); dc.DrawRectangle(new SolidColorBrush(Color.FromRgb(24, 30, 62)), null, new Rect(0, 150, 320, 50)); }
+            var b = new RenderTargetBitmap(320, 200, 96, 96, PixelFormats.Pbgra32); b.Render(v); var e = new PngBitmapEncoder(); e.Frames.Add(BitmapFrame.Create(b)); using var m = new MemoryStream(); e.Save(m); return m.ToArray();
+        }
     }
 }
 
@@ -288,6 +301,7 @@ internal sealed class ClipWindow : Window
         var at = Native.MonitorFromWindow(Native.GetForegroundWindow(), 2); var mons = Native.Monitors(); new ClipWindow(app, c, mons.Find(m => m.Handle == at) ?? mons.First(m => m.Primary)).Start();
     }
     internal static ClipWindow Demo(App app) { var w = new ClipWindow(app, Clips.Demo(app), Native.Monitors().First(m => m.Primary)) { ShowActivated = false }; w.Show(); return w; }
+    public static bool IsOpen => _now != null;
     public static void Shut() => _now?.Finish(false);
 
     private ClipWindow(App app, Clips clips, Native.MonitorInfo mon)
@@ -347,7 +361,7 @@ internal sealed class ClipWindow : Window
         var b = Ui.Button(row, () => Choose(c), new Thickness(9, 8, 5, 8), 9); b.BorderThickness = new Thickness(1.5); b.BorderBrush = Brushes.Transparent; b.Margin = new Thickness(0, 0, 6, 2); AutomationProperties.SetName(b, name);
         b.MouseRightButtonUp += (_, e) =>
         {
-            e.Handled = true; var m = new ContextMenu(); m.Items.Add(Ui.Item("Copy", () => Choose(c))); m.Items.Add(Ui.Item(c.Pinned ? "Unpin" : "Pin", () => _clips.Pin(c))); m.Items.Add(Ui.Item("Name…", () => { Finish(false); _clips.AskName(c); })); m.Items.Add(Ui.Item("Delete", () => _clips.Remove(c)));
+            e.Handled = true; var m = new ContextMenu(); m.Items.Add(Ui.Item("Copy again", () => Choose(c))); m.Items.Add(Ui.Item(c.Pinned ? "Unpin" : "Pin", () => _clips.Pin(c))); m.Items.Add(Ui.Item("Name…", () => { Finish(false); _clips.AskName(c); })); m.Items.Add(Ui.Item("Delete", () => _clips.Remove(c)));
             if (app.Length > 0) { m.Items.Add(new Separator()); m.Items.Add(Ui.Item(L.T("Never keep anything from {0}", app), () => _clips.Skip(c.App))); } Ui.Open(this, m);
         };
         return b;
@@ -355,7 +369,8 @@ internal sealed class ClipWindow : Window
     /// <summary>The names of the files, or the beginning of the text in one line.</summary>
     internal static string Called(Clip c) => c.Files != null ? c.Files.Count == 1 ? Path.GetFileName(c.Files[0].TrimEnd('\\')) : L.T("{0} files", c.Files.Count) + ": " + string.Join(", ", c.Files.Take(4).Select(f => Path.GetFileName(f.TrimEnd('\\')))) : Short(c.Text!);
     private static string Short(string t) { var s = new StringBuilder(); foreach (char c in t) { if (s.Length >= 240) break; if (char.IsWhiteSpace(c) || char.IsControl(c)) { if (s.Length > 0 && s[^1] != ' ') s.Append(' '); } else s.Append(c); } return s.ToString(); }
-    private static async void Thumb(Image im, byte[] png, int high) => im.Source = await Task.Run(() =>
+    private static async void Thumb(Image im, byte[] png, int high) => im.Source = await Small(png, high);
+    internal static Task<ImageSource?> Small(byte[] png, int high) => Task.Run(() =>
     {
         try { var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelHeight = high; b.StreamSource = new MemoryStream(png); b.EndInit(); b.Freeze(); return (ImageSource?)b; } catch (Exception e) when (Board.Odd(e)) { return null; }
     });

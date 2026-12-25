@@ -769,5 +769,13 @@
  "Not on this screen": "इस स्क्रीन पर नहीं",
  "Outer edges": "बाहरी किनारे",
  "As chosen above": "जैसा ऊपर चुना है",
- "Click an edge of a screen in the picture to put Stage Manager there, and click it again to leave that screen out. \"Outer edges\" uses the side where no other screen follows, and leaves out a screen between two others. Without Stage Manager, windows on a screen stay as in Windows itself.": "चित्र में किसी स्क्रीन के किनारे पर क्लिक करके Stage Manager को वहाँ रखें, और उस स्क्रीन को छोड़ने के लिए फिर से क्लिक करें। \"बाहरी किनारे\" वह तरफ़ चुनता है जहाँ आगे कोई और स्क्रीन नहीं है, और दो स्क्रीन के बीच वाली स्क्रीन को छोड़ देता है। Stage Manager के बिना किसी स्क्रीन की विंडो वैसी ही रहती हैं जैसी Windows में।"
+ "Click an edge of a screen in the picture to put Stage Manager there, and click it again to leave that screen out. \"Outer edges\" uses the side where no other screen follows, and leaves out a screen between two others. Without Stage Manager, windows on a screen stay as in Windows itself.": "चित्र में किसी स्क्रीन के किनारे पर क्लिक करके Stage Manager को वहाँ रखें, और उस स्क्रीन को छोड़ने के लिए फिर से क्लिक करें। \"बाहरी किनारे\" वह तरफ़ चुनता है जहाँ आगे कोई और स्क्रीन नहीं है, और दो स्क्रीन के बीच वाली स्क्रीन को छोड़ देता है। Stage Manager के बिना किसी स्क्रीन की विंडो वैसी ही रहती हैं जैसी Windows में।",
+ "Only pinned": "केवल पिन किए हुए",
+ "Search the whole list": "पूरी सूची में खोजें",
+ "Copy again": "फिर से कॉपी करें",
+ "In the island": "आइलैंड में",
+ "Show what I copied as cards": "कॉपी की गई चीज़ें कार्ड के रूप में दिखाएँ",
+ "Show each copy for a moment": "हर कॉपी को पल भर के लिए दिखाएँ",
+ "The shortcut key opens the cards": "शॉर्टकट कुंजी कार्ड खोलती है",
+ "Point at the island after copying something: click a card to copy it again, or \"Paste\" on it to put it into the app in use. With the shortcut key, choose with the arrow keys and Enter; press the key again for the whole list.": "कुछ कॉपी करने के बाद आइलैंड पर पॉइंटर ले जाएँ: फिर से कॉपी करने के लिए कार्ड पर क्लिक करें, या उस पर \"पेस्ट करें\" पर क्लिक करके उसे इस्तेमाल हो रहे ऐप में डालें। शॉर्टकट कुंजी से, तीर कुंजियों और Enter से चुनें; पूरी सूची के लिए कुंजी फिर से दबाएँ।"
 }

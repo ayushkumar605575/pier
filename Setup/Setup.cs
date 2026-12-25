@@ -14,7 +14,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Pier Setup")]
 [assembly: AssemblyProduct("Pier")]
-[assembly: AssemblyVersion("0.16.0.0")]
+[assembly: AssemblyVersion("0.17.0.0")]
 
 static class Setup
 {

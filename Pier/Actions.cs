@@ -78,7 +78,7 @@ public static class Actions
             case "nextwindow": if (app.Tracker.ActiveApp is { } active) app.Step(active, 1); break;
             case "awake": app.Awake.Toggle(); break;
             case "tray": Taskbar.Peek(); break;
-            case "clipboard": ClipWindow.Toggle(app); break;
+            case "clipboard": app.ShowClips(); break;
             case "dim": app.Settings.Dim = !app.Settings.Dim; app.Settings.Save(); app.Focus.Apply(); break;
         }
     }

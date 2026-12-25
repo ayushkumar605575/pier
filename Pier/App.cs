@@ -106,6 +106,7 @@ public sealed class App : Application
             else if (m == shell && (long)w == 0x8006 && Tracker.Windows.FirstOrDefault(x => x.Handle == l) is { } win && Tracker.ActiveApp != win.App && Environment.TickCount64 > _calmUntil) _docks.ForEach(d => d.Bounce(win.App));
             else if (m == 0x219 && (long)w is 0x8000 or 0x8004 && l != IntPtr.Zero && System.Runtime.InteropServices.Marshal.ReadInt32(l, 4) == 2) DiskChanged((long)w == 0x8000, System.Runtime.InteropServices.Marshal.ReadInt32(l, 12)); // a disk came or went
             else if (m == 0x218 && (long)w == 0x8013 && System.Runtime.InteropServices.Marshal.PtrToStructure<Guid>(l) == BrightnessSetting) { int percent = System.Runtime.InteropServices.Marshal.ReadInt32(l, 20); Dispatcher.BeginInvoke(() => BrightnessChanged(percent)); }
+            else if (m == 0x312 && (int)w >= Lent) { uint pressed = (uint)((long)l >> 16) & 0xFFFF; Dispatcher.BeginInvoke(() => _lent?.Invoke(pressed)); }
             else if (m == 0x312 && _keys.TryGetValue((int)w, out var action)) Dispatcher.BeginInvoke(() => { if (action == "stageswitch") StageSwitch(true); else if (action is "switch" or "switchhere") SwitchWindows(true, action == "switchhere"); else Actions.Run(action); });
             return IntPtr.Zero;
         });
@@ -190,6 +191,14 @@ public sealed class App : Application
         foreach (var (action, text) in Settings.Hotkeys)
             if ((only == null || action == only) && Actions.Exists(action) && Actions.Parse(text, out var mods, out var key) && Native.RegisterHotKey(_listener!.Handle, n, mods | 0x4000, key)) _keys[n++] = action;
     }
+    private const int Lent = 0x7000; private Action<uint>? _lent; private int _lentMany;
+    /// <summary>Borrows single keys from Windows for as long as something is open that must not take the keyboard from the user's app; null gives them back.</summary>
+    internal void LendKeys(Action<uint>? act, params uint[] keys)
+    {
+        for (; _lentMany > 0; _lentMany--) Native.UnregisterHotKey(_listener!.Handle, Lent + _lentMany - 1); _lent = act; foreach (var k in keys) Native.RegisterHotKey(_listener!.Handle, Lent + _lentMany++, 0, k);
+    }
+    /// <summary>The clipboard history: in the island if the user wants that and it can show it, otherwise its own window.</summary>
+    internal void ShowClips() { if (Settings.IslandClipKey && !ClipWindow.IsOpen && _island?.Ask() == true) return; ClipWindow.Toggle(this); }
     public bool KeyWorks(string action) => _keys.ContainsValue(action);
 
     private BluetoothNotice? _bluetooth;
@@ -237,8 +246,8 @@ public sealed class App : Application
     private void Clipping()
     {
         if (Posing) return; bool all = Settings.ClipHistory, last = Offers.Copies(Settings); // the island needs only the last copy
-        if (!all) ClipWindow.Shut(); if (Clips != null && (Clips.Whole != all || !all && !last)) { Clips.End(); Clips = null; } if (!all) Clips.Delete(); if (!all && !last) return;
-        if (Clips == null) Clips = new Clips(this, _listener!.Handle, all); else Clips.Apply();
+        if (!all) ClipWindow.Shut(); if (Clips != null && (Clips.Whole != all || !all && !last)) { Clips.Changed -= Island.Told; Clips.End(); Clips = null; Island.Told(); } if (!all) Clips.Delete(); if (!all && !last) return;
+        if (Clips == null) { Clips = new Clips(this, _listener!.Handle, all); if (all) Clips.Changed += Island.Told; } else Clips.Apply();
     }
     /// <summary>What fits the app in front, or null while that is off.</summary>
     internal Offers? Offers { get; private set; }
@@ -559,7 +568,7 @@ public sealed class App : Application
         if (_island is { } island)
         {
             Settings.FocusDim = false; Island.Demo(); void Take(string name, bool open = false) { island.Pose(open, true); Save(island, "island-" + name); }
-            Take("music"); Take("player", true); Focus.Start(25); Take("two"); Take("timer", true); Osd.Level("\uE994", 0.6); Take("volume"); Osd.Message("\uE702", L.T("{0} connected", "Headphones"), null); Take("message"); Island.Suggest(new Hints.Hint("\uE769", L.T("Pause the music?"), L.T("{0} is using the microphone", "Teams"), new[] { (L.T("Pause"), (Action)(() => { })) }, _ => { })); Take("hint"); Island.DismissHint(); Island.DemoOffer(true); Take("offer"); Island.DemoOffer(false); island.Choose(null); Take("offer-small"); island.Choose("offer"); Take("offer-open", true); island.Choose(null); Island.DemoOffer(null); island.Pose(false, true); Osd.Stay("\uEA8F", "14:00  Call the dentist about the appointment next week, and ask whether the earlier one is still free"); Take("reminder"); Island.DismissStays(); Focus.Stop();
+            Take("music"); Take("player", true); Focus.Start(25); Take("two"); Take("timer", true); Osd.Level("\uE994", 0.6); Take("volume"); Osd.Message("\uE702", L.T("{0} connected", "Headphones"), null); Take("message"); Island.Suggest(new Hints.Hint("\uE769", L.T("Pause the music?"), L.T("{0} is using the microphone", "Teams"), new[] { (L.T("Pause"), (Action)(() => { })) }, _ => { })); Take("hint"); Island.DismissHint(); Island.DemoOffer(true); Take("offer"); Island.DemoOffer(false); island.Choose(null); Take("offer-small"); island.Choose("offer"); Take("offer-open", true); island.Choose(null); Island.DemoOffer(null); island.Pose(false, true); Osd.Stay("\uEA8F", "14:00  Call the dentist about the appointment next week, and ask whether the earlier one is still free"); Take("reminder"); Island.DismissStays(); var copies = Pier.Clips.Demo(this); Island.DemoClips(copies, true); Take("copied"); Island.DemoClips(copies); island.Choose("clips"); await System.Threading.Tasks.Task.Delay(50); Take("clips"); island.Pose(true, true); await System.Threading.Tasks.Task.Delay(700); Take("clips-open", true); Island.DemoOffer(false); island.Choose("offer"); island.Pose(true, true); await System.Threading.Tasks.Task.Delay(700); Take("offer-clips", true); Island.DemoOffer(null); island.Choose(null); Island.DemoClips(null); island.Pose(false, true); Focus.Stop();
             Island.DemoMore(true); Watch.Toggle(); await System.Threading.Tasks.Task.Delay(1300); Watch.Lap(); await System.Threading.Tasks.Task.Delay(700); Watch.Lap(); foreach (var item in new[] { "watch", "job", "bell", "down", "next", "shelf" }) { island.Choose(item); await System.Threading.Tasks.Task.Delay(50); Take(item); island.Pose(true, true); await System.Threading.Tasks.Task.Delay(500); Take(item + "-open", true); }
             Island.Offer(true); Take("drop"); Island.Offer(false); Watch.Stop(); Island.DemoMore(false); Well.Rules.FocusTimes = new Schedule { On = true, From = "00:00", To = "23:59" }; Island.Refresh(); island.Choose("calm"); Take("calm"); island.Pose(true, true); Take("calm-open", true); Well.Rules.FocusTimes.On = false; island.Choose(null);
         }

@@ -769,5 +769,13 @@
  "Not on this screen": "No en esta pantalla",
  "Outer edges": "Bordes exteriores",
  "As chosen above": "Como se eligió arriba",
- "Click an edge of a screen in the picture to put Stage Manager there, and click it again to leave that screen out. \"Outer edges\" uses the side where no other screen follows, and leaves out a screen between two others. Without Stage Manager, windows on a screen stay as in Windows itself.": "Haz clic en un borde de una pantalla en la imagen para poner allí Stage Manager, y otra vez para excluir esa pantalla. «Bordes exteriores» usa el lado sin otra pantalla al lado y excluye una pantalla situada entre otras dos. Sin Stage Manager, las ventanas de una pantalla se quedan como en el propio Windows."
+ "Click an edge of a screen in the picture to put Stage Manager there, and click it again to leave that screen out. \"Outer edges\" uses the side where no other screen follows, and leaves out a screen between two others. Without Stage Manager, windows on a screen stay as in Windows itself.": "Haz clic en un borde de una pantalla en la imagen para poner allí Stage Manager, y otra vez para excluir esa pantalla. «Bordes exteriores» usa el lado sin otra pantalla al lado y excluye una pantalla situada entre otras dos. Sin Stage Manager, las ventanas de una pantalla se quedan como en el propio Windows.",
+ "Only pinned": "Solo anclados",
+ "Search the whole list": "Buscar en toda la lista",
+ "Copy again": "Copiar de nuevo",
+ "In the island": "En la isla",
+ "Show what I copied as cards": "Mostrar lo copiado como tarjetas",
+ "Show each copy for a moment": "Mostrar cada copia un momento",
+ "The shortcut key opens the cards": "El atajo de teclado abre las tarjetas",
+ "Point at the island after copying something: click a card to copy it again, or \"Paste\" on it to put it into the app in use. With the shortcut key, choose with the arrow keys and Enter; press the key again for the whole list.": "Después de copiar algo, apunta a la isla: haz clic en una tarjeta para copiarla de nuevo, o en «Pegar» para ponerla en la aplicación en uso. Con el atajo de teclado, elige con las flechas e Intro; púlsalo otra vez para ver toda la lista."
 }

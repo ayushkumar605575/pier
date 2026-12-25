@@ -160,21 +160,22 @@ internal sealed class Offers : IDisposable
     public void Refuse() => Done();
     public void Skip() { if (Now is { Pastes: true } n && !_app.Settings.OfferSkip.Contains(n.App)) { _app.Settings.OfferSkip.Add(n.App); _app.Settings.Save(); } _brief.Stop(); Fresh = false; Now = null; Tell(); Look(); }
     /// <summary>Dragged out of the island and dropped somewhere.</summary>
-    public void Dropped() => Done();
+    public void Dropped(Clip c) { if (Now?.Clip == c) Done(); }
     /// <summary>Earlier copies, if the clipboard history is on.</summary>
     public List<Clip> Earlier => Now is { Pastes: true, Clip: { } c } && _app.Clips is { Whole: true } all ? all.Items.Where(x => x != c && x.Text != null).Take(3).ToList() : new();
 
-    /// <summary>Presses Ctrl+V in the app that is in use, because the user clicked "Paste". The island never takes the keyboard, so the text cursor is still where it was.</summary>
-    public async void Paste(Clip c)
+    /// <summary>The user clicked "Paste".</summary>
+    public async void Paste(Clip c) { Mine(c); if (_app.Clips is { } clips) await clips.Paste(c); }
+    /// <summary>The user takes this one now, so it needs no offer any more.</summary>
+    public void Mine(Clip c) { _mine = c; if (Now?.Clip != null) Done(); }
+    private void Keep(Clip c)
     {
-        var h = Native.GetForegroundWindow(); Native.GetWindowThreadProcessId(h, out uint to); Native.GetWindowThreadProcessId(_app.Tracker.Foreground, out uint meant); Done(); if (to == 0 || to != meant || _app.Clips is not { } clips) return;
-        _mine = c; if (clips.Current != c && !await clips.Put(c)) { Osd.Message("\uE783", L.T("Another program is using the clipboard. Try again."), null); return; }
-        if (Native.GetForegroundWindow() != h) return; if (!Native.Reachable(h)) { Osd.Message("\uE8C8", L.T("This app runs as administrator. Paste with Ctrl+V."), null); return; }
-        Native.PressPaste();
+        Done(); Shelve(c);
     }
-    private async void Keep(Clip c)
+    /// <summary>Copied files, or a copied picture, onto the shelf.</summary>
+    public static async void Shelve(Clip c)
     {
-        Done(); if (c.Files is { } files) { Shelf.Add(files.Where(f => File.Exists(f) || Directory.Exists(f))); return; }
+        if (c.Files is { } files) { Shelf.Add(files.Where(f => File.Exists(f) || Directory.Exists(f))); return; }
         bool kept = await Shelf.Keep(() => c.Picture is { Length: > 0 } p ? p : Board.Read(true)?.Picture); App.Tidy(); if (!kept) Osd.Message("\uE783", L.T("The picture couldn't be saved"), null);
     }
     /// <summary>The player for which the rest was darkened is gone.</summary>
@@ -196,16 +197,16 @@ internal sealed partial class IslandWindow
     {
         var icon = Ui.Glyph("", 18); icon.Foreground = Blue; var title = Line(14, 300); title.FontWeight = FontWeights.SemiBold; var why = Line(12, 300, "SubText"); why.Margin = new Thickness(0, 2, 0, 0); Offers.Offer? had = null;
         var head = new Border { Background = Brushes.Transparent, Child = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Children = { icon, new StackPanel { Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Children = { title, why } } } } };
-        var rows = new StackPanel { Margin = new Thickness(0, 5, 0, 0) }; var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 6, 0, 0) }; Drags(head, () => _state.Fitting?.Clip);
+        var rows = new StackPanel { Margin = new Thickness(0, 5, 0, 0) }; var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 6, 0, 0) }; Drags(head, () => _state.Fitting?.Clip); var strip = open && _state.HasClips && _state.ClipOffered ? Cards(() => _state.Fitting?.Clip) : null; if (strip != null) { rows.Children.Add(strip.Root); rows.Margin = new Thickness(0, 9, 0, 0); }
         void Add(string name, Action act, bool main)
         {
             var text = Line(12.5, 200, main ? "Text" : "SubText"); text.Text = name; if (main) text.FontWeight = FontWeights.SemiBold; var b = Ui.Button(text, act, new Thickness(12, 6, 12, 7), 14); AutomationProperties.SetName(b, name); buttons.Children.Add(b);
         }
-        return new View { Root = new StackPanel { Margin = new Thickness(18, 11, 18, 8), Children = { head, rows, buttons } }, Fill = () =>
+        return new View { Root = new StackPanel { Margin = new Thickness(strip != null ? 14 : 18, 11, strip != null ? 14 : 18, 8), Children = { head, rows, buttons } }, Fill = () =>
         {
-            if (_state.Fitting is not { } o || o == had) return; had = o; Set(icon, o.Glyph); Set(title, o.Title); Set(why, o.Why); why.Visibility = o.Why.Length > 0 ? Visibility.Visible : Visibility.Collapsed; head.Cursor = o.Clip is { Picture: null } ? Cursors.Hand : null;
+            strip?.Fill(); if (_state.Fitting is not { } o || o == had) return; had = o; Set(icon, o.Glyph); Set(title, o.Title); Set(why, o.Why); why.Visibility = o.Why.Length > 0 ? Visibility.Visible : Visibility.Collapsed; head.Cursor = o.Clip is { Picture: null } ? Cursors.Hand : null;
             buttons.Children.Clear(); foreach (var (name, act) in o.Yes) Add(name, act, true); if (o.Pastes) Add(L.T("Not in this app"), () => _app.Offers?.Skip(), false); else Add(L.T("Not now"), () => _app.Offers?.Refuse(), false);
-            rows.Children.Clear(); if (open && _app.Offers is { } all) foreach (var c in all.Earlier) { var text = Line(12.5, 300); text.Text = all.Show(c); var b = Ui.Button(text, () => { if (!_taking) all.Paste(c); }, new Thickness(12, 5, 12, 6), 12); AutomationProperties.SetName(b, L.T("Paste") + ": " + text.Text); Drags(b, () => c); rows.Children.Add(b); }
+            if (strip != null) return; rows.Children.Clear(); if (open && _app.Offers is { } all) foreach (var c in all.Earlier) { var text = Line(12.5, 300); text.Text = all.Show(c); var b = Ui.Button(text, () => { if (!_taking) all.Paste(c); }, new Thickness(12, 5, 12, 6), 12); AutomationProperties.SetName(b, L.T("Paste") + ": " + text.Text); Drags(b, () => c); rows.Children.Add(b); }
         } };
     }
     /// <summary>Lets the user drag something that was copied into any window. It is a copy; Pier needs no keys for it.</summary>
@@ -215,7 +216,7 @@ internal sealed partial class IslandWindow
         b.PreviewMouseMove += (_, e) =>
         {
             if (e.LeftButton != MouseButtonState.Pressed) { press = null; return; } if (press is not { } from || _taking || (e.GetPosition(this) - from).Length < 8 || what() is not { Picture: null } c) return;
-            press = null; _taking = _state.Taking = true; try { if (DragDrop.DoDragDrop(b, c.Files != null ? new DataObject(DataFormats.FileDrop, c.Files.ToArray()) : new DataObject(DataFormats.UnicodeText, c.Text!), DragDropEffects.Copy) != DragDropEffects.None) _app.Offers?.Dropped(); } finally { _taking = _state.Taking = false; if (!Pointed) { _leave.Stop(); _leave.Start(); } }
+            press = null; _taking = _state.Taking = true; try { if (DragDrop.DoDragDrop(b, c.Files != null ? new DataObject(DataFormats.FileDrop, c.Files.ToArray()) : new DataObject(DataFormats.UnicodeText, c.Text!), DragDropEffects.Copy) != DragDropEffects.None) _app.Offers?.Dropped(c); } finally { _taking = _state.Taking = false; if (!Pointed) { _leave.Stop(); _leave.Start(); } }
         };
     }
 }
