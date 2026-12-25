@@ -29,7 +29,7 @@ internal static class Monitors
     private sealed class State { public int Most, Sent = -1; public double Level; public long At; public double? Want; public Task<bool>? Sending; public Task<double?>? Stepping; public double Steps; public bool Works; }
     internal static IMonitorLink Link = new MonitorLink(); internal static string Folder = "";
     private static readonly Dictionary<string, State> _known = new(); private static readonly SemaphoreSlim _one = new(1, 1); private static readonly HashSet<string> _proven = new(); private static List<Display>? _all;
-    private const int Tries = 3, Pause = 70; private const long Fresh = 5000; // the monitor's own buttons may have changed it since
+    private const int Tries = 3, Pause = 70, Settle = 200, Repeats = 3; private const long Fresh = 5000; // the monitor's own buttons may have changed it since
 
     public static List<Display> All => _all ??= Link.Displays();
     public static IEnumerable<Display> External => All.Where(d => !d.BuiltIn);
@@ -45,7 +45,10 @@ internal static class Monitors
         if (s.Want == null && s.Sending == null) { s.Most = most; s.Level = (double)now / most; s.Sent = now; s.At = Environment.TickCount64; } return s.Want ?? s.Level;
     }
 
-    /// <summary>Sets the brightness. While one value is on its way, only the latest of those that follow is sent. False if the monitor didn't take it.</summary>
+    /// <summary>
+    /// Sets the brightness. While one value is on its way, only the latest of those that follow is sent. False if the monitor didn't take it.
+    /// A busy monitor drops a value without a word, so the last one is read back, and sent again if it didn't arrive.
+    /// </summary>
     public static Task<bool> Set(Display d, double level) { var s = Of(d); s.Want = Math.Clamp(level, 0, 1); return s.Sending ??= Send(d, s); }
     private static async Task<bool> Send(Display d, State s)
     {
@@ -53,11 +56,13 @@ internal static class Monitors
         try
         {
             if (s.Most == 0) { if (await Ask(d, "read", () => Link.Read(d) is { Most: > 0 } r ? r.Most : (int?)null) is not { } most) { s.Want = null; return false; } s.Most = most; }
-            while (s.Want is { } want)
+            for (int repeats = 0; s.Want is { } want;)
             {
                 s.Want = null; int value = (int)Math.Round(want * s.Most); s.Level = want; s.At = Environment.TickCount64; if (value == s.Sent) continue;
                 if (await Ask(d, "write", () => Link.Write(d, value) ? true : (bool?)null) == null) { s.Want = null; s.Sent = -1; s.At = 0; return false; }
                 s.Works = true; s.Sent = value; s.At = Environment.TickCount64; await Task.Delay(Pause);
+                if (s.Want != null || repeats == Repeats) continue; await Task.Delay(Settle); if (s.Want != null) continue;
+                if (await Ask(d, "read", () => Link.Read(d)) is { } got && got.Now != value && s.Want == null) { repeats++; s.Sent = -1; s.Want = want; }
             }
             return true;
         }
