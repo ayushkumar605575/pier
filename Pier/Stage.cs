@@ -194,7 +194,7 @@ internal sealed class StageManager : IDisposable
         else if (_front != null && !here.Any(w => Key(w.App) == _front && !w.Minimized)) _front = null;
         if (_front == null && active == null && _app.ScreenOf(_app.Tracker.Foreground) != _mon.Handle && ByUse(here.Where(w => !w.Minimized && !_put.Contains(w.Handle))) is { Count: > 0 } open) _front = Key(open[0].App); // the user is at another screen: here the app used last stays in front
         foreach (var w in here) if (w.Minimized && !Coming(w.Handle)) _app.Tracker.Kept.Remove(w.Handle);
-        var kept = Kept(here); bool held = false;
+        if (_front != null) _cleared.Clear(); var kept = Kept(here); bool held = false;
         if (kept.Count > 0)
         {
             _front ??= Key(ByUse(kept)[0].App); held = kept.Any(w => Key(w.App) == _front);
@@ -304,10 +304,10 @@ internal sealed class StageManager : IDisposable
     /// The chosen window flies out to its place, with the rest of its group, while those in front shrink into the strip. They stay if they
     /// belong to the same app or group, or if the window is joining them.
     /// </summary>
-    private void Switch(Card c, bool join = false)
+    private void Switch(Card c, bool join = false, IEnumerable<Card>? along = null)
     {
         if (_busy || c.Flying) return; _busy = true; string key = Key(c); var here = Here(); bool with = join || key == _front || Kept(here).Any(w => Key(w.App) == key);
-        if (!with && Grouped(key)) _flying.AddRange(_cards.Where(x => x != c && Key(x) == key).Reverse()); _flying.Add(c); // the chosen one last: it gets the keyboard
+        if (!with && Grouped(key)) _flying.AddRange(_cards.Where(x => x != c && Key(x) == key).Reverse()); if (along != null) _flying.AddRange(along); _flying.Add(c); // the chosen one last: it gets the keyboard
         foreach (var x in _flying) { x.Flying = true; x.Hover = false; Register(x); _cards.Remove(x); }
         if (!with) Aside(here.Where(w => Key(w.App) != key && !w.Minimized), Front(here));
         _front = key; _shown = true; Arrange();
@@ -325,11 +325,19 @@ internal sealed class StageManager : IDisposable
         var from = front.Select(w => Local(_app.Place(w.Handle))).ToList(); _app.Quietly(() => { foreach (var w in wins) { _app.Hush(); _app.Tracker.Kept.Remove(w.Handle); _put.Add(w.Handle); w.PutAside(); } });
         for (int i = 0; i < front.Count; i++) _cards.Insert(i, NewCard(front[i], from[i])); if (front.Count > 0) _aim = 0;
     }
-    /// <summary>The desktop was clicked: put the front app aside as well.</summary>
-    public void Clear()
+    private List<IntPtr> _cleared = new(); // what Clear put aside, until something else comes to the front
+    internal bool Idle => !_busy && !_closed && _drag == null;
+    /// <summary>The desktop was clicked: put the front app aside as well. Returns the windows that went.</summary>
+    public List<IntPtr> Clear()
     {
-        if (_busy || _closed || _drag != null || _front == null) return; var mine = Front(Here()); if (mine.Count == 0) return;
-        Aside(mine, mine); _front = null; Peek(); Settle();
+        if (!Idle || _front == null) return new(); var mine = Front(Here()); if (mine.Count == 0) return new();
+        Aside(mine, mine); _front = null; Peek(); Settle(); return _cleared = mine.Select(w => w.Handle).ToList();
+    }
+    /// <summary>Brings back together what Clear put aside, the window used last in front.</summary>
+    public void Back()
+    {
+        if (!Idle || _front != null) return; var cards = _cleared.Select(h => _cards.Find(c => c.Win.Handle == h)).OfType<Card>().ToList(); _cleared = new(); if (cards.Count == 0) return;
+        _app.Tracker.Kept.UnionWith(cards.Select(c => c.Win.Handle)); Switch(cards[0], true, cards.Skip(1).Reverse());
     }
     /// <summary>Brings out the window at the end of the strip; repeated use walks through all of them.</summary>
     public void Next() { if (_cards.Count > 0) Switch(_cards[^1]); }

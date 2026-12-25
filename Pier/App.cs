@@ -104,7 +104,7 @@ public sealed class App : Application
             else if (m == shell && (long)w == 0x8006 && Tracker.Windows.FirstOrDefault(x => x.Handle == l) is { } win && Tracker.ActiveApp != win.App && Environment.TickCount64 > _calmUntil) _docks.ForEach(d => d.Bounce(win.App));
             else if (m == 0x219 && (long)w is 0x8000 or 0x8004 && l != IntPtr.Zero && System.Runtime.InteropServices.Marshal.ReadInt32(l, 4) == 2) DiskChanged((long)w == 0x8000, System.Runtime.InteropServices.Marshal.ReadInt32(l, 12)); // a disk came or went
             else if (m == 0x218 && (long)w == 0x8013 && System.Runtime.InteropServices.Marshal.PtrToStructure<Guid>(l) == BrightnessSetting) { int percent = System.Runtime.InteropServices.Marshal.ReadInt32(l, 20); Dispatcher.BeginInvoke(() => BrightnessChanged(percent)); }
-            else if (m == 0x312 && _keys.TryGetValue((int)w, out var action)) Dispatcher.BeginInvoke(() => { if (action == "stageswitch") StageSwitch(true); else if (action == "switch") SwitchWindows(true); else Actions.Run(action); });
+            else if (m == 0x312 && _keys.TryGetValue((int)w, out var action)) Dispatcher.BeginInvoke(() => { if (action == "stageswitch") StageSwitch(true); else if (action is "switch" or "switchhere") SwitchWindows(true, action == "switchhere"); else Actions.Run(action); });
             return IntPtr.Zero;
         });
         Native.RegisterShellHookWindow(_listener.Handle); var bright = BrightnessSetting; Native.RegisterPowerSettingNotification(_listener.Handle, ref bright, 0);
@@ -280,7 +280,11 @@ public sealed class App : Application
     /// <summary>Minimizes the window in use. Unlike Windows' own keys this is known beforehand, so the flight to the strip is always clean.</summary>
     public void MinimizeActive() { var h = Native.GetForegroundWindow(); if (Tracker.Windows.FirstOrDefault(w => w.Handle == h) is { Minimized: false } w) { Going(h); w.Minimize(); } }
     public void StageSwitch(bool byKey) { var at = Native.MonitorFromWindow(Tracker.Foreground, 2); if ((_stages.FirstOrDefault(s => s.Monitor == at) ?? _stages.FirstOrDefault()) is { } stage) Switcher.Open(this, stage, byKey); else WindowSwitcher.Open(this, byKey, "stageswitch"); }
-    public void SwitchWindows(bool byKey) => WindowSwitcher.Open(this, byKey);
+    /// <param name="here">Only those on one screen: the one in use, or, without the keyboard, the one with the pointer.</param>
+    public void SwitchWindows(bool byKey, bool here = false) => WindowSwitcher.Open(this, byKey, here ? "switchhere" : "switch", !here ? IntPtr.Zero : byKey ? Native.MonitorFromWindow(Tracker.Foreground, 2) : Pointed().Handle);
+    /// <summary>The screen with the pointer.</summary>
+    internal Native.MonitorInfo Pointed() { var all = Native.Monitors(); return Native.GetCursorPos(out var p) && all.Find(m => p.X >= m.Bounds.Left && p.X < m.Bounds.Right && p.Y >= m.Bounds.Top && p.Y < m.Bounds.Bottom) is { } at ? at : all.First(m => m.Primary); }
+    internal StageManager? StageOn(IntPtr monitor) => _stages.Find(s => s.Monitor == monitor);
     public FocusTimer Focus { get; private set; } = null!;
     public void ScreenOff() => Native.PostMessageW(_listener!.Handle, 0x112, new IntPtr(0xF170), new IntPtr(2));
     public void StageNext() => _stages.FirstOrDefault(s => s.Monitor == Native.MonitorFromWindow(Tracker.Foreground, 2))?.Next();

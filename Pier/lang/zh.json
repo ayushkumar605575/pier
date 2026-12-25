@@ -653,5 +653,8 @@
  "Copy something, and it appears here.": "复制一些内容，它就会出现在这里。",
  "Picture": "图片",
  "Pin": "固定",
- "Unpin": "取消固定"
+ "Unpin": "取消固定",
+ "Show desktop on this screen": "在此屏幕上显示桌面",
+ "Switch windows on this screen": "切换此屏幕上的窗口",
+ "No windows are open on this screen": "此屏幕上没有打开的窗口"
 }

@@ -79,10 +79,11 @@ internal sealed class WindowSwitcher : KeySwitcher
 {
     private const double Gap = 14, Edge = 20, Head = 28; private readonly List<Win> _all; private readonly int _cols;
 
-    public static void Open(App app, bool byKey, string action = "switch")
+    /// <param name="screen">Only the windows of this screen, or all if there is none.</param>
+    public static void Open(App app, bool byKey, string action = "switch", IntPtr screen = default)
     {
-        if (Again()) return; var all = app.Tracker.ByUse(); if (all.Count == 0) { Osd.Message("\uE737", L.T("No windows are open"), null); return; }
-        var at = Native.MonitorFromWindow(app.Tracker.Foreground, 2); var mons = Native.Monitors(); new WindowSwitcher(app, mons.Find(m => m.Handle == at) ?? mons.First(m => m.Primary), all, action, byKey).Start(all.Count > 1 && app.Tracker.Main(app.Tracker.Foreground) == all[0].Handle && !all[0].Minimized ? 1 : 0);
+        if (Again()) return; var all = app.Tracker.ByUse(); if (screen != IntPtr.Zero) all.RemoveAll(w => app.ScreenOf(w.Handle) != screen); if (all.Count == 0) { Osd.Message("\uE737", L.T(screen == IntPtr.Zero ? "No windows are open" : "No windows are open on this screen"), null); return; }
+        var at = screen != IntPtr.Zero ? screen : Native.MonitorFromWindow(app.Tracker.Foreground, 2); var mons = Native.Monitors(); new WindowSwitcher(app, mons.Find(m => m.Handle == at) ?? mons.First(m => m.Primary), all, action, byKey).Start(all.Count > 1 && app.Tracker.Main(app.Tracker.Foreground) == all[0].Handle && !all[0].Minimized ? 1 : 0);
     }
 
     /// <summary>For --snapshot, which can't show the live pictures: only Windows draws those.</summary>
@@ -97,7 +98,7 @@ internal sealed class WindowSwitcher : KeySwitcher
         }
     }
 
-    private WindowSwitcher(App app, Native.MonitorInfo mon, List<Win> all, string action, bool byKey) : base(app, mon, action, byKey, "Switch windows")
+    private WindowSwitcher(App app, Native.MonitorInfo mon, List<Win> all, string action, bool byKey) : base(app, mon, action, byKey, action == "switchhere" ? "Switch windows on this screen" : "Switch windows")
     {
         double shape = (double)mon.Bounds.Width / mon.Bounds.Height; var (cols, rows, pic, shown) = Fit(all.Count, mon.Bounds.Width / K * 0.9 - 2 * Edge, mon.Bounds.Height / K * 0.86 - 2 * Edge, shape); _cols = cols; _all = all.Take(shown).ToList(); double high = pic / shape; var c = new Canvas(); Content = c;
         for (int i = 0; i < _all.Count; i++)

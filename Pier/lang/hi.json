@@ -653,5 +653,8 @@
  "Copy something, and it appears here.": "कुछ कॉपी करें, वह यहाँ दिखेगा।",
  "Picture": "चित्र",
  "Pin": "पिन करें",
- "Unpin": "अनपिन करें"
+ "Unpin": "अनपिन करें",
+ "Show desktop on this screen": "इस स्क्रीन पर डेस्कटॉप दिखाएँ",
+ "Switch windows on this screen": "इस स्क्रीन की विंडो बदलें",
+ "No windows are open on this screen": "इस स्क्रीन पर कोई विंडो खुली नहीं है"
 }

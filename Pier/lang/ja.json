@@ -653,5 +653,8 @@
  "Copy something, and it appears here.": "何かコピーすると、ここに表示されます。",
  "Picture": "画像",
  "Pin": "ピン留め",
- "Unpin": "ピン留めを外す"
+ "Unpin": "ピン留めを外す",
+ "Show desktop on this screen": "この画面のデスクトップを表示",
+ "Switch windows on this screen": "この画面のウィンドウを切り替える",
+ "No windows are open on this screen": "この画面には開いているウィンドウがありません"
 }

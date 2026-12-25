@@ -653,5 +653,8 @@
  "Copy something, and it appears here.": "Copia algo y aparecerá aquí.",
  "Picture": "Imagen",
  "Pin": "Anclar",
- "Unpin": "Desanclar"
+ "Unpin": "Desanclar",
+ "Show desktop on this screen": "Mostrar el escritorio en esta pantalla",
+ "Switch windows on this screen": "Cambiar de ventana en esta pantalla",
+ "No windows are open on this screen": "No hay ventanas abiertas en esta pantalla"
 }
