@@ -82,8 +82,9 @@ internal sealed class Badges
 internal sealed class MarkView : FrameworkElement
 {
     private static readonly Brush Track = Fixed(0xB0, 0, 0, 0), Failed = Fixed(0xFF, 0xFF, 0x45, 0x3A), Paused = Fixed(0xFF, 0xFF, 0xCC, 0); private static readonly Pen Edge = Line();
+    private static readonly DependencyProperty Ink = DependencyProperty.Register("Ink", typeof(Brush), typeof(MarkView), new FrameworkPropertyMetadata(Brushes.White, FrameworkPropertyMetadataOptions.AffectsRender));
     private (int State, double Value, BitmapSource? Icon) _now;
-    public MarkView(double size, Transform moves) { Width = Height = size; IsHitTestVisible = false; RenderTransform = moves; RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality); }
+    public MarkView(double size, Transform moves) { Width = Height = size; IsHitTestVisible = false; RenderTransform = moves; RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality); this.Themed(Ink, "Accent"); }
     private static Brush Fixed(byte a, byte r, byte g, byte b) { var x = new SolidColorBrush(Color.FromArgb(a, r, g, b)); x.Freeze(); return x; }
     private static Pen Line() { var p = new Pen(Fixed(0x90, 0xFF, 0xFF, 0xFF), 0.8); p.Freeze(); return p; }
     public void Set((int State, double Value, BitmapSource? Icon) to) { if (_now == to) return; _now = to; InvalidateVisual(); }
@@ -92,7 +93,7 @@ internal sealed class MarkView : FrameworkElement
         double s = Width; if (_now.State != 0)
         {
             double h = Math.Max(4, s * 0.1), w = s * (_now.Icon != null ? 0.48 : 0.76), x = s * 0.12, y = s * 0.78, r = h / 2; d.DrawRoundedRectangle(Track, Edge, new Rect(x, y, w, h), r, r);
-            var fill = _now.State switch { 4 => Failed, 8 => Paused, _ => TryFindResource("Accent") as Brush ?? Brushes.White };
+            var fill = _now.State switch { 4 => Failed, 8 => Paused, _ => (Brush)GetValue(Ink) };
             if (_now.State == 1) { d.PushOpacity(0.55); d.DrawRoundedRectangle(fill, null, new Rect(x, y, w, h), r, r); d.Pop(); } // busy, without saying how far
             else if (_now.Value > 0) d.DrawRoundedRectangle(fill, null, new Rect(x, y, Math.Max(h, w * _now.Value), h), r, r);
         }

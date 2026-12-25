@@ -124,7 +124,7 @@ public sealed class App : Application
         Tracker.Raised += Taskbar.Rehide; Tracker.Raised += AboveOnTop;
         Tracker.Raised += () => { CornersOnTop(); CornersAgain(); }; // a taskbar that was clicked, for example
         SystemEvents.DisplaySettingsChanged += OnDisplay; SystemEvents.UserPreferenceChanged += OnPreference;
-        Trim(); if (monitorCrash) Osd.Stay("\uE706", L.T("Brightness of external monitors was turned off, because the PC or Pier stopped while it was being tried."));
+        Trim(); if (_snapshot == null && _bench == null) StageManager.Prune(this); if (monitorCrash) Osd.Stay("\uE706", L.T("Brightness of external monitors was turned off, because the PC or Pier stopped while it was being tried."));
         if (Settings.FirstRun && _snapshot == null && _bench == null) ShowWelcome();
         if (_snapshot != null) await Snapshot(_snapshot);
         if (_bench != null) await Bench(_bench);

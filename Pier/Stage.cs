@@ -125,6 +125,13 @@ internal sealed class StageManager : IDisposable
         var all = ids.Take(GroupMost).ToList(); var s = app.Settings; if (all.Count < 2 || s.StageGroups.Any(g => g.Count == all.Count && all.All(g.Contains))) return;
         foreach (var g in s.StageGroups) g.RemoveAll(all.Contains); s.StageGroups.RemoveAll(g => g.Count < 2); s.StageGroups.Add(all); s.Save();
     }
+    /// <summary>Takes programs that are gone out of the groups, such as a setup program that ran from the Temp folder. One on a drive that isn't there now stays.</summary>
+    public static async void Prune(App app)
+    {
+        var s = app.Settings; var ids = s.StageGroups.SelectMany(g => g).Where(i => i.StartsWith(AppEntry.ExePrefix, StringComparison.Ordinal)).Distinct().ToList(); if (ids.Count == 0) return;
+        var gone = await System.Threading.Tasks.Task.Run(() => ids.Where(i => { string p = i[AppEntry.ExePrefix.Length..]; return !System.IO.File.Exists(p) && System.IO.Directory.Exists(System.IO.Path.GetPathRoot(p)); }).ToHashSet());
+        if (gone.Count == 0 || s != app.Settings) return; foreach (var g in s.StageGroups) g.RemoveAll(gone.Contains); s.StageGroups.RemoveAll(g => g.Count < 2); s.Save(); app.UpdateStages();
+    }
     /// <summary>Takes one app out of its group.</summary>
     public static void Leave(App app, string id) { foreach (var g in app.Settings.StageGroups) g.Remove(id); app.Settings.StageGroups.RemoveAll(g => g.Count < 2); app.Settings.Save(); app.UpdateStages(); }
 
