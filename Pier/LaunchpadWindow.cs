@@ -144,6 +144,7 @@ public sealed class LaunchpadWindow : Window
     {
         if (i >= _found.Count) return; var f = _found[i];
         if (f.Run == null) { _search.Text = f.Title.Split(' ')[0]; _search.SelectAll(); return; } // a result goes into the box, ready to continue with or copy
+        var app = f.Key != null ? Catalog.Find(f.Key) : null; if (app != null && Beside(app)) { Run(app); return; }
         Learn.Used(_app.Settings, f.Key); Finish(); if (folder && f.Path != null) Shell.Open("explorer.exe", $"/select,\"{f.Path}\""); else f.Run();
     }
     private async void LoadFile(Image im, string path) { var s = await Icons.GetAsync(path, "", (int)Math.Ceiling(32 * _mon.Scale)); if (!_closing) im.Source = s; }
@@ -208,7 +209,9 @@ public sealed class LaunchpadWindow : Window
         var all = app.Settings.Aliases; foreach (var k in all.Where(a => a.Value.Equals(n, StringComparison.CurrentCultureIgnoreCase)).Select(a => a.Key).ToList()) all.Remove(k);
         if (n.Length == 0) all.Remove(key); else all[key] = n; app.Settings.Save(); done?.Invoke(); return true;
     }).Show();
-    private void Run(AppEntry a) { Learn.Used(_app.Settings, a.Id); Finish(); a.Launch(); }
+    private void Run(AppEntry a) { bool beside = Beside(a); Learn.Used(_app.Settings, a.Id); Finish(); if (beside) _app.Beside(a); else a.Launch(); }
+    /// <summary>With Ctrl, Stage Manager leaves the current app where it is.</summary>
+    private bool Beside(AppEntry a) => Keyboard.Modifiers == ModifierKeys.Control && _app.Settings.Stage && a.IsProgram;
 
     private object? TargetAt(Point p)
     {

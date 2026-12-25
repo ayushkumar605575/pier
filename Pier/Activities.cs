@@ -113,10 +113,10 @@ internal sealed partial class IslandWindow
     /// <summary>The small sign of one thing that is going on.</summary>
     private FrameworkElement Mark(string item, double size)
     {
-        if (item == "music") return Picture(size + 5, (size + 5) / 2); var (glyph, ink) = item switch { "watch" => ("\uE81C", Green), "down" => ("\uE896", Blue), "next" => ("\uEA8F", Orange), "shelf" => ("\uE8B7", Blue), "calm" => (_state.Calm?.Glyph ?? Wellbeing.BedGlyph, Orange), _ => ("\uE916", Orange) };
+        if (item == "music") return Picture(size + 5, (size + 5) / 2); var (glyph, ink) = item switch { "watch" => ("\uE81C", Green), "down" => ("\uE896", Blue), "job" => _state.Jobs is { Count: > 0 } all ? (Signals.Glyph(all[0]), Tone(all[0])) : ("\uE756", Blue), "next" => ("\uEA8F", Orange), "shelf" => ("\uE8B7", Blue), "calm" => (_state.Calm?.Glyph ?? Wellbeing.BedGlyph, Orange), _ => ("\uE916", Orange) };
         var t = Ui.Glyph(glyph, size); t.Foreground = ink; t.HorizontalAlignment = HorizontalAlignment.Center; return t;
     }
-    private string Called(string item) => L.T(item switch { "music" => "Music", "watch" => "Stopwatch", "down" => "Downloads", "next" => "Next reminder", "shelf" => "File shelf", "calm" => _state.Calm?.Title ?? "Bedtime mode", _ => "Focus timer" });
+    private string Called(string item) => L.T(item switch { "music" => "Music", "watch" => "Stopwatch", "down" => "Downloads", "job" => "Messages from programs", "next" => "Next reminder", "shelf" => "File shelf", "calm" => _state.Calm?.Title ?? "Bedtime mode", _ => "Focus timer" });
 
     /// <summary>With several things going on, small signs below the open one lead to the others. The volume and messages take their place for a moment.</summary>
     private View Switched(View v)

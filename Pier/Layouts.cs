@@ -28,16 +28,25 @@ internal static class Layouts
         app.Tracker.Rescan(); var mons = Native.Monitors(); var stack = new List<IntPtr>(); Native.EnumWindows((h, _) => { stack.Add(h); return true; }, IntPtr.Zero); var list = new List<LayoutWindow>();
         foreach (var w in app.Tracker.Windows.Where(w => !w.Minimized && w.App.IsProgram).OrderBy(w => stack.IndexOf(w.Handle)))
         {
-            if (mons.Find(m => m.Handle == Native.MonitorFromWindow(w.Handle, 2)) is not { } mon) continue; bool max = IsMax(w.Handle); var r = max ? Native.NormalRect(w.Handle) : Snapper.Frame(w.Handle); var a = mon.Work;
-            double F(int v, int of) => Math.Round((double)v / of, 5); list.Add(new LayoutWindow { App = w.App.Id, Screen = mon.Device, X = F(r.Left - a.Left, a.Width), Y = F(r.Top - a.Top, a.Height), W = F(r.Width, a.Width), H = F(r.Height, a.Height), Max = max });
+            if (Read(w.App.Id, w.Handle, mons) is { } at) list.Add(at);
         }
         if (list.Count == 0) { Osd.Message("\uE783", L.T("No windows are open"), null); return false; }
         var s = app.Settings; if (s.Layouts.Find(l => l.Name.Equals(name, StringComparison.CurrentCultureIgnoreCase)) is { } old) { old.Name = name; old.Windows = list; } else s.Layouts.Add(new WindowLayout { Id = Key + Guid.NewGuid().ToString("N")[..8], Name = name, Windows = list });
         s.Save(); Osd.Message(Glyph, L.T("Layout saved: {0}", name), null); return true;
     }
+    /// <summary>Where a window is now.</summary>
+    internal static LayoutWindow? Read(string id, IntPtr h, List<Native.MonitorInfo> mons)
+    {
+        if (mons.Find(m => m.Handle == Native.MonitorFromWindow(h, 2)) is not { } mon) return null; bool max = IsMax(h); var r = max ? Native.NormalRect(h) : Snapper.Frame(h); var a = mon.Work;
+        double F(int v, int of) => Math.Round((double)v / of, 5); return new LayoutWindow { App = id, Screen = mon.Device, X = F(r.Left - a.Left, a.Width), Y = F(r.Top - a.Top, a.Height), W = F(r.Width, a.Width), H = F(r.Height, a.Height), Max = max };
+    }
     public static void Remove(App app, string id) { var s = app.Settings; s.Layouts.RemoveAll(l => l.Id == id); s.Hotkeys.Remove(id); s.Aliases.Remove(id); s.Save(); app.BindKeys(); }
 
-    public static async void Open(App app, WindowLayout l)
+    private static int _open;
+    /// <summary>A layout is just being opened.</summary>
+    internal static bool Busy => _open > 0;
+    public static async void Open(App app, WindowLayout l) { _open++; try { await Begin(app, l); } finally { _open--; } }
+    private static async Task Begin(App app, WindowLayout l)
     {
         if (app.Tracker.Fullscreen) return; int run = ++_run; app.Tracker.Rescan(); var mons = Native.Monitors(); var free = app.Tracker.Windows.ToList(); var known = free.Select(w => w.Handle).ToHashSet(); var have = new Dictionary<LayoutWindow, IntPtr>();
         foreach (var x in l.Windows) // the open windows of the same app, the nearest first
@@ -93,12 +102,12 @@ internal static class Layouts
         var m = mons.Find(x => x.Device == w.Screen) ?? mons.Find(x => x.Primary) ?? mons[0]; var a = m.Work; int l = a.Left + (int)Math.Round(w.X * a.Width), t = a.Top + (int)Math.Round(w.Y * a.Height);
         return (m, new Native.RECT { Left = l, Top = t, Right = l + (int)Math.Round(w.W * a.Width), Bottom = t + (int)Math.Round(w.H * a.Height) });
     }
-    private static bool There(IntPtr h, LayoutWindow w, List<Native.MonitorInfo> mons)
+    internal static bool There(IntPtr h, LayoutWindow w, List<Native.MonitorInfo> mons)
     {
         var (mon, to) = Target(w, mons); if (Native.IsIconic(h) || IsMax(h) != w.Max) return false; if (w.Max) return Native.MonitorFromWindow(h, 2) == mon.Handle;
         var f = Snapper.Frame(h); return Math.Abs(f.Left - to.Left) + Math.Abs(f.Top - to.Top) + Math.Abs(f.Width - to.Width) + Math.Abs(f.Height - to.Height) < 12;
     }
-    private static async Task Put(App app, IntPtr h, LayoutWindow w, List<Native.MonitorInfo> mons)
+    internal static async Task Put(App app, IntPtr h, LayoutWindow w, List<Native.MonitorInfo> mons)
     {
         if (There(h, w, mons)) return; var (mon, to) = Target(w, mons);
         if (Native.IsIconic(h)) { app.Hush(); Native.ShowWindowAsync(h, 4); for (int i = 0; i < 30 && Native.IsIconic(h); i++) await Task.Delay(15); }

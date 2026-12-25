@@ -605,5 +605,17 @@
  "Already used by another app": "Déjà pris par une autre app",
  "That file isn't a Pier settings file.": "Ce fichier n’est pas un fichier de réglages de Pier.",
  "Reset all Pier settings, including pinned apps?": "Réinitialiser tous les réglages de Pier, y compris les applications épinglées ?",
- "Hibernate now?": "Mettre en veille prolongée maintenant ?"
+ "Hibernate now?": "Mettre en veille prolongée maintenant ?",
+ "Open beside the current app": "Ouvrir à côté de l’application actuelle",
+ "Always open apps beside the current one": "Toujours ouvrir les applications à côté de l’actuelle",
+ "Ctrl+click an app in the dock or in Launchpad to open it beside the current one. They share the screen until you bring in another app.": "Ctrl+clic sur une application du dock ou du Launchpad l’ouvre à côté de l’actuelle. Elles partagent l’écran jusqu’à ce que vous affichiez une autre application.",
+ "Messages from programs": "Messages des programmes",
+ "Messages from your scripts and programs": "Messages de vos scripts et programmes",
+ "Any program on this PC can then leave a short message or its progress in a folder, and the island shows it. Pier never runs anything from there. The README has examples, also for Claude Code.": "Tout programme de ce PC peut alors déposer un court message ou sa progression dans un dossier, et l'îlot l'affiche. Pier n'exécute jamais rien de ce dossier. Le README contient des exemples, y compris pour Claude Code.",
+ "With several screens, follow the one in use": "Avec plusieurs écrans, suivre celui qui est utilisé",
+ "After a restart": "Après un redémarrage",
+ "Open each app where it was last": "Ouvrir chaque application à son dernier emplacement",
+ "The first window of each app goes back to its screen and place. After that, Pier leaves the app alone. Only apps and places are remembered, not titles or documents.": "La première fenêtre de chaque application retrouve son écran et sa place. Ensuite, Pier n'y touche plus. Seuls les applications et leurs emplacements sont mémorisés, pas les titres ni les documents.",
+ "Show the progress and badges of programs on their icons": "Afficher la progression et les badges des programmes sur leurs icônes",
+ "Works while Pier hides the Windows taskbar. Programs that were open before Pier show them after their next start.": "Fonctionne tant que Pier masque la barre des tâches de Windows. Les programmes ouverts avant Pier les affichent après leur prochain démarrage."
 }

@@ -605,5 +605,17 @@
  "Already used by another app": "ほかのアプリが使用中",
  "That file isn't a Pier settings file.": "これは Pier の設定ファイルではありません。",
  "Reset all Pier settings, including pinned apps?": "固定したアプリも含めて Pier の設定をすべてリセットしますか?",
- "Hibernate now?": "今すぐ休止状態にしますか?"
+ "Hibernate now?": "今すぐ休止状態にしますか?",
+ "Open beside the current app": "現在のアプリと並べて開く",
+ "Always open apps beside the current one": "アプリを常に現在のアプリと並べて開く",
+ "Ctrl+click an app in the dock or in Launchpad to open it beside the current one. They share the screen until you bring in another app.": "ドックまたはLaunchpadのアプリをCtrl+クリックすると、現在のアプリと並べて開きます。別のアプリを前面に出すまで、画面を共有します。",
+ "Messages from programs": "プログラムからのメッセージ",
+ "Messages from your scripts and programs": "自分のスクリプトやプログラムからのメッセージ",
+ "Any program on this PC can then leave a short message or its progress in a folder, and the island shows it. Pier never runs anything from there. The README has examples, also for Claude Code.": "有効にすると、このPCのどのプログラムも短いメッセージや進行状況をフォルダーに置けるようになり、アイランドに表示されます。Pierがそこから何かを実行することはありません。READMEにClaude Code用を含む例があります。",
+ "With several screens, follow the one in use": "複数の画面では、使用中の画面に移動する",
+ "After a restart": "再起動後",
+ "Open each app where it was last": "各アプリを最後にあった場所で開く",
+ "The first window of each app goes back to its screen and place. After that, Pier leaves the app alone. Only apps and places are remembered, not titles or documents.": "各アプリの最初のウィンドウが、元の画面と位置に戻ります。その後、Pierはそのアプリを動かしません。記憶するのはアプリと位置だけで、タイトルや文書は記憶しません。",
+ "Show the progress and badges of programs on their icons": "プログラムの進行状況とバッジをアイコンに表示",
+ "Works while Pier hides the Windows taskbar. Programs that were open before Pier show them after their next start.": "PierがWindowsのタスクバーを隠している間に機能します。Pierより先に開いていたプログラムは、次回の起動後に表示されます。"
 }

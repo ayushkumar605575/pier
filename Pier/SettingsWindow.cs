@@ -93,6 +93,7 @@ public sealed partial class SettingsWindow : Window
         Head("Icons");
         Slide("Icon size", 24, 96, 4, S.IconSize, v => S.IconSize = v); Slide("Magnification", 1, 2.2, 0.1, S.Magnify, v => S.Magnify = v); Slide("Space between icons", 0, 30, 2, S.Spacing, v => S.Spacing = v); Slide("Distance from the screen edge", 0, 40, 2, S.EdgeGap, v => S.EdgeGap = v);
         Check("Lock icons in place", S.LockIcons, v => S.LockIcons = v); Check("Show names", S.Labels, v => S.Labels = v); Check("Show a dot under running apps", S.Dots, v => S.Dots = v); Check("Show running apps that aren't pinned", S.ShowRunning, v => S.ShowRunning = v);
+        Check("Show the progress and badges of programs on their icons", S.TaskBadges, v => S.TaskBadges = v); Note("Works while Pier hides the Windows taskbar. Programs that were open before Pier show them after their next start.");
         Check("Bounce icons when apps open or need attention", S.Bounce, v => S.Bounce = v); Check("List recent files in right-click menus", S.RecentFiles, v => S.RecentFiles = v);
         if (S.HiddenApps.Count > 0) { Button b = null!; b = Push(L.T("Show {0} hidden apps again", S.HiddenApps.Count), () => { S.HiddenApps.Clear(); b.IsEnabled = false; Changed(); }); }
         Head("Appearance");
@@ -103,6 +104,7 @@ public sealed partial class SettingsWindow : Window
     {
         Pick("Minimize animation", new[] { ("genie", "Genie"), ("scale", "Scale"), ("windows", "Windows default") }, S.Minimize, v => S.Minimize = v); Slide("Animation speed", 0.4, 2.4, 0.2, S.AnimationSpeed, v => S.AnimationSpeed = v);
         if (S.NoAnimation.Count > 0) { Button b = null!; b = Push(L.T("Animate {0} apps again", S.NoAnimation.Count), () => { S.NoAnimation.Clear(); b.IsEnabled = false; Changed(); }); }
+        Head("After a restart"); Check("Open each app where it was last", S.ReturnApps, v => S.ReturnApps = v); Note("The first window of each app goes back to its screen and place. After that, Pier leaves the app alone. Only apps and places are remembered, not titles or documents.");
         Head("Snapping"); Pick("Dragging a window to a screen edge", new[] { ("", "Windows places it"), ("pier", "Pier places it") }, S.SnapDrag ? "pier" : "", v => S.SnapDrag = v == "pier"); Slide("Space around placed windows", 0, 24, 2, S.SnapGap, v => S.SnapGap = v);
         Note("With Pier: sides give halves, corners quarters, the top fills the screen and the bottom gives thirds. Windows' own edge snapping is off while Pier runs; Win+arrow keys still work. Shortcut keys are in Shortcuts.");
         var page = _page; void Redo() => Again(page, WindowsPage); Head("Window layouts"); Note("Opens a set of apps and puts each window in its place. Other windows are minimized. Click a box to choose a shortcut key.");
@@ -116,7 +118,8 @@ public sealed partial class SettingsWindow : Window
     {
         var page = _page; Check("One app at a time, the others at the side", S.Stage, v => S.Stage = v);
         Pick("Side strip", new[] { ("auto", "Slide away when a window needs room"), ("always", "Always show") }, S.StageStrip, v => S.StageStrip = v, () => { Changed(); Again(page, StagePage); }); if (S.StageStrip != "always") Check("Hide the strip while all windows are minimized", S.StageHideEmpty, v => S.StageHideEmpty = v);
-        Pick("Side", new[] { ("left", "Left"), ("right", "Right") }, S.StageSide, v => S.StageSide = v); Check("Clicking the desktop puts the front app aside", S.StageDesktop, v => S.StageDesktop = v); Slide("Picture size", 120, 280, 20, S.StageSize, v => S.StageSize = v);
+        Pick("Side", new[] { ("left", "Left"), ("right", "Right") }, S.StageSide, v => S.StageSide = v); Check("Clicking the desktop puts the front app aside", S.StageDesktop, v => S.StageDesktop = v); Check("Always open apps beside the current one", S.StageBeside, v => S.StageBeside = v); Slide("Picture size", 120, 280, 20, S.StageSize, v => S.StageSize = v);
+        Note("Ctrl+click an app in the dock or in Launchpad to open it beside the current one. They share the screen until you bring in another app.");
         if (S.StageExcluded.Count > 0) { Button b = null!; b = Push(L.T("Include {0} apps again", S.StageExcluded.Count), () => { S.StageExcluded.Clear(); b.IsEnabled = false; Changed(); }); }
         Head("Groups"); Note("Drag one picture onto another to keep those apps together. Drag a picture towards the middle of the screen to add it to the apps in front. Right-click a group to split it.");
         if (S.StageGroups.Count > 0) { Button u = null!; u = Push("Split all groups", () => { S.StageGroups.Clear(); u.IsEnabled = false; Changed(); }); }
@@ -125,8 +128,9 @@ public sealed partial class SettingsWindow : Window
     {
         Check("Show the top bar", S.TopBar, v => S.TopBar = v); Check("Hide it until I point at the top edge", S.TopBarAutoHide, v => S.TopBarAutoHide = v); Check("Hide it while a window is maximized", S.TopBarHideMaximized, v => S.TopBarHideMaximized = v); Check("Match the colour of a maximized window", S.TopBarTint, v => S.TopBarTint = v);
         Head("Show"); Check("CPU and memory use", S.ShowMeters, v => S.ShowMeters = v); Check("Network speed", S.ShowNetSpeed, v => S.ShowNetSpeed = v); Check("Keyboard language", S.ShowKeyboard, v => S.ShowKeyboard = v); Check("Microphone, camera or location in use", S.ShowInUse, v => S.ShowInUse = v); Check("Battery time left", S.ShowBatteryTime, v => S.ShowBatteryTime = v); Check("Focus timer", S.ShowFocus, v => S.ShowFocus = v);
-        Head("Island"); Check("Show the island", S.Island, v => S.Island = v); Check("Music", S.IslandMusic, v => S.IslandMusic = v); Check("Focus timer", S.IslandTimer, v => S.IslandTimer = v);
+        Head("Island"); Check("Show the island", S.Island, v => S.Island = v); Check("With several screens, follow the one in use", S.IslandFollows, v => S.IslandFollows = v); Check("Music", S.IslandMusic, v => S.IslandMusic = v); Check("Focus timer", S.IslandTimer, v => S.IslandTimer = v);
         Check("File shelf", S.IslandShelf, v => S.IslandShelf = v); Check("Downloads", S.IslandDownloads, v => S.IslandDownloads = v); Check("Next reminder, 30 minutes before", S.IslandNext, v => S.IslandNext = v); Check("Tell me when Wi-Fi or a VPN connects or drops", S.IslandNetwork, v => S.IslandNetwork = v); Check("Focus at set times and bedtime mode", S.IslandCalm, v => S.IslandCalm = v);
+        Check("Messages from your scripts and programs", S.IslandSignals, v => S.IslandSignals = v); Note("Any program on this PC can then leave a short message or its progress in a folder, and the island shows it. Pier never runs anything from there. The README has examples, also for Claude Code.");
         Note("A black pill at the top of the main screen. It shows music and the focus timer, and takes the place of Pier's pop-ups. Point at it or click it to open it; it closes when the pointer leaves.");
         Note("Drop files on the island or the top bar to put them on the shelf. Swipe sideways on it to change the song.");
         Head("Pop-ups"); Check("Show Pier's volume and brightness pop-up instead of Windows'", S.Popups, v => S.Popups = v); Check("Tell me when a disk is connected or removed", S.DiskNotices, v => S.DiskNotices = v); Check("Tell me when a Bluetooth device connects or leaves", S.BluetoothNotices, v => S.BluetoothNotices = v);

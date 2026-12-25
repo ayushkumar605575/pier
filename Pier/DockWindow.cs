@@ -26,7 +26,7 @@ public sealed class DockWindow : Window
     private sealed class Slot
     {
         public Kind Kind; public AppEntry? App; public bool Pinned; public string Label = ""; public double Zoom = 1;
-        public FrameworkElement Visual = null!; public Win? Win; public Ellipse? Dot, Badge; public readonly TranslateTransform BadgeMove = new(); public Image? Image, Mirror;
+        public FrameworkElement Visual = null!; public Win? Win; public Ellipse? Dot, Badge; public readonly TranslateTransform BadgeMove = new(); public Image? Image, Mirror; public MarkView? Mark;
         public readonly ScaleTransform Scale = new(), MirrorScale = new(); public readonly TranslateTransform Move = new(), DotMove = new(), MirrorMove = new();
         public double RestX, RestW, X, W, S = 1; public long BounceAt;
     }
@@ -81,11 +81,11 @@ public sealed class DockWindow : Window
             if ((int)w == 1) Dispatcher.BeginInvoke(Place);
             else if ((int)w == 2) SetVisible(l == IntPtr.Zero);
         }
-        else if (msg == 0x20A) _ctrl = ((long)w & 8) != 0; // the wheel; the message itself tells, because the dock never has the keyboard
+        else if (msg is 0x201 or 0x202 or 0x20A) { _ctrl = ((long)w & 8) != 0; _shift = ((long)w & 4) != 0; } // a click or the wheel; the message itself tells, because the dock never has the keyboard
         return IntPtr.Zero;
     }
 
-    public void SetVisible(bool on) { if (on && !IsVisible && !_forced) { Show(); Place(); _shots?.Show(!_hidden); } else if (!on && IsVisible) { _app.Preview.Dismiss(); Hide(); _glass?.Show(false); _shots?.Show(false); } }
+    public void SetVisible(bool on) { if (on && !IsVisible && !_forced) { Show(); Place(); _shots?.Show(!_hidden); UpdateMarks(); } else if (!on && IsVisible) { _app.Preview.Dismiss(); Hide(); _glass?.Show(false); _shots?.Show(false); } }
     public void ToggleByUser() { _forced = IsVisible; SetVisible(!_forced); }
     internal IntPtr Monitor => _mon.Handle;
 
@@ -111,7 +111,7 @@ public sealed class DockWindow : Window
 
         _slots = list; _press = null; SetHover(null);
         _stage.Children.Clear(); _mirrors.Children.Clear(); _stage.Children.Add(_pill); _stage.Children.Add(_mirrors);
-        foreach (var x in _slots) { if (x.Mirror != null) _mirrors.Children.Add(x.Mirror); _stage.Children.Add(x.Visual); if (x.Dot != null) _stage.Children.Add(x.Dot); if (x.Badge != null) _stage.Children.Add(x.Badge); }
+        foreach (var x in _slots) { if (x.Mirror != null) _mirrors.Children.Add(x.Mirror); _stage.Children.Add(x.Visual); if (x.Mark != null) _stage.Children.Add(x.Mark); if (x.Dot != null) _stage.Children.Add(x.Dot); if (x.Badge != null) _stage.Children.Add(x.Badge); }
         _stage.Children.Add(_tip);
         Arrange(); UpdateDots();
         if (IsVisible) Place();
@@ -176,6 +176,18 @@ public sealed class DockWindow : Window
     {
         var running = _app.Settings.Dots ? _app.Tracker.Windows.Select(w => w.App.Id).ToHashSet() : new();
         foreach (var x in _slots) if (x.Dot != null) x.Dot.Visibility = running.Contains(x.App!.Id) ? Visibility.Visible : Visibility.Collapsed;
+        UpdateMarks();
+    }
+
+    /// <summary>Progress and small icons that programs gave the taskbar. Nothing is drawn while the dock is out of sight.</summary>
+    public void UpdateMarks()
+    {
+        if (_hidden || !IsVisible) return;
+        foreach (var x in _slots) if (x.Kind == Kind.App)
+        {
+            var now = _app.MarkOf(x.App!.Id); if (now == default) { if (x.Mark != null) { _stage.Children.Remove(x.Mark); x.Mark = null; } continue; }
+            if (x.Mark == null) _stage.Children.Insert(_stage.Children.IndexOf(x.Visual) + 1, x.Mark = new MarkView(_size, x.Visual.RenderTransform)); x.Mark.Set(now);
+        }
     }
 
     public void OnWindowsChanged()
@@ -341,7 +353,7 @@ public sealed class DockWindow : Window
     {
         if (_hidden == hide) return;
         _hidden = hide;
-        if (hide) { SetHover(null); _glass?.Show(false); _shots?.Show(false); }
+        if (hide) { SetHover(null); _glass?.Show(false); _shots?.Show(false); } else UpdateMarks();
         double far = _unit * _mag + DotRoom + 2 * Pad + _edgeGap + 8;
         var move = new DoubleAnimation(hide ? (_edge == "left" ? -far : far) : 0, TimeSpan.FromMilliseconds(180)) { EasingFunction = new QuadraticEase() };
         if (!hide) move.Completed += (_, _) => { if (!_hidden && IsVisible) { _glass?.Show(true); _shots?.Show(true); } };
@@ -461,7 +473,8 @@ public sealed class DockWindow : Window
         if (x.Kind == Kind.Trash) { Shell.Open("shell:RecycleBinFolder"); return; }
         if (x.Win != null) { _app.Restore(x.Win); return; }
         if (x.App!.IsFolder) { OpenFolder(x); return; }
-        if (Keyboard.Modifiers == ModifierKeys.Shift || !_app.Tracker.Windows.Any(w => w.App == x.App)) Launch(x); else _app.Use(x.App);
+        if (_ctrl && !_shift && _app.Settings.Stage && x.App.IsProgram) { _app.Beside(x.App, () => Launch(x)); return; }
+        if (_shift && !_ctrl || !_app.Tracker.Windows.Any(w => w.App == x.App)) Launch(x); else _app.Use(x.App);
     }
     private void Launch(Slot x) { if (!x.App!.BuiltIn && _app.Settings.Bounce) { x.BounceAt = Stopwatch.GetTimestamp(); Wake(); } x.App.Launch(); }
 
@@ -473,7 +486,7 @@ public sealed class DockWindow : Window
         if (e.ChangedButton != MouseButton.Middle) return; var x = _middle; _middle = null; if (x?.App == null || x.Kind != Kind.App || _drag != null || x != At(Along(e.GetPosition(_stage)))) return;
         _hoverTimer.Stop(); _app.Preview.Dismiss(); Launch(x);
     }
-    private bool _ctrl; private Audio.AppVolume? _sound; private AppEntry? _soundOf; private double _soundLevel; private long _soundAt; private DispatcherTimer? _soundTip;
+    private bool _ctrl, _shift; private Audio.AppVolume? _sound; private AppEntry? _soundOf; private double _soundLevel; private long _soundAt; private DispatcherTimer? _soundTip;
     private void Volume(Slot x, int delta)
     {
         _hoverTimer.Stop(); _app.Preview.Dismiss(); long now = Environment.TickCount64;
@@ -526,7 +539,7 @@ public sealed class DockWindow : Window
             if (wins.Count > 0) Add(new Separator());
             var recent = _app.Settings.RecentFiles && a.IsProgram ? Actions.Recent(a.Id.StartsWith(AppEntry.ExePrefix) ? a.Exe! : a.Id, 8) : new();
             if (recent.Count > 0) { var sub = new MenuItem { Header = L.T("Recent files") }; foreach (var (n, p) in recent) sub.Items.Add(Ui.Item(n, () => Shell.Open(p))); Add(sub); }
-            Add(Ui.Item(wins.Count > 0 ? "Open new" : "Open", a.Launch));
+            Add(Ui.Item(wins.Count > 0 ? "Open new" : "Open", a.Launch)); if (_app.Settings.Stage && a.IsProgram) Add(Ui.Item("Open beside the current app", () => _app.Beside(a, () => Launch(x))));
             if (a.IsProgram && Private(a.Exe) is { } flag) Add(Ui.Item("New private window", () => Shell.Open(a.Exe!, flag)));
             if (a.IsFolder)
             {

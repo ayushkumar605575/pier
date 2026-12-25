@@ -30,10 +30,14 @@ internal sealed class IslandState : IDisposable
     public string Title { get; private set; } = ""; public string Artist { get; private set; } = ""; public ImageSource? Cover { get; private set; }
     public List<Downloads.Item>? Loads => _demoLoads ?? _downloads?.Items;
     public (DateTime At, DayNote Note)? Next { get; private set; }
+    /// <summary>What the user's own programs report.</summary>
+    public List<Signals.Item>? Jobs => _demoJobs ?? _signals?.Items; private Signals? _signals; private List<Signals.Item>? _demoJobs;
+    public void OpenJob(Signals.Item i) => _signals?.Open(i);
+    public void DropJob(Signals.Item i) => _signals?.Drop(i);
     /// <summary>Everything that is going on, the most pressing first.</summary>
     public List<string> Items()
     {
-        var all = new List<string>(); if (HasTimer) all.Add("timer"); if (Calm != null) all.Add("calm"); if (_app.Watch.On) all.Add("watch"); if (Loads is { Count: > 0 }) all.Add("down"); if (Next != null) all.Add("next"); if (HasMusic) all.Add("music"); if (_app.Settings.IslandShelf && Shelf.All.Count > 0) all.Add("shelf"); return all;
+        var all = new List<string>(); bool job = Jobs is { Count: > 0 }, asks = job && Jobs![0].State != "busy"; if (asks) all.Add("job"); if (HasTimer) all.Add("timer"); if (Calm != null) all.Add("calm"); if (_app.Watch.On) all.Add("watch"); if (job && !asks) all.Add("job"); if (Loads is { Count: > 0 }) all.Add("down"); if (Next != null) all.Add("next"); if (HasMusic) all.Add("music"); if (_app.Settings.IslandShelf && Shelf.All.Count > 0) all.Add("shelf"); return all;
     }
     /// <summary>A break from focus, focus at set times, or bedtime mode: what the pill says, what it is, and how to end it.</summary>
     public (string Glyph, string Text, string Title, string End, Action Stop)? Calm
@@ -153,6 +157,7 @@ internal sealed class IslandState : IDisposable
     {
         if (!_app.Settings.Island) { _brief.Stop(); Now = null; foreach (var (glyph, text) in Stays) Osd.StayBelow(glyph, text); Stays.Clear(); }
         bool watch = _app.Settings.Island && _app.Settings.IslandDownloads; if (watch) _downloads ??= new Downloads(Tell); else { _downloads?.Dispose(); _downloads = null; }
+        if (_app.Settings.Island && _app.Settings.IslandSignals) _signals ??= new Signals(_app, Tell); else { _signals?.Dispose(); _signals = null; }
         if (!_app.Settings.Island) _app.Watch.Stop(); if (!_app.Settings.IslandNetwork || !_app.Settings.Island) { _settle.Stop(); } if (!_settle.IsEnabled) { _net = _app.Status.NetText; _vpn = _app.Status.Vpn; }
         Look(); Music(); Tell();
     }
@@ -161,10 +166,11 @@ internal sealed class IslandState : IDisposable
     /// <summary>Made-up downloads, files and a reminder, for pictures only. Nothing of it is saved.</summary>
     internal void DemoMore(bool on)
     {
+        _demoJobs = on ? new() { new("a", "Claude is waiting for you", null, "wait", "", default), new("b", "Building the installer", 64, "busy", "", default) } : null;
         _demoLoads = on ? new() { new() { Name = "ubuntu-24.04.iso", Size = 1_834_000_000 }, new() { Name = "Holiday photos.zip", Size = 48_300_000 } } : null; Next = on ? (DateTime.Now.AddMinutes(10), new DayNote { Text = "Call the dentist" }) : null;
         string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows); Shelf.Demo(on ? new() { System.IO.Path.Combine(win, "notepad.exe"), System.IO.Path.Combine(win, "Web"), System.IO.Path.Combine(win, "win.ini"), System.IO.Path.Combine(win, "explorer.exe"), System.IO.Path.Combine(win, "regedit.exe") } : null); Tell();
     }
-    public void Dispose() { _settle.Stop(); _away.Stop(); _drag.Stop(); _downloads?.Dispose(); _app.Watch.Changed -= Tell; _app.Status.Minute -= Look; Notes.Changed -= Look; Shelf.Changed -= Tell; _brief.Stop(); _rest.Stop(); _gap.Stop(); _load++; _app.Status.Changed -= OnStatus; _app.Status.MediaChanged -= LoadSoon; _app.Focus.Changed -= Tell; _app.Well.Changed -= Tell; }
+    public void Dispose() { _settle.Stop(); _away.Stop(); _drag.Stop(); _downloads?.Dispose(); _signals?.Dispose(); _app.Watch.Changed -= Tell; _app.Status.Minute -= Look; Notes.Changed -= Look; Shelf.Changed -= Tell; _brief.Stop(); _rest.Stop(); _gap.Stop(); _load++; _app.Status.Changed -= OnStatus; _app.Status.MediaChanged -= LoadSoon; _app.Focus.Changed -= Tell; _app.Well.Changed -= Tell; }
 }
 
 /// <summary>
@@ -189,28 +195,28 @@ internal sealed partial class IslandWindow : Window
     private sealed class View { public string Key = ""; public FrameworkElement Root = null!; public Action Fill = () => { }; public Action? Second; public Size Size; public readonly ScaleTransform Zoom = new(); }
 
     private const double Wide = 460, Tall = 270, Radius = 24;
-    private readonly App _app; private readonly IslandState _state; private readonly Native.MonitorInfo _mon; private readonly TopBarWindow? _bar; private readonly IntPtr _hwnd;
+    private readonly App _app; private readonly IslandState _state; private Native.MonitorInfo _mon; private TopBarWindow? _bar; private readonly IntPtr _hwnd;
     private readonly Canvas _root = new() { Width = Wide, Height = Tall, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top }, _inside = new() { Width = Wide, Height = Tall };
     private readonly RectangleGeometry _shape = new(); private readonly Grid _circle; private readonly ScaleTransform _circleZoom = new(); private readonly TranslateTransform _circleAt = new();
     private readonly DispatcherTimer _enter = new() { Interval = TimeSpan.FromMilliseconds(140) }, _leave = new() { Interval = TimeSpan.FromMilliseconds(320) }, _second = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1) };
-    private readonly DispatcherTimer _tidy = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(8) }; private bool _used;
+    private readonly DispatcherTimer _tidy = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(8) }; private bool _used; private int _moves;
     private readonly Pacer _pacer; private bool _ticking, _allowed = true, _closed, _over, _open; private string? _pick; private string _other = ""; private List<string> _items = new(); private Point? _press; private bool _down, _sliding; private Rect _was; /* where it was when it became smaller under the pointer; until the pointer leaves that place too, it stays open */ private int _swiped; private long _swipeAt;
     private Spring _w, _h, _dot, _side; private double _mix = 1; private long _last, _beatUntil; private View? _view, _old; private Beat? _beat; private int _starts;
-    private readonly double _low; // height of the resting pill
+    private double _low; // height of the resting pill
 
     internal IslandWindow(App app, Native.MonitorInfo mon, TopBarWindow? bar)
     {
-        _app = app; _state = app.Island; _mon = mon; _bar = bar; _low = bar != null ? 24 : 28; _starts = _state.Starts; _pacer = new Pacer(Tick);
+        _app = app; _state = app.Island; _mon = mon; _starts = _state.Starts; _pacer = new Pacer(Tick);
         Title = "Pier Island"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; ShowActivated = false; Topmost = true;
         foreach (var (key, colour) in new[] { ("Text", "#FFFFFFFF"), ("SubText", "#FFA8ABB0"), ("Hover", "#2EFFFFFF"), ("Track", "#FF45484E"), ("Off", "#FF5E626A") }) Resources[key] = Ink(colour); // always black, whatever the theme
         if (!Theme.Dark && app.Settings.Accent.Length == 0) Resources["Accent"] = Ink("#FF4C9BFF");
-        _circle = new Grid { Width = _low, Height = _low, RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new TransformGroup { Children = { _circleZoom, _circleAt } } };
+        _circle = new Grid { RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new TransformGroup { Children = { _circleZoom, _circleAt } } };
         _inside.Clip = _shape; _root.Children.Add(new Path { Data = _shape, Fill = Brushes.Black }); _root.Children.Add(_inside); _root.Children.Add(_circle); Content = _root;
-        _hwnd = Ui.Handle(this); Native.MakeOverlay(_hwnd); if (bar != null) Native.SetWindowLongPtrW(_hwnd, -8, Ui.Handle(bar)); // an owned window always stays above its owner
+        _hwnd = Ui.Handle(this); Native.MakeOverlay(_hwnd); Belong(bar);
         _enter.Tick += (_, _) => { if (_view?.Key == "note") return; _enter.Stop(); _open = true; Decide(); }; // a message stays where it is while the pointer goes to click it
         _leave.Tick += (_, _) => { if (IsMouseCaptureWithin || _open && In(_was)) return; _was = default; _leave.Stop(); _over = _open = false; _pick = null; Decide(); _bar?.LetGo(); };
         _second.Tick += (_, _) => _view?.Second?.Invoke();
-        _tidy.Tick += (_, _) => { _tidy.Stop(); _used = false; App.Tidy(); }; // what the open island used, once it has been closed for a while
+        _tidy.Tick += (_, _) => { _tidy.Stop(); _used = false; _moves = 0; App.Tidy(); }; // what the open island used, or several movements, once it has been still for a while
         Shelf.Accept(this, app); AddHandler(DropEvent, new DragEventHandler((_, _) => { if (Shelf.All.Count == 0) return; _pick = "shelf"; Decide(); _leave.Stop(); _leave.Start(); }), true);
         System.Windows.Interop.HwndSource.FromHwnd(_hwnd)!.AddHook((IntPtr _, int m, IntPtr w, IntPtr _, ref bool done) => { if (m == 0x20E) { done = true; Swipe((short)((long)w >> 16)); } return IntPtr.Zero; });
         MouseDown += (_, _) => { _down = true; if (Mouse.Captured == null) Mouse.Capture(this, CaptureMode.SubTree); }; // while a button is held, Windows doesn't report that the pointer left, and a quick drag is gone before its first move
@@ -230,7 +236,12 @@ internal sealed partial class IslandWindow : Window
     private static SolidColorBrush Ink(string c) { var b = new SolidColorBrush((Color)ColorConverter.ConvertFromString(c)); b.Freeze(); return b; }
     private static bool Within<T>(object? at) { for (var d = at as DependencyObject; d is Visual; d = VisualTreeHelper.GetParent(d)) if (d is T) return true; return false; }
 
-    internal IntPtr Monitor => _mon.Handle;
+    private void Belong(TopBarWindow? bar)
+    {
+        _bar = bar; _circle.Width = _circle.Height = _low = bar != null ? 24 : 28; Native.SetWindowLongPtrW(_hwnd, -8, bar != null ? Ui.Handle(bar) : IntPtr.Zero); // an owned window always stays above its owner
+    }
+
+    internal IntPtr Monitor => (_next?.Mon ?? _mon).Handle;
     /// <summary>In use by the pointer.</summary>
     internal bool Held => IsVisible && _over;
     /// <summary>In use, and it would go with the bar. A top bar that hides by itself waits for it.</summary>
@@ -239,7 +250,7 @@ internal sealed partial class IslandWindow : Window
     internal bool Reading => Held && _view?.Key == "note";
     internal bool Ready => _allowed && !_closed;
     /// <summary>Over the window in use, with no bar around it, only what is new or waiting is shown. Elsewhere the island stays when the bar hides.</summary>
-    private bool Quiet => _bar != null ? _bar.Away && Covers : _app.Tracker.MaximizedOn(_mon.Handle);
+    private bool Quiet => (_bar == null || _bar.Away) && Covers;
     private const double Reach = 155; // from the middle to the end of the widest resting pill and its circle. Always the same, or the island would come and go with its own width
     /// <summary>The window in use reaches under the resting island: it is maximized, or placed at the top of the screen.</summary>
     private bool Covers
@@ -251,7 +262,14 @@ internal sealed partial class IslandWindow : Window
         }
     }
 
-    public void SetVisible(bool on) { if (on == _allowed) return; _allowed = on; if (on) Decide(); else { Stop(); _w.Rest(); _h.At = 0; _h.V = 0; Leave(); Hide(); Later(); } }
+    private (Native.MonitorInfo Mon, TopBarWindow? Bar)? _next;
+    /// <summary>The island goes on at another screen: it shrinks away here and grows there. The window is kept, because a new one for each change would cost far more.</summary>
+    internal void MoveTo(Native.MonitorInfo mon, TopBarWindow? bar) { if (_closed) return; _next = (mon, bar); Leave(); Decide(); if (!IsVisible) Arrive(); }
+    private void Arrive()
+    {
+        if (_next is not { } to || _closed) return; _next = null; _mon = to.Mon; Belong(to.Bar); _tall = _low + 12; _w.To = _low * 2; _w.Rest(); _h.To = 0; _h.Rest(); _dot.To = 0; _dot.Rest(); Place(); Place(); /* unseen; twice, because of the other scale */ Decide();
+    }
+    public void SetVisible(bool on) { if (on == _allowed) return; _allowed = on; if (on) Decide(); else { Stop(); _w.Rest(); _h.At = 0; _h.V = 0; Leave(); Hide(); Later(); Arrive(); } }
     private double _tall;
     /// <summary>Makes the window just high enough. Its picture in memory is as large as the window, so a resting island shouldn't keep a tall one.</summary>
     private void Fit(bool shrink) { double need = Math.Min(Tall, Math.Ceiling(Math.Max(shrink ? 0 : _h.At, _h.To) * 1.06 + 12)); if (need > _tall || shrink && need < _tall) { _tall = need; Place(); } }
@@ -261,7 +279,7 @@ internal sealed partial class IslandWindow : Window
 
     private string Choose()
     {
-        _other = ""; _items = _state.Items(); if (_state.Stays.Count > 0) return "stay"; if (_state.Offered && !_state.Taking && (_state.Hovered || !Quiet)) return "drop"; bool open = _open && _items.Count > 0 && (!Quiet || _state.Taking); if (_state.Now is { } now && !open) return now.Value != null ? "level" : "note"; // an open island tells it in a line of its own, and keeps its shape
+        _other = ""; if (_next != null) return ""; _items = _state.Items(); if (_state.Stays.Count > 0) return "stay"; if (_state.Offered && !_state.Taking && (_state.Hovered || !Quiet)) return "drop"; bool open = _open && _items.Count > 0 && (!Quiet || _state.Taking); if (_state.Now is { } now && !open) return now.Value != null ? "level" : "note"; // an open island tells it in a line of its own, and keeps its shape
         if (Quiet && !_state.Taking) return ""; if (_items.Count == 0) return "";
         string main = _pick != null && _items.Contains(_pick) ? _pick : _items[0]; if (_open) { _pick = main; return main + "+"; } // something new mustn't take its place under the pointer
         _other = _items.Find(i => i != main) ?? ""; return main;
@@ -316,7 +334,7 @@ internal sealed partial class IslandWindow : Window
         if (!_state.HasMusic) return; long now = Environment.TickCount64; if (now - _swipeAt > 250) _swiped = 0; _swipeAt = now; if (Math.Abs(_swiped) >= 1000) return; // the rest of a swipe that already counted
         _swiped += by; if (Math.Abs(_swiped) < 120) return; int way = Math.Sign(_swiped); _swiped = way * 1000; _app.Status.Media(way); _side.V = -way * 420; Wake();
     }
-    protected override void OnMouseEnter(MouseEventArgs e) { _over = true; _was = default; _leave.Stop(); if (!_open) _enter.Start(); }
+    protected override void OnMouseEnter(MouseEventArgs e) { if (_next != null) return; _over = true; _was = default; _leave.Stop(); if (!_open) _enter.Start(); }
     protected override void OnMouseLeave(MouseEventArgs e) { _enter.Stop(); _leave.Stop(); _leave.Start(); }
 
     // ---- the views -----------------------------------------------------------------------------------------
@@ -340,7 +358,7 @@ internal sealed partial class IslandWindow : Window
         else { b.Background = Grey; var note = Ui.Glyph("\uE8D6", b.Width * 0.5); note.HorizontalAlignment = HorizontalAlignment.Center; b.Child = note; }
     }
 
-    private View Make(string key) => key switch { "music" => Song(), "music+" => Switched(Player()), "timer" => Resting(), "timer+" => Switched(Timer()), "calm" => Calm(), "calm+" => Switched(CalmOpen()), "level" => Level(), "stay" => Reminder(), "watch" => Watch(), "watch+" => Switched(WatchOpen()), "down" => Loading(), "down+" => Switched(LoadingOpen()), "next" => Soon(), "next+" => Switched(SoonOpen()), "shelf" => Files(), "shelf+" => Switched(ShelfOpen()), "drop" => Dropping(), _ => Note() };
+    private View Make(string key) => key switch { "music" => Song(), "music+" => Switched(Player()), "timer" => Resting(), "timer+" => Switched(Timer()), "calm" => Calm(), "calm+" => Switched(CalmOpen()), "level" => Level(), "stay" => Reminder(), "watch" => Watch(), "watch+" => Switched(WatchOpen()), "down" => Loading(), "down+" => Switched(LoadingOpen()), "job" => Job(), "job+" => Switched(JobOpen()), "next" => Soon(), "next+" => Switched(SoonOpen()), "shelf" => Files(), "shelf+" => Switched(ShelfOpen()), "drop" => Dropping(), _ => Note() };
 
     private View Song()
     {
@@ -404,10 +422,10 @@ internal sealed partial class IslandWindow : Window
 
     // ---- movement ------------------------------------------------------------------------------------------
 
-    private void Later() { if (_used && _view?.Key.EndsWith('+') != true) { _tidy.Stop(); _tidy.Start(); } }
+    private void Later() { if ((_used || _moves >= 6) && _view?.Key.EndsWith('+') != true) { _tidy.Stop(); _tidy.Start(); } }
     /// <summary>Set by measurements only; otherwise the charger decides.</summary>
     internal bool? Sparing; internal int Frames;
-    private void Wake() { if (_ticking || _closed) return; _ticking = true; var p = Power.Read(); _pacer.Limit = Sparing ?? (p.HasBattery && !p.Charging) ? 60 : 0; _last = Stopwatch.GetTimestamp(); _pacer.Start(); }
+    private void Wake() { if (_ticking || _closed) return; _ticking = true; _moves++; var p = Power.Read(); _pacer.Limit = Sparing ?? (p.HasBattery && !p.Charging) ? 60 : 0; _last = Stopwatch.GetTimestamp(); _pacer.Start(); }
     private void Stop() { _ticking = false; _pacer.Stop(); }
     private void Tick()
     {
@@ -415,7 +433,7 @@ internal sealed partial class IslandWindow : Window
         bool still = _w.Step(dt, grows ? 0.7 : 0.88, 0.25) & _h.Step(dt, _h.To == 0 ? 1 : grows ? 0.7 : 0.88, 0.25) & _dot.Step(dt, 0.7, 0.01) & _side.Step(dt, 0.6, 0.2); _mix = Math.Min(1, _mix + dt / 0.22);
         if (_beatUntil != 0) { bool on = now < _beatUntil && _view?.Key == "music" && _state.Playing; if (!on) _beatUntil = 0; _beat?.Move(on ? now / (double)Stopwatch.Frequency : 0); }
         Draw(); if (!still || _mix < 1 || _beatUntil != 0) return;
-        Stop(); if (_h.To == 0) { Clear(); Hide(); } else Fit(true); Later();
+        Stop(); if (_h.To == 0) { Clear(); Hide(); } else Fit(true); Later(); if (!IsVisible) Arrive();
     }
     private void Clear() { _inside.Children.Clear(); _circle.Children.Clear(); _view = _old = null; _beat = null; Leave(); }
     /// <summary>A window that goes while the pointer is on it isn't told that the pointer left.</summary>

@@ -29,6 +29,8 @@ public sealed class Settings
     public bool Glass { get; set; } = true;            // blur what is behind the dock and top bar
     public bool Tiles { get; set; } = true;            // put every icon on a rounded tile
     public bool Popups { get; set; } = true;           // Pier's own volume and brightness pop-up
+    public bool TaskBadges { get; set; } = true;       // progress and badges of programs on their dock icons, while the taskbar is hidden
+    public bool ReturnApps { get; set; } = true;       // after a restart, the first window of each app goes back to where the app was (places.json)
     public bool DiskNotices { get; set; } = true;
     public string PowerPlugged { get; set; } = "";     // power mode to use when plugged in; empty: leave alone
     public string PowerBattery { get; set; } = "";
@@ -41,6 +43,7 @@ public sealed class Settings
     public Dictionary<string, string> FolderSort { get; set; } = new(); // pinned folder -> name, date, size
     public List<string> NoAnimation { get; set; } = new();     // apps that minimize without the animation
     public bool StageDesktop { get; set; }             // clicking the desktop puts the front app aside too
+    public bool StageBeside { get; set; }              // an app that is opened joins those in front, instead of sending them to the side
     public bool ShowInUse { get; set; } = true;        // microphone, camera and location in use
     public bool BluetoothNotices { get; set; } = true;
     public string WeekStart { get; set; } = "";        // empty: the Windows format, or 0 (Sunday) to 6
@@ -97,6 +100,8 @@ public sealed class Settings
     public bool IslandNext { get; set; } = true;       // a note with a time, half an hour before
     public bool IslandNetwork { get; set; } = true;    // Wi-Fi and VPN coming and going
     public bool IslandCalm { get; set; } = true;       // focus at set times, and bedtime mode
+    public bool IslandFollows { get; set; } = true;    // with several screens, the island comes to the one in use
+    public bool IslandSignals { get; set; }            // messages that the user's own programs leave in a folder. Off at first: any program could
     public List<string> Clocks { get; set; } = new();  // time zones under the calendar
     public bool ShowNetSpeed { get; set; }
     public bool ShowFocus { get; set; } = true;        // the focus timer's symbol in the top bar

@@ -605,5 +605,17 @@
  "Already used by another app": "दूसरा ऐप इसे इस्तेमाल करता है",
  "That file isn't a Pier settings file.": "यह Pier की सेटिंग फ़ाइल नहीं है।",
  "Reset all Pier settings, including pinned apps?": "पिन किए गए ऐप सहित Pier की सभी सेटिंग रीसेट करें?",
- "Hibernate now?": "अभी हाइबरनेट करें?"
+ "Hibernate now?": "अभी हाइबरनेट करें?",
+ "Open beside the current app": "मौजूदा ऐप के साथ खोलें",
+ "Always open apps beside the current one": "ऐप हमेशा मौजूदा ऐप के साथ खोलें",
+ "Ctrl+click an app in the dock or in Launchpad to open it beside the current one. They share the screen until you bring in another app.": "डॉक या Launchpad में किसी ऐप पर Ctrl+क्लिक करने से वह मौजूदा ऐप के साथ खुलता है। जब तक आप कोई दूसरा ऐप नहीं लाते, दोनों स्क्रीन साझा करते हैं।",
+ "Messages from programs": "प्रोग्रामों के संदेश",
+ "Messages from your scripts and programs": "आपकी स्क्रिप्ट और प्रोग्रामों के संदेश",
+ "Any program on this PC can then leave a short message or its progress in a folder, and the island shows it. Pier never runs anything from there. The README has examples, also for Claude Code.": "तब इस PC का कोई भी प्रोग्राम एक फ़ोल्डर में छोटा संदेश या अपनी प्रगति छोड़ सकता है, और आइलैंड उसे दिखाता है। Pier वहाँ से कभी कुछ नहीं चलाता। README में उदाहरण हैं, Claude Code के लिए भी।",
+ "With several screens, follow the one in use": "कई स्क्रीन होने पर इस्तेमाल हो रही स्क्रीन पर जाएँ",
+ "After a restart": "रीस्टार्ट के बाद",
+ "Open each app where it was last": "हर ऐप वहीं खोलें जहाँ वह पिछली बार था",
+ "The first window of each app goes back to its screen and place. After that, Pier leaves the app alone. Only apps and places are remembered, not titles or documents.": "हर ऐप की पहली विंडो अपनी स्क्रीन और जगह पर लौट जाती है। उसके बाद Pier उस ऐप को नहीं छेड़ता। केवल ऐप और जगहें याद रखी जाती हैं, शीर्षक या दस्तावेज़ नहीं।",
+ "Show the progress and badges of programs on their icons": "प्रोग्रामों की प्रगति और बैज उनके आइकन पर दिखाएँ",
+ "Works while Pier hides the Windows taskbar. Programs that were open before Pier show them after their next start.": "यह तब काम करता है जब Pier Windows टास्कबार को छिपाता है। Pier से पहले खुले प्रोग्राम इन्हें अगली बार शुरू होने पर दिखाते हैं।"
 }

@@ -155,7 +155,7 @@ internal sealed class Wellbeing : IDisposable
     private void Breaks(DateTime now)
     {
         if (_card != null || _meter.IsAway || now < _breakAfter) return; bool move = Rules.MoveBreaks && _move >= Rules.MoveEvery * 60, eyes = Rules.EyeBreaks && _eyes >= Rules.EyeEvery * 60; if (!move && !eyes) return;
-        if (_app.Tracker.Fullscreen || InUse.Read("microphone").Count > 0 || InUse.Read("webcam").Count > 0) return; // a film, a game or a call: asked again in a minute
+        if (_app.Tracker.Fullscreen || _app.Tracker.Filled && _app.Status.Playing || InUse.Read("microphone").Count > 0 || InUse.Read("webcam").Count > 0) return; // a film, a game or a call: asked again in a minute
         Break(move);
     }
     public void Break(bool move)

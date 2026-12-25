@@ -605,5 +605,17 @@
  "Already used by another app": "已被其他应用使用",
  "That file isn't a Pier settings file.": "该文件不是 Pier 设置文件。",
  "Reset all Pier settings, including pinned apps?": "重置所有 Pier 设置，包括固定的应用？",
- "Hibernate now?": "现在休眠吗？"
+ "Hibernate now?": "现在休眠吗？",
+ "Open beside the current app": "在当前应用旁边打开",
+ "Always open apps beside the current one": "始终在当前应用旁边打开应用",
+ "Ctrl+click an app in the dock or in Launchpad to open it beside the current one. They share the screen until you bring in another app.": "按住 Ctrl 单击程序坞或启动台中的应用，可在当前应用旁边打开它。在您调出其他应用之前，它们共用屏幕。",
+ "Messages from programs": "来自程序的消息",
+ "Messages from your scripts and programs": "来自您的脚本和程序的消息",
+ "Any program on this PC can then leave a short message or its progress in a folder, and the island shows it. Pier never runs anything from there. The README has examples, also for Claude Code.": "启用后，此电脑上的任何程序都可以在一个文件夹中留下简短消息或进度，并由灵动岛显示。Pier 绝不会运行其中的任何内容。README 中有示例，也包括 Claude Code 的示例。",
+ "With several screens, follow the one in use": "使用多个屏幕时，跟随正在使用的屏幕",
+ "After a restart": "重新启动后",
+ "Open each app where it was last": "在上次的位置打开每个应用",
+ "The first window of each app goes back to its screen and place. After that, Pier leaves the app alone. Only apps and places are remembered, not titles or documents.": "每个应用的第一个窗口会回到原来的屏幕和位置。之后 Pier 不再移动该应用。只记住应用和位置，不记住标题或文档。",
+ "Show the progress and badges of programs on their icons": "在图标上显示程序的进度和徽标",
+ "Works while Pier hides the Windows taskbar. Programs that were open before Pier show them after their next start.": "在 Pier 隐藏 Windows 任务栏时有效。在 Pier 之前已打开的程序会在下次启动后显示。"
 }

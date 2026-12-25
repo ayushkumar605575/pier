@@ -81,6 +81,8 @@ internal static class Native
 
     [DllImport("user32", ExactSpelling = true)] public static extern bool EnumWindows(EnumWindowsProc cb, IntPtr l);
     [DllImport("user32", ExactSpelling = true)] public static extern bool IsWindowVisible(IntPtr h);
+    [DllImport("user32", ExactSpelling = true, CharSet = CharSet.Unicode)] public static extern IntPtr GetPropW(IntPtr h, string name);
+    [DllImport("user32", ExactSpelling = true, CharSet = CharSet.Unicode)] public static extern bool SetPropW(IntPtr h, string name, IntPtr value);
     [DllImport("user32", ExactSpelling = true)] public static extern bool IsWindow(IntPtr h);
     [DllImport("user32", ExactSpelling = true)] public static extern bool IsIconic(IntPtr h);
     [DllImport("user32", ExactSpelling = true)] public static extern IntPtr GetWindow(IntPtr h, uint cmd);
