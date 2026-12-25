@@ -28,7 +28,7 @@ internal sealed class Snapper : IDisposable
     {
         ("snap:left", "Ctrl+Alt+Left"), ("snap:right", "Ctrl+Alt+Right"), ("snap:fill", "Ctrl+Alt+Up"), ("snap:center", "Ctrl+Alt+Down"), ("snap:topleft", "Ctrl+Alt+Home"), ("snap:topright", "Ctrl+Alt+PageUp"),
         ("snap:bottomleft", "Ctrl+Alt+End"), ("snap:bottomright", "Ctrl+Alt+PageDown"), ("snap:undo", "Ctrl+Alt+Back"),
-        ("stageswitch", "Ctrl+Alt+Space"), ("switch", "Ctrl+Alt+Return"), ("minimize", "Ctrl+Alt+M")
+        ("stageswitch", "Ctrl+Alt+Space"), ("switch", "Ctrl+Alt+Return"), ("minimize", "Ctrl+Alt+M"), ("dockkeys", "Ctrl+Alt+F3")
     };
     public static void UseSuggested(Settings s) { foreach (var (a, k) in Suggested) if (!s.Hotkeys.ContainsKey(a) && !s.Hotkeys.ContainsValue(k)) s.Hotkeys[a] = k; }
 
@@ -87,11 +87,11 @@ internal sealed class Snapper : IDisposable
         Place(h, what, mon, step);
     }
 
-    private void Place(IntPtr h, string what, Native.MonitorInfo mon, int step = 0)
+    internal Task Place(IntPtr h, string what, Native.MonitorInfo mon, int step = 0)
     {
         var (_, x, y, w, t) = Places[what]; double part = step == 0 ? .5 : step == 1 ? 2 / 3d : 1 / 3d;
         if (what is "left" or "right") { w = part; x = what == "left" ? 0 : 1 - part; } else if (what is "top" or "bottom") { t = part; y = what == "top" ? 0 : 1 - part; }
-        Native.GetWindowRect(h, out var now); Remember(h, _moving == h && !_wasMax ? _start : now, what, step); _ = Put(h, Area(x, y, w, t, mon.Work, Gap(mon)), true, mon.Handle != Native.MonitorFromWindow(h, 2));
+        Native.GetWindowRect(h, out var now); Remember(h, _moving == h && !_wasMax ? _start : now, what, step); return Put(h, Area(x, y, w, t, mon.Work, Gap(mon)), true, mon.Handle != Native.MonitorFromWindow(h, 2));
     }
     private void Remember(IntPtr h, Native.RECT now, string place, int step)
     {

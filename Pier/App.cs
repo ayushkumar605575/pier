@@ -21,7 +21,7 @@ public sealed class App : Application
     private readonly List<DockWindow> _docks = new(); private readonly List<TopBarWindow> _bars = new(); private readonly List<Window> _extras = new(); private readonly List<StageManager> _stages = new();
     private readonly Genie _genie = new(); private long _quietUntil; private readonly Dictionary<int, string> _keys = new();
     internal Snapper Snap { get; private set; } = null!; private DispatcherTimer? _screens;
-    private LaunchpadWindow? _launchpad; private SettingsWindow? _settingsWindow; private HwndSource? _listener; private DispatcherTimer? _apply;
+    private ILaunchpad? _launchpad; private SettingsWindow? _settingsWindow; private HwndSource? _listener; private DispatcherTimer? _apply;
     private static string? _snapshot, _bench;
     /// <summary>What the island tells. The window that shows it exists only while the island is on.</summary>
     internal IslandState Island { get; private set; } = null!; private IslandWindow? _island;
@@ -260,16 +260,33 @@ public sealed class App : Application
     internal Stay Stay { get; private set; } = null!;
     /// <summary>Did Stage Manager minimize this window?</summary>
     internal bool PutAside(IntPtr h) => _stages.Any(s => s.PutAside.Contains(h));
-    internal IntPtr ScreenOf(IntPtr h) => _back?.Target(h) ?? _places?.ScreenOf(h) ?? Native.MonitorFromWindow(h, 2);
+    internal IntPtr ScreenOf(IntPtr h) => _arrivals?.Target(h) ?? _back?.Target(h) ?? _places?.ScreenOf(h) ?? Native.MonitorFromWindow(h, 2);
+    private Arrivals? _arrivals;
+    /// <summary>The user starts an app: notes on which screen its window should open, if they want that (Settings.OpenOn). Without a screen that was clicked, as with a key, it is the one in use.</summary>
+    internal void Starting(AppEntry a, IntPtr clicked = default)
+    {
+        if (Settings.OpenOn.Length == 0 || !a.IsProgram || Posing || Native.Monitors().Count < 2) return;
+        (_arrivals ??= new Arrivals(this)).Expect(a.Id, Settings.OpenOn == "click" && clicked != IntPtr.Zero ? clicked : InUse().Handle);
+    }
+    /// <summary>The screen with the window in use, or with the pointer if there is none.</summary>
+    internal Native.MonitorInfo InUse()
+    {
+        var h = Tracker.Foreground; if (Tracker.ActiveApp == null || !Native.IsWindow(h) || Native.IsIconic(h)) return Pointed();
+        var at = Native.MonitorFromWindow(h, 2); return Native.Monitors().Find(m => m.Handle == at) ?? Pointed();
+    }
     private void Opening(Win w)
     {
-        _places?.Opened(w); if (!Settings.Stage || !Settings.StageBeside && (_guest != w.App.Id || Environment.TickCount64 > _guestUntil)) return;
+        var rule = Posing ? null : Arrivals.Rule(Settings.AppRules, w, Tracker.Windows, Places.Sizable); if (rule != null) _arrivals ??= new Arrivals(this);
+        IntPtr? on = rule?.Screen.Length > 0 && Monitors.All.Find(d => d.Key == rule.Screen) is { } display ? Native.Monitors().Find(m => m.Device == display.Device)?.Handle : null; string place = rule?.Place ?? ""; // a screen that isn't connected doesn't count
+        if (_places?.Opened(w, place.Length > 0 ? IntPtr.Zero : on ?? _arrivals?.Wish(w.App.Id)) == true) { if (Places.Sizable(w.Handle)) _arrivals?.Forget(w.App.Id); } else _arrivals?.Opened(w, on, place); // its old place, if no rule names one and it is on the screen the user wants
+        if (rule?.Top == true && !OnTop.Is(w.Handle)) _ = OnTop.Set(this, w.Handle, true);
+        if (!Settings.Stage || !Settings.StageBeside && (_guest != w.App.Id || Environment.TickCount64 > _guestUntil)) return;
         _stages.Find(s => s.Monitor == ScreenOf(w.Handle))?.Join(w);
     }
     /// <summary>What a click on an open app's icon does, and its shortcut key: brings it to the front, then steps through its windows, or minimizes the only one.</summary>
     public void Use(AppEntry a)
     {
-        var wins = Tracker.Windows.Where(w => w.App == a).ToList(); if (wins.Count == 0) { a.Launch(); return; }
+        var wins = Tracker.Windows.Where(w => w.App == a).ToList(); if (wins.Count == 0) { Starting(a); a.Launch(); return; }
         if (wins.Count == 1 && wins[0].Handle == Native.GetForegroundWindow() && !wins[0].Minimized) { Going(wins[0].Handle); wins[0].Minimize(); } else Step(a, 1);
     }
     /// <summary>Brings an app to the front, or its next or previous window if it is there already.</summary>
@@ -410,6 +427,11 @@ public sealed class App : Application
         for (int i = 0; i < 40; i++) { Native.GetWindowRect(h, out var was); await System.Threading.Tasks.Task.Delay(250); if (!Native.GetWindowRect(h, out var r) || r.Equals(was)) break; }
         UpdateStages();
     }
+    /// <summary>Gives the dock the keyboard, or takes it back: the one on the screen in use, or another if there is none or a full-screen app covers it.</summary>
+    internal void DockKeys()
+    {
+        var at = InUse().Handle; (_docks.Find(d => d.HasKeys) ?? _docks.Where(d => !Tracker.FilledOn(d.Monitor)).OrderByDescending(d => d.Monitor == at).FirstOrDefault())?.TakeKeys();
+    }
     public void ToggleDock() => _docks.ForEach(d => d.ToggleByUser());
     public void RebuildDocks() => _docks.ForEach(d => d.Rebuild());
     public void ResetDocks() => _docks.ForEach(d => d.Reset());
@@ -462,12 +484,13 @@ public sealed class App : Application
     public void SetPins(List<string> pins) { Settings.Pins = pins; Settings.Save(); foreach (var d in _docks) d.Rebuild(); }
     public void TogglePin(string id) { var p = Settings.Pins.ToList(); if (!p.Remove(id)) p.Add(id); SetPins(p); }
 
-    internal async void ToggleLaunchpad(Native.MonitorInfo m)
+    /// <param name="whole">The full screen, whichever form the user chose.</param>
+    internal async void ToggleLaunchpad(Native.MonitorInfo m, bool whole = false)
     {
         if (_launchpad is { Leaving: false }) { _launchpad.Finish(); return; }
         if (!Settings.Launchpad) { Osd.Message("\uF0E2", L.T("Launchpad is off. Click to turn it on."), () => { Settings.Launchpad = true; ApplySettings(); }); return; } // a shortcut key or a hot corner still asked for it
         Preview.Dismiss();
-        DrawWithCard(true); var w = _launchpad = new LaunchpadWindow(this, m);
+        bool small = Settings.LaunchpadSmall && !whole; if (!small) DrawWithCard(true); Window w = small ? new SmallLaunchpad(this, m) : new LaunchpadWindow(this, m); _launchpad = (ILaunchpad)w;
         w.Closed += (_, _) => { if (_launchpad == w) { _launchpad = null; DrawWithCard(false); } Trim(); }; // another may have been opened while this one was leaving
         w.Show();
         int before = Catalog.Apps.Count; await Catalog.UpdateAsync(); // pick up newly installed apps
@@ -574,7 +597,8 @@ public sealed class App : Application
         }
         ShowSettings(); await System.Threading.Tasks.Task.Delay(300); for (int i = 0; i < _settingsWindow!.PageCount; i++) { _settingsWindow.Open(i); await System.Threading.Tasks.Task.Delay(80); Save(_settingsWindow, "settings" + i); } _settingsWindow.Close();
         var clip = ClipWindow.Demo(this); await System.Threading.Tasks.Task.Delay(100); Save(clip, "clipboard"); clip.Close();
-        ToggleLaunchpad(Native.Monitors().First(m => m.Primary)); var lp = _launchpad; await System.Threading.Tasks.Task.Delay(900); if (lp != null) Save(lp, "launchpad");
+        ToggleLaunchpad(Native.Monitors().First(m => m.Primary), true); var lp = _launchpad as Window; await System.Threading.Tasks.Task.Delay(900); if (lp != null) Save(lp, "launchpad");
+        var box = new SmallLaunchpad(this, Native.Monitors().First(m => m.Primary)) { ShowActivated = false }; box.Show(); await System.Threading.Tasks.Task.Delay(300); Save(box, "launchpad-small"); box.Pose("set"); await System.Threading.Tasks.Task.Delay(500); Save(box, "launchpad-small-results"); box.Close();
         if (Tracker.Windows.Count > 0) { var sw = WindowSwitcher.Demo(this); await System.Threading.Tasks.Task.Delay(500); Save(sw, "switcher"); sw.Close(); }
         Shutdown();
     }

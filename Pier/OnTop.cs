@@ -20,16 +20,18 @@ internal static class OnTop
 
     public static async void Toggle(App app, Win w)
     {
-        bool on = !Is(w.Handle); string key = Key(w.Handle), name = w.App.Name;
-        app.Settings.SavedOnTop.RemoveAll(k => k == key || Window(k) == IntPtr.Zero); if (on) app.Settings.SavedOnTop.Add(key); app.Settings.Save();
-        Native.SetWindowPos(w.Handle, on ? Native.HWND_TOPMOST : Native.HWND_NOTOPMOST, 0, 0, 0, 0, Flags);
-        for (int i = 0; i < 20 && Is(w.Handle) != on; i++) await Task.Delay(15);
-        if (Is(w.Handle) != on) // a program running as administrator, for example
-        {
-            if (on) { app.Settings.SavedOnTop.Remove(key); app.Settings.Save(); }
-            Osd.Message("\uE783", L.T("Windows didn't allow this"), null); return;
-        }
-        app.UpdateStages(); app.AboveOnTop(); Osd.Message(on ? "\uE840" : "\uE77A", L.T(on ? "{0} stays on top" : "{0} is no longer kept on top", name), null);
+        bool on = !Is(w.Handle); string name = w.App.Name; if (!await Set(app, w.Handle, on)) { Osd.Message("\uE783", L.T("Windows didn't allow this"), null); return; }
+        Osd.Message(on ? "\uE840" : "\uE77A", L.T(on ? "{0} stays on top" : "{0} is no longer kept on top", name), null);
+    }
+
+    /// <summary>The same without a message. False if Windows didn't allow it: for a program running as administrator, for example.</summary>
+    internal static async Task<bool> Set(App app, IntPtr h, bool on)
+    {
+        string key = Key(h); app.Settings.SavedOnTop.RemoveAll(k => k == key || Window(k) == IntPtr.Zero); if (on) app.Settings.SavedOnTop.Add(key); app.Settings.Save();
+        Native.SetWindowPos(h, on ? Native.HWND_TOPMOST : Native.HWND_NOTOPMOST, 0, 0, 0, 0, Flags);
+        for (int i = 0; i < 20 && Is(h) != on; i++) await Task.Delay(15);
+        if (Is(h) != on) { if (on) { app.Settings.SavedOnTop.Remove(key); app.Settings.Save(); } return false; }
+        app.UpdateStages(); app.AboveOnTop(); return true;
     }
 
     /// <summary>Lets every window go that Pier kept on top.</summary>

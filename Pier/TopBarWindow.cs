@@ -37,7 +37,12 @@ public sealed class Status : IDisposable
     /// <summary>A VPN is connected. Told from the kind of network adapter; no names are read.</summary>
     public bool Vpn { get; private set; }
     public string NetGlyph { get; private set; } = ""; public string NetText { get; private set; } = "";
-    public double Cpu { get; private set; } public double Memory { get; private set; } public string Speed { get; private set; } = ""; public int Sample { get; private set; } public bool HasDisk { get; private set; }
+    public double Cpu { get; private set; } public double Memory { get; private set; } public string Speed { get; private set; } = ""; public bool HasDisk { get; private set; }
+    /// <summary>For symbols that show only when they matter: the PC has much to do, much is being transferred, there is no connection.</summary>
+    public bool Busy { get; private set; } public bool Flowing { get; private set; } public bool Offline { get; private set; }
+    private readonly Need _busyCpu = new(0.8, 0.6, 2, 6), _busyMemory = new(0.9, 0.85, 1, 6), _flow = new(1e6, 3e5, 1, 3); // looked at every 5 seconds
+    /// <summary>The meters were read. Told apart from Changed, so that hidden meters go on with their graph without the whole bar being looked at.</summary>
+    internal event Action? Metered;
     public event Action? VolumeChanged;
     public void ReadDisks() { bool d = Disks.Removable().Any(); if (d != HasDisk) { HasDisk = d; Raise(); } }
     public event Action? Changed;
@@ -67,9 +72,16 @@ public sealed class Status : IDisposable
         _clock.Interval = TimeSpan.FromMilliseconds((seconds ? 1000 : 60_000 - n.Second * 1000) - n.Millisecond + 30); _clock.Start(); }
     private void ReadMeters()
     {
-        string was = Speed; if (_s.ShowNetSpeed) { var (down, up) = _net.Read(); Speed = $"{NetSpeed.Text(up)} ↑\n{NetSpeed.Text(down)} ↓"; }
-        if (_s.ShowMeters) { var (c, m) = _meters.Read(); Cpu = c / 100.0; Memory = m / 100.0; Sample++; }
-        if (_s.ShowMeters || Speed != was) Raise(); // the same speed again needs no redraw
+        string was = Speed; bool news = false;
+        if (_s.ShowNetSpeed)
+        {
+            var (down, up) = _net.Read(); Speed = $"{NetSpeed.Text(up)} ↑\n{NetSpeed.Text(down)} ↓"; bool flows = _flow.Look(Math.Max(down, up)), now = !_s.BarNeeded.Contains("speed") || flows; news |= flows != Flowing || now && Speed != was; Flowing = flows; // the same speed again needs no redraw
+        }
+        if (_s.ShowMeters)
+        {
+            var (c, m) = _meters.Read(); Cpu = c / 100.0; Memory = m / 100.0; bool busy = _busyCpu.Look(Cpu) | _busyMemory.Look(Memory); news |= busy != Busy; Busy = busy; Metered?.Invoke();
+        }
+        if (news) Raise();
     }
     private void OnPower(object s, Microsoft.Win32.PowerModeChangedEventArgs e) => _ui.BeginInvoke(() => { Power.Sample(); Arm(); Raise(); PowerMode.Apply(_s, e.Mode == Microsoft.Win32.PowerModes.Resume); });
 
@@ -79,12 +91,12 @@ public sealed class Status : IDisposable
     {
         try
         {
-            var p = NetworkInformation.GetInternetConnectionProfile();
+            var p = NetworkInformation.GetInternetConnectionProfile(); Offline = p == null;
             if (p == null) (NetGlyph, NetText) = ("\uF384", "Not connected");
             else if (p.IsWlanConnectionProfile) (NetGlyph, NetText) = (p.GetSignalBars() switch { <= 1 => "\uE872", 2 => "\uE873", 3 => "\uE874", _ => "\uE701" }, "Wi-Fi connected");
             else (NetGlyph, NetText) = ("\uE839", "Connected");
         }
-        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { (NetGlyph, NetText) = ("", ""); }
+        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { (NetGlyph, NetText) = ("", ""); Offline = false; }
     }
 
     private void ReadVpn()
@@ -192,7 +204,7 @@ public sealed partial class TopBarWindow : Window
     private readonly TextBlock _active = Ui.Label(""), _title = Ui.Label("", 12.5), _play = Ui.Glyph("", 11),
         _keys = Ui.Label("", 12), _net = Ui.Glyph(""), _vol = Ui.Glyph(""), _bat = Ui.Glyph("", 16), _batText = Ui.Label("", 12), _clock = Ui.Label("");
     private readonly StackPanel _mediaBox = new() { Orientation = Orientation.Horizontal }; private readonly TextBlock _focusText = Ui.Label("", 12); private readonly Border _focusBox, _batBox, _volBox, _keyBox, _netBox, _meterBox; private readonly DispatcherTimer _hide = new() { Interval = TimeSpan.FromMilliseconds(500) };
-    private readonly TextBlock _use; private readonly Border _useBox; private Slider? _slider; private readonly Glass? _glass; private readonly Graph _cpu = new("CPU"), _mem = new("MEM"); private readonly TextBlock _speed = Ui.Label("", 8.6); private int _sample; private readonly Border _eject, _awake;
+    private readonly TextBlock _use; private readonly Border _useBox; private Slider? _slider; private readonly Glass? _glass; private readonly Graph _cpu = new("CPU"), _mem = new("MEM"); private readonly TextBlock _speed = Ui.Label("", 8.6); private readonly Border _eject, _awake;
 
     internal TopBarWindow(App app, Native.MonitorInfo mon)
     {
@@ -234,7 +246,7 @@ public sealed partial class TopBarWindow : Window
         _hwnd = Ui.Handle(this); Native.MakeOverlay(_hwnd); _bar = new AppBar(_hwnd, _mon.Device); if (AllowsTransparency) _glass = Glass.TryCreate(_hwnd); if (AllowsTransparency && _app.Settings.TopBarTint) _tint = new BarTint(_glass?.Handle ?? _hwnd);
         HwndSource.FromHwnd(_hwnd)!.AddHook(Hook);
         _hide.Tick += (_, _) => { _hide.Stop(); Place(); };
-        _app.Status.Changed += Refresh; _app.Focus.Changed += ShowFocus; _app.Well.Changed += ShowTime; _app.Awake.Changed += ShowAwake; ShowTime(); ShowFocus(); Refresh(); OnActive(); Place(); Shelf.Accept(this, _app);
+        _app.Status.Changed += Refresh; _app.Status.Metered += Meter; _app.Focus.Changed += ShowFocus; _app.Well.Changed += ShowTime; _app.Awake.Changed += ShowAwake; ShowTime(); ShowFocus(); Refresh(); if (_app.Settings.ShowMeters) Meter(); OnActive(); Place(); Shelf.Accept(this, _app);
     }
 
     /// <summary>Is this the bar itself, with nothing of it there? The panels have no background, so between two items the window's own is hit.</summary>
@@ -292,22 +304,27 @@ public sealed partial class TopBarWindow : Window
 
     private static void Set(TextBlock t, string s) { if (t.Text != s) t.Text = s; } // unchanged text costs no redraw
     private void ShowFocus() { var f = _app.Focus; if (_app.IslandShows && _app.Island.HasTimer) { _focusBox.Visibility = Visibility.Collapsed; return; } Set(_focusText, f.Text); _focusText.Opacity = f.Paused ? 0.5 : 1; _focusText.Visibility = f.Running ? Visibility.Visible : Visibility.Collapsed; _focusBox.Visibility = f.Running || _app.Settings.ShowFocus ? Visibility.Visible : Visibility.Collapsed; }
+    private void Meter() { _cpu.Add(_app.Status.Cpu); _mem.Add(_app.Status.Memory); }
+    /// <summary>Shows a symbol always, never, or only while it matters, as the user chose. One whose pop-up may be open stays until that closes.</summary>
+    private void Symbol(UIElement at, bool wanted, string key, bool matters)
+    {
+        bool on = wanted && (matters || !_app.Settings.BarNeeded.Contains(key)); if (on || !_open) at.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
+    }
     private void Refresh()
     {
         var s = _app.Status; var p = Power.Read();
         Set(_clock, Clock(_app.Settings)); 
-        var opt = _app.Settings; _meterBox.Visibility = opt.ShowMeters ? Visibility.Visible : Visibility.Collapsed; _speed.Visibility = opt.ShowNetSpeed ? Visibility.Visible : Visibility.Collapsed;
-        if (s.Sample != _sample) { _sample = s.Sample; if (opt.ShowMeters) { _cpu.Add(s.Cpu); _mem.Add(s.Memory); } } if (opt.ShowNetSpeed) Set(_speed, s.Speed);
+        var opt = _app.Settings; Symbol(_meterBox, opt.ShowMeters, "meters", s.Busy); Symbol(_speed, opt.ShowNetSpeed, "speed", s.Flowing); if (opt.ShowNetSpeed) Set(_speed, s.Speed);
         _useBox.Visibility = s.UseGlyphs.Length > 0 ? Visibility.Visible : Visibility.Collapsed; Set(_use, s.UseGlyphs); _useBox.ToolTip = s.UseText;
         _eject.Visibility = s.HasDisk ? Visibility.Visible : Visibility.Collapsed;
         _mediaBox.Visibility = s.MediaTitle.Length > 0 && !(_app.IslandShows && _app.Island.HasMusic) ? Visibility.Visible : Visibility.Collapsed;
         Set(_title, s.MediaTitle); Set(_play, s.Playing ? "\uE769" : "\uE768");
-        Set(_net, s.NetGlyph); _net.ToolTip = s.NetText;
+        Set(_net, s.NetGlyph); _net.ToolTip = s.NetText; Symbol(_netBox, opt.ShowNetwork, "network", s.Offline);
         _keyBox.Visibility = _app.Settings.ShowKeyboard ? Visibility.Visible : Visibility.Collapsed; if (_app.Settings.ShowKeyboard) Set(_keys, Layout());
-        double v = s.Audio.Level; _volBox.Visibility = s.Audio.Available ? Visibility.Visible : Visibility.Collapsed;
+        double v = s.Audio.Level; Symbol(_volBox, opt.ShowVolume && s.Audio.Available, "volume", s.Audio.Muted || v == 0);
         Set(_vol, s.Audio.Muted || v == 0 ? "\uE74F" : v < 0.34 ? "\uE993" : v < 0.67 ? "\uE994" : "\uE995");
         if (_slider != null && !_slider.IsMouseCaptureWithin) _slider.Value = v * 100;
-        _batBox.Visibility = p.HasBattery ? Visibility.Visible : Visibility.Collapsed;
+        Symbol(_batBox, opt.ShowBattery && p.HasBattery, "battery", p.Percent <= opt.LowBattery);
         int step = Math.Clamp((int)Math.Round(p.Percent / 10.0), 0, 10);
         Set(_batText, p.Percent + "%" + (_app.Settings.ShowBatteryTime && !p.Charging && p.Seconds > 0 ? $"  {p.Seconds / 3600}:{p.Seconds / 60 % 60:00}" : ""));
         Set(_bat, p.Charging ? step switch { 10 => "\uEA93", 9 => "\uE83E", _ => ((char)(0xE85A + step)).ToString() } : step == 10 ? "\uE83F" : ((char)(0xE850 + step)).ToString());
@@ -395,7 +412,7 @@ public sealed partial class TopBarWindow : Window
         Native.SetForegroundWindow(_hwnd);
         var box = new Border { Child = child, Padding = new Thickness(12), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1) }.Themed(Border.BackgroundProperty, "Panel").Themed(Border.BorderBrushProperty, "Hover");
         _open = true; var pop = new Popup { PlacementTarget = at, Placement = PlacementMode.Bottom, StaysOpen = false, AllowsTransparency = true, VerticalOffset = 4, Child = box };
-        pop.Closed += (_, _) => { _open = false; Ui.Shut(at); if (_hides) _hide.Start(); }; pop.IsOpen = true; Ui.Opened(at, () => pop.IsOpen);
+        pop.Closed += (_, _) => { _open = false; Ui.Shut(at); Refresh(); if (_hides) _hide.Start(); }; pop.IsOpen = true; Ui.Opened(at, () => pop.IsOpen);
     }
     private void VolumePopup()
     {
@@ -489,7 +506,7 @@ public sealed partial class TopBarWindow : Window
         if (MessageBox.Show(q + " Unsaved work may be lost.", "Pier", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) == MessageBoxResult.OK)
             Shell.Open(System.IO.Path.Combine(Environment.SystemDirectory, "shutdown.exe"), args);
     }
-    protected override void OnClosed(EventArgs e) { _app.Status.Changed -= Refresh; _app.Focus.Changed -= ShowFocus; _app.Well.Changed -= ShowTime; _app.Awake.Changed -= ShowAwake; _tint?.Dispose(); _glass?.Dispose(); _bar.Release(); _hide.Stop(); base.OnClosed(e); }
+    protected override void OnClosed(EventArgs e) { _app.Status.Changed -= Refresh; _app.Status.Metered -= Meter; _app.Focus.Changed -= ShowFocus; _app.Well.Changed -= ShowTime; _app.Awake.Changed -= ShowAwake; _tint?.Dispose(); _glass?.Dispose(); _bar.Release(); _hide.Stop(); base.OnClosed(e); }
 }
 
 /// <summary>

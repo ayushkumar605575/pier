@@ -45,7 +45,7 @@ internal sealed class Places : IDisposable
 
     internal static string Name(List<Native.MonitorInfo> mons) => string.Join(" ", mons.OrderBy(m => m.Device, StringComparer.Ordinal).Select(m => $"{m.Device[(m.Device.LastIndexOf('\\') + 1)..]}:{m.Bounds.Width}x{m.Bounds.Height}@{m.Bounds.Left},{m.Bounds.Top}"));
     private Spot? Find(string screens, string app) => _all.Find(s => s.Screens == screens && s.Window.App.Equals(app, StringComparison.OrdinalIgnoreCase));
-    private static bool Sizable(IntPtr h) => ((long)Native.GetWindowLongPtrW(h, Native.GWL_STYLE) & 0x00040000) != 0; // leaves out start pictures and sign-in boxes
+    internal static bool Sizable(IntPtr h) => ((long)Native.GetWindowLongPtrW(h, Native.GWL_STYLE) & 0x00040000) != 0; // leaves out start pictures and sign-in boxes
 
     /// <summary>The place of the window in use, after it moved or another one came to the front.</summary>
     private void Note()
@@ -60,11 +60,13 @@ internal sealed class Places : IDisposable
     /// <summary>The screen a window is on, or on its way to: Stage Manager must not make room for it where it only passes.</summary>
     public IntPtr ScreenOf(IntPtr h) => _travel.Count > 0 && _travel.TryGetValue(h, out var to) ? to : Native.MonitorFromWindow(h, 2);
 
-    /// <summary>A window was just opened.</summary>
-    public void Opened(Win w)
+    /// <summary>A window was just opened. True if it is the app's first one and Pier knows where that belongs; a start picture that comes before it counts too.</summary>
+    /// <param name="wish">The screen on which the user wants it now (Arrivals). A place on another screen then doesn't count.</param>
+    public bool Opened(Win w, IntPtr? wish)
     {
-        if (!w.App.IsProgram || _done.Contains(w.App.Id) || !Sizable(w.Handle)) return; _done.Add(w.App.Id); if (Layouts.Busy) return; // that puts it in a place of its own
-        var mons = Native.Monitors(); if (Find(Name(mons), w.App.Id)?.Window is { } to && mons.Any(m => m.Device == to.Screen)) Take(w, to, mons);
+        if (!w.App.IsProgram || _done.Contains(w.App.Id)) return false; var mons = Native.Monitors(); var to = Find(Name(mons), w.App.Id)?.Window; bool known = to != null && mons.Any(m => m.Device == to.Screen && (wish == null || m.Handle == wish));
+        if (!Sizable(w.Handle)) return known; _done.Add(w.App.Id); if (Layouts.Busy) return false; // that puts it in a place of its own
+        if (known) Take(w, to!, mons); return known;
     }
     private async void Take(Win w, LayoutWindow to, List<Native.MonitorInfo> mons)
     {
