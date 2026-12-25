@@ -29,7 +29,7 @@ public static class Shell
         try { Process.Start(new ProcessStartInfo(target, args) { UseShellExecute = true, Verb = admin ? "runas" : "" })?.Dispose(); }
         catch (System.ComponentModel.Win32Exception e) when (e.NativeErrorCode == 1223) { } // the user said no to the Windows prompt
         catch (Exception e) when (e is System.ComponentModel.Win32Exception or FileNotFoundException or InvalidOperationException)
-        { MessageBox.Show(L.T("Couldn't open this item.") + "\n\n" + e.Message, "Pier"); }
+        { string name = target.StartsWith("shell:") ? "" : Path.GetFileName(target.TrimEnd('\\')); Osd.Message("\uE783", name.Length == 0 ? L.T("Couldn't open this item.") : L.T("Couldn't open: {0}", name.Length > 60 ? name[..60] + "…" : name), null); } // no message box: all of Pier would stand still until it is closed
     }
 }
 
