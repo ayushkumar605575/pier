@@ -808,5 +808,12 @@
  "Where the app wants": "由应用决定",
  "Maximized": "最大化",
  "In the middle": "居中",
- "Also further windows, while one is open": "已有窗口打开时，也用于新窗口"
+ "Also further windows, while one is open": "已有窗口打开时，也用于新窗口",
+ "No app shows an icon now": "目前没有应用显示图标",
+ "Take out of the top bar": "从顶栏移除",
+ "Keep in the top bar": "保留在顶栏",
+ "Show the Windows taskbar": "显示 Windows 任务栏",
+ "Tray icons": "托盘图标",
+ "List the tray icons of other apps": "列出其他应用的托盘图标",
+ "These are the icons that apps put beside the clock of the Windows taskbar, which Pier hides. The arrow in the top bar opens the list; the pin there keeps an icon in the bar itself. If this is off, the arrow shows the taskbar for a moment.": "这些是应用放在 Windows 任务栏时钟旁的图标，而任务栏被 Pier 隐藏。顶栏中的箭头会打开列表；点按其中的图钉可将图标留在顶栏。关闭此项后，箭头会短暂显示任务栏。"
 }

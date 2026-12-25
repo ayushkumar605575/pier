@@ -126,6 +126,15 @@ internal static class Native
     [DllImport("user32", ExactSpelling = true)] public static extern uint GetDpiForWindow(IntPtr h);
     [DllImport("user32", ExactSpelling = true)] public static extern bool GetCursorPos(out POINT p);
     [DllImport("user32", ExactSpelling = true, CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string? cls, string? title);
+    // The window that receives the tray icons (Tray.cs). Its class name matters, and WPF chooses the names of its own windows itself.
+    public delegate IntPtr WindowProc(IntPtr h, uint m, IntPtr w, IntPtr l);
+    [StructLayout(LayoutKind.Sequential, CharSet = CharSet.Unicode)] public struct WNDCLASS { public uint Style; public IntPtr Proc; public int ClassExtra, WindowExtra; public IntPtr Instance, Icon, Cursor, Background; public string? Menu; public string Name; }
+    [StructLayout(LayoutKind.Sequential)] public struct COPYDATA { public IntPtr Kind; public int Size; public IntPtr Data; }
+    [DllImport("user32", ExactSpelling = true, CharSet = CharSet.Unicode)] public static extern ushort RegisterClassW(ref WNDCLASS c);
+    [DllImport("user32", ExactSpelling = true, CharSet = CharSet.Unicode)] public static extern IntPtr CreateWindowExW(uint ex, string cls, string title, uint style, int x, int y, int w, int h, IntPtr parent, IntPtr menu, IntPtr instance, IntPtr param);
+    [DllImport("user32", ExactSpelling = true)] public static extern IntPtr DefWindowProcW(IntPtr h, uint m, IntPtr w, IntPtr l);
+    [DllImport("user32", ExactSpelling = true)] public static extern bool DestroyWindow(IntPtr h);
+    [DllImport("user32", ExactSpelling = true)] public static extern bool AllowSetForegroundWindow(uint pid);
     [DllImport("user32", ExactSpelling = true, CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowExW(IntPtr parent, IntPtr after, string? cls, string? title);
     [DllImport("user32", ExactSpelling = true)] public static extern bool EnumDisplayMonitors(IntPtr hdc, IntPtr clip, MonitorEnumProc cb, IntPtr l);
     [DllImport("user32", ExactSpelling = true, CharSet = CharSet.Unicode)] public static extern bool GetMonitorInfoW(IntPtr m, ref MONITORINFOEX i);

@@ -808,5 +808,12 @@
  "Where the app wants": "जहाँ ऐप चाहे",
  "Maximized": "मैक्सिमाइज़",
  "In the middle": "बीच में",
- "Also further windows, while one is open": "एक खुली होने पर अगली विंडो भी"
+ "Also further windows, while one is open": "एक खुली होने पर अगली विंडो भी",
+ "No app shows an icon now": "अभी कोई ऐप आइकन नहीं दिखा रहा",
+ "Take out of the top bar": "ऊपर की पट्टी से हटाएँ",
+ "Keep in the top bar": "ऊपर की पट्टी में रखें",
+ "Show the Windows taskbar": "Windows टास्कबार दिखाएँ",
+ "Tray icons": "ट्रे आइकन",
+ "List the tray icons of other apps": "दूसरे ऐप्स के ट्रे आइकन की सूची दिखाएँ",
+ "These are the icons that apps put beside the clock of the Windows taskbar, which Pier hides. The arrow in the top bar opens the list; the pin there keeps an icon in the bar itself. If this is off, the arrow shows the taskbar for a moment.": "ये वे आइकन हैं जो ऐप्स Windows टास्कबार की घड़ी के पास रखते हैं, जिसे Pier छिपाता है। ऊपर की पट्टी का तीर सूची खोलता है; वहाँ की पिन किसी आइकन को पट्टी में ही रखती है। यह बंद हो तो तीर थोड़ी देर के लिए टास्कबार दिखाता है।"
 }

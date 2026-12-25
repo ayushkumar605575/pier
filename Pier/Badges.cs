@@ -24,7 +24,7 @@ internal sealed class Badges
 
     public Badges(App app, IntPtr own) { _app = app; _own = own; _wait.Tick += (_, _) => Show(); }
 
-    private static IntPtr Tray => Native.FindWindowW("Shell_TrayWnd", null);
+    private static IntPtr Tray => Taskbar.Real();
     private static IntPtr Real(IntPtr tray) { var bar = tray == IntPtr.Zero ? tray : Native.FindWindowExW(tray, IntPtr.Zero, "ReBarWindow32", null); return bar == IntPtr.Zero ? bar : Native.FindWindowExW(bar, IntPtr.Zero, "MSTaskSwWClass", null); }
     /// <summary>Another program that does the same is left alone.</summary>
     private static bool Foreign(IntPtr now, IntPtr real) { if (now == real || !Native.IsWindow(now)) return false; Native.GetWindowThreadProcessId(now, out var pid); return pid != Environment.ProcessId; }
@@ -51,10 +51,10 @@ internal sealed class Badges
         if (what is 64 or 65) { Native.PostMessageW(_real, (uint)m, w, l); return IntPtr.Zero; } // these two are posted by programs too
         Native.SendMessageTimeoutW(_real, (uint)m, w, l, 2, 300, out var r); return r;
     }
-    private static BitmapSource? Picture(IntPtr icon)
+    internal static BitmapSource? Picture(IntPtr icon, int most = 64)
     {
         if (icon == IntPtr.Zero) return null;
-        try { var b = Imaging.CreateBitmapSourceFromHIcon(icon, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions()); if (b.PixelWidth > 64) return null; b.Freeze(); return b; }
+        try { var b = Imaging.CreateBitmapSourceFromHIcon(icon, Int32Rect.Empty, BitmapSizeOptions.FromEmptyOptions()); if (b.PixelWidth > most) return null; b.Freeze(); return b; }
         catch (Exception e) when (e is COMException or ArgumentException or InvalidOperationException or System.ComponentModel.Win32Exception) { return null; } // not an icon
     }
     private void Set(IntPtr h, Func<Mark, (int State, double Value, BitmapSource? Icon)> to)

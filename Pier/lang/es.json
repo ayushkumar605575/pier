@@ -808,5 +808,12 @@
  "Where the app wants": "Donde quiera la app",
  "Maximized": "Maximizada",
  "In the middle": "En el centro",
- "Also further windows, while one is open": "También otras ventanas, mientras haya una abierta"
+ "Also further windows, while one is open": "También otras ventanas, mientras haya una abierta",
+ "No app shows an icon now": "Ahora ninguna app muestra un icono",
+ "Take out of the top bar": "Quitar de la barra superior",
+ "Keep in the top bar": "Mantener en la barra superior",
+ "Show the Windows taskbar": "Mostrar la barra de tareas de Windows",
+ "Tray icons": "Iconos de la bandeja",
+ "List the tray icons of other apps": "Listar los iconos de la bandeja de otras apps",
+ "These are the icons that apps put beside the clock of the Windows taskbar, which Pier hides. The arrow in the top bar opens the list; the pin there keeps an icon in the bar itself. If this is off, the arrow shows the taskbar for a moment.": "Son los iconos que las apps ponen junto al reloj de la barra de tareas de Windows, que Pier oculta. La flecha de la barra superior abre la lista; la chincheta mantiene un icono en la propia barra. Si está desactivado, la flecha muestra la barra de tareas un momento."
 }

@@ -46,7 +46,7 @@ public static class Actions
             case "tasks": if (TaskView()) Shell.Open("shell:::" + Tasks); else app.SwitchWindows(false); break;
             case "desktop": Desktop(app); break;
             case "desktophere": Desktop(app, app.Pointed().Handle); break;
-            case "start": Native.PostMessageW(Native.FindWindowW("Shell_TrayWnd", null), 0x112, new IntPtr(0xF130), IntPtr.Zero); break;
+            case "start": Native.PostMessageW(Taskbar.Real(), 0x112, new IntPtr(0xF130), IntPtr.Zero); break;
             case "lock": Native.LockWorkStation(); break;
             case "screenoff": app.ScreenOff(); break;
             case "taskbar": app.Settings.HideTaskbar = !app.Settings.HideTaskbar; app.ApplySettings(); break;
@@ -78,7 +78,7 @@ public static class Actions
             case "everystage": if (!app.Settings.Stage) Osd.Message("\uE7C4", L.T("This needs Stage Manager, which is off."), null); else if (app.Tracker.Windows.FirstOrDefault(w => w.Handle == app.Tracker.Foreground) is { Minimized: false } keep) app.Stay.Toggle(keep); break;
             case "nextwindow": if (app.Tracker.ActiveApp is { } active) app.Step(active, 1); break;
             case "awake": app.Awake.Toggle(); break;
-            case "tray": Taskbar.Peek(); break;
+            case "tray": app.ShowTray(); break;
             case "clipboard": app.ShowClips(); break;
             case "dim": app.Settings.Dim = !app.Settings.Dim; app.Settings.Save(); app.Focus.Apply(); break;
         }

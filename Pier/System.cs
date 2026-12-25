@@ -60,15 +60,17 @@ public static class Taskbar
 {
     private static bool _hidden, _peek; private static long _peekAt; private static IntPtr _before;
 
+    /// <summary>The taskbar of the main screen, not the window that stands in for it (Tray.cs).</summary>
+    internal static IntPtr Real() { var h = IntPtr.Zero; while ((h = Native.FindWindowExW(IntPtr.Zero, h, "Shell_TrayWnd", null)) != IntPtr.Zero && h == TrayIcons.Own) { } return h; }
     private static IEnumerable<IntPtr> Bars()
     {
-        var h = Native.FindWindowW("Shell_TrayWnd", null);
+        var h = Real();
         if (h != IntPtr.Zero) yield return h;
         for (var s = IntPtr.Zero; (s = Native.FindWindowExW(IntPtr.Zero, s, "Shell_SecondaryTrayWnd", null)) != IntPtr.Zero;) yield return s;
     }
     private static int State(int? set)
     {
-        var d = new Native.APPBARDATA { Size = Marshal.SizeOf<Native.APPBARDATA>(), Hwnd = Native.FindWindowW("Shell_TrayWnd", null) };
+        var d = new Native.APPBARDATA { Size = Marshal.SizeOf<Native.APPBARDATA>(), Hwnd = Real() };
         if (set is int v) { d.LParam = new IntPtr(v); Native.SHAppBarMessage(10, ref d); return v; }
         return (int)Native.SHAppBarMessage(4, ref d);
     }
@@ -79,7 +81,7 @@ public static class Taskbar
         _hidden = true; if (State(null) != 1) State(1); Rehide();
     }
     /// <summary>Explorer often shows the taskbar again by itself; the window tracker calls this when it does.</summary>
-    public static void OnShown(IntPtr h) { if (_hidden && Native.Class(h) is ("Shell_TrayWnd" or "Shell_SecondaryTrayWnd")) { Rehides++; Rehide(); } }
+    public static void OnShown(IntPtr h) { if (_hidden && Native.Class(h) is ("Shell_TrayWnd" or "Shell_SecondaryTrayWnd")) { Rehides++; Rehide(); TrayIcons.Ahead(); } }
     public static int Rehides { get; private set; }
     public static void Rehide()
     {
@@ -91,15 +93,15 @@ public static class Taskbar
     /// <summary>Shows the hidden taskbar for as long as it is in use, to reach the icons beside its clock. A second call hides it again.</summary>
     public static async void Peek()
     {
-        var bar = Native.FindWindowW("Shell_TrayWnd", null); if (!_hidden || bar == IntPtr.Zero) return;
+        var bar = Real(); if (!_hidden || bar == IntPtr.Zero) return;
         if (_peek) { _peek = false; bool had = InUse(); Rehide(); if (had && Native.IsWindow(_before)) Native.SetForegroundWindow(_before); return; } // or the keyboard would stay with a hidden taskbar
-        _before = Native.GetForegroundWindow(); _peek = true; _peekAt = Environment.TickCount64; Native.ShowWindow(bar, 5); Native.SetForegroundWindow(bar);
+        _before = Native.GetForegroundWindow(); _peek = true; _peekAt = Environment.TickCount64; Native.ShowWindow(bar, 5); Native.SetForegroundWindow(bar); TrayIcons.Ahead();
         await System.Threading.Tasks.Task.Delay(500); Rehide(); // in case something else came to the front meanwhile
     }
     /// <summary>Is the taskbar, or something it opened such as the list of hidden icons, in front?</summary>
     private static bool InUse()
     {
-        var front = Native.GetForegroundWindow(); Native.GetWindowThreadProcessId(front, out var pid); Native.GetWindowThreadProcessId(Native.FindWindowW("Shell_TrayWnd", null), out var shell);
+        var front = Native.GetForegroundWindow(); Native.GetWindowThreadProcessId(front, out var pid); Native.GetWindowThreadProcessId(Real(), out var shell);
         return pid != 0 && pid == shell && Native.Class(front) is not ("Progman" or "WorkerW" or "CabinetWClass" or "ExploreWClass");
     }
 
