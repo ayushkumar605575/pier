@@ -16,7 +16,7 @@ namespace Pier;
 /// <summary>What the island has to tell. It outlives the window, which is made anew whenever settings or screens change.</summary>
 internal sealed class IslandState : IDisposable
 {
-    public sealed record Brief(string Glyph, string Text, double? Value, Action? Click, bool Warn, News.Item? From = null);
+    public sealed record Brief(string Glyph, string Text, double? Value, Action? Click, bool Warn, News.Item? From = null, Hints.Hint? Hint = null);
     private readonly App _app; private readonly DispatcherTimer _settle = new() { Interval = TimeSpan.FromSeconds(2.5) }, _away = new() { Interval = TimeSpan.FromMilliseconds(150) }, _drag = new() { Interval = TimeSpan.FromSeconds(1) }, _brief = new(), _rest = new() { Interval = TimeSpan.FromSeconds(60) }, _gap = new() { Interval = TimeSpan.FromSeconds(1.5) };
     private bool _rested = true, _playing, _plugged, _demo; private int _percent, _load; private string _song = ""; private List<string> _using = new(); private string _net = ""; private bool _vpn; private Downloads? _downloads; private List<Downloads.Item>? _demoLoads; private DayNote? _hidden; private IntPtr _dragged;
 
@@ -78,6 +78,8 @@ internal sealed class IslandState : IDisposable
     /// <summary>These return false if the island can't show it now; the caller then uses the ordinary pop-up.</summary>
     public bool Level(string glyph, double value) => Show(new Brief(glyph, $"{Math.Round(Math.Clamp(value, 0, 1) * 100)}%", Math.Clamp(value, 0, 1), null, false), 1400);
     public bool Message(string glyph, string text, Action? click, bool warn = false) => Show(new Brief(glyph, text, null, click, warn), 4500);
+    /// <summary>A suggestion with buttons (Hints.cs). An open island doesn't change under the pointer: there it is a line that means its first button.</summary>
+    public bool Suggest(Hints.Hint h) => Show(new Brief(h.Glyph, h.Text, null, h.Yes[0].Do, false, null, h), 12000);
     private bool Show(Brief b, int ms)
     {
         if (!_app.IslandReady || Stays.Count > 0) return false;
@@ -257,7 +259,7 @@ internal sealed partial class IslandWindow : Window
     internal bool NeedsBar => Held && !_app.Settings.IslandTop && Covers;
     /// <summary>A message is under the pointer, and may be about to be clicked.</summary>
     internal bool Reading => Held && Told;
-    private bool Told => _view?.Key is "note" or "news";
+    private bool Told => _view?.Key is "note" or "news" or "hint";
     internal bool Ready => _allowed && !_closed;
     /// <summary>Over the window in use, with no bar around it, only what is new or waiting is shown. Elsewhere the island stays when the bar hides.</summary>
     private bool Quiet => !_app.Settings.IslandTop && (_bar == null || _bar.Away) && Covers;
@@ -291,7 +293,7 @@ internal sealed partial class IslandWindow : Window
 
     private string Choose()
     {
-        _other = ""; if (_next != null) return ""; _items = _state.Items(); if (_state.Stays.Count > 0) return "stay"; if (_state.Offered && !_state.Taking && (_state.Hovered || !Quiet)) return "drop"; bool open = _open && _items.Count > 0 && (!Quiet || _state.Taking); if (_state.Now is { } now && !open) return now.Value != null ? "level" : now.From != null ? "news" : "note"; // an open island tells it in a line of its own, and keeps its shape
+        _other = ""; if (_next != null) return ""; _items = _state.Items(); if (_state.Stays.Count > 0) return "stay"; if (_state.Offered && !_state.Taking && (_state.Hovered || !Quiet)) return "drop"; bool open = _open && _items.Count > 0 && (!Quiet || _state.Taking); if (_state.Now is { } now && !open) return now.Value != null ? "level" : now.Hint != null ? "hint" : now.From != null ? "news" : "note"; // an open island tells it in a line of its own, and keeps its shape
         if (Quiet && !_state.Taking) return ""; if (_items.Count == 0) return "";
         string main = _pick != null && _items.Contains(_pick) ? _pick : _items[0]; if (_open) { _pick = main; return main + "+"; } // something new mustn't take its place under the pointer
         _other = _items.Find(i => i != main) ?? ""; return main;
@@ -331,7 +333,7 @@ internal sealed partial class IslandWindow : Window
         {
             case "stay": _state.DismissStays(); break;
             case "note": case "news": var click = _state.Now?.Click; _state.Dismiss(); click?.Invoke(); break;
-            case "level": case "drop": break;
+            case "level": case "drop": case "hint": break;
             default: if (!_open) { _open = true; Decide(); } break; // at once, without the short wait. It closes when the pointer leaves
         }
     }
@@ -371,7 +373,7 @@ internal sealed partial class IslandWindow : Window
         else { b.Background = Grey; var note = Ui.Glyph("\uE8D6", b.Width * 0.5); note.HorizontalAlignment = HorizontalAlignment.Center; b.Child = note; }
     }
 
-    private View Make(string key) => key switch { "music" => Song(), "music+" => Switched(Player()), "timer" => Resting(), "timer+" => Switched(Timer()), "calm" => Calm(), "calm+" => Switched(CalmOpen()), "level" => Level(), "stay" => Reminder(), "watch" => Watch(), "watch+" => Switched(WatchOpen()), "down" => Loading(), "down+" => Switched(LoadingOpen()), "job" => Job(), "job+" => Switched(JobOpen()), "news" => Fresh(), "bell" => Waiting(), "bell+" => Switched(WaitingOpen()), "next" => Soon(), "next+" => Switched(SoonOpen()), "shelf" => Files(), "shelf+" => Switched(ShelfOpen()), "drop" => Dropping(), _ => Note() };
+    private View Make(string key) => key switch { "music" => Song(), "music+" => Switched(Player()), "timer" => Resting(), "timer+" => Switched(Timer()), "calm" => Calm(), "calm+" => Switched(CalmOpen()), "level" => Level(), "stay" => Reminder(), "watch" => Watch(), "watch+" => Switched(WatchOpen()), "down" => Loading(), "down+" => Switched(LoadingOpen()), "job" => Job(), "job+" => Switched(JobOpen()), "news" => Fresh(), "hint" => Suggestion(), "bell" => Waiting(), "bell+" => Switched(WaitingOpen()), "next" => Soon(), "next+" => Switched(SoonOpen()), "shelf" => Files(), "shelf+" => Switched(ShelfOpen()), "drop" => Dropping(), _ => Note() };
 
     private View Song()
     {

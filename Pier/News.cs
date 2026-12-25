@@ -117,7 +117,7 @@ internal sealed class News : IDisposable
         using var one = all!.OpenSubKey(name); return one?.GetSubKeyNames().FirstOrDefault() is { } inner ? one.OpenSubKey(inner) : null;
     }
     /// <summary>Windows notes the profile by name: everything comes through, only the most important, or only alarms.</summary>
-    private static bool IsQuiet()
+    internal static bool IsQuiet()
     {
         try
         {

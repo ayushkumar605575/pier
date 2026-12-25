@@ -149,6 +149,9 @@ public sealed partial class SettingsWindow : Window
             Note("Buttons such as Reply or Answer are only in Windows' own pop-up and notification centre. Turn an app off below to keep its Windows pop-up instead.");
             foreach (var a in Banners.Apps().OrderByDescending(a => a.At).Select(a => (Id: a.App, Entry: Catalog.Match(a.App, null))).Where(a => a.Entry != null).DistinctBy(a => a.Entry!.Id).Take(20)) Check(a.Entry!.Name, !S.NotifySkip.Contains(a.Id), v => { S.NotifySkip.Remove(a.Id); if (!v) S.NotifySkip.Add(a.Id); });
         }
+        Head("Suggestions"); Check("Suggest what fits the moment", S.Hints, v => S.Hints = v, Redo);
+        Note("The island then asks, for example, whether to pause the music when a call begins. It follows a few fixed rules and learns nothing. Say \"Not now\" three times in a row, or \"Never again\" once, and that one stops coming.");
+        if (S.Hints) { foreach (var (kind, name) in Hints.Kinds) Check(name, !S.HintsOff.Contains(kind), v => { S.HintsOff.Remove(kind); S.HintNos.Remove(kind); if (!v) S.HintsOff.Add(kind); }); Note("At most five a day, and none in full screen, Do Not Disturb, focus or bedtime mode. Finished downloads don't count; they need \"Downloads\" in the island."); }
         Head("Pop-ups"); Check("Show Pier's volume and brightness pop-up instead of Windows'", S.Popups, v => S.Popups = v); Check("Tell me when a disk is connected or removed", S.DiskNotices, v => S.DiskNotices = v); Check("Tell me when a Bluetooth device connects or leaves", S.BluetoothNotices, v => S.BluetoothNotices = v);
         Head("Clock"); Text("Date format", S.DateFormat, v => S.DateFormat = v); Text("Time format", S.TimeFormat, v => S.TimeFormat = v);
         Pick("First day of the week", new[] { ("", "Match Windows"), ("1", "Monday"), ("0", "Sunday"), ("6", "Saturday") }, S.WeekStart, v => S.WeekStart = v); Check("Show week numbers in the calendar", S.WeekNumbers, v => S.WeekNumbers = v);

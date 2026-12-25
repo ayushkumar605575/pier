@@ -26,9 +26,12 @@ public sealed class Status : IDisposable
     internal System.Collections.Generic.List<(string Kind, string Glyph, string Text)> Using { get; private set; } = new();
     private void ReadUse()
     {
-        var now = InUse.Kinds.Select(k => (k.Key, k.Glyph, k.Name, Apps: InUse.Read(k.Key))).Where(k => k.Apps.Count > 0).ToList();
+        _shows = Shows(_s); var now = InUse.Kinds.Where(k => _shows || k.Key == "microphone").Select(k => (k.Key, k.Glyph, k.Name, Apps: InUse.Read(k.Key))).Where(k => k.Apps.Count > 0).ToList();
+        Mic = string.Join(", ", now.Where(k => k.Key == "microphone").SelectMany(k => k.Apps)); if (!_shows) now.Clear(); // the suggestions need only this
         Using = now.Select(k => (k.Key, k.Glyph, $"{L.T(k.Name)}: {string.Join(", ", k.Apps)}")).ToList(); UseGlyphs = string.Join(" ", now.Select(k => k.Glyph)); UseText = string.Join("\n", now.Select(k => $"{L.T(k.Name)}: {string.Join(", ", k.Apps)}")); Raise();
     }
+    /// <summary>The apps using the microphone, for the suggestions.</summary>
+    internal string Mic { get; private set; } = ""; private bool _shows; private static bool Shows(Settings s) => s.ShowInUse && (s.TopBar || s.Island);
     public Audio Audio { get; }
     public string MediaTitle { get; private set; } = ""; public bool Playing { get; private set; }
     /// <summary>A VPN is connected. Told from the kind of network adapter; no names are read.</summary>
@@ -54,7 +57,7 @@ public sealed class Status : IDisposable
     }
     public void Configure(Settings s)
     {
-        _s = s; Arm(); ReadVpn(); if (s.ShowInUse && (s.TopBar || s.Island)) { if (_inUse == null) { _inUse = new InUse(a => _ui.BeginInvoke(a), ReadUse); ReadUse(); } } else { _inUse?.Dispose(); _inUse = null; UseGlyphs = UseText = ""; Using = new(); }
+        _s = s; Arm(); ReadVpn(); if (Shows(s) || Hints.Listens(s)) { if (_inUse == null) { _inUse = new InUse(a => _ui.BeginInvoke(a), ReadUse); ReadUse(); } else if (_shows != Shows(s)) ReadUse(); } else { _inUse?.Dispose(); _inUse = null; UseGlyphs = UseText = Mic = ""; Using = new(); }
         if ((s.ShowMeters || s.ShowNetSpeed) && s.TopBar) { ReadMeters(); _meterTimer.Start(); }
         else _meterTimer.Stop();
         Raise();

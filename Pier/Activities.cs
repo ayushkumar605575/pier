@@ -53,8 +53,10 @@ internal sealed class Downloads : IDisposable
         if (!Unfinished(from)) { Begin(to); return; }
         if (Unfinished(to)) { if (Items.Find(i => i.Path == from) is { } x) { x.Path = to; x.Name = NameOf(to); _changed(); } else Begin(to); return; }
         End(from); string name = Path.GetFileName(to); if (name.Length > 44) name = name[..28] + "…" + name[^14..];
-        Osd.Message("\uE73E", L.T("Downloaded: {0}", name), () => Shell.Open("explorer.exe", $"/select,\"{to}\"")); // shown in its folder, never started
+        if ((System.Windows.Application.Current as App)?.Hints?.Downloaded(to, name) != true) Osd.Message("\uE73E", L.T("Downloaded: {0}", name), () => Show(to));
     }
+    /// <summary>Shows a file in its folder. It is never started.</summary>
+    internal static void Show(string file) => Shell.Open("explorer.exe", $"/select,\"{file}\"");
     private async void Measure()
     {
         bool any = false; _size.Stop(); var paths = Items.Select(i => i.Path).Distinct().ToList(); var sizes = await System.Threading.Tasks.Task.Run(() => paths.ToDictionary(p => p, Size)); if (_closed) return; // on another thread: the folder may be on a slow disk
