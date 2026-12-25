@@ -274,7 +274,7 @@ public sealed partial class TopBarWindow : Window
     public void OnActive() { Set(_active, _app.Tracker.ActiveApp?.Name ?? "Desktop"); if (_app.Settings.ShowKeyboard) Refresh(); }
 
     private static void Set(TextBlock t, string s) { if (t.Text != s) t.Text = s; } // unchanged text costs no redraw
-    private void ShowFocus() { var f = _app.Focus; if (_app.IslandOn(_mon.Handle) && _app.Island.HasTimer) { _focusBox.Visibility = Visibility.Collapsed; return; } Set(_focusText, f.Text); _focusText.Opacity = f.Paused ? 0.5 : 1; _focusText.Visibility = f.Running ? Visibility.Visible : Visibility.Collapsed; _focusBox.Visibility = f.Running || _app.Settings.ShowFocus ? Visibility.Visible : Visibility.Collapsed; }
+    private void ShowFocus() { var f = _app.Focus; if (_app.IslandShows && _app.Island.HasTimer) { _focusBox.Visibility = Visibility.Collapsed; return; } Set(_focusText, f.Text); _focusText.Opacity = f.Paused ? 0.5 : 1; _focusText.Visibility = f.Running ? Visibility.Visible : Visibility.Collapsed; _focusBox.Visibility = f.Running || _app.Settings.ShowFocus ? Visibility.Visible : Visibility.Collapsed; }
     private void Refresh()
     {
         var s = _app.Status; var p = Power.Read();
@@ -283,7 +283,7 @@ public sealed partial class TopBarWindow : Window
         if (s.Sample != _sample) { _sample = s.Sample; if (opt.ShowMeters) { _cpu.Add(s.Cpu); _mem.Add(s.Memory); } } if (opt.ShowNetSpeed) Set(_speed, s.Speed);
         _useBox.Visibility = s.UseGlyphs.Length > 0 ? Visibility.Visible : Visibility.Collapsed; Set(_use, s.UseGlyphs); _useBox.ToolTip = s.UseText;
         _eject.Visibility = s.HasDisk ? Visibility.Visible : Visibility.Collapsed;
-        _mediaBox.Visibility = s.MediaTitle.Length > 0 && !(_app.IslandOn(_mon.Handle) && _app.Island.HasMusic) ? Visibility.Visible : Visibility.Collapsed;
+        _mediaBox.Visibility = s.MediaTitle.Length > 0 && !(_app.IslandShows && _app.Island.HasMusic) ? Visibility.Visible : Visibility.Collapsed;
         Set(_title, s.MediaTitle); Set(_play, s.Playing ? "\uE769" : "\uE768");
         Set(_net, s.NetGlyph); _net.ToolTip = s.NetText;
         _keyBox.Visibility = _app.Settings.ShowKeyboard ? Visibility.Visible : Visibility.Collapsed; if (_app.Settings.ShowKeyboard) Set(_keys, Layout());

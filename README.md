@@ -73,6 +73,7 @@ Right-click an empty part of the dock for Settings or Quit.
   While Do Not Disturb is on, the island shows a moon and counts what arrives silently. Nothing appears over a full-screen app; it waits in the island. Your own choices for an app in Windows count here too: with its banners turned off there, it is only counted.
 - The island also shows browser downloads in your Downloads folder (size so far; browsers don't tell the full size there), a stopwatch with laps, notes with a time 30 minutes ahead, a full battery, and Wi-Fi or a VPN coming and going. Small symbols lead from one to the other. Swipe sideways on it, or drag it, for the next or previous song. Each part has a switch in Settings > Top bar.
   With several screens the island comes to the one you are using, unless a full-screen app fills it. "With several screens, follow the one in use" in Settings > Top bar keeps it on the main screen instead.
+  What the island shows isn't repeated in the top bar, on any screen. Music that has been paused for a minute shrinks to its small picture in the island. The top bar shows music and the focus timer only while the island is off or can't show them.
 - Messages from your own programs in the island (Settings > Top bar, off at first): a script writes a small file into `%LOCALAPPDATA%\Pier\island`, writes it again when something changes and deletes it when it is over. Pier only shows the text; it never runs anything from there.
 
       {"text": "Building the installer", "progress": 40}

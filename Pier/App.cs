@@ -27,8 +27,10 @@ public sealed class App : Application
     internal IslandState Island { get; private set; } = null!; private IslandWindow? _island;
     internal LapTimer Watch { get; } = new(); internal Wellbeing Well { get; private set; } = null!; internal Awake Awake { get; } = new();
     internal bool IslandHeld => _island?.Held == true; internal bool IslandNeedsBar => _island?.NeedsBar == true; internal bool IslandReading => _island?.Reading == true; internal bool IslandReady => _island?.Ready == true;
-    internal bool IslandOn(IntPtr monitor) => _island?.Monitor == monitor;
-    internal void FitIsland() => _island?.Decide();
+    /// <summary>The island shows what is going on, on whichever screen it is. No top bar shows the same then: nothing is there twice, and the island comes first.</summary>
+    internal bool IslandShows => _island?.Shows == true; private bool _showed;
+    private void Share() { bool on = IslandShows; if (on == _showed) return; _showed = on; _bars.ForEach(b => b.IslandChanged()); }
+    internal void FitIsland() { _island?.Decide(); Share(); }
     private DispatcherTimer? _carry;
     /// <summary>The screen for the island: the main one, or the one in use. It doesn't come to a screen that a full-screen app fills, and stays where it is while only the desktop is in front.</summary>
     private Native.MonitorInfo? IslandScreen()
@@ -417,7 +419,7 @@ public sealed class App : Application
     {
         if (_docks.Concat<Window>(_bars).Concat(_extras).Any(w => Ui.Live(w) == IntPtr.Zero)) return; // quitting: WPF closes the windows one after another, and a closed one can't be shown
         bool Free(IntPtr monitor) => !Tracker.FilledOn(monitor);
-        foreach (var d in _docks) d.SetVisible(Free(d.Monitor)); foreach (var b in _bars) b.SetVisible(Free(b.Monitor)); _island?.SetVisible(Free(_island.Monitor));
+        foreach (var d in _docks) d.SetVisible(Free(d.Monitor)); foreach (var b in _bars) b.SetVisible(Free(b.Monitor)); _island?.SetVisible(Free(_island.Monitor)); Share();
         foreach (var s in _stages) s.Show(Free(s.Monitor));
         foreach (var x in _extras) { bool on = Free((IntPtr)x.Tag); if (on != x.IsVisible) if (on) x.Show(); else x.Hide(); }
     }
