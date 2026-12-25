@@ -24,6 +24,8 @@ There is no test project or linter. To check a change, use the built `Pier.exe` 
 
 Only one instance can run (a mutex, regardless of `--data`): if Pier is already open, a second one exits at once with code 0 and no output. `--data` separates only Pier's files; a test run still changes real Windows state. The taskbar is hidden by default, so put `"HideTaskbar": false` in the test folder's `settings.json` unless that is what you test. The original Windows values are kept in the settings of the run that changed them, so after a forced kill use `--restore` with the same `--data`. Close Pier with `--quit`, not by killing it. An unhandled error leaves `crash.txt` in the settings folder (the `--data` one in a test run), so look there when Pier disappears. `--quit` closes whichever copy is running, which may be the one the user works with.
 
+The pictures in `screenshots` are public, so they show only made-up demo windows on a plain backdrop. Take them with a throwaway copy of the source that leaves out all other windows (`WindowTracker.Rescan`), reads another wallpaper for Launchpad, and hides in it all but Windows' own apps (`LaunchpadHidden`). `IslandState.DemoOffer` and the other `Demo...` functions fill the island. Never commit that copy's changes.
+
 `--snapshot` and `--bench` don't cover movement in Stage Manager; that needs real windows on the real desktop. Processor use alone doesn't show whether it is smooth: count how often `DwmFlush` returns in a second and compare that with the screen's refresh rate.
 
 ## Privacy check
