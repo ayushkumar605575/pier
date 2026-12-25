@@ -40,6 +40,9 @@ internal sealed class Wellbeing : IDisposable
         if (!BedOn && app.Settings.SavedLight != null) Evening.TakeOver(app.Settings, false, false); // left over from a crash
     }
 
+    /// <summary>The list of apps was read again, and an app may have another ID now.</summary>
+    public void Renamed() { Rules.Clean(); Book.Today.Clean(); }
+
     /// <summary>Anything that needs to know which app is in use.</summary>
     private bool Active => Rules.Record || Rules.EyeBreaks || Rules.MoveBreaks || Rules.Slow.Count > 0 || Rules.FocusApps.Count > 0;
     public UseDay Day(DateTime d) => _demo != null ? _demo.GetValueOrDefault(d.Date) ?? new() : Book.Read(d);

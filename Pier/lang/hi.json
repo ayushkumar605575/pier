@@ -629,5 +629,6 @@
  "Show their text, not only the title": "केवल शीर्षक नहीं, उनका पाठ भी दिखाएँ",
  "Keep Windows' own pop-ups away": "Windows के अपने पॉप-अप दूर रखें",
  "Show when Do Not Disturb is on, and count silent notifications": "परेशान न करें चालू होने पर दिखाएँ और मौन सूचनाएँ गिनें",
- "Buttons such as Reply or Answer are only in Windows' own pop-up and notification centre. Turn an app off below to keep its Windows pop-up instead.": "जवाब दें या कॉल उठाएँ जैसे बटन केवल Windows के पॉप-अप और सूचना केंद्र में हैं। किसी ऐप का Windows पॉप-अप रखने के लिए उसे नीचे बंद करें।"
+ "Buttons such as Reply or Answer are only in Windows' own pop-up and notification centre. Turn an app off below to keep its Windows pop-up instead.": "जवाब दें या कॉल उठाएँ जैसे बटन केवल Windows के पॉप-अप और सूचना केंद्र में हैं। किसी ऐप का Windows पॉप-अप रखने के लिए उसे नीचे बंद करें।",
+ "Always in front, except in full screen": "हमेशा सबसे आगे, फ़ुल स्क्रीन को छोड़कर"
 }

@@ -27,6 +27,10 @@ internal sealed class Places : IDisposable
     }
     private static List<Spot> Load()
     {
+        var all = Read(); foreach (var s in all) s.Window.App = Catalog.Current(s.Window.App); return all.OrderByDescending(s => s.Day).DistinctBy(s => (s.Screens, s.Window.App.ToLowerInvariant())).ToList();
+    }
+    private static List<Spot> Read()
+    {
         try { return File.Exists(FilePath) ? (JsonSerializer.Deserialize<List<Spot>>(File.ReadAllText(FilePath)) ?? new()).Where(s => s is { Screens: not null, Window: { App: not null, Screen: not null } w } && w.W is > 0 and <= 4 && w.H is > 0 and <= 4 && Math.Abs(w.X) <= 4 && Math.Abs(w.Y) <= 4).Take(Most).ToList() : new(); }
         catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { return new(); }
     }

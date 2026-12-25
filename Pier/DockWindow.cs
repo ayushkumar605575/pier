@@ -437,7 +437,7 @@ public sealed class DockWindow : Window
     {
         bool pinnable = files.All(f => f.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase));
         if (on?.App is { Exe: { } exe, IsProgram: true } && !pinnable) { Shell.Open(exe, string.Join(" ", files.Select(f => $"\"{f.TrimEnd('\\')}\""))); return; }
-        _app.SetPins(_app.Settings.Pins.Concat(files.Select(f => AppEntry.ExePrefix + f)).Distinct().ToList());
+        _app.SetPins(_app.Settings.Pins.Concat(files.Select(f => Catalog.Current(AppEntry.ExePrefix + f))).Distinct().ToList());
     }
 
     private void SetHover(Slot? x)

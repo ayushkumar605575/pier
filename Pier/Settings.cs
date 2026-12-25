@@ -100,6 +100,7 @@ public sealed class Settings
     public bool IslandNext { get; set; } = true;       // a note with a time, half an hour before
     public bool IslandNetwork { get; set; } = true;    // Wi-Fi and VPN coming and going
     public bool IslandCalm { get; set; } = true;       // focus at set times, and bedtime mode
+    public bool IslandTop { get; set; } = true;        // the island stays in front of maximized windows; only a full-screen app hides it
     public bool IslandFollows { get; set; } = true;    // with several screens, the island comes to the one in use
     public bool IslandNotify { get; set; }             // other apps' notifications in the island. Off at first: the user decides that Pier may read them
     public bool NotifyText { get; set; } = true;       // their text too, not only the title
@@ -177,6 +178,16 @@ public sealed class Settings
         foreach (var l in new[] { Pins, NoAnimation, HiddenApps, LaunchpadHidden, NotifySkip, SkipOutputs, StageExcluded, SavedOnTop, SavedAside }.Concat(StageGroups)) l.RemoveAll(x => x == null); StageGroups.RemoveAll(g => g.Count < 2);
         Full(Commands); Full(FolderView); Full(FolderSort); Full(Icons); Full(Corners); Full(Hotkeys); Folders.RemoveAll(f => f == null); foreach (var f in Folders) { f.Name ??= ""; (f.Apps ??= new()).RemoveAll(x => x == null); } foreach (var x in Commands.Values) { x.Name ??= ""; x.Target ??= ""; x.Args ??= ""; }
         return this;
+    }
+
+    /// <summary>Gives every app the ID it has now. True if that changed something.</summary>
+    public bool Rename(Func<string, string> now)
+    {
+        bool any = false; string To(string id) { string n = now(id); any |= n != id; return n; }
+        void All(List<string> l) { var n = l.Select(To).ToList(); if (n.SequenceEqual(l)) return; l.Clear(); l.AddRange(n.Distinct()); }
+        void Keys<T>(Dictionary<string, T> d, string before = "") { foreach (var k in d.Keys.Where(k => k.StartsWith(before, StringComparison.Ordinal)).ToList()) { string n = before + To(k[before.Length..]); if (n == k) continue; d.TryAdd(n, d[k]); d.Remove(k); } }
+        foreach (var l in new[] { Pins, NoAnimation, HiddenApps, LaunchpadHidden, StageExcluded }.Concat(StageGroups).Concat(Folders.Select(f => f.Apps))) All(l); StageGroups.RemoveAll(g => g.Count < 2);
+        Keys(Icons); Keys(Aliases); Keys(Hotkeys, "app:"); foreach (var w in Layouts.SelectMany(l => l.Windows)) w.App = To(w.App); return any;
     }
 
     public bool Export(string file) { try { File.WriteAllText(file, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true })); return true; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; } }

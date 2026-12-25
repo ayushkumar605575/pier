@@ -629,5 +629,6 @@
  "Show their text, not only the title": "Afficher aussi leur texte, pas seulement le titre",
  "Keep Windows' own pop-ups away": "Masquer les bannières de Windows",
  "Show when Do Not Disturb is on, and count silent notifications": "Indiquer quand Ne pas déranger est actif et compter les notifications silencieuses",
- "Buttons such as Reply or Answer are only in Windows' own pop-up and notification centre. Turn an app off below to keep its Windows pop-up instead.": "Les boutons comme Répondre ou Décrocher n'existent que dans la bannière et le centre de notifications de Windows. Désactivez une application ci-dessous pour garder sa bannière Windows."
+ "Buttons such as Reply or Answer are only in Windows' own pop-up and notification centre. Turn an app off below to keep its Windows pop-up instead.": "Les boutons comme Répondre ou Décrocher n'existent que dans la bannière et le centre de notifications de Windows. Désactivez une application ci-dessous pour garder sa bannière Windows.",
+ "Always in front, except in full screen": "Toujours au premier plan, sauf en plein écran"
 }

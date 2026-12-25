@@ -89,7 +89,7 @@ public sealed class App : Application
         if (Settings.Minimize == "windows") Genie.TakeOver(Settings, false);
         Resources.MergedDictionaries.Add((ResourceDictionary)LoadComponent(new Uri("/Pier;component/Controls.xaml", UriKind.Relative)));
         Ui.DragSliders(); L.Load(Settings.Language); Theme.Apply(Settings); Monitors.Folder = Settings.Dir; bool monitorCrash = Monitors.Crashed(); if (monitorCrash) { Settings.MonitorBrightness = false; Settings.Save(); }
-        await Catalog.RefreshAsync();
+        await Catalog.RefreshAsync(); UseDay.Now = Catalog.Current; if (Settings.Rename(Catalog.Current)) Settings.Save();
         Tracker = new WindowTracker(); Tracker.Rescan();
         Status = new Status(Settings); Focus = new FocusTimer(this); Well = new Wellbeing(this); if (Settings.Appearance == "system" && Theme.Dark != Theme.SystemIsDark()) Theme.Apply(Settings); /* bedtime mode just changed it */ Island = new IslandState(this); Island.Changed += () => _bars.ForEach(b => b.IslandChanged()); Preview = new PreviewWindow(this); Preview.Dismissed += () => _docks.ForEach(d => d.Evaluate()); // a hidden dock waits for its preview to close
         uint restarted = Native.RegisterWindowMessageW("TaskbarCreated"), shell = Native.RegisterWindowMessageW("SHELLHOOK"), quit = Native.RegisterWindowMessageW("PierQuit"); // Explorer restarted; an app is flashing
@@ -121,7 +121,7 @@ public sealed class App : Application
         Tracker.Opening = Opening; Remembering();
         Tracker.FilledChanged += () => { _bars.ForEach(b => b.Fit()); FitIsland(); Visibility(); CarryIsland(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
         Status.Minute += () => { Power.Sample(); Notes.Remind(); }; Power.Sample(); Notes.Remind(); Tracker.Raised += Focus.Follow; Tracker.ForegroundChanged += Focus.Follow; Tracker.Changed += Focus.Follow;
-        Tracker.Raised += Taskbar.Rehide; Tracker.Raised += AboveOnTop;
+        Tracker.Raised += Taskbar.Rehide; Tracker.Raised += AboveOnTop; Tracker.Raised += () => _island?.Raise();
         Tracker.Raised += () => { CornersOnTop(); CornersAgain(); }; // a taskbar that was clicked, for example
         SystemEvents.DisplaySettingsChanged += OnDisplay; SystemEvents.UserPreferenceChanged += OnPreference;
         Trim(); if (_snapshot == null && _bench == null) StageManager.Prune(this); if (monitorCrash) Osd.Stay("\uE706", L.T("Brightness of external monitors was turned off, because the PC or Pier stopped while it was being tried."));
@@ -234,12 +234,12 @@ public sealed class App : Application
     public void Use(AppEntry a)
     {
         var wins = Tracker.Windows.Where(w => w.App == a).ToList(); if (wins.Count == 0) { a.Launch(); return; }
-        if (wins.Count == 1 && wins[0].Handle == Native.GetForegroundWindow()) { Going(wins[0].Handle); wins[0].Minimize(); } else Step(a, 1);
+        if (wins.Count == 1 && wins[0].Handle == Native.GetForegroundWindow() && !wins[0].Minimized) { Going(wins[0].Handle); wins[0].Minimize(); } else Step(a, 1);
     }
     /// <summary>Brings an app to the front, or its next or previous window if it is there already.</summary>
     public void Step(AppEntry a, int by)
     {
-        var wins = Tracker.Windows.Where(w => w.App == a).ToList(); if (wins.Count == 0) return; int front = wins.FindIndex(w => w.Handle == Native.GetForegroundWindow());
+        var wins = Tracker.Windows.Where(w => w.App == a).ToList(); if (wins.Count == 0) return; int front = wins.FindIndex(w => w.Handle == Native.GetForegroundWindow() && !w.Minimized); // Windows may count a minimized window as the one in use
         if (front < 0) Restore(wins.FirstOrDefault(w => !w.Minimized) ?? wins[0]); else if (wins.Count > 1) Restore(wins[(front + by + wins.Count) % wins.Count]);
     }
     /// <summary>The external monitor with the window in use, if Pier may change its brightness. Null means the laptop's own screen.</summary>
@@ -373,7 +373,7 @@ public sealed class App : Application
     public void ToggleDock() => _docks.ForEach(d => d.ToggleByUser());
     public void RebuildDocks() => _docks.ForEach(d => d.Rebuild());
     public void ResetDocks() => _docks.ForEach(d => d.Reset());
-    public void Replace(Settings s, string? profile = null) { bool open = profile != null && _settingsWindow != null; if (open) _settingsWindow!.Close(); s.Profile = profile ?? Settings.Profile; s.SavedDocking = Settings.SavedDocking; s.SavedTaskbarState = Settings.SavedTaskbarState; s.SavedMinAnimate = Settings.SavedMinAnimate; s.SavedWallpaper = Settings.SavedWallpaper; s.SavedLight = Settings.SavedLight; s.SavedTheme = Settings.SavedTheme; s.ThemeSet = Settings.ThemeSet; s.ThemeAt = Settings.ThemeAt; s.SavedOnTop = Settings.SavedOnTop; s.SavedAside = Settings.SavedAside; s.SavedBanners = Settings.SavedBanners; Settings = s; ApplySettings(); if (open) { ShowSettings(); _settingsWindow!.Open("Profiles"); } }
+    public void Replace(Settings s, string? profile = null) { bool open = profile != null && _settingsWindow != null; if (open) _settingsWindow!.Close(); s.Profile = profile ?? Settings.Profile; s.SavedDocking = Settings.SavedDocking; s.SavedTaskbarState = Settings.SavedTaskbarState; s.SavedMinAnimate = Settings.SavedMinAnimate; s.SavedWallpaper = Settings.SavedWallpaper; s.SavedLight = Settings.SavedLight; s.SavedTheme = Settings.SavedTheme; s.ThemeSet = Settings.ThemeSet; s.ThemeAt = Settings.ThemeAt; s.SavedOnTop = Settings.SavedOnTop; s.SavedAside = Settings.SavedAside; s.SavedBanners = Settings.SavedBanners; s.Rename(Catalog.Current); Settings = s; ApplySettings(); if (open) { ShowSettings(); _settingsWindow!.Open("Profiles"); } }
     private bool _raising;
     /// <summary>Puts the rounded and the hot corners back on top. A window that was clicked or placed since then would cover them.</summary>
     private void CornersOnTop()
@@ -431,7 +431,7 @@ public sealed class App : Application
         w.Closed += (_, _) => { if (_launchpad == w) { _launchpad = null; DrawWithCard(false); } Trim(); }; // another may have been opened while this one was leaving
         w.Show();
         int before = Catalog.Apps.Count; await Catalog.UpdateAsync(); // pick up newly installed apps
-        if (Catalog.Apps.Count != before) { Tracker.Reset(); _docks.ForEach(d => d.Rebuild()); }
+        if (Catalog.Apps.Count != before) { if (Settings.Rename(Catalog.Current)) Settings.Save(); Well.Renamed(); Tracker.Reset(); _docks.ForEach(d => d.Rebuild()); }
     }
 
     internal void OpenSettings(string page) => _settingsWindow?.Open(page);
