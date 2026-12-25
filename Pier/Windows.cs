@@ -67,6 +67,8 @@ public sealed class WindowTracker : IDisposable
     /// <summary>Does a full-screen window fill this screen, whether it is in use or not?</summary>
     public bool FilledOn(IntPtr monitor) => _filled.ContainsKey(monitor);
     public bool Filled => _filled.Count > 0;
+    /// <summary>The full-screen window of each screen that has one.</summary>
+    internal IReadOnlyDictionary<IntPtr, IntPtr> FilledBy => _filled;
     public event Action? Changed;            // set of windows changed
     public event Action? MinimizedChanged;   // a window was minimized or restored
     public event Action? Moved;              // the active window moved or changed size

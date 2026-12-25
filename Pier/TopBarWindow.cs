@@ -173,6 +173,14 @@ public sealed class Status : IDisposable
         }
         catch (Exception e) when (e is System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { return (false, false, ""); }
     }
+    private (string App, bool Yes, long At) _heard;
+    /// <summary>Is this app playing something now? Some players tell Windows nothing, but they can be heard. Kept for a moment, because dragging the volume asks many times.</summary>
+    internal bool Plays(AppEntry app)
+    {
+        if (_heard.App == app.Id && Environment.TickCount64 - _heard.At < 1500) return _heard.Yes; bool yes = false;
+        try { yes = Of(app)?.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing; } catch (System.Runtime.InteropServices.COMException) { } // it has just ended
+        yes = yes || Audio.Apps().Any(a => a.Playing && a.App?.Id == app.Id); _heard = (app.Id, yes, Environment.TickCount64); return yes;
+    }
     private GlobalSystemMediaTransportControlsSession? Of(AppEntry app) => _media?.GetSessions().FirstOrDefault(s => s.SourceAppUserModelId is { Length: > 0 } id && (id.Equals(app.Id, StringComparison.OrdinalIgnoreCase) || app.Exe != null && id.Equals(Path.GetFileName(app.Exe), StringComparison.OrdinalIgnoreCase) || Catalog.Match(id, null)?.Id == app.Id));
     /// <summary>Starts it. A player that Windows doesn't know yet gets the message of a keyboard's Play key, sent to its own window only.</summary>
     internal async void PlayIn(AppEntry app, IntPtr h)
@@ -228,7 +236,7 @@ public sealed partial class TopBarWindow : Window
         right.Children.Add(_speed); right.Children.Add(_meterBox = Named(Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { _cpu, _mem } }, UsagePopup, new Thickness(2, 2, 2, 2)), L.T("CPU and memory use")));
         _focusText.Margin = new Thickness(5, 0, 0, 0); _focusText.FontWeight = FontWeights.SemiBold; right.Children.Add(_focusBox = Named(Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { Ui.Glyph("\uE916", 13), _focusText } }, FocusPopup), L.T("Focus timer")));
         _timeText.Margin = new Thickness(5, 0, 0, 0); right.Children.Add(_timeBox = Named(Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { Ui.Glyph(Wellbeing.Glyph, 13), _timeText } }, TimePopup), L.T("Screen time")));
-        if (app.Settings.HideTaskbar) right.Children.Add(Named(Ui.Button(Ui.Glyph("\uE70E", 10), Taskbar.Peek), L.T("Show the tray icons"))); // they are on the taskbar, which is hidden
+        AddTray(right);
         _awake = Named(Ui.Button(Ui.Glyph(Awake.Glyph, 13), () => AwakeMenu(_awake!)), L.T("Keep the PC awake")); right.Children.Add(_awake); ShowAwake();
         _eject = Ui.Button(Ui.Glyph("\uF847", 13), () => EjectMenu(_eject!)); right.Children.Add(_eject);
         right.Children.Add(_keyBox = Ui.Button(_keys, () => LayoutMenu(_keyBox!)));
@@ -406,13 +414,13 @@ public sealed partial class TopBarWindow : Window
         p.Children.Add(row); Popup(at, p);
     }
 
-    private void Popup(UIElement at, UIElement child)
+    private Popup? Popup(UIElement at, UIElement child)
     {
-        if (Ui.JustShut(at)) return;
+        if (Ui.JustShut(at)) return null;
         Native.SetForegroundWindow(_hwnd);
         var box = new Border { Child = child, Padding = new Thickness(12), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1) }.Themed(Border.BackgroundProperty, "Panel").Themed(Border.BorderBrushProperty, "Hover");
         _open = true; var pop = new Popup { PlacementTarget = at, Placement = PlacementMode.Bottom, StaysOpen = false, AllowsTransparency = true, VerticalOffset = 4, Child = box };
-        pop.Closed += (_, _) => { _open = false; Ui.Shut(at); Refresh(); if (_hides) _hide.Start(); }; pop.IsOpen = true; Ui.Opened(at, () => pop.IsOpen);
+        pop.Closed += (_, _) => { _open = false; Ui.Shut(at); Refresh(); if (_hides) _hide.Start(); }; pop.IsOpen = true; Ui.Opened(at, () => pop.IsOpen); return pop;
     }
     private void VolumePopup()
     {

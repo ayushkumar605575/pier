@@ -37,6 +37,9 @@ var allowedImports = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     "user32!GetMonitorInfoW", "user32!MonitorFromWindow", "user32!RegisterWindowMessageW", "user32!LockWorkStation",
     "user32!SetWinEventHook", "user32!UnhookWinEvent", // window events, out-of-context (nothing injected)
     "user32!IsWindowArranged", "user32!GetWindowPlacement", "user32!RegisterHotKey", "user32!UnregisterHotKey", // hot keys: Windows reports only the chosen combination
+    // The icons that programs send to the taskbar (Tray.cs): an unseen window with the taskbar's name, which passes everything on. The last one lets
+    // the program whose icon was clicked come to the front.
+    "user32!RegisterClassW", "user32!CreateWindowExW", "user32!DefWindowProcW", "user32!DestroyWindow", "user32!AllowSetForegroundWindow",
     "user32!GetPropW", "user32!SetPropW", // the window that programs send their taskbar progress and badges to (Badges.cs)
     "user32!RegisterShellHookWindow", // "window is flashing" messages; despite the name, no hook is installed
     "user32!GetKeyboardLayout", "user32!SystemParametersInfoW", "user32!SendMessageTimeoutW", "user32!GetDpiForWindow",

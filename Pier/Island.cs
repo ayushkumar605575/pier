@@ -110,7 +110,7 @@ internal sealed partial class IslandState : IDisposable
             bool turned = p.Charging != _plugged; int was = _percent; _plugged = p.Charging; _percent = p.Percent;
             if (p.Charging && !turned && was < 100 && p.Percent == 100) Message("\uE83E", L.T("Battery full"), null);
             if (turned) Message(p.Charging ? "\uE83E" : "\uE83F", $"{L.T(p.Charging ? "Plugged in" : "On battery")}  ·  {p.Percent}%", null);
-            else if (!p.Charging && (was > 20 && p.Percent <= 20 || was > 10 && p.Percent <= 10)) Message("\uE851", $"{L.T("Battery low")}  ·  {p.Percent}%", null, true);
+            else if (!p.Charging && (was > 20 && p.Percent <= 20 || was > 10 && p.Percent <= 10)) { string low = $"{L.T("Battery low")}  ·  {p.Percent}%"; if (_app.Settings.Island) Osd.Message("\uE851", low, null, true); } // also over a full-screen app
         }
         var now = _app.Status.Using.Where(u => u.Kind != "location").ToList(); var fresh = now.Where(u => !_using.Contains(u.Text)).ToList(); _using = now.Select(u => u.Text).ToList(); // Windows itself asks for the location now and then
         if (fresh.Count > 0) Message(fresh[0].Glyph, string.Join("  ·  ", fresh.Select(u => u.Text)), null, true);

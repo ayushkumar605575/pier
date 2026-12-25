@@ -808,5 +808,12 @@
  "Where the app wants": "Wo die App will",
  "Maximized": "Maximiert",
  "In the middle": "In der Mitte",
- "Also further windows, while one is open": "Auch weitere Fenster, solange eines offen ist"
+ "Also further windows, while one is open": "Auch weitere Fenster, solange eines offen ist",
+ "No app shows an icon now": "Gerade zeigt keine App ein Symbol",
+ "Take out of the top bar": "Aus der oberen Leiste nehmen",
+ "Keep in the top bar": "In der oberen Leiste behalten",
+ "Show the Windows taskbar": "Windows-Taskleiste zeigen",
+ "Tray icons": "Infobereich",
+ "List the tray icons of other apps": "Symbole anderer Apps aus dem Infobereich auflisten",
+ "These are the icons that apps put beside the clock of the Windows taskbar, which Pier hides. The arrow in the top bar opens the list; the pin there keeps an icon in the bar itself. If this is off, the arrow shows the taskbar for a moment.": "Das sind die Symbole, die Apps neben die Uhr der Windows-Taskleiste setzen, die Pier ausblendet. Der Pfeil in der oberen Leiste öffnet die Liste; mit der Nadel dort bleibt ein Symbol in der Leiste selbst. Ist das aus, zeigt der Pfeil kurz die Taskleiste."
 }

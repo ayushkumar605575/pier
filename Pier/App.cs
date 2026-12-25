@@ -99,7 +99,7 @@ public sealed class App : Application
         _listener.AddHook((IntPtr h, int m, IntPtr w, IntPtr l, ref bool done) =>
         {
             if (m is >= 0x400 and < 0x500 && _badges != null) { done = true; return _badges.Got(m, w, l); }
-            if (m == restarted) Dispatcher.BeginInvoke(() => { AppBar.Forget(); Build(); Stay.Renew(); });
+            if (m == restarted) { if (Tray?.Said(w) != true) Dispatcher.BeginInvoke(() => { AppBar.Forget(); Build(); Stay.Renew(); Tray?.Renew(); }); }
             else if (m == quit) Dispatcher.BeginInvoke(Shutdown);
             else if (m == 0x31D) Clips?.Arrived(); // something was copied; Windows says so only while the clipboard history is on
             else if (m == shell && (long)w is (4 or 0x8004)) Dispatcher.BeginInvoke(Tracker.UpdateForeground); // another window became active; the ordinary event for this doesn't always come
@@ -116,7 +116,7 @@ public sealed class App : Application
         Status.Minute += () => { if (Settings.WallpaperFolder.Length > 0) DayWallpaper.Update(Settings); };
         Tracker.Minimizing += h => { if (Settings.Stage) _stages.ForEach(s => s.Left(h)); else if (Animated && Environment.TickCount64 > _quietUntil && Tracker.Windows.FirstOrDefault(w => w.Handle == h) is { } w && !Settings.NoAnimation.Contains(w.App.Id)) Animate(w, false, null); };
         Tracker.Shown += h => { if (Settings.Popups) Osd.HideNative(h); Island.DragSeen(h); }; Tracker.Gone += h => Island.DragGone(h);
-        Status.VolumeChanged += () => { var a = Status.Audio; if (Settings.Popups && Environment.TickCount64 > Actions.OutputNamed && !_bars.Any(b => b.PopupOpen)) Osd.Level(Osd.Speaker(a), a.Muted ? 0 : a.Level); };
+        Status.VolumeChanged += () => { var a = Status.Audio; if (Settings.Popups && Environment.TickCount64 > Actions.OutputNamed && !_bars.Any(b => b.PopupOpen)) Osd.Level(Osd.Speaker(a), a.Muted ? 0 : a.Level, true); };
         PowerMode.Apply(Settings, true); Notices();
         Tracker.Moved += () => { _bars.ForEach(b => b.Fit()); FitIsland(); CarryIsland(); Remember(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Reveal()); OtherScreen(); };
         Tracker.Changed += () => { _badges?.Clean(); Homes(); if (_later.Count > 0) BringLater(); _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); };
@@ -125,6 +125,7 @@ public sealed class App : Application
         Tracker.Opening = Opening; Remembering(); Returning(); Clipping(); Hinting(); Offering();
         Tracker.FilledChanged += () => { _bars.ForEach(b => b.Fit()); FitIsland(); Visibility(); CarryIsland(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
         Status.Minute += () => { Power.Sample(); Notes.Remind(); }; Power.Sample(); Notes.Remind(); Tracker.Raised += Focus.Follow; Tracker.ForegroundChanged += Focus.Follow; Tracker.Changed += Focus.Follow; Tracker.FilledChanged += Focus.Follow; if (!Posing) Focus.Apply();
+        Tracker.Raised += () => Tray?.First(); Tracker.ForegroundChanged += () => Tray?.First(); Tracker.FilledChanged += () => Tray?.First(); Tracker.Changed += () => Tray?.Clean(); Status.Minute += () => Tray?.Join(); // the taskbar comes to the front at such moments
         Tracker.Raised += Taskbar.Rehide; Tracker.Raised += AboveOnTop; Tracker.Raised += () => _island?.Raise();
         Tracker.Raised += () => { CornersOnTop(); CornersAgain(); }; // a taskbar that was clicked, for example
         SystemEvents.DisplaySettingsChanged += OnDisplay; SystemEvents.UserPreferenceChanged += OnPreference;
@@ -160,6 +161,7 @@ public sealed class App : Application
         Genie.TakeOver(Settings, Settings.Minimize != "windows" && !Settings.Stage); Snapper.TakeOver(Settings, Settings.SnapDrag); Snap?.Dispose(); Snap = new Snapper(this); BindKeys(); _press?.Dispose(); _press = Settings.Stage ? new MinimizePress(Going, () => Genie.Hush(Settings, 1200)) : null;
         if (Settings.HideTaskbar) Taskbar.Hide(Settings); else Taskbar.Restore(Settings);
         if (Settings.HideTaskbar && Settings.TaskBadges && _snapshot == null) (_badges ??= new Badges(this, _listener!.Handle)).Take(); else _badges?.Leave();
+        Traying();
         var mons = Native.Monitors(); foreach (var m in mons)
         {
             bool whole = m.Primary || Settings.AllMonitors; // Stage Manager works on every screen, each for itself; the bar, the dock and the corners where the user wants them
@@ -256,6 +258,15 @@ public sealed class App : Application
     private Comeback? _back;
     /// <summary>Open windows go back when a screen returns: made only while something would use it.</summary>
     private void Returning() { if (Posing) return; if (Comeback.Wanted(Settings)) _back ??= new Comeback(this); else { _back?.Dispose(); _back = null; } }
+    /// <summary>The icons beside the clock of the hidden taskbar, or null.</summary>
+    internal TrayIcons? Tray { get; private set; }
+    private void Traying()
+    {
+        if (Posing || !(Settings.HideTaskbar && Settings.TopBar && Settings.TrayIcons)) { Tray?.Dispose(); Tray = null; return; }
+        if (Tray == null) { Tray = new TrayIcons(this); Tray.Changed += () => _bars.ForEach(b => b.ShowTray()); } else Tray.Join();
+    }
+    /// <summary>For the shortcut key: the list on the screen in use if it has a top bar, otherwise the taskbar itself.</summary>
+    internal void ShowTray() { var at = InUse().Handle; if (Tray != null && _bars.Where(b => b.IsVisible).OrderByDescending(b => b.Monitor == at).FirstOrDefault() is { } bar) bar.TrayList(true); else Taskbar.Peek(); }
     /// <summary>The windows that stay in every stage.</summary>
     internal Stay Stay { get; private set; } = null!;
     /// <summary>Did Stage Manager minimize this window?</summary>
@@ -465,6 +476,17 @@ public sealed class App : Application
     public void Recheck() { Tracker.UpdateForeground(); Visibility(); }
     /// <summary>The screen in use, if a full-screen app fills it, or zero.</summary>
     internal IntPtr FullscreenOn => Tracker.Fullscreen ? Native.MonitorFromWindow(Tracker.Foreground, 2) : IntPtr.Zero;
+    /// <summary>
+    /// The screen for a small pop-up: the one in use, also under a full-screen app. The volume belongs to what is heard, so it goes to a full-screen app that is
+    /// playing on another screen: whoever watches a video there looks at it, although the last click was somewhere else.
+    /// </summary>
+    internal Native.MonitorInfo PopupOn(bool sound)
+    {
+        var all = Native.Monitors(); if (Posing || all.Count < 2) return all.Find(m => m.Primary) ?? all[0];
+        var at = FullscreenOn; if (at == IntPtr.Zero && sound) foreach (var (screen, h) in Tracker.FilledBy) if (Tracker.Windows.Find(w => w.Handle == h) is { } w && Status.Plays(w.App)) { at = screen; break; }
+        return all.Find(m => m.Handle == at) ?? InUse();
+    }
+    internal IntPtr IslandOn => _island?.Monitor ?? IntPtr.Zero;
     private void Visibility()
     {
         if (_docks.Concat<Window>(_bars).Concat(_extras).Any(w => Ui.Live(w) == IntPtr.Zero)) return; // quitting: WPF closes the windows one after another, and a closed one can't be shown
@@ -528,7 +550,7 @@ public sealed class App : Application
     {
         SystemEvents.DisplaySettingsChanged -= OnDisplay; SystemEvents.UserPreferenceChanged -= OnPreference;
         _back?.Dispose(); Stay?.Dispose(); _places?.Dispose(); /* before the windows at the side come back */ Offers?.Dispose(); Clips?.Dispose(); Hints?.Dispose(); _bluetooth?.Dispose(); _stages.ForEach(s => s.BringBack(_later)); CloseAll(); _press?.Dispose(); Snap?.Dispose(); Genie.TakeOver(Settings, false); Snapper.TakeOver(Settings, false);
-        _badges?.Leave(); OnTop.Restore(Settings); Monitors.Leave(); Awake.Dispose(); Well?.Dispose(); Island?.Dispose(); Focus?.Dispose(); Preview?.Close(); Tracker?.Dispose(); Status?.Dispose(); _listener?.Dispose();
+        _badges?.Leave(); Tray?.Dispose(); Tray = null; OnTop.Restore(Settings); Monitors.Leave(); Awake.Dispose(); Well?.Dispose(); Island?.Dispose(); Focus?.Dispose(); Preview?.Close(); Tracker?.Dispose(); Status?.Dispose(); _listener?.Dispose();
         Taskbar.Restore(Settings); if (_later.Count > 0) BringAll();
         base.OnExit(e);
     }

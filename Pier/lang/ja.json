@@ -808,5 +808,12 @@
  "Where the app wants": "アプリに任せる",
  "Maximized": "最大化",
  "In the middle": "中央",
- "Also further windows, while one is open": "1つ開いているときの追加のウィンドウにも適用"
+ "Also further windows, while one is open": "1つ開いているときの追加のウィンドウにも適用",
+ "No app shows an icon now": "いまアイコンを表示しているアプリはありません",
+ "Take out of the top bar": "トップバーから外す",
+ "Keep in the top bar": "トップバーに表示しておく",
+ "Show the Windows taskbar": "Windowsのタスクバーを表示",
+ "Tray icons": "トレイアイコン",
+ "List the tray icons of other apps": "他のアプリのトレイアイコンを一覧表示",
+ "These are the icons that apps put beside the clock of the Windows taskbar, which Pier hides. The arrow in the top bar opens the list; the pin there keeps an icon in the bar itself. If this is off, the arrow shows the taskbar for a moment.": "Pierが隠しているWindowsタスクバーの時計の横に、アプリが置くアイコンです。トップバーの矢印で一覧が開き、ピンを押すとアイコンがバーに残ります。オフの場合、矢印はタスクバーを少しの間表示します。"
 }
