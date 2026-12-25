@@ -27,6 +27,9 @@ public static class Actions
     public const string AppKey = "app:";
     public static bool Exists(string a) => Names.ContainsKey(a) || a.StartsWith(AppKey) || a.StartsWith(Layouts.Key);
     private static readonly List<IntPtr> _minimized = new();
+    private const string Tasks = "{3080F90E-D7AD-11D9-BD95-0000947B0257}";
+    /// <summary>Can Windows' own overview of all windows still be opened? Newer builds of Windows 11 don't have this entry any more; Pier's window switcher stands in for it.</summary>
+    private static bool TaskView() { using var k = Registry.ClassesRoot.OpenSubKey("CLSID\\" + Tasks); return k != null; }
 
     public static void Run(string a)
     {
@@ -37,7 +40,7 @@ public static class Actions
         switch (a)
         {
             case "launchpad": app.ToggleLaunchpad(Native.Monitors().First(m => m.Primary)); break;
-            case "tasks": Shell.Open("shell:::{3080F90E-D7AD-11D9-BD95-0000947B0257}"); break;
+            case "tasks": if (TaskView()) Shell.Open("shell:::" + Tasks); else app.SwitchWindows(false); break;
             case "desktop": Desktop(app); break;
             case "start": Native.PostMessageW(Native.FindWindowW("Shell_TrayWnd", null), 0x112, new IntPtr(0xF130), IntPtr.Zero); break;
             case "lock": Native.LockWorkStation(); break;

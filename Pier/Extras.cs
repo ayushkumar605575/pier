@@ -138,9 +138,12 @@ internal sealed class HotCorner : Window
     {
         Title = "Pier Corner"; WindowStyle = WindowStyle.None; AllowsTransparency = true; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; ShowActivated = false; Topmost = true;
         Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)); var h = Ui.Handle(this); Native.MakeOverlay(h); const int s = 4;
-        Native.SetWindowPos(h, Native.HWND_TOPMOST, corner.EndsWith("left") ? m.Bounds.Left : m.Bounds.Right - s, corner.StartsWith("top") ? m.Bounds.Top : m.Bounds.Bottom - s, s, s, Native.SWP_NOACTIVATE);
+        Ui.Put(h, corner.EndsWith("left") ? m.Bounds.Left : m.Bounds.Right - s, corner.StartsWith("top") ? m.Bounds.Top : m.Bounds.Bottom - s, s, s);
         var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) }; t.Tick += (_, _) => { t.Stop(); if (IsMouseOver) Actions.Run(action); };
-        MouseEnter += (_, _) => t.Start(); Closed += (_, _) => t.Stop();
+        // A window that opens over the corner takes the pointer away, and Pier then raises the corner again (App): a pointer that rests here has not come back.
+        long covered = -5000; MouseEnter += (_, _) => { if (Environment.TickCount64 - covered > 1000) t.Start(); covered = -5000; };
+        MouseLeave += (_, _) => { if (Native.GetCursorPos(out var p) && Native.GetWindowRect(h, out var r) && p.X >= r.Left && p.X < r.Right && p.Y >= r.Top && p.Y < r.Bottom) covered = Environment.TickCount64; };
+        Closed += (_, _) => t.Stop();
     }
 }
 
@@ -153,7 +156,7 @@ internal sealed class RoundCorner : Window
         double r = radius; var g = new CombinedGeometry(GeometryCombineMode.Exclude, new RectangleGeometry(new Rect(0, 0, r, r)), new EllipseGeometry(new Point(left ? r : 0, top ? r : 0), r, r));
         Content = new System.Windows.Shapes.Path { Data = g, Fill = Brushes.Black }; var h = Ui.Handle(this); Native.MakeOverlay(h);
         Native.SetWindowLongPtrW(h, Native.GWL_EXSTYLE, new IntPtr((long)Native.GetWindowLongPtrW(h, Native.GWL_EXSTYLE) | 0x20)); int s = (int)Math.Ceiling(r * m.Scale);
-        Native.SetWindowPos(h, Native.HWND_TOPMOST, left ? m.Bounds.Left : m.Bounds.Right - s, top ? m.Bounds.Top : m.Bounds.Bottom - s, s, s, Native.SWP_NOACTIVATE);
+        Ui.Put(h, left ? m.Bounds.Left : m.Bounds.Right - s, top ? m.Bounds.Top : m.Bounds.Bottom - s, s, s);
     }
 }
 
@@ -185,7 +188,7 @@ internal sealed class FolderWindow : Window
         Content = new StackPanel { Margin = new Thickness(12), Children = { top, new ScrollViewer { Height = height, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = grid } } };
         double k = mon.Scale; int w = (int)((cols * 96 + 42) * k), h = (int)((height + 64) * k), l = edge switch { "left" => x, "right" => x - w, _ => x - w / 2 }, t = edge == "bottom" ? y - h : y - h / 2;
         var hwnd = Ui.Handle(this); Native.MakeOverlay(hwnd, false); int round = 2; Native.DwmSetWindowAttribute(hwnd, 33, ref round, 4);
-        Native.SetWindowPos(hwnd, Native.HWND_TOPMOST, Math.Clamp(l, mon.Work.Left, Math.Max(mon.Work.Left, mon.Work.Right - w)), Math.Clamp(t, mon.Work.Top, Math.Max(mon.Work.Top, mon.Work.Bottom - h)), w, h, 0);
+        Ui.Put(hwnd, Math.Clamp(l, mon.Work.Left, Math.Max(mon.Work.Left, mon.Work.Right - w)), Math.Clamp(t, mon.Work.Top, Math.Max(mon.Work.Top, mon.Work.Bottom - h)), w, h, 0);
         Loaded += (_, _) => Activate(); Deactivated += (_, _) => Finish(); KeyDown += (_, e) => { if (e.Key == Key.Escape) Finish(); };
     }
     private static async void Load(Image im, string path, int px) => im.Source = await Icons.PictureAsync(path, px);
@@ -199,7 +202,7 @@ internal sealed class IconWindow : Window
     public IconWindow(App app, AppEntry a)
     {
         var old = app.Settings.Icons.GetValueOrDefault(a.Id); string? image = old?.Image;
-        Title = L.T("Edit icon"); Width = 360; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize; WindowStartupLocation = WindowStartupLocation.CenterScreen; SetResourceReference(BackgroundProperty, "Panel");
+        Title = L.T("Edit icon"); Width = 360; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize; Ui.Centre(this); SetResourceReference(BackgroundProperty, "Panel");
         var name = new TextBox { Text = old?.Name ?? a.Name, Padding = new Thickness(4), Margin = new Thickness(0, 4, 0, 12) }; var file = Ui.Label(image ?? "Original picture", 12, "SubText"); file.Margin = new Thickness(0, 6, 0, 12);
         var pick = new Button { Content = L.T("Choose picture…"), Padding = new Thickness(10, 3, 10, 3), HorizontalAlignment = HorizontalAlignment.Left };
         pick.Click += (_, _) => { var d = new Microsoft.Win32.OpenFileDialog { Filter = "Pictures|*.png;*.ico;*.jpg;*.jpeg;*.bmp" }; if (d.ShowDialog() == true) { image = d.FileName; file.Text = image; } };

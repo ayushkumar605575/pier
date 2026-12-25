@@ -75,7 +75,7 @@
       <Track x:Name="PART_Track">
         <Track.DecreaseRepeatButton><RepeatButton Command="Slider.DecreaseLarge" Style="{StaticResource Bare}" Background="{DynamicResource Accent}"/></Track.DecreaseRepeatButton>
         <Track.IncreaseRepeatButton><RepeatButton Command="Slider.IncreaseLarge" Style="{StaticResource Bare}" Background="{DynamicResource Track}"/></Track.IncreaseRepeatButton>
-        <Track.Thumb><Thumb Focusable="False"><Thumb.Template><ControlTemplate TargetType="Thumb"><Ellipse Width="16" Height="16" Fill="White" Stroke="{DynamicResource Off}" StrokeThickness="1"/></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
+        <Track.Thumb><Thumb Focusable="False"><Thumb.Template><ControlTemplate TargetType="Thumb"><Border Background="Transparent"><Ellipse Width="16" Height="16" Fill="White" Stroke="{DynamicResource Off}" StrokeThickness="1"/></Border></ControlTemplate></Thumb.Template></Thumb></Track.Thumb>
       </Track>
     </ControlTemplate></Setter.Value></Setter>
   </Style>

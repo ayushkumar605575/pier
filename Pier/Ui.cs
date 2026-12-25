@@ -20,6 +20,41 @@ internal static class Ui
         return h.EnsureHandle();
     }
 
+    /// <summary>Opens an ordinary window in the middle of the screen with the pointer. WPF finds the middle with the main screen's scale: on a screen with another one, the title bar could be above the top edge.</summary>
+    public static void Centre(Window w)
+    {
+        w.WindowStartupLocation = WindowStartupLocation.CenterScreen; w.Loaded += (_, _) => Middle(); w.ContentRendered += (_, _) => Middle(); // the second one only for a change of scale that came late
+        void Middle()
+        {
+            var h = Live(w); var at = Native.MonitorFromWindow(h, 2); if (Native.Monitors().Find(m => m.Handle == at) is not { } mon) return;
+            for (int i = 0; i < 3 && Native.GetWindowRect(h, out var r); i++)
+            {
+                int x = mon.Work.Left + (mon.Work.Width - r.Width) / 2, y = mon.Work.Top + Math.Max(0, (mon.Work.Height - r.Height) / 2); if (r.Left == x && r.Top == y) return;
+                Native.SetWindowPos(h, IntPtr.Zero, x, y, 0, 0, Native.SWP_NOACTIVATE | Native.SWP_NOSIZE | Native.SWP_NOZORDER);
+            }
+        }
+    }
+
+    /// <summary>A press beside a slider's thumb moves the thumb there, and from then on it follows the pointer. WPF by itself does only the first. Called once, at the start.</summary>
+    public static void DragSliders() => EventManager.RegisterClassHandler(typeof(Slider), System.Windows.Input.Mouse.PreviewMouseDownEvent, new System.Windows.Input.MouseButtonEventHandler((o, e) =>
+    {
+        if (e.ChangedButton != System.Windows.Input.MouseButton.Left || o is not Slider { IsMoveToPointEnabled: true } s || s.Template?.FindName("PART_Track", s) is not Track { Thumb: { IsMouseOver: false } thumb }) return;
+        s.Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Send, () => // once the slider has moved the thumb
+        {
+            if (e.MouseDevice.LeftButton != System.Windows.Input.MouseButtonState.Pressed || thumb.IsDragging) return;
+            s.UpdateLayout(); thumb.RaiseEvent(new System.Windows.Input.MouseButtonEventArgs(e.MouseDevice, e.Timestamp, System.Windows.Input.MouseButton.Left) { RoutedEvent = UIElement.MouseLeftButtonDownEvent });
+        });
+    }), true);
+
+    /// <summary>Puts one of Pier's own windows in its place, topmost. On the way to a screen with another scale WPF resizes it once more, to half or double, so there it is placed again.</summary>
+    public static void Put(IntPtr h, int x, int y, int w, int high, uint flags = Native.SWP_NOACTIVATE, IntPtr? after = null)
+    {
+        for (int i = 0; i < 2; i++) { Native.SetWindowPos(h, after ?? Native.HWND_TOPMOST, x, y, w, high, flags); if (!Native.GetWindowRect(h, out var r) || r.Left == x && r.Top == y && r.Width == w && r.Height == high) return; }
+    }
+
+    /// <summary>The window's handle, or zero once it has been closed: Handle would throw then.</summary>
+    public static IntPtr Live(Window w) => new WindowInteropHelper(w).Handle;
+
     /// <summary>True if the click being handled came from a finger or pen. Windows marks such clicks, also when it passes them on as mouse input.</summary>
     public static bool ByTouch(System.Windows.Input.MouseEventArgs e) => e.StylusDevice != null || ((long)Native.GetMessageExtraInfo() & 0xFFFFFF00) == 0xFF515700;
 

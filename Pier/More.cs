@@ -119,7 +119,7 @@ internal sealed class FanWindow : Window
         for (int i = 0; i < shown.Count; i++) { var f = shown[i]; var im = new Image(); RenderOptions.SetBitmapScalingMode(im, BitmapScalingMode.HighQuality); Load(im, f.FullName, (int)(Pic * k)); Add(i, f.Name, About(f), im, () => Shell.Open(f.FullName), f.FullName); }
         int more = files.Count - shown.Count; string rest = all.Count == 0 ? L.T("This folder is empty or can't be read.") : more > 0 && all.Count < 60 ? L.T("{0} more in Explorer", more) : L.T("Open in Explorer");
         Add(shown.Count, rest, "", new Border { CornerRadius = new CornerRadius(Pic / 2), Child = new TextBlock { Text = "\uE838", FontFamily = Ui.Glyphs, FontSize = 18, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }.Themed(TextBlock.ForegroundProperty, "Text") }.Themed(Border.BackgroundProperty, "Panel"), () => Shell.Open(folder.ShellPath), null);
-        var h = Ui.Handle(this); Native.MakeOverlay(h, false); Native.SetWindowPos(h, Native.HWND_TOPMOST, x - (int)(centre * k), down ? y - (int)((12 + Step / 2) * k) : y - (int)((side ? high - 12 - Step / 2 : high) * k), (int)((leftRoom + rightRoom) * k), (int)(high * k), 0);
+        var h = Ui.Handle(this); Native.MakeOverlay(h, false); Ui.Put(h, x - (int)(centre * k), down ? y - (int)((12 + Step / 2) * k) : y - (int)((side ? high - 12 - Step / 2 : high) * k), (int)((leftRoom + rightRoom) * k), (int)(high * k), 0);
         Loaded += (_, _) => { Activate(); Focus(); }; Deactivated += (_, _) => { if (!_dragging) Finish(); }; PreviewKeyDown += (_, e) => { e.Handled = true; Press(e.Key, down); }; MouseLeftButtonUp += (_, _) => Finish();
     }
     private static string About(FileSystemInfo f)
@@ -147,7 +147,7 @@ internal sealed class CommandWindow : Window
 {
     public CommandWindow(App app)
     {
-        Title = L.T("Command or link"); Width = 420; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize; WindowStartupLocation = WindowStartupLocation.CenterScreen; SetResourceReference(BackgroundProperty, "Panel");
+        Title = L.T("Command or link"); Width = 420; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize; Ui.Centre(this); SetResourceReference(BackgroundProperty, "Panel");
         TextBox Box() => new() { Padding = new Thickness(4), Margin = new Thickness(0, 4, 0, 12) }; TextBox name = Box(), target = Box(), args = Box();
         var ok = new Button { Content = L.T("Add"), IsDefault = true, Padding = new Thickness(16, 3, 16, 3), HorizontalAlignment = HorizontalAlignment.Left };
         ok.Click += (_, _) =>

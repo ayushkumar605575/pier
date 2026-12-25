@@ -34,8 +34,8 @@ internal sealed class Osd : Window
 
     private static IslandState? Island => (Application.Current as App)?.Island;
     public static string Speaker(Audio a) => a.Muted || a.Level == 0 ? "\uE74F" : a.Level < 0.34 ? "\uE993" : a.Level < 0.67 ? "\uE994" : "\uE995";
-    // The island shows these instead, if it is on and has room.
-    public static void Level(string glyph, double value) { if (Island?.Level(glyph, value) == true) return; var o = Open(glyph, $"{Math.Round(value * 100)}%", 1400, null); o._track.Visibility = Visibility.Visible; o._fill.Width = 190 * Math.Clamp(value, 0, 1); }
+    // The island shows these instead, if it is on and has room. The slider also appears over a full-screen app, on that app's screen: Windows' own is hidden there too.
+    public static void Level(string glyph, double value) { var full = (Application.Current as App)?.FullscreenOn ?? IntPtr.Zero; if (full == IntPtr.Zero && Island?.Level(glyph, value) == true) return; var o = Open(glyph, $"{Math.Round(value * 100)}%", 1400, null, full); o._track.Visibility = Visibility.Visible; o._fill.Width = 190 * Math.Clamp(value, 0, 1); }
     public static void Message(string glyph, string text, Action? click) { if (Island?.Message(glyph, text, click) == true) return; var o = Open(glyph, text, 4500, click); o._track.Visibility = Visibility.Collapsed; o._text.Margin = new Thickness(12, 0, 0, 0); }
 
     /// <summary>A reminder. It waits at the top of the screen until it is clicked; another one is added below it.</summary>
@@ -47,16 +47,17 @@ internal sealed class Osd : Window
         o.Closed += (_, _) => { if (_note == o) _note = null; }; o.SizeChanged += (_, _) => { if (Native.Monitors().FirstOrDefault(x => x.Primary) is { } m) Native.SetWindowPos(Ui.Handle(o), Native.HWND_TOPMOST, m.Bounds.Left + (int)(m.Bounds.Width - o.ActualWidth * m.Scale) / 2, m.Bounds.Top + (int)(48 * m.Scale), 0, 0, Native.SWP_NOACTIVATE | Native.SWP_NOSIZE); }; o.Show();
     }
 
-    private static Osd Open(string glyph, string text, int ms, Action? click)
+    private static Osd Open(string glyph, string text, int ms, Action? click, IntPtr screen = default)
     {
-        var o = _now ??= new Osd(); o._icon.Text = glyph; o._text.Text = text; o._text.Margin = default; o._click = click; o._timer.Stop(); o._timer.Interval = TimeSpan.FromMilliseconds(ms); o._timer.Start();
-        if (!o.IsVisible) o.Show();
-        o.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () =>
-        {
-            var m = Native.Monitors().FirstOrDefault(x => x.Primary); if (m == null) return;
-            Native.SetWindowPos(Ui.Handle(o), Native.HWND_TOPMOST, m.Bounds.Left + (int)(m.Bounds.Width - o.ActualWidth * m.Scale) / 2, m.Bounds.Bottom - (int)(190 * m.Scale), 0, 0, Native.SWP_NOACTIVATE | Native.SWP_NOSIZE);
-        });
+        var all = Native.Monitors(); var m = all.Find(x => x.Handle == screen) ?? all.Find(x => x.Primary); var o = _now ??= new Osd(); o._icon.Text = glyph; o._text.Text = text; o._text.Margin = default; o._click = click; o._timer.Stop(); o._timer.Interval = TimeSpan.FromMilliseconds(ms); o._timer.Start();
+        if (!o.IsVisible) { o.Opacity = 0; Move(true); o.Show(); } // unseen until it stands in its place, and on the right screen from the start, because of its scale
+        o.Dispatcher.BeginInvoke(DispatcherPriority.Loaded, () => { Move(false); o.Opacity = 1; });
         return o;
+        void Move(bool first)
+        {
+            var h = first ? Ui.Handle(o) : Ui.Live(o); if (m == null || h == IntPtr.Zero) return;
+            Native.SetWindowPos(h, Native.HWND_TOPMOST, m.Bounds.Left + (int)(m.Bounds.Width - o.ActualWidth * m.Scale) / 2, m.Bounds.Bottom - (int)(190 * m.Scale), 0, 0, Native.SWP_NOACTIVATE | Native.SWP_NOSIZE);
+        }
     }
 
     /// <summary>Hides Windows' own volume pop-up so there aren't two. Recognised by class and its small size.</summary>

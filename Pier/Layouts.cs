@@ -126,7 +126,7 @@ internal sealed class NameWindow : Window
 {
     public NameWindow(string title, string label, string text, string note, Func<string, bool> take)
     {
-        Title = L.T(title); Width = 420; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize; WindowStartupLocation = WindowStartupLocation.CenterScreen; SetResourceReference(BackgroundProperty, "Panel");
+        Title = L.T(title); Width = 420; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize; Ui.Centre(this); SetResourceReference(BackgroundProperty, "Panel");
         var box = new TextBox { Text = text, MaxLength = 40, Padding = new Thickness(4), Margin = new Thickness(0, 4, 0, 8) }; System.Windows.Automation.AutomationProperties.SetName(box, L.T(label)); var hint = Ui.Label(note, 12, "SubText"); hint.TextWrapping = TextWrapping.Wrap; hint.Margin = new Thickness(0, 0, 0, 12);
         var ok = new Button { Content = L.T("Save"), IsDefault = true, Padding = new Thickness(16, 3, 16, 3), HorizontalAlignment = HorizontalAlignment.Left }; ok.Click += (_, _) => { if (take(box.Text.Trim())) Close(); else box.Focus(); };
         PreviewKeyDown += (_, e) => { if (e.Key == System.Windows.Input.Key.Escape) Close(); };
