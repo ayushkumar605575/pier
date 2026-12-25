@@ -92,6 +92,17 @@ internal static class Native
     /// <summary>Did Windows' own snapping place this window? Windows 10 before 1903 can't tell.</summary>
     public static bool Arranged(IntPtr h) { try { return IsWindowArranged(h); } catch (EntryPointNotFoundException) { return false; } }
     [DllImport("user32", ExactSpelling = true)] public static extern bool SetForegroundWindow(IntPtr h);
+    [StructLayout(LayoutKind.Sequential)] private struct NOINPUT { public long Type, Position; public int Data, Flags; public long Time, Extra; } // an INPUT for the mouse with nothing in it, 40 bytes
+    [DllImport("user32", ExactSpelling = true)] private static extern uint SendInput(uint n, ref NOINPUT i, int size);
+    /// <summary>
+    /// Gives one of Pier's own windows the keyboard. Windows refuses that to a program that got no click or key, as when the pointer only rests in a
+    /// hot corner. It allows it to the one that sent the last input, so Pier sends an empty mouse event: no movement, no button, no key.
+    /// </summary>
+    public static void TakeKeyboard(IntPtr h)
+    {
+        if (SetForegroundWindow(h) && GetForegroundWindow() == h) return;
+        var nothing = new NOINPUT(); SendInput(1, ref nothing, Marshal.SizeOf<NOINPUT>()); SetForegroundWindow(h);
+    }
     [DllImport("user32", ExactSpelling = true)] public static extern bool ShowWindow(IntPtr h, int cmd);
     [DllImport("user32", ExactSpelling = true)] public static extern bool ShowWindowAsync(IntPtr h, int cmd);
     [DllImport("user32", ExactSpelling = true)] public static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);

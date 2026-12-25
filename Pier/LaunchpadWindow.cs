@@ -51,7 +51,7 @@ public sealed class LaunchpadWindow : Window
         var h = Ui.Handle(this); Native.MakeOverlay(h, false);
         Ui.Put(h, mon.Bounds.Left, mon.Bounds.Top, mon.Bounds.Width, mon.Bounds.Height, 0);
         System.Windows.Interop.HwndSource.FromHwnd(h)!.AddHook((IntPtr _, int m, IntPtr w, IntPtr _, ref bool done) => { if (m == 0x20E) { done = true; Scroll(-(short)((long)w >> 16)); } return IntPtr.Zero; }); // sideways swipe on a touchpad
-        Loaded += (_, _) => { Activate(); _search.Focus(); };
+        Loaded += (_, _) => { Native.TakeKeyboard(h); Activate(); _search.Focus(); };
         Deactivated += (_, _) => { if (!_busy) Finish(); };
         MouseLeftButtonUp += (_, _) => { if (!_dragging && _press == null) { if (_overlay != null) CloseFolder(); else Finish(); } };
         Filter();

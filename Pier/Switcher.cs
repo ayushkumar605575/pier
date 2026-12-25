@@ -47,7 +47,7 @@ internal abstract class KeySwitcher : Window
     protected async void Start(int first)
     {
         _now = this; Pier.BindKeys(_action); // the arrow keys may belong to other shortcuts; those wait until this window is gone
-        Pick(first); Show(); Native.SetForegroundWindow(Hwnd); Activate(); Focus(); _ready = true;
+        Pick(first); Show(); Native.TakeKeyboard(Hwnd); Activate(); Focus(); _ready = true;
         await System.Threading.Tasks.Task.Delay(60); if (!Done && Native.GetForegroundWindow() != Hwnd) { Finish(false); return; } Released(); // a quick tap: the keys are up already
     }
     private void Released() { if (!Done && _ready && _held != ModifierKeys.None && (Keyboard.Modifiers & _held) != _held) Finish(true); }
