@@ -605,5 +605,8 @@
  "Already used by another app": "दूसरा ऐप इसे इस्तेमाल करता है",
  "That file isn't a Pier settings file.": "यह Pier की सेटिंग फ़ाइल नहीं है।",
  "Reset all Pier settings, including pinned apps?": "पिन किए गए ऐप सहित Pier की सभी सेटिंग रीसेट करें?",
- "Hibernate now?": "अभी हाइबरनेट करें?"
+ "Hibernate now?": "अभी हाइबरनेट करें?",
+ "Open beside the current app": "मौजूदा ऐप के साथ खोलें",
+ "Always open apps beside the current one": "ऐप हमेशा मौजूदा ऐप के साथ खोलें",
+ "Ctrl+click an app in the dock or in Launchpad to open it beside the current one. They share the screen until you bring in another app.": "डॉक या Launchpad में किसी ऐप पर Ctrl+क्लिक करने से वह मौजूदा ऐप के साथ खुलता है। जब तक आप कोई दूसरा ऐप नहीं लाते, दोनों स्क्रीन साझा करते हैं।"
 }

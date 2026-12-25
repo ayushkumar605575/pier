@@ -605,5 +605,8 @@
  "Already used by another app": "Déjà pris par une autre app",
  "That file isn't a Pier settings file.": "Ce fichier n’est pas un fichier de réglages de Pier.",
  "Reset all Pier settings, including pinned apps?": "Réinitialiser tous les réglages de Pier, y compris les applications épinglées ?",
- "Hibernate now?": "Mettre en veille prolongée maintenant ?"
+ "Hibernate now?": "Mettre en veille prolongée maintenant ?",
+ "Open beside the current app": "Ouvrir à côté de l’application actuelle",
+ "Always open apps beside the current one": "Toujours ouvrir les applications à côté de l’actuelle",
+ "Ctrl+click an app in the dock or in Launchpad to open it beside the current one. They share the screen until you bring in another app.": "Ctrl+clic sur une application du dock ou du Launchpad l’ouvre à côté de l’actuelle. Elles partagent l’écran jusqu’à ce que vous affichiez une autre application."
 }

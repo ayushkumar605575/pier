@@ -41,6 +41,7 @@ public sealed class Settings
     public Dictionary<string, string> FolderSort { get; set; } = new(); // pinned folder -> name, date, size
     public List<string> NoAnimation { get; set; } = new();     // apps that minimize without the animation
     public bool StageDesktop { get; set; }             // clicking the desktop puts the front app aside too
+    public bool StageBeside { get; set; }              // an app that is opened joins those in front, instead of sending them to the side
     public bool ShowInUse { get; set; } = true;        // microphone, camera and location in use
     public bool BluetoothNotices { get; set; } = true;
     public string WeekStart { get; set; } = "";        // empty: the Windows format, or 0 (Sunday) to 6

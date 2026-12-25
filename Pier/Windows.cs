@@ -156,6 +156,8 @@ public sealed class WindowTracker : IDisposable
     private Guid? _workspace; private long _switched = -10000;
     /// <summary>The windows that were open when the user came to this workspace. Stage Manager leaves them as they are until the user changes something.</summary>
     internal HashSet<IntPtr> Kept { get; private set; } = new();
+    /// <summary>Told about each window that was just opened, before anyone else, so that it can join Kept in time.</summary>
+    internal Action<Win>? Opening;
     /// <summary>Did the last look find the user on another workspace than before?</summary>
     internal bool Arrived { get; private set; }
     /// <summary>Is the user on the way to another workspace, or only just there?</summary>
@@ -186,6 +188,7 @@ public sealed class WindowTracker : IDisposable
         bool changed = !found.SequenceEqual(Windows);
         Windows = found; var small = found.Where(w => w.Minimized).Select(w => w.Handle).ToList(); bool sizes = !small.SequenceEqual(_small); _small = small;
         var at = Workspace.Current(); Arrived = at != _workspace; if (Arrived) { if (_workspace != null) { Kept = found.Where(w => !w.Minimized).Select(w => w.Handle).ToHashSet(); _switched = Environment.TickCount64; } _workspace = at; }
+        else if (Opening != null) foreach (var w in found) if (!before.Contains(w.Handle) && !w.Minimized) Opening(w);
         _used.RemoveAll(h => !Native.IsWindow(h)); UpdateForeground(); // first, so that nobody acts on a new window while the previous app still counts as active
         if (changed) Changed?.Invoke(); else if (sizes) MinimizedChanged?.Invoke();
     }

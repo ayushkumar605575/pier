@@ -605,5 +605,8 @@
  "Already used by another app": "ほかのアプリが使用中",
  "That file isn't a Pier settings file.": "これは Pier の設定ファイルではありません。",
  "Reset all Pier settings, including pinned apps?": "固定したアプリも含めて Pier の設定をすべてリセットしますか?",
- "Hibernate now?": "今すぐ休止状態にしますか?"
+ "Hibernate now?": "今すぐ休止状態にしますか?",
+ "Open beside the current app": "現在のアプリと並べて開く",
+ "Always open apps beside the current one": "アプリを常に現在のアプリと並べて開く",
+ "Ctrl+click an app in the dock or in Launchpad to open it beside the current one. They share the screen until you bring in another app.": "ドックまたはLaunchpadのアプリをCtrl+クリックすると、現在のアプリと並べて開きます。別のアプリを前面に出すまで、画面を共有します。"
 }

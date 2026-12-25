@@ -94,6 +94,7 @@ public sealed class App : Application
         Tracker.Changed += () => { Homes(); if (_later.Count > 0) BringLater(); _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); };
         Tracker.MinimizedChanged += () => { Homes(); Fit(); InSight(); _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); }; // a window that took a moment to come back
         Tracker.ForegroundChanged += () => { Fit(); InSight(); Remember(); _stands = (Tracker.Foreground, Native.MonitorFromWindow(Tracker.Foreground, 2)); _docks.ForEach(d => d.Alert(Tracker.ActiveApp?.Id, false)); if (Settings.Stage && Settings.StageDesktop && Native.Class(Tracker.Foreground) is "Progman" or "WorkerW") DesktopClicked(); Taskbar.Rehide(); _bars.ForEach(b => { b.OnActive(); b.Fit(); }); FitIsland(); Visibility(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
+        Tracker.Opening = Opening;
         Tracker.FilledChanged += () => { _bars.ForEach(b => b.Fit()); FitIsland(); Visibility(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
         Status.Minute += () => { Power.Sample(); Notes.Remind(); }; Power.Sample(); Notes.Remind(); Tracker.Raised += Focus.Follow; Tracker.ForegroundChanged += Focus.Follow; Tracker.Changed += Focus.Follow;
         Tracker.Raised += Taskbar.Rehide; Tracker.Raised += AboveOnTop;
@@ -179,6 +180,22 @@ public sealed class App : Application
     }
     /// <summary>Brings a window to the front, with the reverse animation if it was minimized.</summary>
     public void Restore(Win w) { if (w.Minimized && Animated && !Settings.Stage && !Settings.NoAnimation.Contains(w.App.Id)) Animate(w, true, w.Activate); else w.Activate(); }
+    private string? _guest; private long _guestUntil;
+    /// <summary>With Stage Manager: brings an app to those in front instead of in their place, until another app is brought in. One that isn't open yet has half a minute to show its windows.</summary>
+    internal void Beside(AppEntry a, Action? launch = null)
+    {
+        var wins = Tracker.ByUse().Where(w => w.App == a).ToList();
+        if (wins.Count == 0) { _guest = a.Id; _guestUntil = Environment.TickCount64 + 30000; (launch ?? a.Launch)(); }
+        else if (wins.Any(w => _stages.Any(s => s.Monitor == Native.MonitorFromWindow(w.Handle, 2) && !w.Minimized && !s.HasCard(w.Handle)))) wins.First(w => !w.Minimized).Activate(); // it is there already
+        else if (wins.Select(w => (Win: w, Stage: _stages.Find(s => s.HasCard(w.Handle)))).FirstOrDefault(x => x.Stage != null) is { Stage: { } stage } at) stage.Beside(at.Win); else wins[0].Activate();
+    }
+    /// <summary>The user went on to another app, so nobody is waited for any more.</summary>
+    internal void NoGuest() => _guest = null;
+    private void Opening(Win w)
+    {
+        if (!Settings.Stage || !Settings.StageBeside && (_guest != w.App.Id || Environment.TickCount64 > _guestUntil)) return;
+        _stages.Find(s => s.Monitor == Native.MonitorFromWindow(w.Handle, 2))?.Join(w);
+    }
     /// <summary>What a click on an open app's icon does, and its shortcut key: brings it to the front, then steps through its windows, or minimizes the only one.</summary>
     public void Use(AppEntry a)
     {

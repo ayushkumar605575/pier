@@ -186,12 +186,12 @@ internal sealed class StageManager : IDisposable
         if (active != null && here.Any(w => w.App == active && !w.Minimized)) _front = Key(active);
         else if (_front != null && !here.Any(w => Key(w.App) == _front && !w.Minimized)) _front = null;
         if (_front == null && active == null && Native.MonitorFromWindow(_app.Tracker.Foreground, 2) != _mon.Handle && ByUse(here.Where(w => !w.Minimized && !_put.Contains(w.Handle))) is { Count: > 0 } open) _front = Key(open[0].App); // the user is at another screen: here the app used last stays in front
-        foreach (var w in here) if (w.Minimized) _app.Tracker.Kept.Remove(w.Handle);
+        foreach (var w in here) if (w.Minimized && !Coming(w.Handle)) _app.Tracker.Kept.Remove(w.Handle);
         var kept = Kept(here); bool held = false;
         if (kept.Count > 0)
         {
             _front ??= Key(ByUse(kept)[0].App); held = kept.Any(w => Key(w.App) == _front);
-            if (held) _app.Tracker.Kept.UnionWith(here.Where(w => Key(w.App) == _front && !w.Minimized).Select(w => w.Handle)); else _app.Tracker.Kept.ExceptWith(here.Select(w => w.Handle)); // another app was brought in: from now on one at a time
+            if (held) _app.Tracker.Kept.UnionWith(here.Where(w => Key(w.App) == _front && !w.Minimized).Select(w => w.Handle)); else { _app.Tracker.Kept.ExceptWith(here.Select(w => w.Handle)); _app.NoGuest(); } // another app was brought in: from now on one at a time
         }
 
         var starts = here.Where(w => !w.Minimized).ToDictionary(w => w.Handle, w => Local(_app.Place(w.Handle))); // newly set-aside ones fly from the screen
@@ -326,6 +326,17 @@ internal sealed class StageManager : IDisposable
     }
     /// <summary>Brings out the window at the end of the strip; repeated use walks through all of them.</summary>
     public void Next() { if (_cards.Count > 0) Switch(_cards[^1]); }
+
+    // A window opened beside the others stays with them in Kept, so nothing is saved: they part again once another app is brought in.
+    /// <summary>This window joins those in front. For one that was just opened, before anyone looks at it.</summary>
+    internal void Join(Win w) { var front = Front(Here().Where(x => x.Handle != w.Handle).ToList()); if (front.Count > 0) { _app.Tracker.Kept.UnionWith(front.Select(x => x.Handle)); _app.Tracker.Kept.Add(w.Handle); } }
+    internal bool HasCard(IntPtr h) => _cards.Any(c => c.Win.Handle == h);
+    /// <summary>Brings a window out of the strip without sending those in front away.</summary>
+    internal async void Beside(Win w)
+    {
+        for (int i = 0; i < 25 && _busy; i++) await System.Threading.Tasks.Task.Delay(30); if (_closed || _busy || _cards.Find(c => c.Win.Handle == w.Handle) is not { } card) return;
+        Join(w); Switch(card, _app.Tracker.Kept.Contains(w.Handle));
+    }
 
     internal bool HasFront => _front != null;
     /// <summary>What the keyboard switcher offers: the windows in front, then the strip from top to bottom.</summary>

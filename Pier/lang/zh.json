@@ -605,5 +605,8 @@
  "Already used by another app": "已被其他应用使用",
  "That file isn't a Pier settings file.": "该文件不是 Pier 设置文件。",
  "Reset all Pier settings, including pinned apps?": "重置所有 Pier 设置，包括固定的应用？",
- "Hibernate now?": "现在休眠吗？"
+ "Hibernate now?": "现在休眠吗？",
+ "Open beside the current app": "在当前应用旁边打开",
+ "Always open apps beside the current one": "始终在当前应用旁边打开应用",
+ "Ctrl+click an app in the dock or in Launchpad to open it beside the current one. They share the screen until you bring in another app.": "按住 Ctrl 单击程序坞或启动台中的应用，可在当前应用旁边打开它。在您调出其他应用之前，它们共用屏幕。"
 }

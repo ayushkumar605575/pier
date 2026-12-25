@@ -81,7 +81,7 @@ public sealed class DockWindow : Window
             if ((int)w == 1) Dispatcher.BeginInvoke(Place);
             else if ((int)w == 2) SetVisible(l == IntPtr.Zero);
         }
-        else if (msg == 0x20A) _ctrl = ((long)w & 8) != 0; // the wheel; the message itself tells, because the dock never has the keyboard
+        else if (msg is 0x201 or 0x202 or 0x20A) { _ctrl = ((long)w & 8) != 0; _shift = ((long)w & 4) != 0; } // a click or the wheel; the message itself tells, because the dock never has the keyboard
         return IntPtr.Zero;
     }
 
@@ -461,7 +461,8 @@ public sealed class DockWindow : Window
         if (x.Kind == Kind.Trash) { Shell.Open("shell:RecycleBinFolder"); return; }
         if (x.Win != null) { _app.Restore(x.Win); return; }
         if (x.App!.IsFolder) { OpenFolder(x); return; }
-        if (Keyboard.Modifiers == ModifierKeys.Shift || !_app.Tracker.Windows.Any(w => w.App == x.App)) Launch(x); else _app.Use(x.App);
+        if (_ctrl && !_shift && _app.Settings.Stage && x.App.IsProgram) { _app.Beside(x.App, () => Launch(x)); return; }
+        if (_shift && !_ctrl || !_app.Tracker.Windows.Any(w => w.App == x.App)) Launch(x); else _app.Use(x.App);
     }
     private void Launch(Slot x) { if (!x.App!.BuiltIn && _app.Settings.Bounce) { x.BounceAt = Stopwatch.GetTimestamp(); Wake(); } x.App.Launch(); }
 
@@ -473,7 +474,7 @@ public sealed class DockWindow : Window
         if (e.ChangedButton != MouseButton.Middle) return; var x = _middle; _middle = null; if (x?.App == null || x.Kind != Kind.App || _drag != null || x != At(Along(e.GetPosition(_stage)))) return;
         _hoverTimer.Stop(); _app.Preview.Dismiss(); Launch(x);
     }
-    private bool _ctrl; private Audio.AppVolume? _sound; private AppEntry? _soundOf; private double _soundLevel; private long _soundAt; private DispatcherTimer? _soundTip;
+    private bool _ctrl, _shift; private Audio.AppVolume? _sound; private AppEntry? _soundOf; private double _soundLevel; private long _soundAt; private DispatcherTimer? _soundTip;
     private void Volume(Slot x, int delta)
     {
         _hoverTimer.Stop(); _app.Preview.Dismiss(); long now = Environment.TickCount64;
@@ -526,7 +527,7 @@ public sealed class DockWindow : Window
             if (wins.Count > 0) Add(new Separator());
             var recent = _app.Settings.RecentFiles && a.IsProgram ? Actions.Recent(a.Id.StartsWith(AppEntry.ExePrefix) ? a.Exe! : a.Id, 8) : new();
             if (recent.Count > 0) { var sub = new MenuItem { Header = L.T("Recent files") }; foreach (var (n, p) in recent) sub.Items.Add(Ui.Item(n, () => Shell.Open(p))); Add(sub); }
-            Add(Ui.Item(wins.Count > 0 ? "Open new" : "Open", a.Launch));
+            Add(Ui.Item(wins.Count > 0 ? "Open new" : "Open", a.Launch)); if (_app.Settings.Stage && a.IsProgram) Add(Ui.Item("Open beside the current app", () => _app.Beside(a, () => Launch(x))));
             if (a.IsProgram && Private(a.Exe) is { } flag) Add(Ui.Item("New private window", () => Shell.Open(a.Exe!, flag)));
             if (a.IsFolder)
             {
