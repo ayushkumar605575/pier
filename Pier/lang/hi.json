@@ -617,5 +617,17 @@
  "Open each app where it was last": "हर ऐप वहीं खोलें जहाँ वह पिछली बार था",
  "The first window of each app goes back to its screen and place. After that, Pier leaves the app alone. Only apps and places are remembered, not titles or documents.": "हर ऐप की पहली विंडो अपनी स्क्रीन और जगह पर लौट जाती है। उसके बाद Pier उस ऐप को नहीं छेड़ता। केवल ऐप और जगहें याद रखी जाती हैं, शीर्षक या दस्तावेज़ नहीं।",
  "Show the progress and badges of programs on their icons": "प्रोग्रामों की प्रगति और बैज उनके आइकन पर दिखाएँ",
- "Works while Pier hides the Windows taskbar. Programs that were open before Pier show them after their next start.": "यह तब काम करता है जब Pier Windows टास्कबार को छिपाता है। Pier से पहले खुले प्रोग्राम इन्हें अगली बार शुरू होने पर दिखाते हैं।"
+ "Works while Pier hides the Windows taskbar. Programs that were open before Pier show them after their next start.": "यह तब काम करता है जब Pier Windows टास्कबार को छिपाता है। Pier से पहले खुले प्रोग्राम इन्हें अगली बार शुरू होने पर दिखाते हैं।",
+ "Do Not Disturb": "परेशान न करें",
+ "{0} silent": "{0} मौन",
+ "{0} more in Windows": "Windows में {0} और",
+ "Notifications in the island": "आइलैंड में सूचनाएँ",
+ "Show notifications from all apps": "सभी ऐप की सूचनाएँ दिखाएँ",
+ "Pier then reads the notifications that apps give Windows. They stay on this PC: they are kept in memory until you have seen them, never saved, and never sent anywhere.": "तब Pier वे सूचनाएँ पढ़ता है जो ऐप Windows को देते हैं। वे इसी PC पर रहती हैं: देखे जाने तक मेमोरी में रखी जाती हैं, कभी सहेजी नहीं जातीं और कहीं भेजी नहीं जातीं।",
+ "Windows doesn't let Pier read notifications. You can allow it in Windows' privacy settings.": "Windows Pier को सूचनाएँ पढ़ने नहीं देता। आप इसे Windows की गोपनीयता सेटिंग में अनुमति दे सकते हैं।",
+ "Notification access, in Windows' settings": "सूचना की अनुमति, Windows सेटिंग में",
+ "Show their text, not only the title": "केवल शीर्षक नहीं, उनका पाठ भी दिखाएँ",
+ "Keep Windows' own pop-ups away": "Windows के अपने पॉप-अप दूर रखें",
+ "Show when Do Not Disturb is on, and count silent notifications": "परेशान न करें चालू होने पर दिखाएँ और मौन सूचनाएँ गिनें",
+ "Buttons such as Reply or Answer are only in Windows' own pop-up and notification centre. Turn an app off below to keep its Windows pop-up instead.": "जवाब दें या कॉल उठाएँ जैसे बटन केवल Windows के पॉप-अप और सूचना केंद्र में हैं। किसी ऐप का Windows पॉप-अप रखने के लिए उसे नीचे बंद करें।"
 }

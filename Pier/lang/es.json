@@ -617,5 +617,17 @@
  "Open each app where it was last": "Abrir cada aplicación donde estaba por última vez",
  "The first window of each app goes back to its screen and place. After that, Pier leaves the app alone. Only apps and places are remembered, not titles or documents.": "La primera ventana de cada aplicación vuelve a su pantalla y a su sitio. Después, Pier no vuelve a moverla. Solo se recuerdan aplicaciones y posiciones, no títulos ni documentos.",
  "Show the progress and badges of programs on their icons": "Mostrar el progreso y los distintivos de los programas en sus iconos",
- "Works while Pier hides the Windows taskbar. Programs that were open before Pier show them after their next start.": "Funciona mientras Pier oculta la barra de tareas de Windows. Los programas que ya estaban abiertos antes que Pier los muestran la próxima vez que se inician."
+ "Works while Pier hides the Windows taskbar. Programs that were open before Pier show them after their next start.": "Funciona mientras Pier oculta la barra de tareas de Windows. Los programas que ya estaban abiertos antes que Pier los muestran la próxima vez que se inician.",
+ "Do Not Disturb": "No molestar",
+ "{0} silent": "{0} en silencio",
+ "{0} more in Windows": "{0} más en Windows",
+ "Notifications in the island": "Notificaciones en la isla",
+ "Show notifications from all apps": "Mostrar notificaciones de todas las aplicaciones",
+ "Pier then reads the notifications that apps give Windows. They stay on this PC: they are kept in memory until you have seen them, never saved, and never sent anywhere.": "Pier lee entonces las notificaciones que las aplicaciones envían a Windows. Se quedan en este PC: se guardan en memoria hasta que las has visto, nunca se escriben en el disco y nunca se envían a ningún sitio.",
+ "Windows doesn't let Pier read notifications. You can allow it in Windows' privacy settings.": "Windows no permite que Pier lea las notificaciones. Puedes permitirlo en la configuración de privacidad de Windows.",
+ "Notification access, in Windows' settings": "Acceso a notificaciones, en la configuración de Windows",
+ "Show their text, not only the title": "Mostrar también su texto, no solo el título",
+ "Keep Windows' own pop-ups away": "Ocultar los avisos emergentes de Windows",
+ "Show when Do Not Disturb is on, and count silent notifications": "Mostrar cuándo está activo No molestar y contar las notificaciones silenciosas",
+ "Buttons such as Reply or Answer are only in Windows' own pop-up and notification centre. Turn an app off below to keep its Windows pop-up instead.": "Los botones como Responder o Contestar solo están en el aviso y en el centro de notificaciones de Windows. Desactiva una aplicación abajo para conservar su aviso de Windows."
 }

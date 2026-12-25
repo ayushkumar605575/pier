@@ -13,6 +13,14 @@ string[] bannedNamespaces =
     "Microsoft.VisualBasic", "System.Reflection.Emit"
 };
 string[] allowedNamespaces = { "Windows.Networking.Connectivity" }; // local connection status only
+// Reading other apps' notifications, which the user has to turn on (News.cs). Only these types: none that sends or removes one.
+string[] allowedTypes =
+{
+    "Windows.UI.Notifications.Management.UserNotificationListener", "Windows.UI.Notifications.Management.UserNotificationListenerAccessStatus",
+    "Windows.UI.Notifications.UserNotification", "Windows.UI.Notifications.Notification", "Windows.UI.Notifications.NotificationVisual",
+    "Windows.UI.Notifications.NotificationBinding", "Windows.UI.Notifications.AdaptiveNotificationText", "Windows.UI.Notifications.KnownNotificationBindings",
+    "Windows.UI.Notifications.NotificationKinds"
+};
 string[] bannedTypes =
 {
     "System.Windows.Clipboard", "System.Windows.Forms.Clipboard", "System.Windows.Controls.WebBrowser",
@@ -72,7 +80,7 @@ foreach (var h in md.TypeReferences)
 {
     var t = md.GetTypeReference(h);
     string ns = md.GetString(t.Namespace), full = ns + "." + md.GetString(t.Name);
-    if (bannedNamespaces.Any(b => In(ns, b)) && !allowedNamespaces.Any(a => In(ns, a))) problems.Add("type " + full);
+    if (bannedNamespaces.Any(b => In(ns, b)) && !allowedNamespaces.Any(a => In(ns, a)) && !allowedTypes.Contains(full)) problems.Add("type " + full);
     if (bannedTypes.Contains(full)) problems.Add("type " + full);
 }
 int imports = 0;

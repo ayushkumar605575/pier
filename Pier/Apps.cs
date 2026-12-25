@@ -14,6 +14,10 @@ namespace Pier;
 public sealed record AppEntry(string Id, string Name, string? Exe)
 {
     public const string ExePrefix = "exe:";
+    /// <summary>The program that the Start menu's shortcut starts. Exe stays empty for such an app, because settings were saved for years under the ID that its windows get without it ("exe:" and the path).</summary>
+    public string? Target { get; init; }
+    /// <summary>The same app, although one of the two is known only by its program file.</summary>
+    public bool Same(AppEntry o) => Id == o.Id || o.Exe != null && (string.Equals(Target, o.Exe, StringComparison.OrdinalIgnoreCase) || Id == "Microsoft.Windows.Explorer" && o.Exe.EndsWith("\\explorer.exe", StringComparison.OrdinalIgnoreCase));
     /// <summary>Entries drawn by Pier: sys:calendar, sys:start, sys:tasks, sys:desktop, sep:N.</summary>
     public bool BuiltIn => Id.StartsWith("sys:") || Id.StartsWith("sep:") || Id.StartsWith("cmd:");
     public bool IsFolder => Id.StartsWith(ExePrefix) && Directory.Exists(Id[ExePrefix.Length..]);
@@ -114,8 +118,8 @@ public static class Catalog
             if (it.GetDisplayName(0, out var name) == 0 && it.GetDisplayName(0x80018001, out var id) == 0 && !string.IsNullOrEmpty(name) && !string.IsNullOrEmpty(id)
                 && !id.Contains("://")) // skip web links from the Start menu
             {
-                if (it.GetString(ref target, out var exe) != 0 || string.IsNullOrEmpty(exe)) exe = Path.IsPathRooted(id) ? id : null;
-                result.Add(new AppEntry(id, name, exe));
+                if (it.GetString(ref target, out var to) != 0 || string.IsNullOrEmpty(to)) to = null;
+                result.Add(new AppEntry(id, name, Path.IsPathRooted(id) ? id : null) { Target = to });
             }
             Marshal.ReleaseComObject(it);
         }

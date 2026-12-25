@@ -64,6 +64,7 @@ internal static class Native
         [PreserveSig] int GetPropertyStore(int flags, ref Guid iid, out IntPtr p);
         [PreserveSig] int GetPropertyStoreWithCreateObject(int flags, IntPtr create, ref Guid iid, out IntPtr p);
         [PreserveSig] int GetPropertyStoreForKeys(IntPtr keys, uint n, int flags, ref Guid iid, out IntPtr p);
+        [PreserveSig] int GetPropertyDescriptionList(ref PROPERTYKEY key, ref Guid iid, out IntPtr p);
         [PreserveSig] int Update(IntPtr bc);
         [PreserveSig] int GetProperty(ref PROPERTYKEY key, out PROPVARIANT v);
         [PreserveSig] int GetCLSID(ref PROPERTYKEY key, out Guid g);

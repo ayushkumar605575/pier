@@ -16,7 +16,7 @@ namespace Pier;
 /// <summary>What the island has to tell. It outlives the window, which is made anew whenever settings or screens change.</summary>
 internal sealed class IslandState : IDisposable
 {
-    public sealed record Brief(string Glyph, string Text, double? Value, Action? Click, bool Warn);
+    public sealed record Brief(string Glyph, string Text, double? Value, Action? Click, bool Warn, News.Item? From = null);
     private readonly App _app; private readonly DispatcherTimer _settle = new() { Interval = TimeSpan.FromSeconds(2.5) }, _away = new() { Interval = TimeSpan.FromMilliseconds(150) }, _drag = new() { Interval = TimeSpan.FromSeconds(1) }, _brief = new(), _rest = new() { Interval = TimeSpan.FromSeconds(60) }, _gap = new() { Interval = TimeSpan.FromSeconds(1.5) };
     private bool _rested = true, _playing, _plugged, _demo; private int _percent, _load; private string _song = ""; private List<string> _using = new(); private string _net = ""; private bool _vpn; private Downloads? _downloads; private List<Downloads.Item>? _demoLoads; private DayNote? _hidden; private IntPtr _dragged;
 
@@ -34,10 +34,17 @@ internal sealed class IslandState : IDisposable
     public List<Signals.Item>? Jobs => _demoJobs ?? _signals?.Items; private Signals? _signals; private List<Signals.Item>? _demoJobs;
     public void OpenJob(Signals.Item i) => _signals?.Open(i);
     public void DropJob(Signals.Item i) => _signals?.Drop(i);
+    /// <summary>Other apps' notifications, if the user wants them here.</summary>
+    public News? News { get; private set; } private List<News.Item>? _demoNews;
+    public List<News.Item> Waiting => _demoNews ?? News?.Items ?? new(); public int Unread => _demoNews?.Count ?? News?.Count ?? 0;
+    /// <summary>Do Not Disturb is on, and the user wants to see that here.</summary>
+    public bool Quiet => News?.Quiet == true && _app.Settings.NotifyQuiet;
+    /// <summary>Not over a full-screen app: it waits in the list then.</summary>
+    private void Arrived(News.Item i) { string text = i.Name.Length > 0 && i.Name != i.Title ? $"{i.Name}  ·  {i.Title}" : i.Title; Show(new Brief("\uEA8F", _app.Settings.NotifyText && i.Text.Length > 0 ? $"{text}: {i.Text}" : text, null, () => News?.Open(i), false, i), 6000); }
     /// <summary>Everything that is going on, the most pressing first.</summary>
     public List<string> Items()
     {
-        var all = new List<string>(); bool job = Jobs is { Count: > 0 }, asks = job && Jobs![0].State != "busy"; if (asks) all.Add("job"); if (HasTimer) all.Add("timer"); if (Calm != null) all.Add("calm"); if (_app.Watch.On) all.Add("watch"); if (job && !asks) all.Add("job"); if (Loads is { Count: > 0 }) all.Add("down"); if (Next != null) all.Add("next"); if (HasMusic) all.Add("music"); if (_app.Settings.IslandShelf && Shelf.All.Count > 0) all.Add("shelf"); return all;
+        var all = new List<string>(); bool job = Jobs is { Count: > 0 }, asks = job && Jobs![0].State != "busy"; if (asks) all.Add("job"); if (HasTimer) all.Add("timer"); if (Calm != null) all.Add("calm"); if (_app.Watch.On) all.Add("watch"); if (job && !asks) all.Add("job"); if (Loads is { Count: > 0 }) all.Add("down"); if (Next != null) all.Add("next"); bool bell = Quiet || Unread > 0, first = Quiet && Unread > 0; if (first) all.Add("bell"); if (HasMusic) all.Add("music"); if (bell && !first) all.Add("bell"); if (_app.Settings.IslandShelf && Shelf.All.Count > 0) all.Add("shelf"); return all;
     }
     /// <summary>A break from focus, focus at set times, or bedtime mode: what the pill says, what it is, and how to end it.</summary>
     public (string Glyph, string Text, string Title, string End, Action Stop)? Calm
@@ -158,6 +165,7 @@ internal sealed class IslandState : IDisposable
         if (!_app.Settings.Island) { _brief.Stop(); Now = null; foreach (var (glyph, text) in Stays) Osd.StayBelow(glyph, text); Stays.Clear(); }
         bool watch = _app.Settings.Island && _app.Settings.IslandDownloads; if (watch) _downloads ??= new Downloads(Tell); else { _downloads?.Dispose(); _downloads = null; }
         if (_app.Settings.Island && _app.Settings.IslandSignals) _signals ??= new Signals(_app, Tell); else { _signals?.Dispose(); _signals = null; }
+        if (_app.Settings.Island && _app.Settings.IslandNotify && !_app.Posing) { if (News == null) News = new News(_app, Tell, Arrived); else News.Apply(); } else { News?.Dispose(); News = null; if (!_app.Posing) Banners.Restore(_app.Settings); }
         if (!_app.Settings.Island) _app.Watch.Stop(); if (!_app.Settings.IslandNetwork || !_app.Settings.Island) { _settle.Stop(); } if (!_settle.IsEnabled) { _net = _app.Status.NetText; _vpn = _app.Status.Vpn; }
         Look(); Music(); Tell();
     }
@@ -167,10 +175,11 @@ internal sealed class IslandState : IDisposable
     internal void DemoMore(bool on)
     {
         _demoJobs = on ? new() { new("a", "Claude is waiting for you", null, "wait", "", default), new("b", "Building the installer", 64, "busy", "", default) } : null;
+        _demoNews = on ? new() { new(1, "Microsoft.Windows.Explorer", "Mail", "Anna", "Are you coming on Friday? We start at seven.", DateTime.Today.AddHours(9)), new(2, "", "Calendar", "Team meeting", "In 15 minutes, room 4", DateTime.Today.AddHours(8.75)) } : null;
         _demoLoads = on ? new() { new() { Name = "ubuntu-24.04.iso", Size = 1_834_000_000 }, new() { Name = "Holiday photos.zip", Size = 48_300_000 } } : null; Next = on ? (DateTime.Now.AddMinutes(10), new DayNote { Text = "Call the dentist" }) : null;
         string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows); Shelf.Demo(on ? new() { System.IO.Path.Combine(win, "notepad.exe"), System.IO.Path.Combine(win, "Web"), System.IO.Path.Combine(win, "win.ini"), System.IO.Path.Combine(win, "explorer.exe"), System.IO.Path.Combine(win, "regedit.exe") } : null); Tell();
     }
-    public void Dispose() { _settle.Stop(); _away.Stop(); _drag.Stop(); _downloads?.Dispose(); _signals?.Dispose(); _app.Watch.Changed -= Tell; _app.Status.Minute -= Look; Notes.Changed -= Look; Shelf.Changed -= Tell; _brief.Stop(); _rest.Stop(); _gap.Stop(); _load++; _app.Status.Changed -= OnStatus; _app.Status.MediaChanged -= LoadSoon; _app.Focus.Changed -= Tell; _app.Well.Changed -= Tell; }
+    public void Dispose() { _settle.Stop(); _away.Stop(); _drag.Stop(); _downloads?.Dispose(); _signals?.Dispose(); News?.Dispose(); _app.Watch.Changed -= Tell; _app.Status.Minute -= Look; Notes.Changed -= Look; Shelf.Changed -= Tell; _brief.Stop(); _rest.Stop(); _gap.Stop(); _load++; _app.Status.Changed -= OnStatus; _app.Status.MediaChanged -= LoadSoon; _app.Focus.Changed -= Tell; _app.Well.Changed -= Tell; }
 }
 
 /// <summary>
@@ -213,7 +222,7 @@ internal sealed partial class IslandWindow : Window
         _circle = new Grid { RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new TransformGroup { Children = { _circleZoom, _circleAt } } };
         _inside.Clip = _shape; _root.Children.Add(new Path { Data = _shape, Fill = Brushes.Black }); _root.Children.Add(_inside); _root.Children.Add(_circle); Content = _root;
         _hwnd = Ui.Handle(this); Native.MakeOverlay(_hwnd); Belong(bar);
-        _enter.Tick += (_, _) => { if (_view?.Key == "note") return; _enter.Stop(); _open = true; Decide(); }; // a message stays where it is while the pointer goes to click it
+        _enter.Tick += (_, _) => { if (Told) return; _enter.Stop(); _open = true; Decide(); }; // a message stays where it is while the pointer goes to click it
         _leave.Tick += (_, _) => { if (IsMouseCaptureWithin || _open && In(_was)) return; _was = default; _leave.Stop(); _over = _open = false; _pick = null; Decide(); _bar?.LetGo(); };
         _second.Tick += (_, _) => _view?.Second?.Invoke();
         _tidy.Tick += (_, _) => { _tidy.Stop(); _used = false; _moves = 0; App.Tidy(); }; // what the open island used, or several movements, once it has been still for a while
@@ -247,7 +256,8 @@ internal sealed partial class IslandWindow : Window
     /// <summary>In use, and it would go with the bar. A top bar that hides by itself waits for it.</summary>
     internal bool NeedsBar => Held && Covers;
     /// <summary>A message is under the pointer, and may be about to be clicked.</summary>
-    internal bool Reading => Held && _view?.Key == "note";
+    internal bool Reading => Held && Told;
+    private bool Told => _view?.Key is "note" or "news";
     internal bool Ready => _allowed && !_closed;
     /// <summary>Over the window in use, with no bar around it, only what is new or waiting is shown. Elsewhere the island stays when the bar hides.</summary>
     private bool Quiet => (_bar == null || _bar.Away) && Covers;
@@ -279,7 +289,7 @@ internal sealed partial class IslandWindow : Window
 
     private string Choose()
     {
-        _other = ""; if (_next != null) return ""; _items = _state.Items(); if (_state.Stays.Count > 0) return "stay"; if (_state.Offered && !_state.Taking && (_state.Hovered || !Quiet)) return "drop"; bool open = _open && _items.Count > 0 && (!Quiet || _state.Taking); if (_state.Now is { } now && !open) return now.Value != null ? "level" : "note"; // an open island tells it in a line of its own, and keeps its shape
+        _other = ""; if (_next != null) return ""; _items = _state.Items(); if (_state.Stays.Count > 0) return "stay"; if (_state.Offered && !_state.Taking && (_state.Hovered || !Quiet)) return "drop"; bool open = _open && _items.Count > 0 && (!Quiet || _state.Taking); if (_state.Now is { } now && !open) return now.Value != null ? "level" : now.From != null ? "news" : "note"; // an open island tells it in a line of its own, and keeps its shape
         if (Quiet && !_state.Taking) return ""; if (_items.Count == 0) return "";
         string main = _pick != null && _items.Contains(_pick) ? _pick : _items[0]; if (_open) { _pick = main; return main + "+"; } // something new mustn't take its place under the pointer
         _other = _items.Find(i => i != main) ?? ""; return main;
@@ -296,7 +306,7 @@ internal sealed partial class IslandWindow : Window
             if (!IsVisible) { _w.At = _low * 2; _h.At = 0; _w.V = _h.V = 0; _tall = _low + 12; Show(); Place(); }
             if (_view?.Key != key)
             {
-                if (key.EndsWith('+')) { _used = true; _tidy.Stop(); }
+                if (key.EndsWith('+')) { _used = true; _tidy.Stop(); } if (_view?.Key == "bell+") Dispatcher.BeginInvoke(() => _state.News?.Seen());
                 if (_old != null) _inside.Children.Remove(_old.Root); _old = _view; _view = Make(key); _view.Key = key; _mix = 0;
                 _view.Root.RenderTransformOrigin = new Point(0.5, 0); _view.Root.RenderTransform = _view.Zoom; _view.Root.Opacity = 0; _inside.Children.Add(_view.Root); if (_old != null) _old.Root.IsHitTestVisible = false;
             }
@@ -318,7 +328,7 @@ internal sealed partial class IslandWindow : Window
         switch (_view.Key)
         {
             case "stay": _state.DismissStays(); break;
-            case "note": var click = _state.Now?.Click; _state.Dismiss(); click?.Invoke(); break;
+            case "note": case "news": var click = _state.Now?.Click; _state.Dismiss(); click?.Invoke(); break;
             case "level": case "drop": break;
             default: if (!_open) { _open = true; Decide(); } break; // at once, without the short wait. It closes when the pointer leaves
         }
@@ -358,7 +368,7 @@ internal sealed partial class IslandWindow : Window
         else { b.Background = Grey; var note = Ui.Glyph("\uE8D6", b.Width * 0.5); note.HorizontalAlignment = HorizontalAlignment.Center; b.Child = note; }
     }
 
-    private View Make(string key) => key switch { "music" => Song(), "music+" => Switched(Player()), "timer" => Resting(), "timer+" => Switched(Timer()), "calm" => Calm(), "calm+" => Switched(CalmOpen()), "level" => Level(), "stay" => Reminder(), "watch" => Watch(), "watch+" => Switched(WatchOpen()), "down" => Loading(), "down+" => Switched(LoadingOpen()), "job" => Job(), "job+" => Switched(JobOpen()), "next" => Soon(), "next+" => Switched(SoonOpen()), "shelf" => Files(), "shelf+" => Switched(ShelfOpen()), "drop" => Dropping(), _ => Note() };
+    private View Make(string key) => key switch { "music" => Song(), "music+" => Switched(Player()), "timer" => Resting(), "timer+" => Switched(Timer()), "calm" => Calm(), "calm+" => Switched(CalmOpen()), "level" => Level(), "stay" => Reminder(), "watch" => Watch(), "watch+" => Switched(WatchOpen()), "down" => Loading(), "down+" => Switched(LoadingOpen()), "job" => Job(), "job+" => Switched(JobOpen()), "news" => Fresh(), "bell" => Waiting(), "bell+" => Switched(WaitingOpen()), "next" => Soon(), "next+" => Switched(SoonOpen()), "shelf" => Files(), "shelf+" => Switched(ShelfOpen()), "drop" => Dropping(), _ => Note() };
 
     private View Song()
     {
