@@ -4,15 +4,15 @@ A macOS-style dock, top bar and app launcher for Windows 10/11. It never connect
 
 ![The dock, top bar and two open windows](screenshots/desktop.png)
 
-**Stage Manager** keeps one app in front and every other window at the side as a live picture, on a wheel you can turn.
+**Stage Manager** keeps one app in front and every other window at the side as a live picture, on a wheel you can turn. With several screens, each has its own: on or off, at the left or right.
 
 ![Stage Manager with five windows on a wheel at the side, one of them pointed at and showing its close button](screenshots/stage-manager.png)
 
-**The island** at the top centre shows music, timers, downloads and notifications, and offers what fits the app in front, such as pasting what you just copied. It is off at first (Settings > Top bar).
+**The island** at the top centre shows music, timers, downloads and notifications, and offers what fits the app in front, such as pasting what you just copied. With the clipboard history on, it also has your recent copies as cards. It is off at first (Settings > Top bar).
 
 ![The island at the top of the screen, offering to paste copied text into the Notes window](screenshots/island.png)
 
-Also: a window switcher, window layouts and snapping, clipboard history, a file shelf, focus timer, screen time and wellbeing.
+Also: a window switcher, window layouts and snapping, scenes, clipboard history, a file shelf, focus timer, screen time and wellbeing.
 
 | Launchpad | Settings |
 |---|---|
@@ -22,8 +22,8 @@ Also: a window switcher, window layouts and snapping, clipboard history, a file 
 
 Two installers on the [Releases page](https://github.com/ayushkumar605575/pier/releases/latest), for Windows 10 (2004 or later) and 11, 64-bit:
 
-- `Pier-Setup-Standalone.exe` (54 MB) includes everything. Choose this one if unsure.
-- `Pier-Setup.exe` (7 MB) needs Microsoft's free .NET 10 Desktop Runtime (x64). An older Pier is only updated once that is installed.
+- `Pier-Setup-Standalone.exe` (55 MB) includes everything. Choose this one if unsure.
+- `Pier-Setup.exe` (8 MB) needs Microsoft's free .NET 10 Desktop Runtime (x64). An older Pier is only updated once that is installed.
 
 They are not code-signed yet, so Windows may warn about an unknown publisher; `SHA256SUMS.txt` lets you check a download.
 
@@ -79,7 +79,7 @@ Right-click an empty part of the dock for Settings or Quit.
 - Click a day in the calendar to add a note; with a time, Pier reminds you, also later if the PC was off or asleep. Notes are in `%LOCALAPPDATA%\Pier\notes.json`, apart from the settings, so an exported profile never contains them.
 - Week numbers in the calendar: Settings > Top bar, off at first. They follow ISO 8601, as in most of Europe: week 1 is the one with the first Thursday of the year.
 - World clocks: add up to six time zones in Settings > Top bar. They stand under the calendar.
-- The island (Settings > Top bar, off at first) is a black pill at the top centre of the main screen. It shows music, the focus timer, volume, brightness, the charger, Bluetooth devices, disks, reminders, and apps that start using the microphone or camera. Point at it or click it to open it (it closes when the pointer leaves), scroll for the volume, middle-click to play or pause.
+- The island (Settings > Top bar, off at first) is a black pill at the top centre of the screen you are using. It shows music, the focus timer, volume, brightness, the charger, Bluetooth devices, disks, reminders, and apps that start using the microphone or camera. Point at it or click it to open it (it closes when the pointer leaves), scroll for the volume (over the clipboard cards, scrolling moves the cards), middle-click to play or pause.
 - Notifications of all apps in the island (Settings > Top bar, off at first). A new one shows the app, its title and its text; click it to go to the app. Those you haven't looked at are counted beside a bell and listed when you open the island. An entry goes when you have looked at the list, open the app, or dismiss it in Windows.
   Everything stays on this PC: Pier keeps the texts in memory only until you have seen them, never saves them and can't send them, because it has no network code. Windows keeps its own list as before.
   Meanwhile Windows' own pop-ups stay away. For that Pier turns off "Show notification banners" for each app in Windows and puts your choices back when you turn this off, quit Pier, or it crashes. The very first notification of a newly installed app can still appear in Windows as well. Buttons such as Reply or Answer exist only in Windows' pop-up and notification centre, so turn off an app in the list there if you need them, for example for calls; the Windows alarm clock keeps its pop-up from the start.
@@ -106,11 +106,11 @@ Right-click an empty part of the dock for Settings or Quit.
 - What fits the app in front (Settings > Top bar, off at first): copy something and go to an app for writing, and the island offers to paste it. Open a music player and it offers to play. It also opens a copied link, puts copied files or a picture on the shelf, and in a video player darkens the rest (Windows 11, until you close the player) or keeps the PC awake for two hours. Each has its own switch.
   The offer is large for five seconds, then only a small symbol is left; point at it to open it again. Copied files, links copied in a browser, and anything you could paste into a browser show only the symbol. You can also drag the text out of the island. With the clipboard history on, what you copied before is there too, as cards.
   "Paste" presses Ctrl+V for you, in the app you are using. These are the only keys Pier ever sends, and only when you click. It can't do that in a program that runs as administrator, and never offers it in a terminal. "Not in this app" ends it for one app.
-  Pier remembers only the last thing you copied, in memory, and offers it for ten minutes. Whatever a password manager marks as secret is never offered. A copied picture becomes a file only when you put it on the shelf: in `%LOCALAPPDATA%\Pier\shelf`, and it is deleted when you take it off the shelf.
+  For this Pier remembers only the last thing you copied, in memory, and offers it for ten minutes; the clipboard history below has its own switch. Whatever a password manager marks as secret is never offered. A copied picture becomes a file only when you put it on the shelf: in `%LOCALAPPDATA%\Pier\shelf`, and it is deleted when you take it off the shelf.
 - Clipboard history (Settings > Clipboard, off at first): the last texts, links, files and pictures you copied. Open it with a shortcut key that you choose there, a hot corner, Launchpad or a dock icon (right-click the dock > Add). It shows the newest 60; type to search all of them. Enter or a click copies the entry again, and Ctrl+V pastes it as usual. Pin what you use often; pinned entries stay until you delete them.
   Names: press F2 in the list, or right-click an entry, to give it a short name. Type that name in the list or in Launchpad to find it. A named entry is also pinned.
-  In the island (on by default once the history is on): a copy shows for a moment what it is, and for ten minutes a small sign is left. Point at the island for the recent copies as cards: texts, links, pictures, files, and colours such as `#4C9BFF` as the colour itself. Scroll through them with the wheel; click one to copy it again, or drag it into a window (not pictures). Under the pointer a card has "Paste" (in apps for writing, or for pictures; it presses Ctrl+V for you), a pin and delete; a right-click has the rest. The outlined card is the one Ctrl+V would paste.
-  The shortcut key then opens the cards as well, and your text cursor stays where it is: choose with the left and right arrow keys, copy with Enter, close with Esc. Press the shortcut again, or the down arrow, for the whole list. While the cards are open, those five keys don't reach your app; left alone, the cards close after eight seconds. Each part has its own switch, and one hides the copied text in the moment after a copy, for example when you share your screen.
+  In the island (on by default once the history and the island are on; three switches in Settings > Clipboard): a copy shows for a moment what it is, and for ten minutes a small sign is left. Point at the island for the recent copies as cards: texts, links, pictures, files, and colours such as `#4C9BFF` as the colour itself. Scroll through them with the wheel; click one to copy it again, or drag it into a window (not pictures). Under the pointer a card has "Paste" (in apps for writing, or for pictures; it presses Ctrl+V for you), a pin and delete; a right-click has the rest. The outlined card is the one Ctrl+V would paste.
+  The shortcut key then opens the cards as well, and your text cursor stays where it is: choose with the left and right arrow keys, copy with Enter, close with Esc. Press the shortcut again, or the down arrow, for the whole list. While the cards are open, those five keys don't reach your app; left alone, the cards close after eight seconds. If you share your screen, turn off "Show the copied text itself": the moment after a copy then tells only what kind of thing it was. The cards still show the text when you open them.
   Everything stays on this PC, in memory only, and is gone when Pier closes. With "Keep it after a restart" the list is also in `%LOCALAPPDATA%\Pier\clips.dat`, encrypted for your Windows account; pictures are saved there only if they are pinned. Turning the history off deletes the list and the file.
   Pier skips whatever a program marks as secret, as most password managers do, and everything from the best-known password managers. A password copied from an ordinary window or web page looks like any other text, so it is kept: delete it from the list, or leave that app out in Settings. Of files only the location is kept. Texts over 500,000 characters and pictures over 12 MB are skipped, and together the entries take at most about 24 MB.
   These choices are the same in every profile. "Reset everything", or loading a settings file in which the history is off, turns it off and so deletes the list.
@@ -144,12 +144,12 @@ or calls a Windows function that isn't on its list.
 
     powershell -ExecutionPolicy Bypass -File make-setup.ps1
 
-builds both installers and their checksums into `..\release`, with the compiler that is part of Windows. They install for the current user only, in `%LOCALAPPDATA%\Programs\Pier`, without administrator rights, and remove only files they wrote. `/quiet`, `/dir=FOLDER`, `/noshortcut`, `/uninstall` and `/removesettings` work from a command line.
+builds both installers and their checksums into `..\release`, with the compiler that is part of Windows. They install for the current user only, in `%LOCALAPPDATA%\Programs\Pier`, without administrator rights, and remove only files they wrote. `/quiet`, `/dir=FOLDER`, `/noshortcut`, `/uninstall` and `/removesettings` work from a command line. With `/quiet` a running Pier is closed for the update and not started again.
 To sign it, add `-Thumbprint ID` (a code-signing certificate you bought, in your own certificate store) and `-TimestampServer ADDRESS` (from the certificate's provider).
 
 ## Development options
 
-`--data DIR` separate settings, `--snapshot DIR` pictures of Pier's own windows, `--bench FILE` startup and animation cost.
+`--data DIR` separate settings, `--snapshot DIR` pictures of Pier's own windows, `--bench FILE` startup and animation cost, `--render gpu` or `--render software` how every window is drawn. `--quit` closes the running Pier.
 
 ## License
 
