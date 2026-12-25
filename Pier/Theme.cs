@@ -55,6 +55,7 @@ public static class Theme
         {
             Color col;
             try { col = (Color)ColorConverter.ConvertFromString(kv.Value); } catch (Exception e) when (e is FormatException or NotSupportedException) { continue; }
+            if (Application.Current.Resources[kv.Key] is SolidColorBrush had && had.Color == col) continue; // each new brush makes every window look up all its colours again
             var b = new SolidColorBrush(col); b.Freeze();
             Application.Current.Resources[kv.Key] = b;
         }

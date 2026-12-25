@@ -394,9 +394,12 @@ public sealed class App : Application
         Lost(); Build(); Focus.Rebuild(); if (_screens == null) { _screens = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) }; _screens.Tick += (_, _) => { _screens.Stop(); Home(); Profiles.Follow(this, Native.Monitors().Count); }; } // docking a laptop sends several of these
         _screens.Stop(); _screens.Start();
     });
+    private volatile bool _asked;
+    /// <summary>The theme or accent colour may have changed. Windows sends this for many other settings too, and often several times at once.</summary>
     private void OnPreference(object s, UserPreferenceChangedEventArgs e)
     {
-        if (e.Category == UserPreferenceCategory.General && Settings.Appearance == "system") Dispatcher.BeginInvoke(() => { bool was = Theme.Dark; Theme.Apply(Settings); if (was != Theme.Dark) _docks.ForEach(d => d.Reset()); });
+        if (e.Category != UserPreferenceCategory.General || Settings.Appearance != "system" || _asked) return;
+        _asked = true; Dispatcher.BeginInvoke(() => { _asked = false; bool was = Theme.Dark; Theme.Apply(Settings); if (was != Theme.Dark) _docks.ForEach(d => d.Reset()); });
     }
 
     /// <summary>On a crash: put the taskbar back first, then leave a local note. Nothing is sent anywhere.</summary>

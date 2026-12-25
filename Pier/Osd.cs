@@ -123,11 +123,12 @@ internal static class Disks
 internal sealed class Graph : FrameworkElement
 {
     private readonly double[] _v = new double[24]; private readonly string _name;
-    public Graph(string name) { _name = name; Width = 46; Height = 16; Margin = new Thickness(5, 0, 5, 0); VerticalAlignment = VerticalAlignment.Center; }
+    private static readonly DependencyProperty Ink = DependencyProperty.Register("Ink", typeof(Brush), typeof(Graph), new FrameworkPropertyMetadata(Brushes.Gray, FrameworkPropertyMetadataOptions.AffectsRender)); // redrawn at once when the theme changes
+    public Graph(string name) { _name = name; SetResourceReference(Ink, "Text"); Width = 46; Height = 16; Margin = new Thickness(5, 0, 5, 0); VerticalAlignment = VerticalAlignment.Center; }
     public void Add(double v) { Array.Copy(_v, 1, _v, 0, _v.Length - 1); _v[^1] = Math.Clamp(v, 0, 1); ToolTip = $"{_name} {v * 100:0}%"; InvalidateVisual(); }
     protected override void OnRender(DrawingContext dc)
     {
-        var ink = (Brush)FindResource("Text"); double k = VisualTreeHelper.GetDpi(this).PixelsPerDip;
+        var ink = (Brush)GetValue(Ink); double k = VisualTreeHelper.GetDpi(this).PixelsPerDip;
         for (int i = 0; i < _name.Length; i++) { var t = new FormattedText(_name[i].ToString(), System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal), 5.6, ink, k); dc.DrawText(t, new Point(3 - t.Width / 2, i * 5.3 - 0.6)); }
         var box = new Rect(9.5, 0.5, 36, 15); dc.DrawRectangle(Brushes.Transparent, new Pen(ink, 1), box); var g = new StreamGeometry();
         using (var c = g.Open()) { c.BeginFigure(new Point(11, 14), true, true); for (int i = 0; i < _v.Length; i++) c.LineTo(new Point(11 + i * 33.0 / (_v.Length - 1), 14 - _v[i] * 12), false, false); c.LineTo(new Point(44, 14), false, false); }
