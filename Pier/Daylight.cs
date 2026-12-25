@@ -35,6 +35,18 @@ internal static class Daylight
         bool ours = Current(s) == s.ThemeSet; if (ours) Set(s, own, bed); if (ours || off) s.ThemeAt = null; s.SavedTheme = s.ThemeSet = null; s.Save();
     }
 
+    /// <summary>A theme the user asked for, by hand or with a scene: as elsewhere, it stays until the next change of theme, and bedtime mode goes first.</summary>
+    internal static void Choose(Settings s, bool dark, bool bed) => Set(s, dark ? Dark : Light, bed);
+
+    private const double Slow = 30; // minutes in which the warm colours come and go
+    /// <summary>How warm the screen is to be now. It comes and goes slowly, a small step each minute.</summary>
+    internal static double Warmth(Settings s, DateTime now)
+    {
+        if (!s.Warm || Schedule.Time(s.WarmFrom) is not { } from || Schedule.Time(s.WarmTo) is not { } to || from == to) return 0;
+        const double Day = 24 * 60; double long_ = ((to - from).TotalMinutes + Day) % Day, since = ((now.TimeOfDay - from).TotalMinutes + Day) % Day; if (since >= long_) return 0;
+        return Math.Round(s.WarmStrength * Math.Clamp(Math.Min(since + 1, long_ - since) / Math.Min(Slow, long_ / 2), 0, 1), 3);
+    }
+
     private static int Current(Settings s) => s.SavedLight ?? Evening.Read();
     private static void Set(Settings s, int theme, bool bed)
     {

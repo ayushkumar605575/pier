@@ -22,7 +22,7 @@ internal sealed class Hints : IDisposable
     /// <param name="No">Not now, or never again.</param>
     internal sealed record Hint(string Glyph, string Text, string Why, (string Name, Action Do)[] Yes, Action<bool> No);
     /// <summary>The kinds, with the text of their switches in Settings.</summary>
-    public static readonly (string Kind, string Name)[] Kinds = { ("music", "Pause the music when an app starts using the microphone"), ("awake", "Keep the PC awake while the microphone is in use for long"), ("output", "Continue the music after the sound output changed"), ("download", "Show a finished download, or put it on the shelf") };
+    public static readonly (string Kind, string Name)[] Kinds = { ("music", "Pause the music when an app starts using the microphone"), ("awake", "Keep the PC awake while the microphone is in use for long"), ("output", "Continue the music after the sound output changed"), ("screens", "Put the windows back after a screen came back, or after sleep"), ("download", "Show a finished download, or put it on the shelf") };
     /// <summary>Do the kinds that are on need to know when the microphone is used?</summary>
     internal static bool Listens(Settings s) => s.Hints && !(s.HintsOff.Contains("music") && s.HintsOff.Contains("awake"));
     private const int Most = 5, Refusals = 3; private const string Bulb = "\uEA80";
@@ -65,6 +65,8 @@ internal sealed class Hints : IDisposable
         string name = _app.Status.Audio.Devices().FirstOrDefault(d => d.Current).Name ?? ""; if (name.Length == 0) return;
         Offer("output", "\uE768", "Continue the music?", L.T("The sound now comes from {0}", name), ("Continue", () => { if (!_app.Status.Playing) _app.Status.Media(0); }));
     }
+    /// <summary>Screens came back, or the PC woke up, and open windows are somewhere else than before.</summary>
+    public void Returned(int windows, Action back) => Offer("screens", "\uE7F4", "Put your windows back?", windows == 1 ? L.T("One window isn't where it was with these screens") : L.T("{0} windows aren't where they were with these screens", windows), ("Put them back", back));
     /// <summary>A download is complete. False if the ordinary message should tell it.</summary>
     public bool Downloaded(string file, string name)
     {

@@ -118,7 +118,7 @@ public sealed class DockWindow : Window
     }
 
     /// <summary>Minimized windows to show as pictures. Stage Manager has its own place for them.</summary>
-    private List<Win> Small() => !_app.Settings.MinimizedInDock || _app.Settings.Stage ? new() : _app.Tracker.Windows.Where(w => w.Minimized && Native.MonitorFromWindow(w.Handle, 2) == _mon.Handle).Take(8).ToList();
+    private List<Win> Small() => !_app.Settings.MinimizedInDock || _app.StageOn(_mon.Handle) != null ? new() : _app.Tracker.Windows.Where(w => w.Minimized && Native.MonitorFromWindow(w.Handle, 2) == _mon.Handle).Take(8).ToList();
 
     /// <summary>Running apps that aren't pinned.</summary>
     private IEnumerable<AppEntry> Extra() => !_app.Settings.ShowRunning ? Enumerable.Empty<AppEntry>()
@@ -389,7 +389,9 @@ public sealed class DockWindow : Window
         if (_drag != null) DragTo(p); else SetHover(At(_mouse));
         Wake();
     }
-    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e) { _pressAt = e.GetPosition(_stage); _press = At(Along(_pressAt)); }
+    protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e) { _pressAt = e.GetPosition(_stage); _press = At(Along(_pressAt)); if (_press == null && e.ClickCount == 2) Do(_app.Settings.DockDouble); }
+    /// <summary>What the user chose for a click on the empty part of the dock.</summary>
+    private void Do(string act) { if (act.Length > 0) Dispatcher.BeginInvoke(() => { if (act == "launchpad") _app.ToggleLaunchpad(_mon); else Actions.Run(act); }); } // after the click: an action may close this window
     protected override void OnMouseLeftButtonUp(MouseButtonEventArgs e)
     {
         var p = e.GetPosition(_stage); var hit = _press; _press = null;
@@ -480,7 +482,7 @@ public sealed class DockWindow : Window
 
     // The middle button opens a new window, the wheel steps through the windows of the app under the pointer, and with Ctrl it changes the app's volume.
     private Slot? _middle; private int _wheel; private long _wheelAt;
-    protected override void OnMouseDown(MouseButtonEventArgs e) { if (e.ChangedButton == MouseButton.Middle) _middle = At(Along(e.GetPosition(_stage))); }
+    protected override void OnMouseDown(MouseButtonEventArgs e) { if (e.ChangedButton != MouseButton.Middle) return; _middle = At(Along(e.GetPosition(_stage))); if (_middle == null && _drag == null) Do(_app.Settings.DockMiddle); }
     protected override void OnMouseUp(MouseButtonEventArgs e)
     {
         if (e.ChangedButton != MouseButton.Middle) return; var x = _middle; _middle = null; if (x?.App == null || x.Kind != Kind.App || _drag != null || x != At(Along(e.GetPosition(_stage)))) return;
@@ -500,6 +502,7 @@ public sealed class DockWindow : Window
     protected override void OnMouseWheel(MouseWheelEventArgs e)
     {
         if (_ctrl) { _wheel = 0; if (_drag == null && At(Along(e.GetPosition(_stage))) is { Kind: Kind.App, App.IsProgram: true } on) Volume(on, e.Delta); return; }
+        if (_app.Settings.DockWheel && _drag == null && _app.Status.Audio.Available && At(Along(e.GetPosition(_stage))) == null) { _wheel = 0; _app.Status.Audio.Level += 0.02 * e.Delta / 120; return; }
         if (Math.Sign(e.Delta) != Math.Sign(_wheel)) _wheel = 0; _wheel += e.Delta; if (Math.Abs(_wheel) < 120) return; int by = _wheel < 0 ? 1 : -1; _wheel = 0; // a touchpad sends many small steps
         if (Environment.TickCount64 - _wheelAt < 200 || _drag != null || At(Along(e.GetPosition(_stage))) is not { Kind: Kind.App, App: { } a }) return;
         _wheelAt = Environment.TickCount64; _hoverTimer.Stop(); _app.Preview.Dismiss(); _app.Step(a, by);
@@ -560,6 +563,8 @@ public sealed class DockWindow : Window
             Add(Ui.Item("Edit icon…", () => new IconWindow(_app, a).Show()));
             if (wins.Count == 1) Add(Ui.Item("Keep on top", () => OnTop.Toggle(_app, wins[0]), true, OnTop.Is(wins[0].Handle)));
             else if (wins.Count > 1) { var top = new MenuItem { Header = L.T("Keep on top") }; foreach (var w in wins) { string t = w.Title; top.Items.Add(Ui.Item(t.Length > 60 ? t[..57] + "…" : t, () => OnTop.Toggle(_app, w), true, OnTop.Is(w.Handle))); } Add(top); }
+            if (_app.Settings.Stage && wins.Count == 1) Add(Ui.Item("Keep in every stage", () => _app.Stay.Toggle(wins[0]), true, _app.Stay.Has(wins[0].Handle)));
+            else if (_app.Settings.Stage && wins.Count > 1) { var stay = new MenuItem { Header = L.T("Keep in every stage") }; foreach (var w in wins) { string t = w.Title; stay.Items.Add(Ui.Item(t.Length > 60 ? t[..57] + "…" : t, () => _app.Stay.Toggle(w), true, _app.Stay.Has(w.Handle))); } Add(stay); }
             if (wins.Count > 0)
             {
                 Add(new Separator()); Add(Ui.Item(wins.Count > 1 ? "Minimize all" : "Minimize", () => wins.ForEach(w => { _app.Going(w.Handle); w.Minimize(); })));

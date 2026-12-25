@@ -15,7 +15,7 @@ public static class Actions
     {
         ["launchpad"] = "Launchpad", ["tasks"] = "Show all windows", ["desktop"] = "Show desktop", ["desktophere"] = "Show desktop on this screen", ["start"] = "Start menu", ["lock"] = "Lock screen",
         ["screenoff"] = "Turn screen off", ["taskbar"] = "Show or hide taskbar", ["dock"] = "Show or hide dock", ["bar"] = "Show or hide top bar", ["island"] = "Show or hide the island", ["stage"] = "Stage Manager", ["stagenext"] = "Next app in Stage Manager", ["switch"] = "Switch windows", ["switchhere"] = "Switch windows on this screen", ["stageswitch"] = "Switch apps in Stage Manager", ["minimize"] = "Minimize the active window", ["focus"] = "Start or stop the focus timer", ["stopwatch"] = "Start or pause the stopwatch", ["break"] = "Take a break", ["bedtime"] = "Turn bedtime mode on or off", ["calendar"] = "Calendar", ["clock"] = "Clock", ["icons"] = "Show or hide desktop icons",
-        ["ontop"] = "Keep the active window on top", ["nextwindow"] = "Next window of the same app", ["awake"] = "Keep the PC awake", ["tray"] = "Show the tray icons", ["clipboard"] = "Clipboard history", ["dim"] = "Darken what I'm not using",
+        ["ontop"] = "Keep the active window on top", ["everystage"] = "Keep the active window in every stage", ["nextwindow"] = "Next window of the same app", ["awake"] = "Keep the PC awake", ["tray"] = "Show the tray icons", ["clipboard"] = "Clipboard history", ["dim"] = "Darken what I'm not using",
         ["volup"] = "Volume up", ["voldown"] = "Volume down", ["mute"] = "Mute", ["output"] = "Next sound output", ["micmute"] = "Mute microphone", ["brightup"] = "Brightness up", ["brightdown"] = "Brightness down", ["profile"] = "Next profile"
     };
     static Actions()
@@ -25,7 +25,7 @@ public static class Actions
     }
     /// <summary>In front of an app's ID: a shortcut key that opens this app.</summary>
     public const string AppKey = "app:";
-    public static bool Exists(string a) => Names.ContainsKey(a) || a.StartsWith(AppKey) || a.StartsWith(Layouts.Key);
+    public static bool Exists(string a) => Names.ContainsKey(a) || a.StartsWith(AppKey) || a.StartsWith(Layouts.Key) || a.StartsWith(Scenes.Key) || a.StartsWith(StageSets.Key);
     private static readonly List<IntPtr> _minimized = new();
     private const string Tasks = "{3080F90E-D7AD-11D9-BD95-0000947B0257}";
     /// <summary>Can Windows' own overview of all windows still be opened? Newer builds of Windows 11 don't have this entry any more; Pier's window switcher stands in for it.</summary>
@@ -36,6 +36,8 @@ public static class Actions
         var app = (App)Application.Current;
         if (a.StartsWith("snap:")) { app.Snap.Run(a[5..]); return; }
         if (a.StartsWith(Layouts.Key)) { if (Layouts.Find(app.Settings, a) is { } layout) Layouts.Open(app, layout); return; }
+        if (a.StartsWith(Scenes.Key)) { if (Scenes.Find(app.Settings, a) is { } scene) Scenes.Run(app, scene); return; }
+        if (a.StartsWith(StageSets.Key)) { if (StageSets.Find(app.Settings, a) is { } set) StageSets.Bring(app, set); return; }
         if (a.StartsWith(AppKey)) { if (Catalog.Find(a[AppKey.Length..]) is { } entry) app.Use(entry); else Osd.Message("\uE783", L.T("That app can't be found"), null); return; }
         switch (a)
         {
@@ -72,6 +74,7 @@ public static class Actions
             case "stagenext": app.StageNext(); break;
             case "calendar": Shell.Open("outlookcal:"); break;
             case "ontop": if (app.Tracker.Windows.FirstOrDefault(w => w.Handle == app.Tracker.Foreground) is { Minimized: false } top) OnTop.Toggle(app, top); break;
+            case "everystage": if (!app.Settings.Stage) Osd.Message("\uE7C4", L.T("This needs Stage Manager, which is off."), null); else if (app.Tracker.Windows.FirstOrDefault(w => w.Handle == app.Tracker.Foreground) is { Minimized: false } keep) app.Stay.Toggle(keep); break;
             case "nextwindow": if (app.Tracker.ActiveApp is { } active) app.Step(active, 1); break;
             case "awake": app.Awake.Toggle(); break;
             case "tray": Taskbar.Peek(); break;

@@ -94,10 +94,12 @@ internal static class Bluetooth
 internal static class PowerMode
 {
     public static readonly (string Key, string Name)[] Modes = { ("", "Don't change"), ("961cc777-2547-4f9d-8174-7d86181b8a7a", "Best power efficiency"), ("00000000-0000-0000-0000-000000000000", "Balanced"), ("ded574b5-45a0-4f42-8737-46345c09c238", "Best performance") };
-    private static bool? _plugged;
+    private static bool? _plugged; private static bool _chosen;
+    /// <summary>For a scene: it holds until the charger comes or goes.</summary>
+    public static void Choose(Guid mode) { _chosen = true; if (Current() != mode) Native.PowerSetActiveOverlayScheme(mode); }
     public static void Apply(Settings s, bool force)
     {
-        bool plugged = Power.Read().Charging; if (!force && plugged == _plugged) return; _plugged = plugged;
+        bool plugged = Power.Read().Charging; if (plugged == _plugged && (!force || _chosen)) return; _plugged = plugged; _chosen = false;
         if (Guid.TryParse(plugged ? s.PowerPlugged : s.PowerBattery, out var g) && (!(Current() is { } now) || now != g)) Native.PowerSetActiveOverlayScheme(g);
     }
     public static Guid? Current() => Native.PowerGetEffectiveOverlayScheme(out var g) == 0 ? g : null;

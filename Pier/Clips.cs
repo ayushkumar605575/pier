@@ -22,9 +22,11 @@ public sealed class Clip
 {
     public string? Text { get; set; } public List<string>? Files { get; set; } public byte[]? Picture { get; set; }
     public string App { get; set; } = ""; public DateTime At { get; set; } public bool Pinned { get; set; }
+    /// <summary>A short name the user gave it, or empty.</summary>
+    public string Name { get; set; } = "";
     internal bool Same(Clip o) => Text != null ? Text == o.Text : Files != null ? o.Files != null && Files.SequenceEqual(o.Files, StringComparer.OrdinalIgnoreCase) : o.Picture != null && Picture.AsSpan().SequenceEqual(o.Picture);
     internal bool IsLink => Text is { Length: < 2000 } t && !t.Any(char.IsWhiteSpace) && Uri.TryCreate(t, UriKind.Absolute, out var u) && u.Scheme is "http" or "https";
-    internal bool Holds(string s) => Text != null ? Text.Contains(s, StringComparison.CurrentCultureIgnoreCase) : Files?.Any(f => f.Contains(s, StringComparison.CurrentCultureIgnoreCase)) == true;
+    internal bool Holds(string s) => Name.Contains(s, StringComparison.CurrentCultureIgnoreCase) || (Text != null ? Text.Contains(s, StringComparison.CurrentCultureIgnoreCase) : Files?.Any(f => f.Contains(s, StringComparison.CurrentCultureIgnoreCase)) == true);
 }
 
 /// <summary>Windows' clipboard. Nothing else in Pier may touch it.</summary>
@@ -207,7 +209,7 @@ internal sealed class Clips : IDisposable
     private static bool Vault(string? exe) => exe != null && Vaults.Contains(Path.GetFileNameWithoutExtension(exe));
     internal void Add(Clip c)
     {
-        int at = Items.FindIndex(c.Same); if (at >= 0) { c.Pinned = Items[at].Pinned; Items.RemoveAt(at); } Items.Insert(0, c); Fit(); Note();
+        int at = Items.FindIndex(c.Same); if (at >= 0) { c.Pinned = Items[at].Pinned; c.Name = Items[at].Name; Items.RemoveAt(at); } Items.Insert(0, c); Fit(); Note();
     }
     /// <summary>Lets go of the oldest that aren't pinned.</summary>
     private void Fit()
@@ -230,6 +232,11 @@ internal sealed class Clips : IDisposable
     }
     public void Remove(Clip c) { if (Items.Remove(c)) { Note(); Wipe(); } }
     public void Pin(Clip c) { c.Pinned = !c.Pinned; Note(); }
+    /// <summary>Asks for its short name. A name is meant to last, so the entry is pinned with it; each name is there only once.</summary>
+    public void AskName(Clip c) => new NameWindow("Name for this entry", "Name", c.Name, "Type it in Launchpad or in this list to find the entry. A named entry is also pinned. Leave it empty to remove the name.", n =>
+    {
+        if (_closed || !Items.Contains(c)) return true; if (n.Length > 0) { foreach (var x in Items) if (x.Name.Equals(n, StringComparison.CurrentCultureIgnoreCase)) x.Name = ""; c.Pinned = true; } c.Name = n; Note(); return true;
+    }).Show();
     public void Clear(bool pinned) { if (Items.RemoveAll(c => pinned || !c.Pinned) > 0) { Note(); Wipe(); } }
     /// <summary>What was deleted leaves the disk at once.</summary>
     private void Wipe() { _save.Stop(); Save(false); }
@@ -239,13 +246,13 @@ internal sealed class Clips : IDisposable
 
     private void Load()
     {
-        try { if (File.Exists(FilePath) && Sealed.Open(File.ReadAllBytes(FilePath)) is { } d) Items.AddRange((JsonSerializer.Deserialize<List<Clip>>(d) ?? new()).Where(c => c != null && (c.Text != null || c.Files is { Count: > 0 } || c.Picture != null))); foreach (var c in Items) c.App = Catalog.Current(c.App ?? ""); }
+        try { if (File.Exists(FilePath) && Sealed.Open(File.ReadAllBytes(FilePath)) is { } d) Items.AddRange((JsonSerializer.Deserialize<List<Clip>>(d) ?? new()).Where(c => c != null && (c.Text != null || c.Files is { Count: > 0 } || c.Picture != null))); foreach (var c in Items) { c.App = Catalog.Current(c.App ?? ""); c.Name ??= ""; } }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException) { }
     }
     /// <summary>Pictures are only written if they are pinned: they would be written again with every copy.</summary>
     private void Save(bool now)
     {
-        if (!_dirty || !Keeps) return; _dirty = false; var all = Items.Where(c => c.Picture == null || c.Pinned).Select(c => new Clip { Text = c.Text, Files = c.Files, Picture = c.Picture, App = c.App, At = c.At, Pinned = c.Pinned }).ToList(); int turn = Interlocked.Increment(ref _writing); string file = FilePath;
+        if (!_dirty || !Keeps) return; _dirty = false; var all = Items.Where(c => c.Picture == null || c.Pinned).Select(c => new Clip { Text = c.Text, Files = c.Files, Picture = c.Picture, App = c.App, At = c.At, Pinned = c.Pinned, Name = c.Name }).ToList(); int turn = Interlocked.Increment(ref _writing); string file = FilePath;
         void Do()
         {
             try { if (Sealed.Close(JsonSerializer.SerializeToUtf8Bytes(all)) is not { } d) return; lock (_disk) { if (turn != Volatile.Read(ref _writing)) return; Directory.CreateDirectory(Path.GetDirectoryName(file)!); File.WriteAllBytes(file + ".tmp", d); File.Move(file + ".tmp", file, true); } }
@@ -263,7 +270,7 @@ internal sealed class Clips : IDisposable
     /// <summary>Made-up entries for --snapshot.</summary>
     internal static Clips Demo(App app)
     {
-        var c = new Clips(app, IntPtr.Zero, true); void Put(string? text, bool pin = false, params string[] files) => c.Items.Add(new Clip { Text = text, Files = files.Length > 0 ? files.ToList() : null, Pinned = pin, App = "Microsoft.Windows.Explorer", At = DateTime.Today.AddHours(9) });
+        var c = new Clips(app, IntPtr.Zero, true); void Put(string? text, bool pin = false, params string[] files) => c.Items.Add(new Clip { Text = text, Files = files.Length > 0 ? files.ToList() : null, Pinned = pin, App = "Microsoft.Windows.Explorer", At = DateTime.Today.AddHours(9), Name = pin ? "regards" : "" });
         Put("Kind regards\nAnna", true); Put("Are you coming on Friday? We start at seven, and there will be cake for everybody who helped."); Put(null, false, @"C:\Users\Public\Documents\Report.docx", @"C:\Users\Public\Documents\Plan.xlsx"); Put("12 Harbour Street"); return c;
     }
 }
@@ -288,7 +295,7 @@ internal sealed class ClipWindow : Window
         _app = app; _clips = clips; _k = mon.Scale; _before = Native.GetForegroundWindow(); Title = "Pier Clipboard"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; Topmost = true; UseLayoutRounding = true; SetResourceReference(BackgroundProperty, "Panel"); AutomationProperties.SetName(this, L.T("Clipboard history"));
         var clear = Ui.Button(Ui.Glyph("\uE74D", 14), () => _clips.Clear(false), new Thickness(9, 7, 9, 7), 7); clear.ToolTip = L.T("Delete all except pinned"); clear.Margin = new Thickness(8, 0, 0, 0); AutomationProperties.SetName(clear, L.T("Delete all except pinned")); AutomationProperties.SetName(_find, L.T("Search"));
         var top = new DockPanel { Margin = new Thickness(14, 14, 14, 10) }; DockPanel.SetDock(clear, Dock.Right); top.Children.Add(clear); top.Children.Add(_find);
-        var help = Ui.Label("Enter copies, Delete removes, Ctrl+P pins", 11.5, "SubText"); help.Margin = new Thickness(18, 7, 18, 11); _none = Ui.Label("", 13, "SubText"); _none.TextWrapping = TextWrapping.Wrap; _none.TextAlignment = TextAlignment.Center; _none.Margin = new Thickness(40, 60, 40, 0); _none.VerticalAlignment = VerticalAlignment.Top;
+        var help = Ui.Label("Enter copies, Delete removes, Ctrl+P pins, F2 names", 11.5, "SubText"); help.Margin = new Thickness(18, 7, 18, 11); _none = Ui.Label("", 13, "SubText"); _none.TextWrapping = TextWrapping.Wrap; _none.TextAlignment = TextAlignment.Center; _none.Margin = new Thickness(40, 60, 40, 0); _none.VerticalAlignment = VerticalAlignment.Top;
         _scroll = new ScrollViewer { Content = _list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Padding = new Thickness(8, 0, 2, 0) }; var all = new DockPanel(); DockPanel.SetDock(top, Dock.Top); DockPanel.SetDock(help, Dock.Bottom); all.Children.Add(top); all.Children.Add(help); all.Children.Add(new Grid { Children = { _scroll, _none } }); Content = all;
         var h = Ui.Handle(this); Native.MakeOverlay(h, false); int round = 2; Native.DwmSetWindowAttribute(h, 33, ref round, 4); int w = (int)(Wide * _k), high = Math.Min((int)(High * _k), mon.Work.Height); Ui.Put(h, mon.Work.Left + (mon.Work.Width - w) / 2, mon.Work.Top + (mon.Work.Height - high) / 2, w, high);
         _find.TextChanged += (_, _) => { _rows.Clear(); _at = 0; Fill(); }; PreviewKeyDown += Press; Deactivated += (_, _) => { if (_ready) Finish(false); }; _clips.Changed += Fill; Fill();
@@ -306,6 +313,7 @@ internal sealed class ClipWindow : Window
             case Key.Down: Pick(_at + 1); break; case Key.Up: Pick(_at - 1); break; case Key.PageDown: Pick(_at + 6); break; case Key.PageUp: Pick(_at - 6); break;
             case Key.Enter: if (now != null) Choose(now); break; case Key.Escape: if (_find.Text.Length > 0) _find.Clear(); else Finish(true); break;
             case Key.P when ctrl: if (now != null) _clips.Pin(now); break;
+            case Key.F2: if (now != null) { Finish(false); _clips.AskName(now); } break;
             case Key.Delete when _find.SelectionLength == 0 && _find.CaretIndex == _find.Text.Length: if (now != null) _clips.Remove(now); break;
             default: e.Handled = false; break;
         }
@@ -318,7 +326,7 @@ internal sealed class ClipWindow : Window
 
     private void Fill()
     {
-        if (_done) return; string s = _find.Text.Trim(); var chosen = _at < _rows.Count ? _rows[_at].Clip : null; var fit = _clips.Items.Where(c => s.Length == 0 || c.Holds(s) || Wellbeing.NameOf(c.App).Contains(s, StringComparison.CurrentCultureIgnoreCase)).OrderByDescending(c => c.Pinned).Take(Most).ToList();
+        if (_done) return; string s = _find.Text.Trim(); var chosen = _at < _rows.Count ? _rows[_at].Clip : null; var fit = _clips.Items.Where(c => s.Length == 0 || c.Holds(s) || Wellbeing.NameOf(c.App).Contains(s, StringComparison.CurrentCultureIgnoreCase)).OrderByDescending(c => s.Length > 0 && c.Name.Equals(s, StringComparison.CurrentCultureIgnoreCase)).ThenByDescending(c => c.Pinned).Take(Most).ToList();
         _rows.Clear(); _list.Children.Clear(); foreach (var c in fit) { var r = Row(c); _rows.Add((r, c)); _list.Children.Add(r); }
         _none.Text = fit.Count > 0 ? "" : L.T(s.Length > 0 ? "Nothing found" : "Copy something, and it appears here."); int same = _rows.FindIndex(r => r.Clip == chosen); Pick(same >= 0 ? same : _at);
     }
@@ -334,11 +342,12 @@ internal sealed class ClipWindow : Window
         var about = Ui.Label("", 11.5, "SubText"); string app = c.App.Length > 0 ? Wellbeing.NameOf(c.App) : ""; about.Text = (app.Length > 0 ? app + "  ·  " : "") + c.At.ToString(c.At.Date == DateTime.Today ? "t" : "g"); about.Margin = new Thickness(0, 2, 0, 0);
         var icon = Ui.Glyph(c.Picture != null ? "\uE91B" : c.Files != null ? "\uE8B7" : c.IsLink ? "\uE71B" : "\uE8D2", 15); icon.Margin = new Thickness(2, 1, 12, 0); icon.VerticalAlignment = VerticalAlignment.Top; icon.Opacity = 0.7;
         var pin = Ui.Button(Ui.Glyph(c.Pinned ? "\uE841" : "\uE718", 13), () => _clips.Pin(c), new Thickness(7, 6, 7, 6), 7); pin.VerticalAlignment = VerticalAlignment.Top; pin.Opacity = c.Pinned ? 1 : 0.45; pin.ToolTip = L.T(c.Pinned ? "Unpin" : "Pin"); AutomationProperties.SetName(pin, L.T(c.Pinned ? "Unpin" : "Pin"));
-        var row = new DockPanel(); DockPanel.SetDock(icon, Dock.Left); DockPanel.SetDock(pin, Dock.Right); row.Children.Add(icon); row.Children.Add(pin); row.Children.Add(new StackPanel { Children = { what, about } });
+        var named = Ui.Label("", 13); named.Text = c.Name; named.FontWeight = FontWeights.SemiBold; named.TextTrimming = TextTrimming.CharacterEllipsis; if (c.Name.Length == 0) named.Visibility = Visibility.Collapsed; else name = c.Name + ": " + name;
+        var row = new DockPanel(); DockPanel.SetDock(icon, Dock.Left); DockPanel.SetDock(pin, Dock.Right); row.Children.Add(icon); row.Children.Add(pin); row.Children.Add(new StackPanel { Children = { named, what, about } });
         var b = Ui.Button(row, () => Choose(c), new Thickness(9, 8, 5, 8), 9); b.BorderThickness = new Thickness(1.5); b.BorderBrush = Brushes.Transparent; b.Margin = new Thickness(0, 0, 6, 2); AutomationProperties.SetName(b, name);
         b.MouseRightButtonUp += (_, e) =>
         {
-            e.Handled = true; var m = new ContextMenu(); m.Items.Add(Ui.Item("Copy", () => Choose(c))); m.Items.Add(Ui.Item(c.Pinned ? "Unpin" : "Pin", () => _clips.Pin(c))); m.Items.Add(Ui.Item("Delete", () => _clips.Remove(c)));
+            e.Handled = true; var m = new ContextMenu(); m.Items.Add(Ui.Item("Copy", () => Choose(c))); m.Items.Add(Ui.Item(c.Pinned ? "Unpin" : "Pin", () => _clips.Pin(c))); m.Items.Add(Ui.Item("Name…", () => { Finish(false); _clips.AskName(c); })); m.Items.Add(Ui.Item("Delete", () => _clips.Remove(c)));
             if (app.Length > 0) { m.Items.Add(new Separator()); m.Items.Add(Ui.Item(L.T("Never keep anything from {0}", app), () => _clips.Skip(c.App))); } Ui.Open(this, m);
         };
         return b;

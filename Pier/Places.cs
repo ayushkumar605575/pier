@@ -43,7 +43,7 @@ internal sealed class Places : IDisposable
     /// <summary>Turned off: nothing stays behind.</summary>
     public static void Forget() { try { File.Delete(FilePath); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
 
-    private static string Name(List<Native.MonitorInfo> mons) => string.Join(" ", mons.OrderBy(m => m.Device, StringComparer.Ordinal).Select(m => $"{m.Device[(m.Device.LastIndexOf('\\') + 1)..]}:{m.Bounds.Width}x{m.Bounds.Height}@{m.Bounds.Left},{m.Bounds.Top}"));
+    internal static string Name(List<Native.MonitorInfo> mons) => string.Join(" ", mons.OrderBy(m => m.Device, StringComparer.Ordinal).Select(m => $"{m.Device[(m.Device.LastIndexOf('\\') + 1)..]}:{m.Bounds.Width}x{m.Bounds.Height}@{m.Bounds.Left},{m.Bounds.Top}"));
     private Spot? Find(string screens, string app) => _all.Find(s => s.Screens == screens && s.Window.App.Equals(app, StringComparison.OrdinalIgnoreCase));
     private static bool Sizable(IntPtr h) => ((long)Native.GetWindowLongPtrW(h, Native.GWL_STYLE) & 0x00040000) != 0; // leaves out start pictures and sign-in boxes
 
