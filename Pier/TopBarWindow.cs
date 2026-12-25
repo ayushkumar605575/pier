@@ -34,7 +34,7 @@ public sealed class Status : IDisposable
     /// <summary>A VPN is connected. Told from the kind of network adapter; no names are read.</summary>
     public bool Vpn { get; private set; }
     public string NetGlyph { get; private set; } = ""; public string NetText { get; private set; } = "";
-    public double Cpu { get; private set; } public double Memory { get; private set; } public double Up { get; private set; } public double Down { get; private set; } public int Sample { get; private set; } public bool HasDisk { get; private set; }
+    public double Cpu { get; private set; } public double Memory { get; private set; } public string Speed { get; private set; } = ""; public int Sample { get; private set; } public bool HasDisk { get; private set; }
     public event Action? VolumeChanged;
     public void ReadDisks() { bool d = Disks.Removable().Any(); if (d != HasDisk) { HasDisk = d; Raise(); } }
     public event Action? Changed;
@@ -56,21 +56,22 @@ public sealed class Status : IDisposable
     {
         _s = s; Arm(); ReadVpn(); if (s.ShowInUse && (s.TopBar || s.Island)) { if (_inUse == null) { _inUse = new InUse(a => _ui.BeginInvoke(a), ReadUse); ReadUse(); } } else { _inUse?.Dispose(); _inUse = null; UseGlyphs = UseText = ""; Using = new(); }
         if ((s.ShowMeters || s.ShowNetSpeed) && s.TopBar) { ReadMeters(); _meterTimer.Start(); }
-        else { _meterTimer.Stop(); Raise(); }
+        else _meterTimer.Stop();
+        Raise();
     }
     private void Raise() { if (!_disposed) Changed?.Invoke(); }
     private void Arm() { var n = DateTime.Now; bool seconds = _s.TopBar && _s.TimeFormat.Contains('s'); // wake every second only if seconds are shown
         _clock.Interval = TimeSpan.FromMilliseconds((seconds ? 1000 : 60_000 - n.Second * 1000) - n.Millisecond + 30); _clock.Start(); }
     private void ReadMeters()
     {
-        if (_s.ShowMeters) { var (c, m) = _meters.Read(); Cpu = c / 100.0; Memory = m / 100.0; }
-        if (_s.ShowNetSpeed) (Down, Up) = _net.Read();
-        Sample++; Raise();
+        string was = Speed; if (_s.ShowNetSpeed) { var (down, up) = _net.Read(); Speed = $"{NetSpeed.Text(up)} ↑\n{NetSpeed.Text(down)} ↓"; }
+        if (_s.ShowMeters) { var (c, m) = _meters.Read(); Cpu = c / 100.0; Memory = m / 100.0; Sample++; }
+        if (_s.ShowMeters || Speed != was) Raise(); // the same speed again needs no redraw
     }
     private void OnPower(object s, Microsoft.Win32.PowerModeChangedEventArgs e) => _ui.BeginInvoke(() => { Power.Sample(); Arm(); Raise(); PowerMode.Apply(_s, e.Mode == Microsoft.Win32.PowerModes.Resume); });
 
     // Asks Windows for the current connection. This is a local call and sends nothing.
-    private void OnNet(object? s) => _ui.BeginInvoke(() => { ReadNet(); ReadVpn(); Raise(); });
+    private void OnNet(object? s) => _ui.BeginInvoke(() => { _net.Again(); ReadNet(); ReadVpn(); Raise(); });
     private void ReadNet()
     {
         try
@@ -262,7 +263,7 @@ public sealed partial class TopBarWindow : Window
         var s = _app.Status; var p = Power.Read();
         Set(_clock, Clock(_app.Settings)); 
         var opt = _app.Settings; _meterBox.Visibility = opt.ShowMeters ? Visibility.Visible : Visibility.Collapsed; _speed.Visibility = opt.ShowNetSpeed ? Visibility.Visible : Visibility.Collapsed;
-        if (s.Sample != _sample) { _sample = s.Sample; if (opt.ShowMeters) { _cpu.Add(s.Cpu); _mem.Add(s.Memory); } if (opt.ShowNetSpeed) Set(_speed, $"{NetSpeed.Text(s.Up)} ↑\n{NetSpeed.Text(s.Down)} ↓"); }
+        if (s.Sample != _sample) { _sample = s.Sample; if (opt.ShowMeters) { _cpu.Add(s.Cpu); _mem.Add(s.Memory); } } if (opt.ShowNetSpeed) Set(_speed, s.Speed);
         _useBox.Visibility = s.UseGlyphs.Length > 0 ? Visibility.Visible : Visibility.Collapsed; Set(_use, s.UseGlyphs); _useBox.ToolTip = s.UseText;
         _eject.Visibility = s.HasDisk ? Visibility.Visible : Visibility.Collapsed;
         _mediaBox.Visibility = s.MediaTitle.Length > 0 && !(_app.IslandOn(_mon.Handle) && _app.Island.HasMusic) ? Visibility.Visible : Visibility.Collapsed;

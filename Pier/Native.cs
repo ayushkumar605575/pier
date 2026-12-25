@@ -167,6 +167,7 @@ internal static class Native
     [DllImport("powrprof", ExactSpelling = true)] public static extern bool SetSuspendState(bool hibernate, bool force, bool disableWake);
     // Local adapter byte counters, for the network speed display. Reads statistics; opens no connection.
     [DllImport("iphlpapi", ExactSpelling = true)] public static extern int GetIfTable2(out IntPtr table);
+    [DllImport("iphlpapi", ExactSpelling = true)] public static extern int GetIfEntry2([In, Out] byte[] row);
     [DllImport("iphlpapi", ExactSpelling = true)] public static extern void FreeMibTable(IntPtr table);
     // Asks Windows to tell Pier when the screen's brightness changes.
     [DllImport("user32", ExactSpelling = true)] public static extern IntPtr RegisterPowerSettingNotification(IntPtr h, ref Guid setting, int flags);
