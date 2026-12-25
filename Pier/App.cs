@@ -276,7 +276,10 @@ public sealed class App : Application
     }
     private void Opening(Win w)
     {
-        if (_places?.Opened(w, _arrivals?.Wish(w.App.Id)) == true) { if (Places.Sizable(w.Handle)) _arrivals?.Forget(w.App.Id); } else _arrivals?.Opened(w); // its old place, if that is on the screen the user wants
+        var rule = Posing ? null : Arrivals.Rule(Settings.AppRules, w, Tracker.Windows, Places.Sizable); if (rule != null) _arrivals ??= new Arrivals(this);
+        IntPtr? on = rule?.Screen.Length > 0 && Monitors.All.Find(d => d.Key == rule.Screen) is { } display ? Native.Monitors().Find(m => m.Device == display.Device)?.Handle : null; string place = rule?.Place ?? ""; // a screen that isn't connected doesn't count
+        if (_places?.Opened(w, place.Length > 0 ? IntPtr.Zero : on ?? _arrivals?.Wish(w.App.Id)) == true) { if (Places.Sizable(w.Handle)) _arrivals?.Forget(w.App.Id); } else _arrivals?.Opened(w, on, place); // its old place, if no rule names one and it is on the screen the user wants
+        if (rule?.Top == true && !OnTop.Is(w.Handle)) _ = OnTop.Set(this, w.Handle, true);
         if (!Settings.Stage || !Settings.StageBeside && (_guest != w.App.Id || Environment.TickCount64 > _guestUntil)) return;
         _stages.Find(s => s.Monitor == ScreenOf(w.Handle))?.Join(w);
     }

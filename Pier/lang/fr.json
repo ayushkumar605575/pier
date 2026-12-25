@@ -799,5 +799,14 @@
  "{0} windows": "{0} fenêtres",
  "needs attention": "demande votre attention",
  "All apps": "Toutes les apps",
- "Use the dock with the keyboard": "Utiliser le dock au clavier"
+ "Use the dock with the keyboard": "Utiliser le dock au clavier",
+ "Rules for single apps": "Règles pour certaines apps",
+ "A rule counts from the app's next window on, however you start the app, and comes before the choice above. Windows that are already open stay where they are.": "Une règle s'applique dès la prochaine fenêtre de l'app, quelle que soit la façon de la lancer, et passe avant le choix ci-dessus. Les fenêtres déjà ouvertes restent où elles sont.",
+ "Screen": "Écran",
+ "A screen that isn't connected": "Un écran non connecté",
+ "Place": "Emplacement",
+ "Where the app wants": "Où l'app le souhaite",
+ "Maximized": "Agrandie",
+ "In the middle": "Au milieu",
+ "Also further windows, while one is open": "Aussi les autres fenêtres, tant qu'une est ouverte"
 }

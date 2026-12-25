@@ -799,5 +799,14 @@
  "{0} windows": "{0} 个窗口",
  "needs attention": "需要注意",
  "All apps": "所有应用",
- "Use the dock with the keyboard": "用键盘使用程序坞"
+ "Use the dock with the keyboard": "用键盘使用程序坞",
+ "Rules for single apps": "单个应用的规则",
+ "A rule counts from the app's next window on, however you start the app, and comes before the choice above. Windows that are already open stay where they are.": "规则从应用的下一个窗口起生效，无论以何种方式启动，并优先于上面的选择。已打开的窗口保持原位。",
+ "Screen": "屏幕",
+ "A screen that isn't connected": "未连接的屏幕",
+ "Place": "位置",
+ "Where the app wants": "由应用决定",
+ "Maximized": "最大化",
+ "In the middle": "居中",
+ "Also further windows, while one is open": "已有窗口打开时，也用于新窗口"
 }

@@ -87,11 +87,11 @@ internal sealed class Snapper : IDisposable
         Place(h, what, mon, step);
     }
 
-    private void Place(IntPtr h, string what, Native.MonitorInfo mon, int step = 0)
+    internal Task Place(IntPtr h, string what, Native.MonitorInfo mon, int step = 0)
     {
         var (_, x, y, w, t) = Places[what]; double part = step == 0 ? .5 : step == 1 ? 2 / 3d : 1 / 3d;
         if (what is "left" or "right") { w = part; x = what == "left" ? 0 : 1 - part; } else if (what is "top" or "bottom") { t = part; y = what == "top" ? 0 : 1 - part; }
-        Native.GetWindowRect(h, out var now); Remember(h, _moving == h && !_wasMax ? _start : now, what, step); _ = Put(h, Area(x, y, w, t, mon.Work, Gap(mon)), true, mon.Handle != Native.MonitorFromWindow(h, 2));
+        Native.GetWindowRect(h, out var now); Remember(h, _moving == h && !_wasMax ? _start : now, what, step); return Put(h, Area(x, y, w, t, mon.Work, Gap(mon)), true, mon.Handle != Native.MonitorFromWindow(h, 2));
     }
     private void Remember(IntPtr h, Native.RECT now, string place, int step)
     {

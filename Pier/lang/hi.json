@@ -799,5 +799,14 @@
  "{0} windows": "{0} विंडो",
  "needs attention": "ध्यान चाहिए",
  "All apps": "सभी ऐप्स",
- "Use the dock with the keyboard": "डॉक को कीबोर्ड से इस्तेमाल करें"
+ "Use the dock with the keyboard": "डॉक को कीबोर्ड से इस्तेमाल करें",
+ "Rules for single apps": "अलग-अलग ऐप्स के नियम",
+ "A rule counts from the app's next window on, however you start the app, and comes before the choice above. Windows that are already open stay where they are.": "नियम ऐप की अगली विंडो से लागू होता है, ऐप चाहे जैसे शुरू करें, और ऊपर की पसंद से पहले आता है। पहले से खुली विंडो वहीं रहती हैं।",
+ "Screen": "स्क्रीन",
+ "A screen that isn't connected": "ऐसी स्क्रीन जो जुड़ी नहीं है",
+ "Place": "जगह",
+ "Where the app wants": "जहाँ ऐप चाहे",
+ "Maximized": "मैक्सिमाइज़",
+ "In the middle": "बीच में",
+ "Also further windows, while one is open": "एक खुली होने पर अगली विंडो भी"
 }

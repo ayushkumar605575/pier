@@ -81,7 +81,7 @@ public sealed partial class DockWindow : Window
             if ((int)w == 1) Dispatcher.BeginInvoke(Place);
             else if ((int)w == 2) SetVisible(l == IntPtr.Zero);
         }
-        else if (msg is 0x201 or 0x202 or 0x20A) { _ctrl = ((long)w & 8) != 0; _shift = ((long)w & 4) != 0; } // a click or the wheel; the message itself tells, because the dock never has the keyboard
+        else if (msg is 0x201 or 0x202 or 0x20A) { _ctrl = ((long)w & 8) != 0; _shift = ((long)w & 4) != 0; } // a click or the wheel; the message itself tells, because the dock doesn't have the keyboard then
         return IntPtr.Zero;
     }
 

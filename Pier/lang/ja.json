@@ -799,5 +799,14 @@
  "{0} windows": "ウィンドウ {0} 個",
  "needs attention": "確認が必要",
  "All apps": "すべてのアプリ",
- "Use the dock with the keyboard": "ドックをキーボードで使う"
+ "Use the dock with the keyboard": "ドックをキーボードで使う",
+ "Rules for single apps": "アプリごとのルール",
+ "A rule counts from the app's next window on, however you start the app, and comes before the choice above. Windows that are already open stay where they are.": "ルールは、起動方法に関係なくアプリの次のウィンドウから有効になり、上の設定より優先されます。すでに開いているウィンドウはそのままです。",
+ "Screen": "画面",
+ "A screen that isn't connected": "接続されていない画面",
+ "Place": "位置",
+ "Where the app wants": "アプリに任せる",
+ "Maximized": "最大化",
+ "In the middle": "中央",
+ "Also further windows, while one is open": "1つ開いているときの追加のウィンドウにも適用"
 }
