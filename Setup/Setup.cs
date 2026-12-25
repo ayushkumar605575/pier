@@ -56,7 +56,7 @@ static class Setup
     public static string Exe { get { return Path.Combine(_dir, "Pier.exe"); } }
     public static bool Installed { get { return File.Exists(Exe); } }
 
-    /// <summary>Pier needs Microsoft's free .NET 8 Desktop Runtime.</summary>
+    /// <summary>Pier needs Microsoft's free .NET 10 Desktop Runtime.</summary>
     public static bool HasRuntime()
     {
 #if STANDALONE
@@ -64,9 +64,13 @@ static class Setup
 #else
         var roots = new List<string> { Path.Combine(Environment.GetEnvironmentVariable("ProgramW6432") ?? Environment.GetFolderPath(Environment.SpecialFolder.ProgramFiles), "dotnet"), Environment.GetEnvironmentVariable("DOTNET_ROOT") };
         using (var b = RegistryKey.OpenBaseKey(RegistryHive.LocalMachine, RegistryView.Registry32)) using (var k = b.OpenSubKey(@"SOFTWARE\dotnet\Setup\InstalledVersions\x64")) if (k != null) roots.Add(k.GetValue("InstallLocation") as string);
-        return roots.Any(r => { try { string d = string.IsNullOrEmpty(r) ? null : Path.Combine(r, @"shared\Microsoft.WindowsDesktop.App"); return d != null && Directory.Exists(d) && Directory.GetDirectories(d, "8.*").Length > 0; } catch (Exception) { return false; } });
+        return roots.Any(r => { try { string d = string.IsNullOrEmpty(r) ? null : Path.Combine(r, @"shared\Microsoft.WindowsDesktop.App"); return d != null && Directory.Exists(d) && Directory.GetDirectories(d, "10.*").Length > 0; } catch (Exception) { return false; } });
 #endif
     }
+
+    /// <summary>An update would leave a Pier that works now unable to start.</summary>
+    public static bool Stuck { get { return Installed && !HasRuntime(); } }
+    public const string Needed = "This version needs Microsoft's free \".NET 10 Desktop Runtime (x64)\". Install that first, or use Pier-Setup-Standalone.exe. Your Pier stays as it is until then.";
 
     /// <summary>Asks a running Pier to close properly, so the Windows taskbar comes back first.</summary>
     static void ClosePier()
@@ -78,6 +82,7 @@ static class Setup
 
     public static void Install(bool shortcut)
     {
+        if (Stuck) throw new InvalidOperationException(Needed);
         if (Directory.Exists(_dir) && !File.Exists(Path.Combine(_dir, List)) && Directory.GetFileSystemEntries(_dir).Length > 0) throw new IOException("This folder already holds other files:\n" + _dir);
         ClosePier(); Directory.CreateDirectory(_dir); var old = Files(); var now = new List<string>(); string root = _dir.TrimEnd('\\') + "\\";
         using (var s = Assembly.GetExecutingAssembly().GetManifestResourceStream("app.zip")) using (var zip = new ZipArchive(s))
@@ -122,10 +127,10 @@ sealed class SetupForm : Form
         var icon = Icon.ExtractAssociatedIcon(Assembly.GetExecutingAssembly().Location); Icon = icon; Controls.Add(new PictureBox { Image = Image.FromStream(Assembly.GetExecutingAssembly().GetManifestResourceStream("pier.png")), SizeMode = PictureBoxSizeMode.Zoom, Bounds = new Rectangle(28, 28, 64, 64) });
         var title = new Label { Text = update ? "Update Pier" : "Install Pier", Font = new Font("Segoe UI Semibold", 17f), AutoSize = true, Location = new Point(106, 28) }; var text = new Label { Text = "A dock, top bar and Launchpad for Windows. It works offline and needs no administrator rights.", Bounds = new Rectangle(109, 64, 325, 44), ForeColor = Color.FromArgb(90, 95, 102) };
         var link = new CheckBox { Text = "Add Pier to the Start menu", Checked = true, AutoSize = true, Location = new Point(32, 126) }; var open = new CheckBox { Text = "Open Pier when finished", Checked = true, AutoSize = true, Location = new Point(32, 154) };
-        var note = new Label { Bounds = new Rectangle(30, 188, 404, 44), ForeColor = Color.FromArgb(176, 74, 0) }; if (!Setup.HasRuntime()) { note.Text = "Pier also needs Microsoft's free \".NET 8 Desktop Runtime (x64)\", which isn't on this PC. Install it before opening Pier."; open.Checked = open.Enabled = false; }
+        var note = new Label { Bounds = new Rectangle(30, 184, 404, 58), ForeColor = Color.FromArgb(176, 74, 0) }; if (!Setup.HasRuntime()) { note.Text = update ? Setup.Needed : "Pier also needs Microsoft's free \".NET 10 Desktop Runtime (x64)\", which isn't on this PC. Install it before opening Pier."; open.Checked = open.Enabled = false; }
         var go = new Button { Text = update ? "Update" : "Install", Bounds = new Rectangle(236, 246, 96, 34), FlatStyle = FlatStyle.System }; var no = new Button { Text = "Cancel", Bounds = new Rectangle(340, 246, 96, 34), FlatStyle = FlatStyle.System };
         Controls.AddRange(new Control[] { title, text, link, open, note, go, no }); AcceptButton = go; CancelButton = no; using (var g = CreateGraphics()) Scale(new SizeF(g.DpiX / 96, g.DpiY / 96)); // sizes above are for 100%
-        no.Click += delegate { Close(); };
+        if (Setup.Stuck) go.Enabled = link.Enabled = false; no.Click += delegate { Close(); };
         go.Click += delegate
         {
             go.Enabled = no.Enabled = false; Cursor = Cursors.WaitCursor; Application.DoEvents();
