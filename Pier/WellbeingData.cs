@@ -54,6 +54,28 @@ public sealed class UseDay
     private static void Add(AppUse mine, AppUse a) { mine.Opened += a.Opened; for (int i = 0; i < 24; i++) mine.Hours[i] = Math.Min(3600, mine.Hours[i] + a.Hours[i]); mine.Tidy(a.Times); }
 }
 
+/// <summary>Which apps usually come next. Worked out from the days of Screen time each time it is asked; nothing of it is kept.</summary>
+internal static class Habits
+{
+    public const int Days = 14; private const int Seldom = 3, Soon = 120; // on fewer days it is no habit; seconds until another app counts as the next one
+    /// <param name="now">The app in front, or null.</param>
+    public static List<string> Next(IEnumerable<UseDay> days, string? now, int hour, Func<string, bool> fits, int most)
+    {
+        var after = new Dictionary<string, HashSet<int>>(StringComparer.OrdinalIgnoreCase); var usual = new Dictionary<string, HashSet<int>>(StringComparer.OrdinalIgnoreCase); int all = 0, had = 0;
+        void Count(Dictionary<string, HashSet<int>> d, string id) { if (!d.TryGetValue(id, out var n)) d[id] = n = new(); n.Add(all); }
+        foreach (var day in days)
+        {
+            if (day.Apps.Count == 0) continue; all++;
+            foreach (var (id, a) in day.Apps) if (a.Hours[hour] + a.Hours[(hour + 23) % 24] + a.Hours[(hour + 1) % 24] >= 60) Count(usual, id);
+            if (now == null || !day.Apps.ContainsKey(now)) continue; had++;
+            var row = day.Apps.SelectMany(a => a.Value.Times.Chunk(2).Select(t => (a.Key, From: t[0], To: t[1]))).OrderBy(t => t.From).ToList();
+            for (int i = 0; i + 1 < row.Count; i++) if (row[i].Key.Equals(now, StringComparison.OrdinalIgnoreCase) && row[i + 1].From - row[i].To <= Soon && !row[i + 1].Key.Equals(now, StringComparison.OrdinalIgnoreCase)) Count(after, row[i + 1].Key);
+        }
+        double Part(Dictionary<string, HashSet<int>> d, string id, int of) => d.TryGetValue(id, out var n) && n.Count >= Seldom ? (double)n.Count / of : 0;
+        return after.Keys.Union(usual.Keys, StringComparer.OrdinalIgnoreCase).Where(id => !id.Equals(now, StringComparison.OrdinalIgnoreCase) && fits(id)).Select(id => (id, Score: 2 * Part(after, id, had) + Part(usual, id, all))).Where(x => x.Score > 0).OrderByDescending(x => x.Score).Take(most).Select(x => x.id).ToList();
+    }
+}
+
 /// <summary>The days, one small file each, in the folder "usage" of the settings folder. Only today is held in memory.</summary>
 internal sealed class UseBook
 {

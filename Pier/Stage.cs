@@ -68,16 +68,16 @@ internal sealed class StageManager : IDisposable
     private Pacer? _pacer; private string? _front; private Card? _press, _drag; private Point _pressAt, _dragAt; private bool _ticking, _shown = true, _inside, _busy, _peeking, _closed, _menu, _missed, _saver; private long _last, _off; private Native.POINT _was;
     private double _aim; private readonly (Border Box, TextBlock Text)[] _more = new (Border, TextBlock)[2]; // how far the wheel is turned, in pictures, and the arrows to those out of sight
 
-    private bool Right => _app.Settings.StageSide == "right";
+    private readonly bool Right;
     private double K => _mon.Scale; private double Wide => _app.Settings.StageSize * K; private double High => Wide * 0.625; private double Step => High + Gap * K; private double Margin => 18 * K; private double Strip => Wide + 2 * Margin; private double Span => Strip + Bulge * K;
     /// <summary>How many pictures stand in the strip at once. The others are reached by scrolling.</summary>
     private int Seats => Math.Clamp((int)((_mon.Bounds.Height - 2 * Ends * K + Gap * K) / Step), 1, Most);
     private int Shows => Math.Min(_cards.Count, Seats); private double First => (_mon.Bounds.Height - (Shows * Step - Gap * K)) / 2;
     internal IntPtr Monitor => _mon.Handle; internal int CardCount => _cards.Count; internal bool Moving => _ticking; internal bool Shown => _shown; internal int LivePictures => _cards.Sum(c => c.Thumbs.Length);
 
-    public StageManager(App app, Native.MonitorInfo mon)
+    public StageManager(App app, Native.MonitorInfo mon, bool right)
     {
-        _app = app; _mon = mon; _layer = Layer.Create(mon, "Pier Stage");
+        _app = app; _mon = mon; Right = right; _layer = Layer.Create(mon, "Pier Stage");
         _input = new Window { Title = "Pier Stage Strip", WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = Brushes.Transparent, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, ShowActivated = false, Topmost = true, Content = _canvas };
         var faint = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)); faint.Freeze(); double h = mon.Bounds.Height / K, w = Span / K;
         _edge = new Rectangle { Width = 2, Height = h, Fill = faint }; Canvas.SetLeft(_edge, Right ? w - 2 : 0);
@@ -135,7 +135,7 @@ internal sealed class StageManager : IDisposable
     /// <summary>Takes one app out of its group.</summary>
     public static void Leave(App app, string id) { foreach (var g in app.Settings.StageGroups) g.Remove(id); app.Settings.StageGroups.RemoveAll(g => g.Count < 2); app.Settings.Save(); app.UpdateStages(); }
 
-    private List<Win> Here() => _app.Tracker.Windows.Where(w => Native.IsWindowVisible(w.Handle) && !WindowTracker.Cloaked(w.Handle) /* the list is a moment behind: one just closed, or left behind on another workspace, must not get a picture */ && !_app.Settings.StageExcluded.Contains(w.App.Id) && !OnTop.Has(_app.Settings, w.Handle) && _app.ScreenOf(w.Handle) == _mon.Handle).ToList();
+    private List<Win> Here() => _app.Tracker.Windows.Where(w => Native.IsWindowVisible(w.Handle) && !WindowTracker.Cloaked(w.Handle) /* the list is a moment behind: one just closed, or left behind on another workspace, must not get a picture */ && !_app.Settings.StageExcluded.Contains(w.App.Id) && !OnTop.Has(_app.Settings, w.Handle) && !_app.Stay.Has(w.Handle) && _app.ScreenOf(w.Handle) == _mon.Handle).ToList();
     /// <summary>
     /// Does this window belong to those in front? Besides the app in front these are the windows that were open when the user came to this
     /// workspace: they stay together until one is minimized, or another app is brought in.
@@ -258,7 +258,7 @@ internal sealed class StageManager : IDisposable
     private bool Covered()
     {
         int l = Right ? _mon.Bounds.Right - (int)Strip : _mon.Bounds.Left, r = l + (int)Strip;
-        return _front != null && _app.Tracker.Windows.Any(w => InFront(w) && !w.Minimized && Native.MonitorFromWindow(w.Handle, 2) == _mon.Handle && Native.GetWindowRect(w.Handle, out var x) && x.Left < r - Margin && x.Right > l + Margin);
+        return _app.Tracker.Windows.Any(w => (InFront(w) || _app.Stay.Has(w.Handle)) && !w.Minimized && Native.MonitorFromWindow(w.Handle, 2) == _mon.Handle && Native.GetWindowRect(w.Handle, out var x) && x.Left < r - Margin && x.Right > l + Margin);
     }
 
     // ---- the wheel --------------------------------------------------------------------------------------------
@@ -339,6 +339,18 @@ internal sealed class StageManager : IDisposable
         if (!Idle || _front != null) return; var cards = _cleared.Select(h => _cards.Find(c => c.Win.Handle == h)).OfType<Card>().ToList(); _cleared = new(); if (cards.Count == 0) return;
         _app.Tracker.Kept.UnionWith(cards.Select(c => c.Win.Handle)); Switch(cards[0], true, cards.Skip(1).Reverse());
     }
+    /// <summary>The apps in front on this screen.</summary>
+    internal List<string> FrontApps() => Front(Here()).Select(w => w.App.Id).Distinct().ToList();
+    /// <summary>Brings the open windows of these apps to the front together, in place of those that are there now. False if none of them is open on this screen.</summary>
+    internal async System.Threading.Tasks.Task<bool> Bring(List<string> apps)
+    {
+        for (int i = 0; i < 25 && !Idle; i++) await System.Threading.Tasks.Task.Delay(30); if (!Idle) return true;
+        var here = Here(); var mine = ByUse(here.Where(w => apps.Contains(w.App.Id, StringComparer.OrdinalIgnoreCase))); if (mine.Count == 0) return false;
+        var gone = here.Where(w => !w.Minimized && !mine.Contains(w)).ToList(); if (gone.Count > 0) Aside(gone, Front(here).Where(gone.Contains).ToList());
+        _app.Tracker.Kept.ExceptWith(here.Select(w => w.Handle)); _app.Tracker.Kept.UnionWith(mine.Select(w => w.Handle)); _app.NoGuest(); // as after coming to a workspace: together until another app is brought in
+        var cards = mine.Select(w => _cards.Find(c => c.Win.Handle == w.Handle)).OfType<Card>().ToList();
+        if (cards.Count > 0) Switch(cards[0], true, cards.Skip(1).Reverse()); else { _front = Key(mine[0].App); mine[0].Activate(); Peek(); Settle(); } return true;
+    }
     /// <summary>Brings out the window at the end of the strip; repeated use walks through all of them.</summary>
     public void Next() { if (_cards.Count > 0) Switch(_cards[^1]); }
 
@@ -391,6 +403,7 @@ internal sealed class StageManager : IDisposable
             if (Grouped(key))
             {
                 m.Items.Add(Ui.Item("Close all in group", () => Here().Where(w => Key(w.App) == key).ToList().ForEach(Shut)));
+                m.Items.Add(Ui.Item("Save as a named set…", () => StageSets.Ask(_app, Ids(key), null)));
                 m.Items.Add(Ui.Item("Ungroup", () => { _app.Settings.StageGroups.RemoveAll(g => Name(g) == key); _app.Settings.Save(); Update(); }));
             }
             else m.Items.Add(Ui.Item("Keep out of Stage Manager", () => { _app.Settings.StageExcluded.Add(win.App.Id); _app.Settings.Save(); foreach (var x in _cards) if (x.Win.App == win.App) Native.ShowWindowAsync(x.Win.Handle, 4); Update(); }));

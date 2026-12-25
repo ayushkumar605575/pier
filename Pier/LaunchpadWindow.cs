@@ -31,7 +31,7 @@ public sealed class LaunchpadWindow : Window
     internal LaunchpadWindow(App app, Native.MonitorInfo mon)
     {
         _drop?.Stop(); _app = app; _mon = mon; IconDip = app.Settings.LaunchpadIcon;
-        Cols = Math.Clamp((int)((mon.Bounds.Width / mon.Scale - 120) / (IconDip + 100)), 4, 12); Rows = Math.Clamp((int)((mon.Bounds.Height / mon.Scale - 160) / (IconDip + 66)), 3, 8);
+        Cols = Math.Clamp((int)((mon.Bounds.Width / mon.Scale - 120) / (IconDip + 100)), 4, 12); Rows = Math.Clamp((int)((mon.Bounds.Height / mon.Scale - (app.Settings.Suggested ? 220 : 160)) / (IconDip + 66)), 3, 8);
         _grid.RenderTransform = _slide; _grid.Columns = Cols; _grid.Rows = Rows; _ghost.Width = _ghost.Height = IconDip;
         Title = "Launchpad"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; Topmost = true; UseLayoutRounding = true; Background = new SolidColorBrush(Color.FromRgb(0x20, 0x24, 0x2C));
         if (Wallpaper() is { } wall) _root.Children.Add(new Image { Source = wall, Stretch = Stretch.UniformToFill });
@@ -45,13 +45,13 @@ public sealed class LaunchpadWindow : Window
         _search.TextChanged += (_, _) => hint.Visibility = _search.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
         var panel = new DockPanel { Margin = new Thickness(60, 0, 60, 40) }; var head = new Grid { Children = { _search, hint } };
         DockPanel.SetDock(head, Dock.Top); DockPanel.SetDock(_dots, Dock.Bottom);
-        panel.Children.Add(head); panel.Children.Add(_dots); _results = new ScrollViewer { Content = _list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Visibility = Visibility.Collapsed, Focusable = false }; panel.Children.Add(new Grid { Children = { _grid, _results } });
+        DockPanel.SetDock(_next, Dock.Top); panel.Children.Add(head); panel.Children.Add(_next); panel.Children.Add(_dots); _results = new ScrollViewer { Content = _list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Visibility = Visibility.Collapsed, Focusable = false }; panel.Children.Add(new Grid { Children = { _grid, _results } });
         _root.Children.Add(panel); var top = new Canvas { IsHitTestVisible = false }; top.Children.Add(_ghost); _root.Children.Add(top); Panel.SetZIndex(top, 10);
         Content = _root;
         var h = Ui.Handle(this); Native.MakeOverlay(h, false);
         Ui.Put(h, mon.Bounds.Left, mon.Bounds.Top, mon.Bounds.Width, mon.Bounds.Height, 0);
         System.Windows.Interop.HwndSource.FromHwnd(h)!.AddHook((IntPtr _, int m, IntPtr w, IntPtr _, ref bool done) => { if (m == 0x20E) { done = true; Scroll(-(short)((long)w >> 16)); } return IntPtr.Zero; }); // sideways swipe on a touchpad
-        Loaded += (_, _) => { Native.TakeKeyboard(h); Activate(); _search.Focus(); };
+        Loaded += (_, _) => { Native.TakeKeyboard(h); Activate(); _search.Focus(); if (app.Settings.Suggested) Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, Suggest); };
         Deactivated += (_, _) => { if (!_busy) Finish(); };
         MouseLeftButtonUp += (_, _) => { if (!_dragging && _press == null) { if (_overlay != null) CloseFolder(); else Finish(); } };
         Filter();
@@ -97,7 +97,7 @@ public sealed class LaunchpadWindow : Window
     private void Filter()
     {
         string q = _search.Text.Trim(); var folders = _app.Settings.Folders;
-        bool searching = q.Length > 0; _results.Visibility = searching ? Visibility.Visible : Visibility.Collapsed; _grid.Visibility = _dots.Visibility = searching ? Visibility.Collapsed : Visibility.Visible;
+        bool searching = q.Length > 0; _results.Visibility = searching ? Visibility.Visible : Visibility.Collapsed; _grid.Visibility = _dots.Visibility = _next.Visibility = searching ? Visibility.Collapsed : Visibility.Visible;
         if (searching) { Results(q); return; }
         _found = new(); _list.Children.Clear(); _rows.Clear();
         {
@@ -118,6 +118,19 @@ public sealed class LaunchpadWindow : Window
     {
         string q = _search.Text; var found = await System.Threading.Tasks.Task.Run(() => Inside.Find(q, 12)); if (_closing || q != _search.Text) return;
         _noIndex = found == null; _inside = found; _asking = false; if (q.Trim().Length > 0) Results(q.Trim());
+    }
+    private readonly StackPanel _next = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 10), MinHeight = 0 };
+    /// <summary>A line of apps that often come next. It is worked out once Launchpad can be seen.</summary>
+    private void Suggest()
+    {
+        if (_closing) return; var all = _app.Well.Suggested(5); if (all.Count == 0) return;
+        _next.Children.Add(new TextBlock { Text = L.T("Suggested"), Foreground = White(0.65), FontSize = 12.5, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(0, 0, 12, 0) });
+        foreach (var a in all)
+        {
+            var im = new Image { Width = 26, Height = 26, Margin = new Thickness(0, 0, 9, 0) }; Load(im, a, 26); var name = new TextBlock { Text = a.Name, Foreground = Brushes.White, FontSize = 13, MaxWidth = 130, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
+            var b = Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { im, name } }, () => Run(a), new Thickness(11, 7, 13, 7), 12); b.Background = new SolidColorBrush(Color.FromArgb(0x24, 255, 255, 255)); b.Margin = new Thickness(0, 0, 8, 0); b.MouseRightButtonUp += (_, e) => { e.Handled = true; Menu(a, null); };
+            System.Windows.Automation.AutomationProperties.SetName(b, L.T("Suggested") + ": " + a.Name); _next.Children.Add(b);
+        }
     }
     private void Results(string q)
     {

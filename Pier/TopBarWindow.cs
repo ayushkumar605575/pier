@@ -385,7 +385,7 @@ public sealed partial class TopBarWindow : Window
         Row("\uE701", "Wi-Fi networks", () => Shell.Open("ms-availablenetworks:")); Row("\uE702", "Bluetooth", () => Shell.Open("ms-settings:bluetooth")); var devices = new StackPanel(); p.Children.Add(devices); ShowBluetooth(devices);
         Row("\uEC61", "Night light", () => Shell.Open("ms-settings:nightlight")); Row("\uE708", "Focus", () => Shell.Open("ms-settings:quiethours")); Row("\uE709", "Airplane mode", () => Shell.Open("ms-settings:network-airplanemode"));
         var label = Ui.Label("Second screen", 12, "SubText"); label.Margin = new Thickness(7, 8, 0, 2); p.Children.Add(label); var row = new StackPanel { Orientation = Orientation.Horizontal };
-        foreach (var (t, a) in new[] { ("Main only", "/internal"), ("Copy", "/clone"), ("Extend", "/extend"), ("Second", "/external") }) row.Children.Add(Ui.Button(Ui.Label(t, 12), () => Shell.Open(System.IO.Path.Combine(Environment.SystemDirectory, "DisplaySwitch.exe"), a)));
+        foreach (var (_, t, a) in Search.Projection) row.Children.Add(Ui.Button(Ui.Label(t, 12), () => Search.Project(a)));
         p.Children.Add(row); Popup(at, p);
     }
 
@@ -467,7 +467,7 @@ public sealed partial class TopBarWindow : Window
     {
         if (_app.Tracker.ActiveApp is not { } app) return;
         var h = _app.Tracker.Foreground; var w = new Win(h, app); var m = new ContextMenu();
-        m.Items.Add(Ui.Item("New window", app.Launch)); m.Items.Add(Ui.Item("Minimize", w.Minimize)); if (_app.Tracker.Windows.Contains(w)) m.Items.Add(Ui.Item("Keep on top", () => OnTop.Toggle(_app, w), true, OnTop.Is(h))); m.Items.Add(Ui.Item("Close", w.Close));
+        m.Items.Add(Ui.Item("New window", app.Launch)); m.Items.Add(Ui.Item("Minimize", w.Minimize)); if (_app.Tracker.Windows.Contains(w)) { m.Items.Add(Ui.Item("Keep on top", () => OnTop.Toggle(_app, w), true, OnTop.Is(h))); if (_app.Settings.Stage) m.Items.Add(Ui.Item("Keep in every stage", () => _app.Stay.Toggle(w), true, _app.Stay.Has(h))); } m.Items.Add(Ui.Item("Close", w.Close));
         Ui.Open(this, m, at);
     }
     private void SystemMenu(UIElement at)

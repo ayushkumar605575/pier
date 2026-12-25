@@ -171,6 +171,7 @@ internal sealed class Wellbeing : IDisposable
 
     // ---- bedtime -------------------------------------------------------------------------------------------
 
+    internal bool Locked => _locked;
     public DateTime? BedUntil => Rules.Bedtime.Until(DateTime.Now);
     private void Bedtime(DateTime now)
     {
@@ -179,7 +180,7 @@ internal sealed class Wellbeing : IDisposable
         if (!BedOn && Rules.BedRemind > 0 && Rules.Bedtime.Next(now) is { } next && (next - now).TotalMinutes <= Rules.BedRemind && next != _bedTold) { _bedTold = next; Osd.Stay(BedGlyph, L.T("Bedtime mode starts at {0}", next.ToString("t"))); }
     }
     /// <summary>The theme that follows the time of day. It is looked after here, because bedtime mode has the first say.</summary>
-    public void Theme() { if (!_closed) Daylight.Run(_app.Settings, DateTime.Now, BedOn && Rules.BedDark); }
+    public void Theme() { if (_closed) return; Daylight.Run(_app.Settings, DateTime.Now, BedOn && Rules.BedDark); if (!_app.Posing) Evening.Warm(Daylight.Warmth(_app.Settings, DateTime.Now)); }
     public void ToggleBed() { if (BedOn) { _byHand = false; _bedSkip = BedUntil; } else { _byHand = true; _bedSkip = null; } Bedtime(DateTime.Now); }
 
     // ---- changes -------------------------------------------------------------------------------------------
@@ -196,6 +197,13 @@ internal sealed class Wellbeing : IDisposable
     {
         var used = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase); for (int i = 0; i < 14; i++) foreach (var (id, u) in Day(DateTime.Today.AddDays(-i)).Apps) used[id] = used.GetValueOrDefault(id) + u.Seconds;
         return used.OrderByDescending(u => u.Value).Select(u => Catalog.Find(u.Key)).OfType<AppEntry>().Concat(_app.Tracker.Windows.Select(w => w.App)).Concat(Catalog.Apps.Where(a => a.IsProgram)).Where(CanHold).DistinctBy(a => a.Id, StringComparer.OrdinalIgnoreCase).Select(a => (a.Id, a.Name)).ToList();
+    }
+
+    /// <summary>Apps that often come next at this time or after the app in front, without those that are open.</summary>
+    public List<AppEntry> Suggested(int most)
+    {
+        if (!Rules.Record) return new(); var open = _app.Tracker.Windows.Select(w => w.App.Id).ToHashSet(StringComparer.OrdinalIgnoreCase);
+        return Habits.Next(Enumerable.Range(0, Habits.Days).Select(d => Day(DateTime.Today.AddDays(-d))), _app.Tracker.ActiveApp?.Id, DateTime.Now.Hour, id => !open.Contains(id) && !_app.Settings.LaunchpadHidden.Contains(id) && Catalog.Find(id) is { IsProgram: true }, most).Select(id => Catalog.Find(id)!).ToList();
     }
 
     /// <summary>Made-up days, for pictures only. Nothing of it is saved, and no app is held back.</summary>
@@ -222,7 +230,7 @@ internal sealed class Wellbeing : IDisposable
 
     public void Dispose()
     {
-        if (_closed) return; _closed = true; _due.Stop(); _meter.Stop(DateTime.Now, Native.Idle()); Book.Save(); _card?.Close(); if (BedOn) Evening.TakeOver(_app.Settings, false, false); Daylight.Restore(_app.Settings);
+        if (_closed) return; _closed = true; _due.Stop(); _meter.Stop(DateTime.Now, Native.Idle()); Book.Save(); _card?.Close(); if (BedOn) Evening.TakeOver(_app.Settings, false, false); Evening.Warm(0); Daylight.Restore(_app.Settings);
         _app.Tracker.ForegroundChanged -= Look; _app.Tracker.Raised -= Front; _app.Activated -= Mine; _app.Tracker.Changed -= Windows; _app.Status.Minute -= Tick; _app.Focus.Changed -= Look; SystemEvents.SessionSwitch -= OnSession; SystemEvents.PowerModeChanged -= OnPower;
     }
 }
@@ -230,7 +238,7 @@ internal sealed class Wellbeing : IDisposable
 /// <summary>The dark Windows theme and a screen without colours, while bedtime mode is on.</summary>
 internal static class Evening
 {
-    private static bool _grey;
+    private static bool _grey, _on; private static double _warm;
     private const string Key = @"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize";
     public static void TakeOver(Settings s, bool dark, bool grey)
     {
@@ -239,15 +247,24 @@ internal static class Evening
             int now = Read(); if (now != 0) { s.SavedLight = now; s.Save(); Actions.Light(0, 0); } // written first, so a crash can be undone
         }
         else if (!dark && s.SavedLight is int old) { Actions.Light(old & 1, old >> 1 & 1); s.SavedLight = null; s.Save(); }
-        if (grey == _grey) return; // Windows itself brings the colours back if Pier is ended, so nothing needs to be remembered
-        if (grey) { if (Native.MagInitialize()) { _grey = Paint(0.2126f, 0.7152f, 0.0722f); if (!_grey) Native.MagUninitialize(); } } else { Paint(null); Native.MagUninitialize(); _grey = false; }
+        if (grey == _grey) return; _grey = grey; if (!Paint()) _grey = false;
     }
+    /// <summary>Takes blue, and a little green, out of all screens: 0 none, 1 most. Together with the screen without colours it gives a warm grey.</summary>
+    public static void Warm(double much) { if (Math.Abs(much - _warm) < 0.005) return; _warm = much; if (!Paint()) _warm = 0; }
     /// <summary>Windows' theme now: 1 apps light, 2 Windows light.</summary>
     internal static int Read() { using var k = Registry.CurrentUser.OpenSubKey(Key); return (k?.GetValue("AppsUseLightTheme") is 0 ? 0 : 1) | (k?.GetValue("SystemUsesLightTheme") is 0 ? 0 : 2); }
-    private static bool Paint(float? r, float g = 0, float b = 0)
+    /// <summary>What each colour of the screen becomes, as Windows wants it: a row for red, green and blue going in, a column for each coming out.</summary>
+    internal static float[] Colours(bool grey, double warm)
     {
-        var m = new float[25]; m[18] = m[24] = 1; for (int i = 0; i < 3; i++) if (r is { } red) { m[i] = red; m[5 + i] = g; m[10 + i] = b; } else m[i * 6] = 1;
-        return Native.MagSetFullscreenColorEffect(m);
+        var m = new float[25]; m[18] = m[24] = 1; var part = new[] { 0.2126, 0.7152, 0.0722 }; var left = new[] { 1, 1 - 0.32 * warm, 1 - 0.68 * warm };
+        for (int from = 0; from < 3; from++) for (int to = 0; to < 3; to++) m[from * 5 + to] = (float)((grey ? part[from] : from == to ? 1 : 0) * left[to]);
+        return m;
+    }
+    /// <summary>Windows has one such effect for all screens, so both wishes go into it. Windows itself brings the colours back if Pier is ended, so nothing needs to be remembered.</summary>
+    private static bool Paint()
+    {
+        bool want = _grey || _warm > 0; if (want && !_on && !(_on = Native.MagInitialize())) return false; if (!_on) return true;
+        bool done = Native.MagSetFullscreenColorEffect(Colours(_grey, _warm)); if (!want || !done) { Native.MagUninitialize(); _on = false; } return done;
     }
 }
 

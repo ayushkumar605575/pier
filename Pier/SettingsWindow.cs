@@ -27,7 +27,7 @@ public sealed partial class SettingsWindow : Window
             var page = new StackPanel { Margin = new Thickness(28, 0, 24, 24), MaxWidth = 720 }; int i = _pages.Count;
             var tab = new RadioButton { Content = L.T(name), Tag = glyph, GroupName = "pages", FontSize = 13, Style = (Style)FindResource("Nav") }; tab.Checked += (_, _) => Open(i); tabs.Children.Add(tab); _pages.Add((name, tab, page, fill));
         }
-        Page("Dock", "\uE75B", DockPage); Page("Windows", "\uE737", WindowsPage); Page("Stage Manager", "\uE7C4", StagePage); Page("Top bar", "\uE8FD", BarPage); Page("Launchpad", "\uF0E2", LaunchpadPage); Page("Clipboard", "\uF0E3", ClipPage); Page("Look", "\uE790", LookPage); Page("Shortcuts", "\uE765", ShortcutsPage); Page("Screen time", "\uE9D9", ScreenTimePage); Page("Wellbeing", Wellbeing.Glyph, WellbeingPage); Page("Profiles", "\uE77B", ProfilesPage); Page("General", "\uE713", GeneralPage);
+        Page("Dock", "\uE75B", DockPage); Page("Windows", "\uE737", WindowsPage); Page("Stage Manager", "\uE7C4", StagePage); Page("Top bar", "\uE8FD", BarPage); Page("Launchpad", "\uF0E2", LaunchpadPage); Page("Clipboard", "\uF0E3", ClipPage); Page("Look", "\uE790", LookPage); Page("Shortcuts", "\uE765", ShortcutsPage); Page("Screen time", "\uE9D9", ScreenTimePage); Page("Wellbeing", Wellbeing.Glyph, WellbeingPage); Page("Scenes", Scenes.Glyph, ScenesPage); Page("Profiles", "\uE77B", ProfilesPage); Page("General", "\uE713", GeneralPage);
         SourceInitialized += (_, _) => Frame(); Activated += (_, _) => Frame(); Open(0);
     }
     /// <summary>Windows draws the title bar; this only tells it dark or light.</summary>
@@ -96,6 +96,7 @@ public sealed partial class SettingsWindow : Window
         Check("Show the progress and badges of programs on their icons", S.TaskBadges, v => S.TaskBadges = v); Note("Works while Pier hides the Windows taskbar. Programs that were open before Pier show them after their next start.");
         Check("Bounce icons when apps open or need attention", S.Bounce, v => S.Bounce = v); Check("List recent files in right-click menus", S.RecentFiles, v => S.RecentFiles = v);
         if (S.HiddenApps.Count > 0) { Button b = null!; b = Push(L.T("Show {0} hidden apps again", S.HiddenApps.Count), () => { S.HiddenApps.Clear(); b.IsEnabled = false; Changed(); }); }
+        Head("Empty part of the dock"); Check("Turn the mouse wheel there for the volume", S.DockWheel, v => S.DockWheel = v); Pick("Double-click", Acts(), S.DockDouble, v => S.DockDouble = v); Pick("Middle-click", Acts(), S.DockMiddle, v => S.DockMiddle = v); Note("The empty part is both ends of the dock and the space around separators.");
         Head("Appearance");
         Check("Blur what is behind the dock and top bar", S.Glass, v => S.Glass = v); Check("Put every icon on a matching tile", S.Tiles, v => S.Tiles = v); Slide("Background strength", 0.05, 1, 0.05, S.DockOpacity, v => S.DockOpacity = v); Check("Reflect icons in the dock (bottom position)", S.Reflection, v => S.Reflection = v); Check("Fade the dock when not in use", S.IdleFade, v => S.IdleFade = v);
         Note("Right-click an empty part of the dock to add folders, files, separators, a calendar and more. You can also drag files onto it.");
@@ -105,6 +106,7 @@ public sealed partial class SettingsWindow : Window
         Pick("Minimize animation", new[] { ("genie", "Genie"), ("scale", "Scale"), ("windows", "Windows default") }, S.Minimize, v => S.Minimize = v); Slide("Animation speed", 0.4, 2.4, 0.2, S.AnimationSpeed, v => S.AnimationSpeed = v);
         if (S.NoAnimation.Count > 0) { Button b = null!; b = Push(L.T("Animate {0} apps again", S.NoAnimation.Count), () => { S.NoAnimation.Clear(); b.IsEnabled = false; Changed(); }); }
         Head("After a restart"); Check("Open each app where it was last", S.ReturnApps, v => S.ReturnApps = v); Note("The first window of each app goes back to its screen and place. After that, Pier leaves the app alone. Only apps and places are remembered, not titles or documents.");
+        Head("When a screen comes back"); Check("Put open windows back by themselves", S.ReturnWindows, v => S.ReturnWindows = v); Note("After a screen was connected or removed, and after sleep, windows that Windows put somewhere else go back to where they were with the same screens. No app is started. If you'd rather be asked, leave this off and turn on suggestions in Top bar.");
         Head("Snapping"); Pick("Dragging a window to a screen edge", new[] { ("", "Windows places it"), ("pier", "Pier places it") }, S.SnapDrag ? "pier" : "", v => S.SnapDrag = v == "pier"); Slide("Space around placed windows", 0, 24, 2, S.SnapGap, v => S.SnapGap = v);
         Note("With Pier: sides give halves, corners quarters, the top fills the screen and the bottom gives thirds. Windows' own edge snapping is off while Pier runs; Win+arrow keys still work. Shortcut keys are in Shortcuts.");
         var page = _page; void Redo() => Again(page, WindowsPage); Head("Window layouts"); Note("Opens a set of apps and puts each window in its place. Other windows are minimized. Click a box to choose a shortcut key.");
@@ -123,17 +125,54 @@ public sealed partial class SettingsWindow : Window
     {
         var page = _page; Check("One app at a time, the others at the side", S.Stage, v => S.Stage = v);
         Pick("Side strip", new[] { ("auto", "Slide away when a window needs room"), ("always", "Always show") }, S.StageStrip, v => S.StageStrip = v, () => { Changed(); Again(page, StagePage); }); if (S.StageStrip != "always") Check("Hide the strip while all windows are minimized", S.StageHideEmpty, v => S.StageHideEmpty = v);
-        Pick("Side", new[] { ("left", "Left"), ("right", "Right") }, S.StageSide, v => S.StageSide = v); Check("Clicking the desktop puts the front app aside", S.StageDesktop, v => S.StageDesktop = v); Check("Always open apps beside the current one", S.StageBeside, v => S.StageBeside = v); Slide("Picture size", 120, 280, 20, S.StageSize, v => S.StageSize = v);
+        Sides(page); Check("Clicking the desktop puts the front app aside", S.StageDesktop, v => S.StageDesktop = v); Check("Always open apps beside the current one", S.StageBeside, v => S.StageBeside = v); Slide("Picture size", 120, 280, 20, S.StageSize, v => S.StageSize = v);
         Note("Ctrl+click an app in the dock or in Launchpad to open it beside the current one. They share the screen until you bring in another app.");
         if (S.StageExcluded.Count > 0) { Button b = null!; b = Push(L.T("Include {0} apps again", S.StageExcluded.Count), () => { S.StageExcluded.Clear(); b.IsEnabled = false; Changed(); }); }
+        Head("Windows that stay"); Check("Keep the space of such a window free", S.StayFree, v => S.StayFree = v); Note("Right-click an app in the dock and choose \"Keep in every stage\", for example for a call or notes. The window then stays while the stages change. If it stands at the left or right edge, maximized windows end beside it.");
+        Head("Named sets"); Note("Brings several open apps to the front together, in place of the others on that screen. Other screens stay as they are. Click a box to choose a shortcut key.");
+        foreach (var x in S.StageSets.ToList()) { var open = new Button { Content = L.T("Open"), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0), ToolTip = string.Join(", ", x.Apps.Select(Wellbeing.NameOf)) }; AutomationProperties.SetName(open, L.T("Open") + ": " + x.Name); open.Click += (_, _) => StageSets.Bring(_app, x); NamedRow(x.Name, new StackPanel { Orientation = Orientation.Horizontal, Children = { open, KeyBox(x.Id) } }, () => { StageSets.Remove(_app, x.Id); Again(page, StagePage); }); }
+        if (S.Stage) Push("Save the apps in front as a named set…", () => { if (_app.StageOn(_app.Pointed().Handle) is { } here) StageSets.Ask(_app, here.FrontApps(), () => Again(page, StagePage)); else Osd.Message("\uE7C4", L.T("Stage Manager is off on this screen."), null); });
         Head("Groups"); Note("Drag one picture onto another to keep those apps together. Drag a picture towards the middle of the screen to add it to the apps in front. Right-click a group to split it.");
         if (S.StageGroups.Count > 0) { Button u = null!; u = Push("Split all groups", () => { S.StageGroups.Clear(); u.IsEnabled = false; Changed(); }); }
     }
+    /// <summary>The side of the strip. With several screens there is one choice for all of them, a picture of how they stand, and a choice for each.</summary>
+    private void Sides(StackPanel page)
+    {
+        var mons = Native.Monitors().OrderBy(m => m.Bounds.Left).ThenBy(m => m.Bounds.Top).ToList(); var screens = Monitors.All; var both = new[] { (StageSides.Left, "Left"), (StageSides.Right, "Right") };
+        string? Key(Native.MonitorInfo m) => screens.Find(d => d.Device == m.Device)?.Key; void Then() { Changed(); Again(page, StagePage); }
+        bool several = mons.Count > 1, own = mons.Any(m => Key(m) is { } k && S.StageScreens.ContainsKey(k));
+        Pick("Side", several || S.StageSide == StageSides.Outer ? both.Append((StageSides.Outer, "Outer edges")).ToArray() : both, S.StageSide, v => S.StageSide = v, Then); if (!several && !own) return;
+        if (several) Line(ScreenMap(mons, (m, side) => { if (Key(m) is not { } k) return; S.StageScreens[k] = _app.StageSide(m, mons) == side ? StageSides.Off : side; Then(); }));
+        for (int i = 0; i < mons.Count; i++)
+        {
+            if (screens.Find(d => d.Device == mons[i].Device) is not { } on) continue; string name = on.BuiltIn ? L.T("Built-in screen") : on.Name.Length > 0 ? on.Name : L.T("External monitor");
+            Pick(several ? L.T("Screen {0}", i + 1) + ": " + name : name, new[] { ("", "As chosen above") }.Concat(both).Append((StageSides.Off, "Not on this screen")).ToArray(), S.StageScreens.GetValueOrDefault(on.Key, ""), v => { if (v.Length == 0) S.StageScreens.Remove(on.Key); else S.StageScreens[on.Key] = v; }, Then);
+        }
+        if (several) Note("Click an edge of a screen in the picture to put Stage Manager there, and click it again to leave that screen out. \"Outer edges\" uses the side where no other screen follows, and leaves out a screen between two others. Without Stage Manager, windows on a screen stay as in Windows itself.");
+    }
+    /// <summary>The screens as they stand in Windows, each with its two edges to click. The lists below do the same with the keyboard.</summary>
+    private FrameworkElement ScreenMap(List<Native.MonitorInfo> mons, Action<Native.MonitorInfo, string> click)
+    {
+        double l = mons.Min(m => m.Bounds.Left), t = mons.Min(m => m.Bounds.Top), wide = mons.Max(m => m.Bounds.Right) - l, high = mons.Max(m => m.Bounds.Bottom) - t, f = Math.Min(430 / wide, 190 / high);
+        var map = new Canvas { Width = wide * f, Height = high * f, Margin = new Thickness(16, 14, 16, 14), HorizontalAlignment = HorizontalAlignment.Center };
+        for (int i = 0; i < mons.Count; i++)
+        {
+            var m = mons[i]; string now = _app.StageSide(m, mons); double w = Math.Max(24, m.Bounds.Width * f - 4), h = Math.Max(16, m.Bounds.Height * f - 4), hit = Math.Min(34, w * 0.36);
+            var number = Ui.Label((i + 1).ToString(), Math.Min(18, h * 0.5), now == StageSides.Off ? "SubText" : "Text"); number.HorizontalAlignment = HorizontalAlignment.Center; number.VerticalAlignment = VerticalAlignment.Center; var inside = new Grid { Children = { number } };
+            foreach (var side in new[] { StageSides.Left, StageSides.Right })
+            {
+                bool on = now == side; var bar = new Border { Width = Math.Min(6, w * 0.12), Height = h * 0.56, CornerRadius = new CornerRadius(3), HorizontalAlignment = side == StageSides.Left ? HorizontalAlignment.Left : HorizontalAlignment.Right }.Themed(Border.BackgroundProperty, on ? "Accent" : "Track");
+                var edge = Ui.Button(bar, () => click(m, side), new Thickness(Math.Min(5, w * 0.08), 0, Math.Min(5, w * 0.08), 0), 5); edge.Width = hit; edge.HorizontalAlignment = bar.HorizontalAlignment; edge.Cursor = Cursors.Hand; edge.ToolTip = L.T(side == StageSides.Left ? "Left" : "Right"); inside.Children.Add(edge);
+            }
+            var box = new Border { Width = w, Height = h, CornerRadius = new CornerRadius(6), BorderThickness = new Thickness(1), Child = inside }.Themed(Border.BackgroundProperty, "Page").Themed(Border.BorderBrushProperty, "Off"); Canvas.SetLeft(box, (m.Bounds.Left - l) * f + 2); Canvas.SetTop(box, (m.Bounds.Top - t) * f + 2); map.Children.Add(box);
+        }
+        return map;
+    }
+    private static (string, string)[] Acts() => new[] { ("", "Nothing") }.Concat(Actions.BarActions.Select(n => (n, Actions.Names[n]))).ToArray();
     private void BarPage()
     {
         Check("Show the top bar", S.TopBar, v => S.TopBar = v); Check("Hide it until I point at the top edge", S.TopBarAutoHide, v => S.TopBarAutoHide = v); Check("Hide it while a window is maximized", S.TopBarHideMaximized, v => S.TopBarHideMaximized = v); Check("Match the colour of a maximized window", S.TopBarTint, v => S.TopBarTint = v);
-        Head("Empty part of the bar"); Check("Turn the mouse wheel there for the volume", S.BarWheel, v => S.BarWheel = v); var acts = new[] { ("", "Nothing") }.Concat(Actions.BarActions.Select(n => (n, Actions.Names[n]))).ToArray();
-        Pick("Double-click", acts, S.BarDouble, v => S.BarDouble = v); Pick("Middle-click", acts, S.BarMiddle, v => S.BarMiddle = v);
+        Head("Empty part of the bar"); Check("Turn the mouse wheel there for the volume", S.BarWheel, v => S.BarWheel = v); Pick("Double-click", Acts(), S.BarDouble, v => S.BarDouble = v); Pick("Middle-click", Acts(), S.BarMiddle, v => S.BarMiddle = v);
         Head("Show"); Check("CPU and memory use", S.ShowMeters, v => S.ShowMeters = v); Check("Network speed", S.ShowNetSpeed, v => S.ShowNetSpeed = v); Check("Keyboard language", S.ShowKeyboard, v => S.ShowKeyboard = v); Check("Microphone, camera or location in use", S.ShowInUse, v => S.ShowInUse = v); Check("Battery time left", S.ShowBatteryTime, v => S.ShowBatteryTime = v); Check("Focus timer", S.ShowFocus, v => S.ShowFocus = v);
         Head("Island"); Check("Show the island", S.Island, v => S.Island = v); Check("Always in front, except in full screen", S.IslandTop, v => S.IslandTop = v); Check("With several screens, follow the one in use", S.IslandFollows, v => S.IslandFollows = v); Check("Music", S.IslandMusic, v => S.IslandMusic = v); Check("Focus timer", S.IslandTimer, v => S.IslandTimer = v);
         Check("File shelf", S.IslandShelf, v => S.IslandShelf = v); Check("Downloads", S.IslandDownloads, v => S.IslandDownloads = v); Check("Next reminder, 30 minutes before", S.IslandNext, v => S.IslandNext = v); Check("Tell me when Wi-Fi or a VPN connects or drops", S.IslandNetwork, v => S.IslandNetwork = v); Check("Focus at set times and bedtime mode", S.IslandCalm, v => S.IslandCalm = v);
@@ -186,10 +225,11 @@ public sealed partial class SettingsWindow : Window
     private void LaunchpadPage()
     {
         var page = _page; Check("Use Launchpad", S.Launchpad, v => S.Launchpad = v, () => { Changed(); Again(page, LaunchpadPage); }); if (!S.Launchpad) { Note("When it is off, its icon in the dock, the search button in the top bar and its menu entry are gone. Your folders and hidden apps are kept."); return; }
-        Slide("Icon size", 40, 110, 6, S.LaunchpadIcon, v => S.LaunchpadIcon = v); Check("Search file names in my folders", S.SearchFiles, v => S.SearchFiles = v); Check("Search inside files", S.SearchInside, v => S.SearchInside = v); Note("Search looks in Desktop, Documents, Downloads, Pictures, Music and Videos. Nothing you type is stored. It also does sums, such as 15% of 240 or 5 km to miles."); Note("You can also type commands: timer 25, awake 60, stopwatch, dark, light, mute, volume 40, brightness 60, remind 14:30 Call the dentist, break, bedtime, limit chrome 45."); Note("Drag one app onto another to make a folder. Right-click an app to hide it.");
+        Slide("Icon size", 40, 110, 6, S.LaunchpadIcon, v => S.LaunchpadIcon = v); Check("Search file names in my folders", S.SearchFiles, v => S.SearchFiles = v); Check("Search inside files", S.SearchInside, v => S.SearchInside = v); Note("Search looks in Desktop, Documents, Downloads, Pictures, Music and Videos. Nothing you type is stored. It also does sums, such as 15% of 240 or 5 km to miles."); Note("You can also type commands: timer 25, awake 60, stopwatch, dark, light, mute, volume 40, brightness 60, remind 14:30 Call the dentist, break, bedtime, limit chrome 45, extend, duplicate, main only, second only."); Note("Drag one app onto another to make a folder. Right-click an app to hide it.");
         Note("Words inside files come from Windows' own search index on this PC. Which folders it covers is chosen in Windows' settings."); Push("Searching Windows, in Windows' settings", () => Shell.Open("ms-settings:cortana-windowssearch"));
         Head("Learning"); Check("Show what I use most first", S.LearnSearch, v => S.LearnSearch = v); Note("Pier counts how often you open each app, command and settings page from Launchpad. The counts stay on this PC. What you type and which files you open are never kept.");
         if (Learn.Any) { Button f = null!; f = Push("Forget what I used", () => { if (Learn.Forget()) f.IsEnabled = false; }); }
+        Head("Suggested apps"); Check("Show apps that often come next", S.Suggested, v => S.Suggested = v, () => { S.Save(); Again(page, LaunchpadPage); }); Note("A line above your apps, from what you usually use at this time and after the app in front. It is worked out on this PC from Screen time, and nothing more is recorded."); if (S.Suggested && !W.Rules.Record) Note("This needs Screen time, which is off.");
         Head("Short names"); Note("Right-click a search result in Launchpad to give it a short name, such as \"ff\" for Firefox.");
         foreach (var (key, text) in S.Aliases.OrderBy(a => a.Value, StringComparer.CurrentCultureIgnoreCase).ToList()) { string name = Search.Keyed(_app, key)?.Title ?? key; var edit = new Button { Content = text, MinWidth = 70, Padding = new Thickness(12, 4, 12, 4) }; AutomationProperties.SetName(edit, L.T("Short name") + ": " + text); edit.Click += (_, _) => LaunchpadWindow.AskShortName(_app, key, name, () => Again(page, LaunchpadPage)); NamedRow(name, edit, () => { S.Aliases.Remove(key); S.Save(); Again(page, LaunchpadPage); }); }
         if (S.LaunchpadHidden.Count > 0) { Button b = null!; b = Push(L.T("Show {0} hidden apps again", S.LaunchpadHidden.Count), () => { S.LaunchpadHidden.Clear(); b.IsEnabled = false; Changed(); }); }
@@ -215,6 +255,9 @@ public sealed partial class SettingsWindow : Window
         Head("Light and dark through the day"); var page = _page; Check("Switch between light and dark at set times", S.ThemeTimes, v => S.ThemeTimes = v, () => { Changed(); Again(page, LookPage); });
         if (S.ThemeTimes) { At("Dark from", S.DarkFrom, v => S.DarkFrom = v, Changed); At("Light from", S.LightFrom, v => S.LightFrom = v, Changed); }
         Note("Changes the theme of Windows and of the apps that follow it. A theme you choose yourself stays until the next change, and bedtime mode goes first. Your own theme comes back when you turn this off or close Pier.");
+        Head("Warmer colours in the evening"); void Tint() { S.Save(); W.Theme(); } Check("Make all screens warmer at set times", S.Warm, v => S.Warm = v, () => { Tint(); Again(page, LookPage); });
+        if (S.Warm) { At("From", S.WarmFrom, v => S.WarmFrom = v, Tint); At("Until", S.WarmTo, v => S.WarmTo = v, Tint); Slide("How warm, in percent", 10, 100, 5, Math.Round(S.WarmStrength * 100), v => S.WarmStrength = v / 100, Tint); }
+        Note("The colours change slowly, over half an hour, and come back when Pier closes. Use either this or Windows' Night light. It doesn't work together with colour changes in Windows' Magnifier.");
         Head("Wallpaper through the day"); var path = Ui.Label(S.WallpaperFolder.Length > 0 ? S.WallpaperFolder : L.T("Off"), 12, "SubText"); path.MaxWidth = 320; Row("Folder of pictures", path);
         Push("Choose a folder of pictures…", () => { var d = new Microsoft.Win32.OpenFolderDialog(); if (d.ShowDialog() == true) { S.WallpaperFolder = path.Text = d.FolderName; Changed(); } });
         Push("Turn off and restore my wallpaper", () => { S.WallpaperFolder = ""; path.Text = L.T("Off"); Changed(); });
@@ -251,6 +294,22 @@ public sealed partial class SettingsWindow : Window
             if (S.Hotkeys.GetValueOrDefault(action) == text && !_app.KeyWorks(action)) { S.Hotkeys.Remove(action); box.Text = L.T("Already used by another app"); S.Save(); }
         };
         return box;
+    }
+    private void ScenesPage()
+    {
+        var page = _page; void Redo() => Again(page, ScenesPage); void Keep() => S.Save(); Note("A scene sets several things at once, such as \"Work\" or \"Film\". Start it here, with a shortcut key or by its name in Launchpad. What you leave at \"Don't change\" stays as it is.");
+        var name = new TextBox { Width = 230, MaxLength = 40 }; Row("Name for a new scene", name); Push("Make a scene", () => { if (Scenes.Add(_app, name.Text) != null) Redo(); else MessageBox.Show(this, L.T("Type a name that isn't used yet."), "Pier"); });
+        var same = ("", "Don't change"); var outputs = S.Scenes.Count > 0 ? _app.Status.Audio.Devices().Select(d => (d.Id, d.Name)).ToList() : new();
+        foreach (var x in S.Scenes.ToList())
+        {
+            Head(x.Name); var open = new Button { Content = L.T("Start"), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0) }; open.Click += (_, _) => Scenes.Run(_app, x); NamedRow(L.T("Shortcut key"), new StackPanel { Orientation = Orientation.Horizontal, Children = { open, KeyBox(x.Id) } }, () => { Scenes.Remove(_app, x.Id); Redo(); }); AutomationProperties.SetName(open, L.T("Start") + ": " + x.Name);
+            Pick("Window layout", new[] { same }.Concat(S.Layouts.Select(l => (l.Id, l.Name))).ToArray(), x.Layout, v => x.Layout = v, Keep);
+            var sound = new[] { same }.Concat(outputs).ToList(); if (x.Output.Length > 0 && outputs.All(o => o.Id != x.Output)) sound.Add((x.Output, x.OutputName)); Pick("Sound output", sound.ToArray(), x.Output, v => { x.Output = v; x.OutputName = sound.Find(o => o.Item1 == v).Item2 ?? ""; }, Keep);
+            Pick("Power mode", PowerMode.Modes, x.Power, v => x.Power = v, Keep); Pick("Theme of Windows", new[] { same, ("light", "Light"), ("dark", "Dark") }, x.Theme, v => x.Theme = v, Keep);
+            Slide("Focus timer, in minutes (0: don't start it)", 0, 120, 5, x.Focus, v => x.Focus = v, Keep);
+            Pick("Start by itself", new[] { ("", "No"), ("one", "When only one screen is left"), ("many", "When another screen is connected") }, x.When, v => { if (v.Length > 0) foreach (var o in S.Scenes) if (o.When == v) o.When = ""; x.When = v; }, () => { Keep(); Redo(); });
+        }
+        if (S.Scenes.Count > 0) Note("A window layout also starts apps that aren't open, and minimizes the others. You make layouts on the page \"Windows\".");
     }
     private void ProfilesPage()
     {

@@ -29,6 +29,7 @@ internal static class Search
         all.AddRange(Best(Pages, p => Rank("set:" + p.Page, Math.Max(Score(L.T(p.Title), q), Math.Max(Score(p.Title, q), p.Words.Split(' ').Max(w => w.StartsWith(q, StringComparison.OrdinalIgnoreCase) && q.Length > 1 ? 70 : 0)))), 4).Select(x => new Found("Settings", L.T(x.Item.Title), "", "\uE713", null, null, () => Shell.Open("ms-settings:" + x.Item.Page), "set:" + x.Item.Page)));
         var commands = Commands(app).ToList();
         all.AddRange(Best(commands, c => Math.Max(Score(L.T(c.Name), q), Score(c.Name, q)) is var n && n >= 50 ? Rank(c.Key, n) : 0, 3).Where(x => all.Count == 0 || all[0].Section != "Commands" || all[0].Title != L.T(x.Item.Name)).Select(x => new Found("Commands", L.T(x.Item.Name), "", x.Item.Key.StartsWith(Layouts.Key) ? Layouts.Glyph : "\uE756", null, null, x.Item.Do, x.Item.Key)));
+        if (app.Clips is { Whole: true } clips) all.AddRange(Best(clips.Items.Where(c => c.Name.Length > 0), c => Score(c.Name, q), 3).Select(x => new Found("Clipboard", x.Item.Name, x.Item.Picture != null ? L.T("Picture") : ClipWindow.Called(x.Item), "\uE8C8", null, null, () => clips.Use(x.Item)))); // only what the user named; without a key, so nothing of it is counted or written down
         if (files != null && q.Length > 1) all.AddRange(files.Find(q, 7).Select(f => new Found("Files", System.IO.Path.GetFileName(f.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase) ? f[..^4] : f), f.StartsWith(FileNames.Recent, StringComparison.OrdinalIgnoreCase) ? L.T("Recent") : System.IO.Path.GetDirectoryName(f) ?? "", "", null, f, () => Shell.Open(f))));
         if (inside != null) all.AddRange(inside.Where(f => all.All(x => !f.Equals(x.Path, StringComparison.OrdinalIgnoreCase))).Take(5).Select(f => new Found("Inside files", System.IO.Path.GetFileName(f), System.IO.Path.GetDirectoryName(f) ?? "", "", null, f, () => Shell.Open(f))));
         // Its short name puts a result first, whatever else matches. A settings page or command that is really used may also pass the apps.
@@ -41,7 +42,10 @@ internal static class Search
     private static IEnumerable<(string Name, Action Do, string Key)> Commands(App app) =>
         Actions.CornerActions.Where(a => a is not ("launchpad" or "start") && (a is not ("switchhere" or "desktophere") || Native.Monitors().Count > 1)).Concat(new[] { "mute", "micmute", "stopwatch", "break", "bedtime", "awake", "ontop" }).Concat(Actions.Names.Keys.Where(k => k.StartsWith("snap:"))).Select(a => (Actions.Names[a], (Action)(() => Actions.Run(a)), "do:" + a))
         .Concat(new (string, Action, string)[] { (Theme.Dark ? "Switch Windows to light" : "Switch Windows to dark", Actions.ToggleDark, "do:theme"), ("Sleep", () => Native.SetSuspendState(false, false, false), "do:sleep"), ("Pier settings", app.ShowSettings, "do:settings"), ("Save the windows open now…", () => Layouts.Ask(app), "do:savelayout") })
+        .Concat(Projection.Select(p => (Called(p.Name), (Action)(() => Project(p.Switch)), "do:project" + p.Switch)))
         .Concat(app.Settings.Layouts.Select(l => (L.T("Layout: {0}", l.Name), (Action)(() => Layouts.Open(app, l)), l.Id)))
+        .Concat(app.Settings.Scenes.Select(x => (L.T("Scene: {0}", x.Name), (Action)(() => Scenes.Run(app, x)), x.Id)))
+        .Concat(app.Settings.Stage ? app.Settings.StageSets.Select(x => (L.T("Set: {0}", x.Name), (Action)(() => StageSets.Bring(app, x)), x.Id)) : Enumerable.Empty<(string, Action, string)>())
         .Concat(Profiles.All().Where(p => p != app.Settings.Profile).Select(p => (L.T("Profile: {0}", p), (Action)(() => Profiles.Switch(app, p)), "profile:" + p)));
     /// <summary>The result filed under this key, or null if it is gone.</summary>
     internal static Found? Keyed(App app, string key)
@@ -51,13 +55,18 @@ internal static class Search
         return Catalog.Find(key) is { } a ? new("Apps", a.Name, "", "", a, null, a.Launch, key) : null;
     }
 
+    /// <summary>What to show on a second screen: the word to type, its name in the quick settings, and what Windows' own program for it is told.</summary>
+    internal static readonly (string Word, string Name, string Switch)[] Projection = { ("main only", "Main only", "/internal"), ("duplicate", "Copy", "/clone"), ("extend", "Extend", "/extend"), ("second only", "Second", "/external") };
+    internal static void Project(string how) => Shell.Open(System.IO.Path.Combine(Environment.SystemDirectory, "DisplaySwitch.exe"), how);
+    private static string Called(string projection) => L.T("Second screen") + ": " + L.T(projection);
+
     /// <summary>A whole number in the digits of any script: \d in the patterns below also finds those of Hindi or Arabic, which int.Parse can't read.</summary>
     private static int Whole(string digits) => digits.Aggregate(0, (n, c) => n * 10 + (int)char.GetNumericValue(c));
     /// <summary>A whole command, such as "timer 25" or "remind 14:30 Call the dentist". It comes first in the list, so that Enter runs it.</summary>
     internal static Found? Typed(App app, string q)
     {
         static Found Do(string title, string glyph, Action run, string detail = "") => new("Commands", title, detail, glyph, null, null, run);
-        var m = Regex.Match(q.Trim(), @"^(timer|awake|stopwatch|dark|light|mute|volume|vol|brightness|remind|break|bedtime|limit)(?:\s+(.+))?$", RegexOptions.IgnoreCase); if (!m.Success) return null; string word = m.Groups[1].Value.ToLowerInvariant(), rest = m.Groups[2].Value.Trim();
+        var m = Regex.Match(q.Trim(), @"^(timer|awake|stopwatch|dark|light|mute|volume|vol|brightness|remind|break|bedtime|limit|extend|duplicate|main only|second only)(?:\s+(.+))?$", RegexOptions.IgnoreCase); if (!m.Success) return null; string word = m.Groups[1].Value.ToLowerInvariant(), rest = m.Groups[2].Value.Trim();
         int? percent = Regex.Match(rest, @"^(\d{1,3})\s*%?$") is { Success: true } p && Whole(p.Groups[1].Value) is var v and <= 100 ? v : null;
         switch (word)
         {
@@ -73,6 +82,7 @@ internal static class Search
             case "bedtime": return rest.Length > 0 ? null : Do(L.T(app.Well.BedOn ? "Turn bedtime mode off" : "Turn bedtime mode on now"), Wellbeing.BedGlyph, app.Well.ToggleBed);
             case "limit": return Limit(app, rest) is { } l ? Do(l.Title, Wellbeing.Glyph, l.Set) : null;
             case "dark": case "light": return rest.Length > 0 || Theme.SystemIsDark() == (word == "dark") ? null : Do(L.T(word == "dark" ? "Switch Windows to dark" : "Switch Windows to light"), "\uE793", Actions.ToggleDark);
+            case "extend": case "duplicate": case "main only": case "second only": { var how = Projection.First(x => x.Word == word); return rest.Length > 0 ? null : Do(Called(how.Name), "\uEBC6", () => Project(how.Switch)); }
             case "mute": return rest.Length > 0 ? null : Do(L.T("Mute"), "\uE74F", () => Actions.Run("mute"));
             case "volume": case "vol": return percent == null || !app.Status.Audio.Available ? null : Do(L.T("Volume: {0}%", percent), "\uE995", () => { var a = app.Status.Audio; if (a.Muted && percent > 0) a.Muted = false; a.Level = percent.Value / 100.0; });
             case "brightness" when percent != null && app.MonitorInUse() is { } d: return Do(L.T("Brightness: {0}%", percent), "\uE706", async () => { if (await Monitors.Set(d, percent.Value / 100.0)) Osd.Level("\uE706", percent.Value / 100.0); else App.NoAnswer(d); }, d.Name);
