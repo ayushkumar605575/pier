@@ -125,6 +125,9 @@ public sealed class Settings
     public List<string> NotifySkip { get; set; } = new() { "Microsoft.WindowsAlarms_8wekyb3d8bbwe!App" }; // apps that keep Windows' pop-up: alarms need its buttons
     public Dictionary<string, int> SavedBanners { get; set; } = new(); // the user's "Show notification banners" for each app
     public bool ClipHistory { get; set; }              // the last things copied. Off at first: what is copied can be private
+    public bool IslandClips { get; set; } = true;      // the history also in the island, as cards. Only while it is on
+    public bool IslandClipNews { get; set; } = true;   // shows for a moment what was copied
+    public bool IslandClipKey { get; set; } = true;    // the shortcut key opens the cards rather than the list
     public bool ClipPictures { get; set; } = true;
     public bool ClipKeep { get; set; }                 // also after a restart, encrypted in clips.dat
     public double ClipMost { get; set; } = 50;         // pinned ones don't count

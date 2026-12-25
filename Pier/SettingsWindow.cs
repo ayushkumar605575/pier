@@ -240,7 +240,10 @@ public sealed partial class SettingsWindow : Window
         Check("Remember what I copy", S.ClipHistory, v => S.ClipHistory = v, () => { Changed(); Redo(); });
         Note("Texts, links, files and pictures you copy. Click one in the list to copy it again. Everything stays on this PC, in memory only, and is gone when Pier closes. Whatever a password manager marks as secret is never kept. Turning this off deletes the list.");
         if (!S.ClipHistory) return;
-        Row("Shortcut key", KeyBox("clipboard")); Push("Open the list", () => Actions.Run("clipboard"));
+        Row("Shortcut key", KeyBox("clipboard")); Push("Open the list", () => ClipWindow.Toggle(_app));
+        Head("In the island"); if (!S.Island) Note("This needs the island, which is off."); Check("Show what I copied as cards", S.IslandClips, v => S.IslandClips = v, () => { Changed(); Redo(); });
+        if (S.IslandClips) { Check("Show each copy for a moment", S.IslandClipNews, v => S.IslandClipNews = v); if (S.IslandClipNews) Check("Show the copied text itself", S.OfferText, v => S.OfferText = v); Check("The shortcut key opens the cards", S.IslandClipKey, v => S.IslandClipKey = v); }
+        Note("Point at the island after copying something: click a card to copy it again, or \"Paste\" on it to put it into the app in use. With the shortcut key, choose with the arrow keys and Enter; press the key again for the whole list.");
         Head("What to keep"); Slide("How many", 10, 200, 10, S.ClipMost, v => S.ClipMost = v); Check("Pictures too", S.ClipPictures, v => S.ClipPictures = v);
         Check("Keep it after a restart", S.ClipKeep, v => S.ClipKeep = v); Note("Then the list is also saved in Pier's folder, encrypted so that only your Windows account can open it. Pictures are saved only if they are pinned.");
         Head("Apps to leave out"); foreach (var id in S.ClipSkip.ToList()) AppRow(id, null, () => { S.ClipSkip.Remove(id); Changed(); Redo(); });

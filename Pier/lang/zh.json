@@ -769,5 +769,13 @@
  "Not on this screen": "不在此屏幕上使用",
  "Outer edges": "外侧边缘",
  "As chosen above": "按上方的选择",
- "Click an edge of a screen in the picture to put Stage Manager there, and click it again to leave that screen out. \"Outer edges\" uses the side where no other screen follows, and leaves out a screen between two others. Without Stage Manager, windows on a screen stay as in Windows itself.": "点击图中某个屏幕的边缘，可将 Stage Manager 放在那里；再次点击则不在该屏幕上使用。“外侧边缘”会使用没有相邻屏幕的一侧，并跳过位于两个屏幕之间的屏幕。没有 Stage Manager 的屏幕上，窗口与 Windows 本身的行为一致。"
+ "Click an edge of a screen in the picture to put Stage Manager there, and click it again to leave that screen out. \"Outer edges\" uses the side where no other screen follows, and leaves out a screen between two others. Without Stage Manager, windows on a screen stay as in Windows itself.": "点击图中某个屏幕的边缘，可将 Stage Manager 放在那里；再次点击则不在该屏幕上使用。“外侧边缘”会使用没有相邻屏幕的一侧，并跳过位于两个屏幕之间的屏幕。没有 Stage Manager 的屏幕上，窗口与 Windows 本身的行为一致。",
+ "Only pinned": "仅显示已固定",
+ "Search the whole list": "搜索整个列表",
+ "Copy again": "再次复制",
+ "In the island": "在灵动岛中",
+ "Show what I copied as cards": "以卡片形式显示复制的内容",
+ "Show each copy for a moment": "每次复制时短暂显示",
+ "The shortcut key opens the cards": "快捷键打开卡片",
+ "Point at the island after copying something: click a card to copy it again, or \"Paste\" on it to put it into the app in use. With the shortcut key, choose with the arrow keys and Enter; press the key again for the whole list.": "复制内容后指向灵动岛：点击卡片可再次复制，点击卡片上的“粘贴”可将其放入正在使用的应用。使用快捷键打开时，用方向键和 Enter 选择；再按一次快捷键可打开完整列表。"
 }

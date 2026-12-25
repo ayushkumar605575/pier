@@ -116,10 +116,11 @@ internal sealed partial class IslandWindow
     private FrameworkElement Mark(string item, double size)
     {
         if (item == "music") return Picture(size + 5, (size + 5) / 2); if (item == "bell" && _state.Unread is > 0 and var many) { var n = Line(size - 1, 40); n.Text = many > 9 ? "9+" : many.ToString(); n.FontWeight = FontWeights.SemiBold; n.Foreground = _state.Quiet ? Violet : Blue; n.HorizontalAlignment = HorizontalAlignment.Center; return n; }
+        if (item == "clips" && _state.Clips?.Items.FirstOrDefault() is { } last) return Token(last, size + 4);
         var (glyph, ink) = item switch { "watch" => ("\uE81C", Green), "down" => ("\uE896", Blue), "job" => _state.Jobs is { Count: > 0 } all ? (Signals.Glyph(all[0]), Tone(all[0])) : ("\uE756", Blue), "next" => ("\uEA8F", Orange), "bell" => (_state.Quiet ? Hush : Bell, _state.Quiet ? Violet : Blue), "shelf" => ("\uE8B7", Blue), "offer" => (_state.Fitting?.Glyph ?? "\uE77F", Blue), "calm" => (_state.Calm?.Glyph ?? Wellbeing.BedGlyph, Orange), _ => ("\uE916", Orange) };
         var t = Ui.Glyph(glyph, size); t.Foreground = ink; t.HorizontalAlignment = HorizontalAlignment.Center; return t;
     }
-    private string Called(string item) => L.T(item switch { "music" => "Music", "watch" => "Stopwatch", "down" => "Downloads", "job" => "Messages from programs", "next" => "Next reminder", "bell" => "Notifications", "shelf" => "File shelf", "offer" => "Suggestion", "calm" => _state.Calm?.Title ?? "Bedtime mode", _ => "Focus timer" });
+    private string Called(string item) => L.T(item switch { "music" => "Music", "watch" => "Stopwatch", "down" => "Downloads", "job" => "Messages from programs", "next" => "Next reminder", "bell" => "Notifications", "shelf" => "File shelf", "offer" => "Suggestion", "clips" => "Clipboard", "calm" => _state.Calm?.Title ?? "Bedtime mode", _ => "Focus timer" });
 
     /// <summary>With several things going on, small signs below the open one lead to the others. The volume and messages take their place for a moment.</summary>
     private View Switched(View v)
@@ -130,7 +131,7 @@ internal sealed partial class IslandWindow
         v.Root = new StackPanel { Children = { v.Root, new Grid { Children = { tabs, news } } } };
         v.Fill = () =>
         {
-            fill(); var n = _state.Now; news.Visibility = n != null ? Visibility.Visible : Visibility.Collapsed; tabs.Opacity = n != null ? 0 : 1; tabs.IsHitTestVisible = n == null; news.IsHitTestVisible = n?.Click != null;
+            fill(); var n = _state.Now is { Clip: null } told ? told : null; /* a copy comes in as a card */ news.Visibility = n != null ? Visibility.Visible : Visibility.Collapsed; tabs.Opacity = n != null ? 0 : 1; tabs.IsHitTestVisible = n == null; news.IsHitTestVisible = n?.Click != null;
             if (n != null) { Set(icon, n.Glyph); Set(text, n.Text); track.Visibility = n.Value != null ? Visibility.Visible : Visibility.Collapsed; bar.Width = Long * (n.Value ?? 0); text.MinWidth = n.Value != null ? 34 : 0; text.TextAlignment = n.Value != null ? TextAlignment.Right : TextAlignment.Left; }
             string now = _items.Count < 2 ? "" : string.Join(" ", _items); if (now == had) return; had = now; tabs.Children.Clear(); tabs.Visibility = now.Length > 0 ? Visibility.Visible : Visibility.Collapsed; if (now.Length == 0) return;
             foreach (var item in _items) { var b = Ui.Button(Mark(item, 12), () => { _pick = item; Decide(); }, new Thickness(9, 5, 9, 5), 12); b.Opacity = v.Key == item + "+" ? 1 : 0.5; b.ToolTip = Called(item); AutomationProperties.SetName(b, Called(item)); tabs.Children.Add(b); }
