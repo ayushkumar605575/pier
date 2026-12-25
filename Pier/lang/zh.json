@@ -612,5 +612,8 @@
  "Messages from programs": "来自程序的消息",
  "Messages from your scripts and programs": "来自您的脚本和程序的消息",
  "Any program on this PC can then leave a short message or its progress in a folder, and the island shows it. Pier never runs anything from there. The README has examples, also for Claude Code.": "启用后，此电脑上的任何程序都可以在一个文件夹中留下简短消息或进度，并由灵动岛显示。Pier 绝不会运行其中的任何内容。README 中有示例，也包括 Claude Code 的示例。",
- "With several screens, follow the one in use": "使用多个屏幕时，跟随正在使用的屏幕"
+ "With several screens, follow the one in use": "使用多个屏幕时，跟随正在使用的屏幕",
+ "After a restart": "重新启动后",
+ "Open each app where it was last": "在上次的位置打开每个应用",
+ "The first window of each app goes back to its screen and place. After that, Pier leaves the app alone. Only apps and places are remembered, not titles or documents.": "每个应用的第一个窗口会回到原来的屏幕和位置。之后 Pier 不再移动该应用。只记住应用和位置，不记住标题或文档。"
 }

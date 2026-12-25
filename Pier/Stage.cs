@@ -128,7 +128,7 @@ internal sealed class StageManager : IDisposable
     /// <summary>Takes one app out of its group.</summary>
     public static void Leave(App app, string id) { foreach (var g in app.Settings.StageGroups) g.Remove(id); app.Settings.StageGroups.RemoveAll(g => g.Count < 2); app.Settings.Save(); app.UpdateStages(); }
 
-    private List<Win> Here() => _app.Tracker.Windows.Where(w => Native.IsWindowVisible(w.Handle) && !WindowTracker.Cloaked(w.Handle) /* the list is a moment behind: one just closed, or left behind on another workspace, must not get a picture */ && !_app.Settings.StageExcluded.Contains(w.App.Id) && !OnTop.Has(_app.Settings, w.Handle) && Native.MonitorFromWindow(w.Handle, 2) == _mon.Handle).ToList();
+    private List<Win> Here() => _app.Tracker.Windows.Where(w => Native.IsWindowVisible(w.Handle) && !WindowTracker.Cloaked(w.Handle) /* the list is a moment behind: one just closed, or left behind on another workspace, must not get a picture */ && !_app.Settings.StageExcluded.Contains(w.App.Id) && !OnTop.Has(_app.Settings, w.Handle) && _app.ScreenOf(w.Handle) == _mon.Handle).ToList();
     /// <summary>
     /// Does this window belong to those in front? Besides the app in front these are the windows that were open when the user came to this
     /// workspace: they stay together until one is minimized, or another app is brought in.
@@ -182,10 +182,10 @@ internal sealed class StageManager : IDisposable
     public void Update()
     {
         if (_busy || _closed || _drag != null) { _missed = true; return; } _missed = false;
-        var here = Here(); var real = Native.GetForegroundWindow(); var active = here.Find(w => w.Handle == real)?.App ?? (Native.MonitorFromWindow(_app.Tracker.Foreground, 2) == _mon.Handle ? _app.Tracker.ActiveApp : null); var before = _front; // what is really in front is never put aside. An app used on another screen changes nothing here
+        var here = Here(); var real = Native.GetForegroundWindow(); var active = here.Find(w => w.Handle == real)?.App ?? (_app.ScreenOf(_app.Tracker.Foreground) == _mon.Handle ? _app.Tracker.ActiveApp : null); var before = _front; // what is really in front is never put aside. An app used on another screen changes nothing here
         if (active != null && here.Any(w => w.App == active && !w.Minimized)) _front = Key(active);
         else if (_front != null && !here.Any(w => Key(w.App) == _front && !w.Minimized)) _front = null;
-        if (_front == null && active == null && Native.MonitorFromWindow(_app.Tracker.Foreground, 2) != _mon.Handle && ByUse(here.Where(w => !w.Minimized && !_put.Contains(w.Handle))) is { Count: > 0 } open) _front = Key(open[0].App); // the user is at another screen: here the app used last stays in front
+        if (_front == null && active == null && _app.ScreenOf(_app.Tracker.Foreground) != _mon.Handle && ByUse(here.Where(w => !w.Minimized && !_put.Contains(w.Handle))) is { Count: > 0 } open) _front = Key(open[0].App); // the user is at another screen: here the app used last stays in front
         foreach (var w in here) if (w.Minimized && !Coming(w.Handle)) _app.Tracker.Kept.Remove(w.Handle);
         var kept = Kept(here); bool held = false;
         if (kept.Count > 0)

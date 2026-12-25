@@ -612,5 +612,8 @@
  "Messages from programs": "Mensajes de programas",
  "Messages from your scripts and programs": "Mensajes de tus scripts y programas",
  "Any program on this PC can then leave a short message or its progress in a folder, and the island shows it. Pier never runs anything from there. The README has examples, also for Claude Code.": "Cualquier programa de este PC puede dejar entonces un mensaje corto o su progreso en una carpeta, y la isla lo muestra. Pier nunca ejecuta nada de ahí. El README tiene ejemplos, también para Claude Code.",
- "With several screens, follow the one in use": "Con varias pantallas, seguir la que está en uso"
+ "With several screens, follow the one in use": "Con varias pantallas, seguir la que está en uso",
+ "After a restart": "Tras reiniciar",
+ "Open each app where it was last": "Abrir cada aplicación donde estaba por última vez",
+ "The first window of each app goes back to its screen and place. After that, Pier leaves the app alone. Only apps and places are remembered, not titles or documents.": "La primera ventana de cada aplicación vuelve a su pantalla y a su sitio. Después, Pier no vuelve a moverla. Solo se recuerdan aplicaciones y posiciones, no títulos ni documentos."
 }

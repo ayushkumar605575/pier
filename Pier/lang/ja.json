@@ -612,5 +612,8 @@
  "Messages from programs": "プログラムからのメッセージ",
  "Messages from your scripts and programs": "自分のスクリプトやプログラムからのメッセージ",
  "Any program on this PC can then leave a short message or its progress in a folder, and the island shows it. Pier never runs anything from there. The README has examples, also for Claude Code.": "有効にすると、このPCのどのプログラムも短いメッセージや進行状況をフォルダーに置けるようになり、アイランドに表示されます。Pierがそこから何かを実行することはありません。READMEにClaude Code用を含む例があります。",
- "With several screens, follow the one in use": "複数の画面では、使用中の画面に移動する"
+ "With several screens, follow the one in use": "複数の画面では、使用中の画面に移動する",
+ "After a restart": "再起動後",
+ "Open each app where it was last": "各アプリを最後にあった場所で開く",
+ "The first window of each app goes back to its screen and place. After that, Pier leaves the app alone. Only apps and places are remembered, not titles or documents.": "各アプリの最初のウィンドウが、元の画面と位置に戻ります。その後、Pierはそのアプリを動かしません。記憶するのはアプリと位置だけで、タイトルや文書は記憶しません。"
 }

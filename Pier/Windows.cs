@@ -223,7 +223,7 @@ public sealed class WindowTracker : IDisposable
         if (same && was == Fullscreen) FilledChanged?.Invoke(); else ForegroundChanged?.Invoke();
     }
 
-    private static bool IsFullscreen(IntPtr h)
+    internal static bool IsFullscreen(IntPtr h)
     {
         if (Native.Class(h) is "Progman" or "WorkerW" or "Shell_TrayWnd" or "XamlExplorerHostIslandWindow" or "Windows.UI.Core.CoreWindow") return false;
         if (!Native.GetWindowRect(h, out var r)) return false;

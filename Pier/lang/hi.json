@@ -612,5 +612,8 @@
  "Messages from programs": "प्रोग्रामों के संदेश",
  "Messages from your scripts and programs": "आपकी स्क्रिप्ट और प्रोग्रामों के संदेश",
  "Any program on this PC can then leave a short message or its progress in a folder, and the island shows it. Pier never runs anything from there. The README has examples, also for Claude Code.": "तब इस PC का कोई भी प्रोग्राम एक फ़ोल्डर में छोटा संदेश या अपनी प्रगति छोड़ सकता है, और आइलैंड उसे दिखाता है। Pier वहाँ से कभी कुछ नहीं चलाता। README में उदाहरण हैं, Claude Code के लिए भी।",
- "With several screens, follow the one in use": "कई स्क्रीन होने पर इस्तेमाल हो रही स्क्रीन पर जाएँ"
+ "With several screens, follow the one in use": "कई स्क्रीन होने पर इस्तेमाल हो रही स्क्रीन पर जाएँ",
+ "After a restart": "रीस्टार्ट के बाद",
+ "Open each app where it was last": "हर ऐप वहीं खोलें जहाँ वह पिछली बार था",
+ "The first window of each app goes back to its screen and place. After that, Pier leaves the app alone. Only apps and places are remembered, not titles or documents.": "हर ऐप की पहली विंडो अपनी स्क्रीन और जगह पर लौट जाती है। उसके बाद Pier उस ऐप को नहीं छेड़ता। केवल ऐप और जगहें याद रखी जाती हैं, शीर्षक या दस्तावेज़ नहीं।"
 }
