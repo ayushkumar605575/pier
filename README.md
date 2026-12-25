@@ -8,6 +8,12 @@ A macOS-style dock, top bar and app launcher for Windows 10/11. It never connect
 
 ![Stage Manager with five windows on a wheel at the side, one of them pointed at and showing its close button](screenshots/stage-manager.png)
 
+**The island** at the top centre shows music, timers, downloads and notifications, and offers what fits the app in front, such as pasting what you just copied. It is off at first (Settings > Top bar).
+
+![The island at the top of the screen, offering to paste copied text into the Notes window](screenshots/island.png)
+
+Also: a window switcher, window layouts and snapping, clipboard history, a file shelf, focus timer, screen time and wellbeing.
+
 | Launchpad | Settings |
 |---|---|
 | ![Launchpad showing installed apps](screenshots/launchpad.png) | ![The Dock page in Settings](screenshots/settings.png) |
