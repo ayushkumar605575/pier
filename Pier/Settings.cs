@@ -31,6 +31,7 @@ public sealed class Settings
     public bool Popups { get; set; } = true;           // Pier's own volume and brightness pop-up
     public bool TaskBadges { get; set; } = true;       // progress and badges of programs on their dock icons, while the taskbar is hidden
     public bool ReturnApps { get; set; } = true;       // after a restart, the first window of each app goes back to where the app was (places.json)
+    public string OpenOn { get; set; } = "click";     // the screen for an app that is started (Arrivals.cs): click, work (the one in use), or empty: as the app wants
     public bool DiskNotices { get; set; } = true;
     public string PowerPlugged { get; set; } = "";     // power mode to use when plugged in; empty: leave alone
     public string PowerBattery { get; set; } = "";
@@ -64,6 +65,7 @@ public sealed class Settings
     public string Minimize { get; set; } = "genie";   // genie, scale, windows
     public double AnimationSpeed { get; set; } = 1;
     public bool Launchpad { get; set; } = true;        // off: gone from the dock, the top bar and the menu
+    public bool LaunchpadSmall { get; set; }           // a search box that grows with the results, instead of the full screen
     public double LaunchpadIcon { get; set; } = 72;
     public Dictionary<string, string> Corners { get; set; } = new(); // "top-left" etc. -> action
     public Dictionary<string, string> Hotkeys { get; set; } = new(); // action, or "app:" and an app -> "Ctrl+Alt+Space"
@@ -151,6 +153,11 @@ public sealed class Settings
     public bool ShowScreenTime { get; set; } = true;   // today's screen time in the top bar, if it is recorded
     public bool ShowKeyboard { get; set; }
     public bool ShowBatteryTime { get; set; }
+    public bool ShowNetwork { get; set; } = true;
+    public bool ShowVolume { get; set; } = true;
+    public bool ShowBattery { get; set; } = true;
+    public List<string> BarNeeded { get; set; } = new(); // of these and the meters, those shown only when they matter: meters, speed, network, volume, battery
+    public double LowBattery { get; set; } = 30;       // from here down, in percent, the battery matters
     public bool WeekNumbers { get; set; }             // in the calendar
     public string DateFormat { get; set; } = "ddd MMM d";
     public string TimeFormat { get; set; } = "";       // empty: the Windows format
@@ -210,9 +217,9 @@ public sealed class Settings
         if (Schedule.Time(WarmFrom) == null) WarmFrom = "21:00"; if (Schedule.Time(WarmTo) == null) WarmTo = "07:00"; WarmStrength = In(WarmStrength, 0.1, 1, 0.5);
         SkipOutputs ??= new(); if (Schedule.Time(DarkFrom) == null) DarkFrom = "19:00"; if (Schedule.Time(LightFrom) == null) LightFrom = "07:00";
         Clocks ??= new(); Clocks.RemoveAll(string.IsNullOrWhiteSpace); if (Clocks.Count > 6) Clocks.RemoveRange(6, Clocks.Count - 6); Accent ??= ""; WeekStart ??= ""; Commands ??= new(); FolderView ??= new(); FolderSort ??= new(); NoAnimation ??= new(); ShowDelay = In(ShowDelay, 0, 1000, 0); PowerPlugged ??= ""; PowerBattery ??= ""; Language ??= ""; DockMode ??= "overlay"; DockEdge ??= "bottom"; Minimize ??= "genie";
-        BarDouble ??= ""; BarMiddle ??= ""; DockDouble ??= ""; DockMiddle ??= ""; DimStrength = In(DimStrength, 0.1, 0.8, 0.55); FocusMinutes = In(FocusMinutes, 1, 180, 25); Profile ??= ""; ProfileOne ??= ""; ProfileMany ??= ""; SnapGap = In(SnapGap, 0, 40, 8); Pins ??= new(); Folders ??= new(); Theme ??= ""; Appearance ??= "system";
+        if (OpenOn is not ("" or "work")) OpenOn = "click"; LowBattery = In(LowBattery, 10, 80, 30); BarNeeded ??= new(); BarDouble ??= ""; BarMiddle ??= ""; DockDouble ??= ""; DockMiddle ??= ""; DimStrength = In(DimStrength, 0.1, 0.8, 0.55); FocusMinutes = In(FocusMinutes, 1, 180, 25); Profile ??= ""; ProfileOne ??= ""; ProfileMany ??= ""; SnapGap = In(SnapGap, 0, 40, 8); Pins ??= new(); Folders ??= new(); Theme ??= ""; Appearance ??= "system";
         static void Full<T>(Dictionary<string, T> d) where T : class { foreach (var k in d.Where(x => x.Value == null).Select(x => x.Key).ToList()) d.Remove(k); } // a file edited by hand may hold empty entries
-        foreach (var l in new[] { Pins, NoAnimation, HiddenApps, LaunchpadHidden, NotifySkip, ClipSkip, HintsOff, OffersOff, OfferSkip, SkipOutputs, StageExcluded, SavedOnTop, SavedAside }.Concat(StageGroups)) l.RemoveAll(x => x == null); StageGroups.RemoveAll(g => g.Count < 2);
+        foreach (var l in new[] { Pins, NoAnimation, HiddenApps, LaunchpadHidden, NotifySkip, ClipSkip, HintsOff, OffersOff, OfferSkip, SkipOutputs, StageExcluded, SavedOnTop, SavedAside, BarNeeded }.Concat(StageGroups)) l.RemoveAll(x => x == null); StageGroups.RemoveAll(g => g.Count < 2);
         Full(Commands); Full(FolderView); Full(FolderSort); Full(Icons); Full(Corners); Full(Hotkeys); Folders.RemoveAll(f => f == null); foreach (var f in Folders) { f.Name ??= ""; (f.Apps ??= new()).RemoveAll(x => x == null); } foreach (var x in Commands.Values) { x.Name ??= ""; x.Target ??= ""; x.Args ??= ""; }
         return this;
     }

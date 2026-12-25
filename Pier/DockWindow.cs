@@ -20,13 +20,13 @@ namespace Pier;
 /// passes), and the per-frame callback is attached only while something is actually moving.
 /// Positions are kept as "along" the dock and "depth" from the screen edge, so one layout serves all three edges.
 /// </summary>
-public sealed class DockWindow : Window
+public sealed partial class DockWindow : Window
 {
     private enum Kind { Launchpad, App, Separator, Window, Trash }
     private sealed class Slot
     {
         public Kind Kind; public AppEntry? App; public bool Pinned; public string Label = ""; public double Zoom = 1;
-        public FrameworkElement Visual = null!; public Win? Win; public Ellipse? Dot, Badge; public readonly TranslateTransform BadgeMove = new(); public Image? Image, Mirror; public MarkView? Mark;
+        public FrameworkElement Visual = null!; public Win? Win; public Ellipse? Dot, Badge; public readonly TranslateTransform BadgeMove = new(); public Image? Image, Mirror; public MarkView? Mark; public DockStop? Stop;
         public readonly ScaleTransform Scale = new(), MirrorScale = new(); public readonly TranslateTransform Move = new(), DotMove = new(), MirrorMove = new();
         public double RestX, RestW, X, W, S = 1; public long BounceAt;
     }
@@ -85,7 +85,7 @@ public sealed class DockWindow : Window
         return IntPtr.Zero;
     }
 
-    public void SetVisible(bool on) { if (on && !IsVisible && !_forced) { Show(); Place(); _shots?.Show(!_hidden); UpdateMarks(); } else if (!on && IsVisible) { _app.Preview.Dismiss(); Hide(); _glass?.Show(false); _shots?.Show(false); } }
+    public void SetVisible(bool on) { if (on && !IsVisible && !_forced) { Show(); Place(); _shots?.Show(!_hidden); UpdateMarks(); } else if (!on && IsVisible) { LeaveKeys(false); _app.Preview.Dismiss(); Hide(); _glass?.Show(false); _shots?.Show(false); } }
     public void ToggleByUser() { _forced = IsVisible; SetVisible(!_forced); }
     internal IntPtr Monitor => _mon.Handle;
 
@@ -109,12 +109,12 @@ public sealed class DockWindow : Window
         void Divide() { if (list.Count > 0) list.Add(Make(Kind.Separator, null)); }
         Slot Take(AppEntry a, bool pinned) { var x = old.TryGetValue(a.Id, out var o) ? o : Make(a.Id.StartsWith("sep:") ? Kind.Separator : Kind.App, a); x.Pinned = pinned; return x; }
 
-        _slots = list; _press = null; SetHover(null);
+        var was = _chosen; int at = was == null ? 0 : Stops().IndexOf(was); _slots = list; _press = null; SetHover(null);
         _stage.Children.Clear(); _mirrors.Children.Clear(); _stage.Children.Add(_pill); _stage.Children.Add(_mirrors);
-        foreach (var x in _slots) { if (x.Mirror != null) _mirrors.Children.Add(x.Mirror); _stage.Children.Add(x.Visual); if (x.Mark != null) _stage.Children.Add(x.Mark); if (x.Dot != null) _stage.Children.Add(x.Dot); if (x.Badge != null) _stage.Children.Add(x.Badge); }
+        foreach (var x in _slots) { if (x.Mirror != null) _mirrors.Children.Add(x.Mirror); _stage.Children.Add(x.Visual); if (x.Mark != null) _stage.Children.Add(x.Mark); if (x.Dot != null) _stage.Children.Add(x.Dot); if (x.Badge != null) _stage.Children.Add(x.Badge); if (x.Stop != null) _stage.Children.Add(x.Stop); }
         _stage.Children.Add(_tip);
         Arrange(); UpdateDots();
-        if (IsVisible) Place();
+        if (IsVisible) Place(); if (_keys) ChooseAgain(was, at);
     }
 
     /// <summary>Minimized windows to show as pictures. Stage Manager has its own place for them.</summary>
@@ -143,7 +143,7 @@ public sealed class DockWindow : Window
             }
             LoadIcon(x, edit?.Image);
         }
-        x.Visual.IsHitTestVisible = false;
+        x.Visual.IsHitTestVisible = false; if (k != Kind.Separator) x.Stop = StopFor(x);
         x.Visual.RenderTransformOrigin = new Point(0, 0);
         x.Visual.RenderTransform = new TransformGroup { Children = { x.Scale, x.Move } };
         if (k == Kind.App) x.Badge = new Ellipse { Width = 11, Height = 11, Fill = new SolidColorBrush(Color.FromRgb(0xFF, 0x45, 0x3A)), Stroke = Brushes.White, StrokeThickness = 1.2, RenderTransform = x.BadgeMove, IsHitTestVisible = false, Visibility = _alerts.Contains(app!.Id) ? Visibility.Visible : Visibility.Collapsed };
@@ -284,7 +284,7 @@ public sealed class DockWindow : Window
             if (x.Badge != null) { x.BadgeMove.X = p.X + px - 11; x.BadgeMove.Y = p.Y + 1; }
             var dot = Map(x.X + x.W / 2 - 2, floor - 7, 4); x.DotMove.X = dot.X; x.DotMove.Y = dot.Y;
         }
-        double length = left + Pad - pillAt; var o = Map(pillAt, _edgeGap, thick);
+        PlaceFrame(floor); double length = left + Pad - pillAt; var o = Map(pillAt, _edgeGap, thick);
         double wide = Side ? thick : length, high = Side ? length : thick; _pill.Place(o.X, o.Y, wide, high, _mon.Scale);
         if (_mirrors.Children.Count > 0) _mirrorClip.Rect = new Rect(o.X, o.Y, length, thick - 1);
         DrawShots();
@@ -324,7 +324,7 @@ public sealed class DockWindow : Window
     {
         long now = Stopwatch.GetTimestamp(); double dt = (now - _last) / (double)Stopwatch.Frequency;
         _last = now;
-        double goal = _over && _drag == null && _mag > 1 && !_saver ? 1 : 0;
+        if (Glide(dt)) _due = true; double goal = (_over || _keys) && _drag == null && _mag > 1 && !_saver ? 1 : 0;
         _amount += (goal - _amount) * (1 - Math.Exp(-dt / 0.055));
         bool settled = Math.Abs(goal - _amount) < 0.004, still = settled && _amount == goal && !_due && !_slots.Exists(x => x.BounceAt != 0);
         if (settled) _amount = goal;
@@ -332,7 +332,7 @@ public sealed class DockWindow : Window
         if (++_calm > 12) { _ticking = false; _calm = 0; _pacer!.Stop(); } // not at once: while the pointer moves, that would mean a new thread for nearly every step
     }
 
-    private bool WantsHidden => !_over && !_menuOpen && !_app.Preview.IsShown && (Yielding || Hides && _app.Settings.DockMode switch { "autohide" => true, "desktop" => _app.Tracker.Windows.Any(w => !w.Minimized && Native.MonitorFromWindow(w.Handle, 2) == _mon.Handle), _ => Covered() });
+    private bool WantsHidden => !_over && !_keys && !_menuOpen && !_app.Preview.IsShown && (Yielding || Hides && _app.Settings.DockMode switch { "autohide" => true, "desktop" => _app.Tracker.Windows.Any(w => !w.Minimized && Native.MonitorFromWindow(w.Handle, 2) == _mon.Handle), _ => Covered() });
 
     /// <summary>Smart hiding: is any window on this screen under the dock?</summary>
     private bool Covered()
@@ -370,6 +370,7 @@ public sealed class DockWindow : Window
 
     protected override void OnMouseEnter(MouseEventArgs e)
     {
+        if (Rests()) return;
         _over = true; _hideTimer.Stop(); Fade(true);
         var power = Power.Read(); _saver = power.Saver; // battery saver: no magnify animation
         if (_hidden) { double wait = Yielding ? Math.Max(200, _app.Settings.ShowDelay) : _app.Settings.ShowDelay; /* brushing the edge while working doesn't count */ if (wait < 1) Slide(false); else { _showTimer.Interval = TimeSpan.FromMilliseconds(wait); _showTimer.Start(); } }
@@ -378,11 +379,13 @@ public sealed class DockWindow : Window
     }
     protected override void OnMouseLeave(MouseEventArgs e)
     {
-        if (_drag != null) return;
+        if (_drag != null || _keys) return;
         _showTimer.Stop(); _over = false; SetHover(null); _app.Preview.DismissSoon(); Fade(false); Wake(); Evaluate();
     }
+    protected override void OnPreviewMouseDown(MouseButtonEventArgs e) { LeaveKeys(true); base.OnPreviewMouseDown(e); }
     protected override void OnMouseMove(MouseEventArgs e)
     {
+        if (Rests()) return;
         var p = e.GetPosition(_stage); _mouse = Along(p);
         if (_press != null && _drag == null && e.LeftButton == MouseButtonState.Pressed && (p - _pressAt).Length > 6 && _press.Pinned && !_app.Settings.LockIcons)
         { _drag = _press; _app.Preview.Dismiss(); CaptureMouse(); }
@@ -438,7 +441,7 @@ public sealed class DockWindow : Window
     private void DropFiles(string[] files, Slot? on)
     {
         bool pinnable = files.All(f => f.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) || f.EndsWith(".lnk", StringComparison.OrdinalIgnoreCase));
-        if (on?.App is { Exe: { } exe, IsProgram: true } && !pinnable) { Shell.Open(exe, string.Join(" ", files.Select(f => $"\"{f.TrimEnd('\\')}\""))); return; }
+        if (on?.App is { Exe: { } exe, IsProgram: true } && !pinnable) { _app.Starting(on.App, _mon.Handle); Shell.Open(exe, string.Join(" ", files.Select(f => $"\"{f.TrimEnd('\\')}\""))); return; }
         _app.SetPins(_app.Settings.Pins.Concat(files.Select(f => Catalog.Current(AppEntry.ExePrefix + f))).Distinct().ToList());
     }
 
@@ -478,7 +481,7 @@ public sealed class DockWindow : Window
         if (_ctrl && !_shift && _app.Settings.Stage && x.App.IsProgram) { _app.Beside(x.App, () => Launch(x)); return; }
         if (_shift && !_ctrl || !_app.Tracker.Windows.Any(w => w.App == x.App)) Launch(x); else _app.Use(x.App);
     }
-    private void Launch(Slot x) { if (!x.App!.BuiltIn && _app.Settings.Bounce) { x.BounceAt = Stopwatch.GetTimestamp(); Wake(); } x.App.Launch(); }
+    private void Launch(Slot x) { if (!x.App!.BuiltIn && _app.Settings.Bounce) { x.BounceAt = Stopwatch.GetTimestamp(); Wake(); } _app.Starting(x.App, _mon.Handle); x.App.Launch(); }
 
     // The middle button opens a new window, the wheel steps through the windows of the app under the pointer, and with Ctrl it changes the app's volume.
     private Slot? _middle; private int _wheel; private long _wheelAt;
@@ -512,14 +515,15 @@ public sealed class DockWindow : Window
     {
         string id = x.App!.Id, path = x.App.ShellPath, view = _app.Settings.FolderView.GetValueOrDefault(id, "grid"); var (ax, ay) = Anchor(x);
         if (view == "open") { Shell.Open(path); return; }
-        var files = FolderWindow.Files(path, _app.Settings.FolderSort.GetValueOrDefault(id, view == "fan" ? "date" : "name"));
-        if (view == "fan") new FanWindow(x.App, files, ax, ay, _mon, _edge).Show();
-        else if (view == "list")
-        {
-            var m = new ContextMenu(); foreach (var f in files.Take(30)) m.Items.Add(Ui.Item(f.Name, () => Shell.Open(f.FullName))); if (files.Count > 0) m.Items.Add(new Separator()); m.Items.Add(Ui.Item("Open in Explorer", () => Shell.Open(path)));
-            _menuOpen = true; m.Closed += (_, _) => { _menuOpen = false; Evaluate(); }; Ui.Open(this, m);
-        }
+        string sort = _app.Settings.FolderSort.GetValueOrDefault(id, view == "fan" ? "date" : "name");
+        if (view == "list") { var m = FolderMenu(path, sort); _menuOpen = true; m.Closed += (_, _) => { _menuOpen = false; Evaluate(); }; Ui.Open(this, m); return; }
+        var files = FolderWindow.Files(path, sort); if (view == "fan") new FanWindow(x.App, files, ax, ay, _mon, _edge).Show();
         else new FolderWindow(x.App, files, ax, ay, _mon, _edge).Show();
+    }
+    private static ContextMenu FolderMenu(string path, string sort)
+    {
+        var files = FolderWindow.Files(path, sort); var m = new ContextMenu(); foreach (var f in files.Take(30)) m.Items.Add(Ui.Item(f.Name, () => Shell.Open(f.FullName))); if (files.Count > 0) m.Items.Add(new Separator()); m.Items.Add(Ui.Item("Open in Explorer", () => Shell.Open(path)));
+        return m;
     }
     /// <summary>A submenu where one of several choices is ticked.</summary>
     private static MenuItem Choose(string title, (string Key, string Name)[] all, string now, Action<string> set) { var m = new MenuItem { Header = L.T(title) }; foreach (var (key, name) in all) m.Items.Add(Ui.Item(name, () => set(key), true, key == now)); return m; }
@@ -542,8 +546,8 @@ public sealed class DockWindow : Window
             if (wins.Count > 0) Add(new Separator());
             var recent = _app.Settings.RecentFiles && a.IsProgram ? Actions.Recent(a.Id.StartsWith(AppEntry.ExePrefix) ? a.Exe! : a.Id, 8) : new();
             if (recent.Count > 0) { var sub = new MenuItem { Header = L.T("Recent files") }; foreach (var (n, p) in recent) sub.Items.Add(Ui.Item(n, () => Shell.Open(p))); Add(sub); }
-            Add(Ui.Item(wins.Count > 0 ? "Open new" : "Open", a.Launch)); if (_app.Settings.Stage && a.IsProgram) Add(Ui.Item("Open beside the current app", () => _app.Beside(a, () => Launch(x))));
-            if (a.IsProgram && Private(a.Exe) is { } flag) Add(Ui.Item("New private window", () => Shell.Open(a.Exe!, flag)));
+            Add(Ui.Item(wins.Count > 0 ? "Open new" : "Open", () => { _app.Starting(a, _mon.Handle); a.Launch(); })); if (_app.Settings.Stage && a.IsProgram) Add(Ui.Item("Open beside the current app", () => _app.Beside(a, () => Launch(x))));
+            if (a.IsProgram && Private(a.Exe) is { } flag) Add(Ui.Item("New private window", () => { _app.Starting(a, _mon.Handle); Shell.Open(a.Exe!, flag); }));
             if (a.IsFolder)
             {
                 string view = _app.Settings.FolderView.GetValueOrDefault(a.Id, "grid");
@@ -620,7 +624,7 @@ public sealed class DockWindow : Window
 
     protected override void OnClosed(EventArgs e)
     {
-        _closed = true; _pacer?.Stop();
+        _closed = true; LeaveKeys(false); _pacer?.Stop();
         _showTimer.Stop(); _shots?.Dispose(); _glass?.Dispose(); _app.Status.Minute -= CheckTime; _hoverTimer.Stop(); _hideTimer.Stop(); _bar.Release(); base.OnClosed(e);
     }
 }
