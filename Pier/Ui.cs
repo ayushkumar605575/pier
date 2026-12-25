@@ -20,6 +20,21 @@ internal static class Ui
         return h.EnsureHandle();
     }
 
+    /// <summary>Opens an ordinary window in the middle of the screen with the pointer. WPF finds the middle with the main screen's scale: on a screen with another one, the title bar could be above the top edge.</summary>
+    public static void Centre(Window w)
+    {
+        w.WindowStartupLocation = WindowStartupLocation.CenterScreen; w.Loaded += (_, _) => Middle(); w.ContentRendered += (_, _) => Middle(); // the second one only for a change of scale that came late
+        void Middle()
+        {
+            var h = Live(w); var at = Native.MonitorFromWindow(h, 2); if (Native.Monitors().Find(m => m.Handle == at) is not { } mon) return;
+            for (int i = 0; i < 3 && Native.GetWindowRect(h, out var r); i++)
+            {
+                int x = mon.Work.Left + (mon.Work.Width - r.Width) / 2, y = mon.Work.Top + Math.Max(0, (mon.Work.Height - r.Height) / 2); if (r.Left == x && r.Top == y) return;
+                Native.SetWindowPos(h, IntPtr.Zero, x, y, 0, 0, Native.SWP_NOACTIVATE | Native.SWP_NOSIZE | Native.SWP_NOZORDER);
+            }
+        }
+    }
+
     /// <summary>A press beside a slider's thumb moves the thumb there, and from then on it follows the pointer. WPF by itself does only the first. Called once, at the start.</summary>
     public static void DragSliders() => EventManager.RegisterClassHandler(typeof(Slider), System.Windows.Input.Mouse.PreviewMouseDownEvent, new System.Windows.Input.MouseButtonEventHandler((o, e) =>
     {

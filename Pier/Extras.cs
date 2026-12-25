@@ -199,7 +199,7 @@ internal sealed class IconWindow : Window
     public IconWindow(App app, AppEntry a)
     {
         var old = app.Settings.Icons.GetValueOrDefault(a.Id); string? image = old?.Image;
-        Title = L.T("Edit icon"); Width = 360; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize; WindowStartupLocation = WindowStartupLocation.CenterScreen; SetResourceReference(BackgroundProperty, "Panel");
+        Title = L.T("Edit icon"); Width = 360; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize; Ui.Centre(this); SetResourceReference(BackgroundProperty, "Panel");
         var name = new TextBox { Text = old?.Name ?? a.Name, Padding = new Thickness(4), Margin = new Thickness(0, 4, 0, 12) }; var file = Ui.Label(image ?? "Original picture", 12, "SubText"); file.Margin = new Thickness(0, 6, 0, 12);
         var pick = new Button { Content = L.T("Choose picture…"), Padding = new Thickness(10, 3, 10, 3), HorizontalAlignment = HorizontalAlignment.Left };
         pick.Click += (_, _) => { var d = new Microsoft.Win32.OpenFileDialog { Filter = "Pictures|*.png;*.ico;*.jpg;*.jpeg;*.bmp" }; if (d.ShowDialog() == true) { image = d.FileName; file.Text = image; } };

@@ -147,7 +147,7 @@ internal sealed class CommandWindow : Window
 {
     public CommandWindow(App app)
     {
-        Title = L.T("Command or link"); Width = 420; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize; WindowStartupLocation = WindowStartupLocation.CenterScreen; SetResourceReference(BackgroundProperty, "Panel");
+        Title = L.T("Command or link"); Width = 420; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize; Ui.Centre(this); SetResourceReference(BackgroundProperty, "Panel");
         TextBox Box() => new() { Padding = new Thickness(4), Margin = new Thickness(0, 4, 0, 12) }; TextBox name = Box(), target = Box(), args = Box();
         var ok = new Button { Content = L.T("Add"), IsDefault = true, Padding = new Thickness(16, 3, 16, 3), HorizontalAlignment = HorizontalAlignment.Left };
         ok.Click += (_, _) =>

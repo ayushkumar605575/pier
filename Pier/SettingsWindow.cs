@@ -18,7 +18,7 @@ public sealed partial class SettingsWindow : Window
 
     public SettingsWindow(App app)
     {
-        _app = app; Title = L.T("Pier settings"); Width = 800; Height = 640; MinWidth = 640; MinHeight = 420; WindowStartupLocation = WindowStartupLocation.CenterScreen; SetResourceReference(BackgroundProperty, "Page");
+        _app = app; Title = L.T("Pier settings"); Width = 800; Height = 640; MinWidth = 640; MinHeight = 420; Ui.Centre(this); SetResourceReference(BackgroundProperty, "Page");
         var tabs = new StackPanel { Width = 176, Margin = new Thickness(12, 14, 12, 12) }; var side = new Border { Child = tabs, BorderThickness = new Thickness(0, 0, 1, 0) }.Themed(Border.BorderBrushProperty, "Line").Themed(Border.BackgroundProperty, "Card");
         _title.FontWeight = FontWeights.SemiBold; _title.Margin = new Thickness(30, 20, 30, 12); _scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
         var root = new DockPanel(); DockPanel.SetDock(side, Dock.Left); DockPanel.SetDock(_title, Dock.Top); root.Children.Add(side); root.Children.Add(_title); root.Children.Add(_scroll); Content = root;

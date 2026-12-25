@@ -16,7 +16,7 @@ internal sealed class WelcomeWindow : Window
 
     public WelcomeWindow(App app)
     {
-        _app = app; Title = L.T("Welcome to Pier"); Width = 620; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize; WindowStartupLocation = WindowStartupLocation.CenterScreen; SetResourceReference(BackgroundProperty, "Page");
+        _app = app; Title = L.T("Welcome to Pier"); Width = 620; SizeToContent = SizeToContent.Height; ResizeMode = ResizeMode.NoResize; Ui.Centre(this); SetResourceReference(BackgroundProperty, "Page");
         var title = Ui.Label("Welcome to Pier", 24); title.FontWeight = FontWeights.SemiBold; _body.Children.Add(title);
         var sub = Ui.Label("Pick what you like. It changes straight away, and everything is in Settings later.", 13, "SubText"); sub.TextWrapping = TextWrapping.Wrap; sub.Margin = new Thickness(0, 4, 0, 14); _body.Children.Add(sub);
         Cards("Where should the dock be?", new[] { ("bottom", "Bottom"), ("left", "Left"), ("right", "Right") }, S.DockEdge, v => S.DockEdge = v, (key, c) => Screen(c, key, "#FF7FA7D8", "#FF35506F", "#F0F2F2F2"));
