@@ -20,6 +20,12 @@ internal static class Ui
         return h.EnsureHandle();
     }
 
+    /// <summary>Puts one of Pier's own windows in its place, topmost. On the way to a screen with another scale WPF resizes it once more, to half or double, so there it is placed again.</summary>
+    public static void Put(IntPtr h, int x, int y, int w, int high, uint flags = Native.SWP_NOACTIVATE, IntPtr? after = null)
+    {
+        for (int i = 0; i < 2; i++) { Native.SetWindowPos(h, after ?? Native.HWND_TOPMOST, x, y, w, high, flags); if (!Native.GetWindowRect(h, out var r) || r.Left == x && r.Top == y && r.Width == w && r.Height == high) return; }
+    }
+
     /// <summary>The window's handle, or zero once it has been closed: Handle would throw then.</summary>
     public static IntPtr Live(Window w) => new WindowInteropHelper(w).Handle;
 

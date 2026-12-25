@@ -49,7 +49,7 @@ public sealed class LaunchpadWindow : Window
         _root.Children.Add(panel); var top = new Canvas { IsHitTestVisible = false }; top.Children.Add(_ghost); _root.Children.Add(top); Panel.SetZIndex(top, 10);
         Content = _root;
         var h = Ui.Handle(this); Native.MakeOverlay(h, false);
-        Native.SetWindowPos(h, Native.HWND_TOPMOST, mon.Bounds.Left, mon.Bounds.Top, mon.Bounds.Width, mon.Bounds.Height, 0);
+        Ui.Put(h, mon.Bounds.Left, mon.Bounds.Top, mon.Bounds.Width, mon.Bounds.Height, 0);
         System.Windows.Interop.HwndSource.FromHwnd(h)!.AddHook((IntPtr _, int m, IntPtr w, IntPtr _, ref bool done) => { if (m == 0x20E) { done = true; Scroll(-(short)((long)w >> 16)); } return IntPtr.Zero; }); // sideways swipe on a touchpad
         Loaded += (_, _) => { Activate(); _search.Focus(); };
         Deactivated += (_, _) => { if (!_busy) Finish(); };

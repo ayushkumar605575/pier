@@ -37,7 +37,7 @@ public sealed class PreviewWindow : Window
         int pw = (int)(w * k), ph = (int)(h * k), x = edge switch { "left" => ax, "right" => ax - pw, _ => ax - pw / 2 }, y = edge == "bottom" ? ay - ph : ay - ph / 2;
         x = Math.Clamp(x, mon.Bounds.Left + 8, Math.Max(mon.Bounds.Left + 8, mon.Bounds.Right - pw - 8)); y = Math.Clamp(y, mon.Bounds.Top + 8, Math.Max(mon.Bounds.Top + 8, mon.Bounds.Bottom - ph - 8));
         if (!IsVisible) Show();
-        Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, x, y, pw, ph, Native.SWP_NOACTIVATE);
+        Ui.Put(_hwnd, x, y, pw, ph);
         for (int i = 0; i < wins.Count; i++)
         {
             var win = wins[i]; double left = Space + i * (TileW + Space);

@@ -168,7 +168,7 @@ internal sealed class Snapper : IDisposable
             _hint.Content = new Grid { Children = { new Border { CornerRadius = new CornerRadius(10), Opacity = 0.28 }.Themed(Border.BackgroundProperty, "Accent"), new Border { CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(2) }.Themed(Border.BorderBrushProperty, "Accent") } };
             var own = Ui.Handle(_hint); Native.MakeOverlay(own); Native.SetWindowLongPtrW(own, Native.GWL_EXSTYLE, new IntPtr((long)Native.GetWindowLongPtrW(own, Native.GWL_EXSTYLE) | 0x20)); // clicks go through
         }
-        var (_, x, y, w, t) = Places[_zone]; var a = Area(x, y, w, t, _zoneMon.Work, Gap(_zoneMon)); _hint.Show(); Native.SetWindowPos(Ui.Handle(_hint), _moving, a.Left, a.Top, a.Width, a.Height, Native.SWP_NOACTIVATE);
+        var (_, x, y, w, t) = Places[_zone]; var a = Area(x, y, w, t, _zoneMon.Work, Gap(_zoneMon)); _hint.Show(); Ui.Put(Ui.Handle(_hint), a.Left, a.Top, a.Width, a.Height, after: _moving);
     }
     public void Dispose() { if (_hook != IntPtr.Zero) Native.UnhookWinEvent(_hook); _hook = IntPtr.Zero; _drag.Stop(); _hint?.Close(); _hint = null; }
 }

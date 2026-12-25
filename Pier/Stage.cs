@@ -90,7 +90,7 @@ internal sealed class StageManager : IDisposable
             Panel.SetZIndex(box, 2); _canvas.Children.Add(box); _more[i] = (box, text);
         }
         _hwnd = Ui.Handle(_input); Native.MakeOverlay(_hwnd);
-        Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, Right ? mon.Bounds.Right - (int)Span : mon.Bounds.Left, mon.Bounds.Top, (int)Span, mon.Bounds.Height, Native.SWP_NOACTIVATE);
+        Ui.Put(_hwnd, Right ? mon.Bounds.Right - (int)Span : mon.Bounds.Left, mon.Bounds.Top, (int)Span, mon.Bounds.Height);
         _input.Show(); Native.SetWindowPos(_layer.Handle, _hwnd, 0, 0, 0, 0, Native.SWP_NOACTIVATE | Native.SWP_NOMOVE | Native.SWP_NOSIZE | 0x40);
         _input.MouseEnter += (_, _) => { _leave.Stop(); if (!_shown && Yielding) _enter.Start(); else { _inside = true; Reveal(); } };
         _enter.Tick += (_, _) => { _enter.Stop(); if (_input.IsMouseOver) { _inside = true; Reveal(); } }; // brushing the edge while working doesn't count
