@@ -63,6 +63,8 @@ public sealed class PreviewWindow : Window
         Native.DwmUpdateThumbnailProperties(t, ref p);
     }
 
+    internal static void Hide(IntPtr t) { var p = new Native.THUMBPROPS { Flags = 8, Visible = false }; Native.DwmUpdateThumbnailProperties(t, ref p); }
+
     private List<Win> _wins = new(); private double _step;
     /// <summary>A click with the middle button closes the window under the pointer.</summary>
     protected override void OnMouseUp(MouseButtonEventArgs e)

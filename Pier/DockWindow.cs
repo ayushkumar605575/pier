@@ -26,7 +26,7 @@ public sealed partial class DockWindow : Window
     private sealed class Slot
     {
         public Kind Kind; public AppEntry? App; public bool Pinned; public string Label = ""; public double Zoom = 1;
-        public FrameworkElement Visual = null!; public Win? Win; public Ellipse? Dot, Badge; public readonly TranslateTransform BadgeMove = new(); public Image? Image, Mirror; public MarkView? Mark; public DockStop? Stop;
+        public FrameworkElement Visual = null!; public Win? Win /* a minimized window, shown as a picture */, One /* the window this app icon stands for, if there is one icon for each */; public Ellipse? Dot, Badge; public readonly TranslateTransform BadgeMove = new(); public Image? Image, Mirror; public MarkView? Mark; public DockStop? Stop;
         public readonly ScaleTransform Scale = new(), MirrorScale = new(); public readonly TranslateTransform Move = new(), DotMove = new(), MirrorMove = new();
         public double RestX, RestW, X, W, S = 1; public long BounceAt;
     }
@@ -69,7 +69,7 @@ public sealed partial class DockWindow : Window
         _hideTimer.Tick += (_, _) => { _hideTimer.Stop(); if (WantsHidden) Slide(true); };
         _showTimer.Tick += (_, _) => { _showTimer.Stop(); if (_over && _hidden) Slide(false); };
         if (app.Settings.Glass) _glass = Glass.TryCreate(_hwnd);
-        _holdTimer.Tick += (_, _) => { _holdTimer.Stop(); if (_hold?.Win is { } one) _app.Lift(one); else if (_hold?.App is { } a && _app.Tracker.Windows.Where(w => w.App == a).ToList() is { Count: > 0 } wins) _app.Lift(wins.FirstOrDefault(w => !w.Minimized) ?? wins[0]); };
+        _holdTimer.Tick += (_, _) => { _holdTimer.Stop(); if (_hold?.Win is { } one) _app.Lift(one); else if (_hold?.App is { } a && Reach(_hold) is { Count: > 0 } wins) _app.Lift(wins.FirstOrDefault(w => !w.Minimized) ?? wins[0]); };
         _app.Status.Minute += CheckTime;
         Rebuild(); Place();
     }
@@ -97,17 +97,22 @@ public sealed partial class DockWindow : Window
         if (_drag != null) return;
         var s = _app.Settings; string look = $"{s.IconSize} {s.Magnify} {s.Reflection}"; bool fresh = look != _look;
         _look = look; _size = s.IconSize; _mag = s.Magnify; _gap = s.Spacing; _edgeGap = s.EdgeGap;
-        var old = fresh ? new() : _slots.Where(x => x.App != null).GroupBy(x => x.App!.Id).ToDictionary(g => g.Key, g => g.First());
+        var old = fresh ? new() : _slots.Where(x => x.App != null).ToList(); var small = Small(); var each = Each(small);
         var list = new List<Slot>(); if (s.Launchpad) list.Add(_slots.Find(x => !fresh && x.Kind == Kind.Launchpad) ?? Make(Kind.Launchpad, null));
-        foreach (var id in s.Pins) if (Catalog.Find(id) is { } a) list.Add(Take(a, true));
+        foreach (var id in s.Pins) if (Catalog.Find(id) is { } a) Put(a, true);
         var extra = Extra().ToList();
-        if (extra.Count > 0) { Divide(); foreach (var a in extra) list.Add(Take(a, false)); }
-        Divide(); var small = Small();
+        if (extra.Count > 0) { Divide(); foreach (var a in extra) Put(a, false); }
+        Divide();
         foreach (var w in small) { var x = _slots.FirstOrDefault(o => !fresh && o.Win?.Handle == w.Handle) ?? Make(Kind.Window, null); x.Win = w; x.Label = w.Title; list.Add(x); }
         if (small.Count > 0) { _shots ??= new DockShots(_hwnd, _mon); _shots.Keep(small.Select(w => w.Handle)); _shots.Show(IsVisible && !_hidden); } else { _shots?.Dispose(); _shots = null; }
         list.Add(!fresh && _slots.Count > 0 ? _slots[^1] : Make(Kind.Trash, null));
         void Divide() { if (list.Count > 0) list.Add(Make(Kind.Separator, null)); }
-        Slot Take(AppEntry a, bool pinned) { var x = old.TryGetValue(a.Id, out var o) ? o : Make(a.Id.StartsWith("sep:") ? Kind.Separator : Kind.App, a); x.Pinned = pinned; return x; }
+        void Put(AppEntry a, bool pinned) { var own = each.Where(w => w.App == a).ToList(); if (own.Count == 0) list.Add(Take(a, pinned, null)); else foreach (var w in own) list.Add(Take(a, pinned, w)); }
+        Slot Take(AppEntry a, bool pinned, Win? one)
+        {
+            var x = old.Find(o => o.App!.Id == a.Id && o.One?.Handle == one?.Handle) ?? old.Find(o => o.App!.Id == a.Id && !each.Exists(w => w.Handle == o.One?.Handle)); if (x != null) old.Remove(x); else x = Make(a.Id.StartsWith("sep:") ? Kind.Separator : Kind.App, a);
+            x.Pinned = pinned; x.One = one; return x;
+        }
 
         var was = _chosen; int at = was == null ? 0 : Stops().IndexOf(was); _slots = list; _press = null; SetHover(null);
         _stage.Children.Clear(); _mirrors.Children.Clear(); _stage.Children.Add(_pill); _stage.Children.Add(_mirrors);
@@ -122,7 +127,18 @@ public sealed partial class DockWindow : Window
 
     /// <summary>Running apps that aren't pinned.</summary>
     private IEnumerable<AppEntry> Extra() => !_app.Settings.ShowRunning ? Enumerable.Empty<AppEntry>()
-        : _app.Tracker.Windows.Select(w => w.App).Distinct().Where(a => !_app.Settings.Pins.Contains(a.Id) && !_app.Settings.HiddenApps.Contains(a.Id));
+        : (_app.Settings.DockEach && Small() is { Count: > 0 } small ? Mine().Where(w => !small.Contains(w)) : Mine()).Select(w => w.App).Distinct().Where(a => !_app.Settings.Pins.Contains(a.Id) && !_app.Settings.HiddenApps.Contains(a.Id));
+
+    /// <summary>The windows this dock is about: all, or only those of its screen. Those on a screen without a dock are shown by the main one.</summary>
+    private IEnumerable<Win> Mine() => _app.DocksApart ? _app.Tracker.Windows.Where(Here) : _app.Tracker.Windows;
+    private bool Here(Win w) => _app.ScreenOf(w.Handle) is var at && (at == _mon.Handle || _mon.Primary && !_app.DockOn(at));
+    /// <summary>The windows with an icon of their own. One that is shown as a picture needs none.</summary>
+    private List<Win> Each(List<Win> small) => _app.Settings.DockEach ? Mine().Where(w => w.App.IsProgram && !small.Contains(w)).ToList() : new();
+    /// <summary>The windows that an icon stands for.</summary>
+    private List<Win> Of(Slot x) => x.One != null ? new() { x.One } : x.App == null ? new() : Mine().Where(w => w.App == x.App).ToList();
+    /// <summary>The same, or those on the other screens if there is none here.</summary>
+    private List<Win> Reach(Slot x) => Of(x) is { Count: > 0 } here ? here : _app.Tracker.Windows.Where(w => w.App == x.App).ToList();
+    private static string Caption(Slot x) => x.One?.Title is { Length: > 0 } title ? title : x.Label;
 
     /// <summary>Drops loaded icons, after a theme or icon change.</summary>
     public void Reset() { _slots.Clear(); Rebuild(); }
@@ -174,7 +190,7 @@ public sealed partial class DockWindow : Window
 
     private void UpdateDots()
     {
-        var running = _app.Settings.Dots ? _app.Tracker.Windows.Select(w => w.App.Id).ToHashSet() : new();
+        var running = _app.Settings.Dots ? Mine().Select(w => w.App.Id).ToHashSet() : new();
         foreach (var x in _slots) if (x.Dot != null) x.Dot.Visibility = running.Contains(x.App!.Id) ? Visibility.Visible : Visibility.Collapsed;
         UpdateMarks();
     }
@@ -185,24 +201,31 @@ public sealed partial class DockWindow : Window
         if (_hidden || !IsVisible) return;
         foreach (var x in _slots) if (x.Kind == Kind.App)
         {
-            var now = _app.MarkOf(x.App!.Id); if (now == default) { if (x.Mark != null) { _stage.Children.Remove(x.Mark); x.Mark = null; } continue; }
+            var now = _app.MarkOf(x.App!.Id, x.One?.Handle ?? IntPtr.Zero); if (now == default) { if (x.Mark != null) { _stage.Children.Remove(x.Mark); x.Mark = null; } continue; }
             if (x.Mark == null) _stage.Children.Insert(_stage.Children.IndexOf(x.Visual) + 1, x.Mark = new MarkView(_size, x.Visual.RenderTransform)); x.Mark.Set(now);
         }
     }
 
     public void OnWindowsChanged()
     {
-        if (_slots.Where(x => x.App != null && !x.Pinned).Select(x => x.App!.Id).SequenceEqual(Extra().Select(a => a.Id)) && _slots.Where(x => x.Win != null).Select(x => x.Win!.Handle).SequenceEqual(Small().Select(w => w.Handle))) UpdateDots(); else Rebuild();
+        if (_slots.Where(x => x.App != null && !x.Pinned).Select(x => x.App!.Id).Distinct().SequenceEqual(Extra().Select(a => a.Id)) && Same() && _slots.Where(x => x.Win != null).Select(x => x.Win!.Handle).SequenceEqual(Small().Select(w => w.Handle))) UpdateDots(); else Rebuild();
         Evaluate();
+    }
+
+    /// <summary>With an icon for each window: are they still the same windows?</summary>
+    private bool Same()
+    {
+        var now = _slots.Where(x => x.One != null).Select(x => x.One!.Handle).ToHashSet(); if (!_app.Settings.DockEach) return now.Count == 0;
+        return now.SetEquals(Each(Small()).Where(w => _slots.Exists(s => s.App?.Id == w.App.Id)).Select(w => w.Handle));
     }
 
     private readonly Dictionary<string, long> _called = new();
     /// <summary>An app wants attention. At most once in 10 seconds each, so one that keeps flashing doesn't keep the dock animating.</summary>
-    public void Bounce(AppEntry app)
+    public void Bounce(Win win)
     {
-        Alert(app.Id, true);
+        var app = win.App; Alert(app.Id, true); if (_app.DocksApart && !Here(win)) return;
         long now = Environment.TickCount64; if (_called.TryGetValue(app.Id, out var t) && now - t < 10000) return; _called[app.Id] = now;
-        if (_app.Settings.Bounce && _slots.FirstOrDefault(s => s.App == app) is { } x) { x.BounceAt = Stopwatch.GetTimestamp(); Wake(); }
+        if (_app.Settings.Bounce && (_slots.Find(s => s.One?.Handle == win.Handle) ?? _slots.Find(s => s.App == app)) is { } x) { x.BounceAt = Stopwatch.GetTimestamp(); Wake(); }
     }
 
     /// <summary>A red badge that stays until the app is opened.</summary>
@@ -306,7 +329,7 @@ public sealed partial class DockWindow : Window
     /// <summary>Screen position, in pixels, of an app's icon. Used by the minimize animation.</summary>
     internal Native.RECT? IconRect(Win w)
     {
-        var x = _slots.FirstOrDefault(s => s.Win?.Handle == w.Handle) ?? (_app.Settings.MinimizedInDock ? _slots[^1] : _slots.FirstOrDefault(s => s.App == w.App)) ?? _slots[^1]; Native.GetWindowRect(_hwnd, out var r); double k = _mon.Scale;
+        var x = _slots.FirstOrDefault(s => s.Win?.Handle == w.Handle || s.One?.Handle == w.Handle) ?? (_app.Settings.MinimizedInDock ? _slots[^1] : _slots.FirstOrDefault(s => s.App == w.App)) ?? _slots[^1]; Native.GetWindowRect(_hwnd, out var r); double k = _mon.Scale;
         var p = Map(x.X + _gap / 2, _edgeGap + Pad + DotRoom, _unit * x.S); int s = (int)(_unit * x.S * k), l = r.Left + (int)(p.X * k), t = r.Top + (int)(p.Y * k);
         return IsVisible ? new Native.RECT { Left = l, Top = t, Right = l + s, Bottom = t + s } : null;
     }
@@ -401,7 +424,7 @@ public sealed partial class DockWindow : Window
         if (_drag != null)
         {
             var d = _drag; _drag = null; ReleaseMouseCapture();
-            var pins = _slots.Where(x => x.Pinned).Select(x => x.App!.Id).ToList();
+            var pins = _slots.Where(x => x.Pinned && (x == d || x.App != d.App)).Select(x => x.App!.Id).Distinct().ToList(); // where the dragged one is, the other windows of its app follow
             if (Depth(p) > _unit * 2.2 + _edgeGap) pins.Remove(d.App!.Id); // dragged well away from the dock: unpin
             // Pins for apps that aren't installed right now stay in the list.
             _app.SetPins(pins.Concat(_app.Settings.Pins.Where(i => Catalog.Find(i) == null)).ToList());
@@ -450,8 +473,8 @@ public sealed partial class DockWindow : Window
         if (x == _hover) return;
         _hover = x; _hoverTimer.Stop();
         if (x == null) { _tip.Visibility = Visibility.Collapsed; return; }
-        _tipText.Text = x.Label; _tip.Visibility = _app.Settings.Labels ? Visibility.Visible : Visibility.Collapsed; _tip.UpdateLayout();
-        if (_app.Settings.Previews && x.App != null && _app.Tracker.Windows.Any(w => w.App == x.App)) { if (_app.Preview.IsShown) ShowPreview(); else _hoverTimer.Start(); }
+        _tipText.Text = Caption(x); _tip.Visibility = _app.Settings.Labels ? Visibility.Visible : Visibility.Collapsed; _tip.UpdateLayout();
+        if (_app.Settings.Previews && Of(x).Count > 0) { if (_app.Preview.IsShown) ShowPreview(); else _hoverTimer.Start(); }
         else _app.Preview.DismissSoon();
     }
 
@@ -465,7 +488,7 @@ public sealed partial class DockWindow : Window
     private void ShowPreview()
     {
         if (_hover?.App == null || _menuOpen || _drag != null) return;
-        var wins = _app.Tracker.Windows.Where(w => w.App == _hover.App).ToList();
+        var wins = Of(_hover);
         if (wins.Count == 0) return;
         _tip.Visibility = Visibility.Collapsed;
         var (x, y) = Anchor(_hover); _app.Preview.ShowFor(wins, x, y, _mon, _edge, _app.Settings.PreviewSize);
@@ -478,8 +501,8 @@ public sealed partial class DockWindow : Window
         if (x.Kind == Kind.Trash) { Shell.Open("shell:RecycleBinFolder"); return; }
         if (x.Win != null) { _app.Restore(x.Win); return; }
         if (x.App!.IsFolder) { OpenFolder(x); return; }
-        if (_ctrl && !_shift && _app.Settings.Stage && x.App.IsProgram) { _app.Beside(x.App, () => Launch(x)); return; }
-        if (_shift && !_ctrl || !_app.Tracker.Windows.Any(w => w.App == x.App)) Launch(x); else _app.Use(x.App);
+        if (_ctrl && !_shift && _app.Settings.Stage && x.App.IsProgram) { _app.Beside(x.App, () => Launch(x), _app.DocksApart || x.One != null ? Of(x) : null); return; }
+        var wins = Of(x); if (wins.Count == 0 && _app.Settings.DockElsewhere == "go") wins = Reach(x); if (_shift && !_ctrl || wins.Count == 0) Launch(x); else _app.Use(x.App, wins);
     }
     private void Launch(Slot x) { if (!x.App!.BuiltIn && _app.Settings.Bounce) { x.BounceAt = Stopwatch.GetTimestamp(); Wake(); } _app.Starting(x.App, _mon.Handle); x.App.Launch(); }
 
@@ -498,7 +521,7 @@ public sealed partial class DockWindow : Window
         if (_soundOf != x.App || now - _soundAt > 2000) { _soundOf = x.App; _sound = Sound(x.App!); _soundLevel = _sound?.Level ?? 0; } _soundAt = now;
         if (_sound != null) { _soundLevel = Math.Clamp(_soundLevel + delta / 2400.0, 0, 1); _sound.Level = _soundLevel; if (delta > 0 && _sound.Muted) _sound.Muted = false; } // 5% for each notch
         SetHover(x); _hoverTimer.Stop(); _tipText.Text = _sound == null ? L.T("{0}: no sound to change", x.App!.Name) : $"{x.App!.Name}: {Math.Round(_soundLevel * 100)}%"; _tip.Visibility = Visibility.Visible; _tip.UpdateLayout(); Wake();
-        if (_soundTip == null) { _soundTip = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) }; _soundTip.Tick += (_, _) => { _soundTip.Stop(); if (_hover == null) return; _tipText.Text = _hover.Label; if (!_app.Settings.Labels) _tip.Visibility = Visibility.Collapsed; _tip.UpdateLayout(); Wake(); }; }
+        if (_soundTip == null) { _soundTip = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) }; _soundTip.Tick += (_, _) => { _soundTip.Stop(); if (_hover == null) return; _tipText.Text = Caption(_hover); if (!_app.Settings.Labels) _tip.Visibility = Visibility.Collapsed; _tip.UpdateLayout(); Wake(); }; }
         _soundTip.Stop(); _soundTip.Start();
     }
     private Audio.AppVolume? Sound(AppEntry a) => _app.Status.Audio.Apps().Find(v => v.App?.Id == a.Id);
@@ -508,7 +531,7 @@ public sealed partial class DockWindow : Window
         if (_app.Settings.DockWheel && _drag == null && _app.Status.Audio.Available && At(Along(e.GetPosition(_stage))) == null) { _wheel = 0; _app.Status.Audio.Level += 0.02 * e.Delta / 120; return; }
         if (Math.Sign(e.Delta) != Math.Sign(_wheel)) _wheel = 0; _wheel += e.Delta; if (Math.Abs(_wheel) < 120) return; int by = _wheel < 0 ? 1 : -1; _wheel = 0; // a touchpad sends many small steps
         if (Environment.TickCount64 - _wheelAt < 200 || _drag != null || At(Along(e.GetPosition(_stage))) is not { Kind: Kind.App, App: { } a }) return;
-        _wheelAt = Environment.TickCount64; _hoverTimer.Stop(); _app.Preview.Dismiss(); _app.Step(a, by);
+        _wheelAt = Environment.TickCount64; _hoverTimer.Stop(); _app.Preview.Dismiss(); _app.Step(a, by, Mine().Where(w => w.App == a).ToList());
     }
 
     private void OpenFolder(Slot x)
@@ -541,12 +564,12 @@ public sealed partial class DockWindow : Window
         if (x?.Win is { } one) { Add(Ui.Item("Open", () => _app.Restore(one))); Add(Ui.Item("Close", one.Close)); }
         else if (x?.App is { } a)
         {
-            var wins = _app.Tracker.Windows.Where(w => w.App == a).ToList();
+            var wins = Of(x);
             foreach (var w in wins) { string t = w.Title; Add(Ui.Item(t.Length > 60 ? t[..57] + "…" : t, () => _app.Restore(w))); }
             if (wins.Count > 0) Add(new Separator());
             var recent = _app.Settings.RecentFiles && a.IsProgram ? Actions.Recent(a.Id.StartsWith(AppEntry.ExePrefix) ? a.Exe! : a.Id, 8) : new();
             if (recent.Count > 0) { var sub = new MenuItem { Header = L.T("Recent files") }; foreach (var (n, p) in recent) sub.Items.Add(Ui.Item(n, () => Shell.Open(p))); Add(sub); }
-            Add(Ui.Item(wins.Count > 0 ? "Open new" : "Open", () => { _app.Starting(a, _mon.Handle); a.Launch(); })); if (_app.Settings.Stage && a.IsProgram) Add(Ui.Item("Open beside the current app", () => _app.Beside(a, () => Launch(x))));
+            Add(Ui.Item(wins.Count > 0 ? "Open new" : "Open", () => { _app.Starting(a, _mon.Handle); a.Launch(); })); if (_app.Settings.Stage && a.IsProgram) Add(Ui.Item("Open beside the current app", () => _app.Beside(a, () => Launch(x), _app.DocksApart || x.One != null ? Of(x) : null)));
             if (a.IsProgram && Private(a.Exe) is { } flag) Add(Ui.Item("New private window", () => { _app.Starting(a, _mon.Handle); Shell.Open(a.Exe!, flag); }));
             if (a.IsFolder)
             {

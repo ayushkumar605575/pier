@@ -69,10 +69,11 @@ internal sealed class Badges
     public void Clean() { if (_marks.Count > 0) foreach (var h in _marks.Keys.Where(h => !Native.IsWindow(h)).ToList()) _marks.Remove(h); }
 
     /// <summary>What an app's icon shows: of several windows, the one most in need of attention.</summary>
-    public (int State, double Value, BitmapSource? Icon) For(string app)
+    /// <param name="one">Only this window, for an icon that stands for one.</param>
+    public (int State, double Value, BitmapSource? Icon) For(string app, IntPtr one = default)
     {
         if (_marks.Count == 0) return default; (int State, double Value, BitmapSource? Icon) r = default;
-        foreach (var w in _app.Tracker.Windows) if (w.App.Id == app && _marks.TryGetValue(w.Handle, out var x)) { if (Rank(x.State) > Rank(r.State)) (r.State, r.Value) = (x.State, x.Value); r.Icon ??= x.Icon; }
+        foreach (var w in _app.Tracker.Windows) if (w.App.Id == app && (one == IntPtr.Zero || w.Handle == one) && _marks.TryGetValue(w.Handle, out var x)) { if (Rank(x.State) > Rank(r.State)) (r.State, r.Value) = (x.State, x.Value); r.Icon ??= x.Icon; }
         return r;
         static int Rank(int s) => s switch { 4 => 4, 8 => 3, 2 => 2, 1 => 1, _ => 0 };
     }
