@@ -140,7 +140,10 @@ internal sealed class HotCorner : Window
         Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)); var h = Ui.Handle(this); Native.MakeOverlay(h); const int s = 4;
         Ui.Put(h, corner.EndsWith("left") ? m.Bounds.Left : m.Bounds.Right - s, corner.StartsWith("top") ? m.Bounds.Top : m.Bounds.Bottom - s, s, s);
         var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(180) }; t.Tick += (_, _) => { t.Stop(); if (IsMouseOver) Actions.Run(action); };
-        MouseEnter += (_, _) => t.Start(); Closed += (_, _) => t.Stop();
+        // A window that opens over the corner takes the pointer away, and Pier then raises the corner again (App): a pointer that rests here has not come back.
+        long covered = -5000; MouseEnter += (_, _) => { if (Environment.TickCount64 - covered > 1000) t.Start(); covered = -5000; };
+        MouseLeave += (_, _) => { if (Native.GetCursorPos(out var p) && Native.GetWindowRect(h, out var r) && p.X >= r.Left && p.X < r.Right && p.Y >= r.Top && p.Y < r.Bottom) covered = Environment.TickCount64; };
+        Closed += (_, _) => t.Stop();
     }
 }
 
