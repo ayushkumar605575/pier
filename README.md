@@ -64,7 +64,11 @@ Right-click an empty part of the dock for Settings or Quit.
 - Click a day in the calendar to add a note; with a time, Pier reminds you, also later if the PC was off or asleep. Notes are in `%LOCALAPPDATA%\Pier\notes.json`, apart from the settings, so an exported profile never contains them.
 - Week numbers in the calendar: Settings > Top bar, off at first. They follow ISO 8601, as in most of Europe: week 1 is the one with the first Thursday of the year.
 - World clocks: add up to six time zones in Settings > Top bar. They stand under the calendar.
-- The island (Settings > Top bar, off at first) is a black pill at the top centre of the main screen. It shows music, the focus timer, volume, brightness, the charger, Bluetooth devices, disks, reminders, and apps that start using the microphone or camera. Point at it or click it to open it (it closes when the pointer leaves), scroll for the volume, middle-click to play or pause. It can't show other apps' notifications, because Pier never reads them.
+- The island (Settings > Top bar, off at first) is a black pill at the top centre of the main screen. It shows music, the focus timer, volume, brightness, the charger, Bluetooth devices, disks, reminders, and apps that start using the microphone or camera. Point at it or click it to open it (it closes when the pointer leaves), scroll for the volume, middle-click to play or pause.
+- Notifications of all apps in the island (Settings > Top bar, off at first). A new one shows the app, its title and its text; click it to go to the app. Those you haven't looked at are counted beside a bell and listed when you open the island. An entry goes when you have looked at the list, open the app, or dismiss it in Windows.
+  Everything stays on this PC: Pier keeps the texts in memory only until you have seen them, never saves them and can't send them, because it has no network code. Windows keeps its own list as before.
+  Meanwhile Windows' own pop-ups stay away. For that Pier turns off "Show notification banners" for each app in Windows and puts your choices back when you turn this off, quit Pier, or it crashes. The very first notification of a newly installed app can still appear in Windows as well. Buttons such as Reply or Answer exist only in Windows' pop-up and notification centre, so turn off an app in the list there if you need them, for example for calls; the Windows alarm clock keeps its pop-up from the start.
+  While Do Not Disturb is on, the island shows a moon and counts what arrives silently. Nothing appears over a full-screen app; it waits in the island. Your own choices for an app in Windows count here too: with its banners turned off there, it is only counted.
 - The island also shows browser downloads in your Downloads folder (size so far; browsers don't tell the full size there), a stopwatch with laps, notes with a time 30 minutes ahead, a full battery, and Wi-Fi or a VPN coming and going. Small symbols lead from one to the other. Swipe sideways on it, or drag it, for the next or previous song. Each part has a switch in Settings > Top bar.
   With several screens the island comes to the one you are using, unless a full-screen app fills it. "With several screens, follow the one in use" in Settings > Top bar keeps it on the main screen instead. On a screen without a top bar it steps aside while a window reaches under it, and then shows only what is new.
 - Messages from your own programs in the island (Settings > Top bar, off at first): a script writes a small file into `%LOCALAPPDATA%\Pier\island`, writes it again when something changes and deletes it when it is over. Pier only shows the text; it never runs anything from there.
@@ -100,8 +104,8 @@ Right-click an empty part of the dock for Settings or Quit.
 
     dotnet publish Pier -c Release -r win-x64 --no-self-contained -o ..\Pier-app
 
-`Pier.PrivacyCheck` runs on every build and fails it if the app uses networking, input hooks, clipboard, location or
-notification APIs, contains a web address, opens a database connection other than the one to Windows' own search index on this PC,
+`Pier.PrivacyCheck` runs on every build and fails it if the app uses networking, input hooks, clipboard or location APIs,
+or anything of Windows' notifications except the few types that read them for the island, contains a web address, opens a database connection other than the one to Windows' own search index on this PC,
 or calls a Windows function that isn't on its list.
 
 ## Installer

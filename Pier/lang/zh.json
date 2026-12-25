@@ -617,5 +617,17 @@
  "Open each app where it was last": "在上次的位置打开每个应用",
  "The first window of each app goes back to its screen and place. After that, Pier leaves the app alone. Only apps and places are remembered, not titles or documents.": "每个应用的第一个窗口会回到原来的屏幕和位置。之后 Pier 不再移动该应用。只记住应用和位置，不记住标题或文档。",
  "Show the progress and badges of programs on their icons": "在图标上显示程序的进度和徽标",
- "Works while Pier hides the Windows taskbar. Programs that were open before Pier show them after their next start.": "在 Pier 隐藏 Windows 任务栏时有效。在 Pier 之前已打开的程序会在下次启动后显示。"
+ "Works while Pier hides the Windows taskbar. Programs that were open before Pier show them after their next start.": "在 Pier 隐藏 Windows 任务栏时有效。在 Pier 之前已打开的程序会在下次启动后显示。",
+ "Do Not Disturb": "请勿打扰",
+ "{0} silent": "{0} 条静音",
+ "{0} more in Windows": "Windows 中还有 {0} 条",
+ "Notifications in the island": "灵动岛中的通知",
+ "Show notifications from all apps": "显示所有应用的通知",
+ "Pier then reads the notifications that apps give Windows. They stay on this PC: they are kept in memory until you have seen them, never saved, and never sent anywhere.": "开启后，Pier 会读取应用交给 Windows 的通知。它们只留在这台电脑上：在您看过之前保存在内存中，从不写入磁盘，也从不发送到任何地方。",
+ "Windows doesn't let Pier read notifications. You can allow it in Windows' privacy settings.": "Windows 不允许 Pier 读取通知。您可以在 Windows 的隐私设置中允许。",
+ "Notification access, in Windows' settings": "通知访问权限（Windows 设置）",
+ "Show their text, not only the title": "不仅显示标题，也显示内容",
+ "Keep Windows' own pop-ups away": "不显示 Windows 自己的弹出通知",
+ "Show when Do Not Disturb is on, and count silent notifications": "开启请勿打扰时显示，并统计静音通知数",
+ "Buttons such as Reply or Answer are only in Windows' own pop-up and notification centre. Turn an app off below to keep its Windows pop-up instead.": "“回复”或“接听”等按钮只在 Windows 自己的弹出通知和通知中心里。若要保留某个应用的 Windows 弹出通知，请在下方将其关闭。"
 }

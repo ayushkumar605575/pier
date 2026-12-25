@@ -617,5 +617,17 @@
  "Open each app where it was last": "各アプリを最後にあった場所で開く",
  "The first window of each app goes back to its screen and place. After that, Pier leaves the app alone. Only apps and places are remembered, not titles or documents.": "各アプリの最初のウィンドウが、元の画面と位置に戻ります。その後、Pierはそのアプリを動かしません。記憶するのはアプリと位置だけで、タイトルや文書は記憶しません。",
  "Show the progress and badges of programs on their icons": "プログラムの進行状況とバッジをアイコンに表示",
- "Works while Pier hides the Windows taskbar. Programs that were open before Pier show them after their next start.": "PierがWindowsのタスクバーを隠している間に機能します。Pierより先に開いていたプログラムは、次回の起動後に表示されます。"
+ "Works while Pier hides the Windows taskbar. Programs that were open before Pier show them after their next start.": "PierがWindowsのタスクバーを隠している間に機能します。Pierより先に開いていたプログラムは、次回の起動後に表示されます。",
+ "Do Not Disturb": "応答不可",
+ "{0} silent": "サイレント {0} 件",
+ "{0} more in Windows": "Windowsにあと{0}件",
+ "Notifications in the island": "アイランドの通知",
+ "Show notifications from all apps": "すべてのアプリの通知を表示",
+ "Pier then reads the notifications that apps give Windows. They stay on this PC: they are kept in memory until you have seen them, never saved, and never sent anywhere.": "有効にすると、アプリがWindowsに渡した通知をPierが読み取ります。通知はこのPCから出ません。見るまでメモリに置かれるだけで、保存も送信もされません。",
+ "Windows doesn't let Pier read notifications. You can allow it in Windows' privacy settings.": "WindowsがPierによる通知の読み取りを許可していません。Windowsのプライバシー設定で許可できます。",
+ "Notification access, in Windows' settings": "通知へのアクセス（Windowsの設定）",
+ "Show their text, not only the title": "タイトルだけでなく本文も表示",
+ "Keep Windows' own pop-ups away": "Windows自身のポップアップを出さない",
+ "Show when Do Not Disturb is on, and count silent notifications": "応答不可のときに表示し、サイレント通知を数える",
+ "Buttons such as Reply or Answer are only in Windows' own pop-up and notification centre. Turn an app off below to keep its Windows pop-up instead.": "「返信」や「応答」などのボタンは、Windowsのポップアップと通知センターにだけあります。Windowsのポップアップを残したいアプリは、下でオフにしてください。"
 }

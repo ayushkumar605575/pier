@@ -82,7 +82,7 @@ internal sealed class Signals : IDisposable
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or ArgumentException or InvalidOperationException) { return null; }
     }
     /// <summary>One line, without characters that can't be seen or that turn the writing direction.</summary>
-    private static string Plain(string s)
+    internal static string Plain(string s)
     {
         var line = new string(s.Take(Longest * 4).Select(c => char.IsWhiteSpace(c) || char.IsControl(c) ? ' ' : c).Where(c => char.GetUnicodeCategory(c) != System.Globalization.UnicodeCategory.Format).ToArray()).Trim(); return line.Length > Longest ? line[..(Longest - 1)] + "…" : line;
     }

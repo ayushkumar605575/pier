@@ -133,6 +133,15 @@ public sealed partial class SettingsWindow : Window
         Check("Messages from your scripts and programs", S.IslandSignals, v => S.IslandSignals = v); Note("Any program on this PC can then leave a short message or its progress in a folder, and the island shows it. Pier never runs anything from there. The README has examples, also for Claude Code.");
         Note("A black pill at the top of the main screen. It shows music and the focus timer, and takes the place of Pier's pop-ups. Point at it or click it to open it; it closes when the pointer leaves.");
         Note("Drop files on the island or the top bar to put them on the shelf. Swipe sideways on it to change the song.");
+        var page = _page; void Redo() { Changed(); Again(page, BarPage); } Head("Notifications in the island"); Check("Show notifications from all apps", S.IslandNotify, v => S.IslandNotify = v, Redo);
+        Note("Pier then reads the notifications that apps give Windows. They stay on this PC: they are kept in memory until you have seen them, never saved, and never sent anywhere.");
+        if (S.IslandNotify)
+        {
+            if (!News.Allowed) { Note("Windows doesn't let Pier read notifications. You can allow it in Windows' privacy settings."); Push("Notification access, in Windows' settings", () => Shell.Open("ms-settings:privacy-notifications")); }
+            Check("Show their text, not only the title", S.NotifyText, v => S.NotifyText = v); Check("Keep Windows' own pop-ups away", S.NotifyAlone, v => S.NotifyAlone = v); Check("Show when Do Not Disturb is on, and count silent notifications", S.NotifyQuiet, v => S.NotifyQuiet = v);
+            Note("Buttons such as Reply or Answer are only in Windows' own pop-up and notification centre. Turn an app off below to keep its Windows pop-up instead.");
+            foreach (var a in Banners.Apps().OrderByDescending(a => a.At).Select(a => (Id: a.App, Entry: Catalog.Match(a.App, null))).Where(a => a.Entry != null).DistinctBy(a => a.Entry!.Id).Take(20)) Check(a.Entry!.Name, !S.NotifySkip.Contains(a.Id), v => { S.NotifySkip.Remove(a.Id); if (!v) S.NotifySkip.Add(a.Id); });
+        }
         Head("Pop-ups"); Check("Show Pier's volume and brightness pop-up instead of Windows'", S.Popups, v => S.Popups = v); Check("Tell me when a disk is connected or removed", S.DiskNotices, v => S.DiskNotices = v); Check("Tell me when a Bluetooth device connects or leaves", S.BluetoothNotices, v => S.BluetoothNotices = v);
         Head("Clock"); Text("Date format", S.DateFormat, v => S.DateFormat = v); Text("Time format", S.TimeFormat, v => S.TimeFormat = v);
         Pick("First day of the week", new[] { ("", "Match Windows"), ("1", "Monday"), ("0", "Sunday"), ("6", "Saturday") }, S.WeekStart, v => S.WeekStart = v); Check("Show week numbers in the calendar", S.WeekNumbers, v => S.WeekNumbers = v);
