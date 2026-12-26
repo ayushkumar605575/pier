@@ -95,6 +95,8 @@ foreach (var h in md.TypeReferences)
     if (bannedNamespaces.Any(b => In(ns, b)) && !allowedNamespaces.Any(a => In(ns, a)) && !allowedTypes.Contains(full)) problems.Add("type " + full);
     if (bannedTypes.Contains(full)) problems.Add("type " + full);
 }
+// WPF fetches a picture itself if its address is one on the web, and the address may come from a file. Pictures are opened as files instead.
+foreach (var h in md.MemberReferences) if (md.GetString(md.GetMemberReference(h).Name) is "set_UriSource") problems.Add("picture by address (set_UriSource)");
 int imports = 0;
 foreach (var h in md.MethodDefinitions)
 {

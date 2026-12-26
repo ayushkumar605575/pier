@@ -151,7 +151,7 @@ public sealed class Status : IDisposable
             if (p.Thumbnail != null)
             {
                 using var from = (await p.Thumbnail.OpenReadAsync()).AsStreamForRead(); using var copy = new MemoryStream(); await from.CopyToAsync(copy); copy.Position = 0;
-                try { cover = new BitmapImage(); cover.BeginInit(); cover.CacheOption = BitmapCacheOption.OnLoad; cover.DecodePixelWidth = size; cover.StreamSource = copy; cover.EndInit(); cover.Freeze(); } catch (Exception e) when (e is NotSupportedException or IOException or ArgumentException) { cover = null; }
+                try { cover = new BitmapImage(); cover.BeginInit(); cover.CacheOption = BitmapCacheOption.OnLoad; cover.DecodePixelWidth = size; cover.StreamSource = copy; cover.EndInit(); cover.Freeze(); } catch (Exception e) when (Board.Odd(e)) { cover = null; }
             }
             return (p.Title ?? "", p.Artist ?? "", cover);
         }

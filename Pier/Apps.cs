@@ -161,15 +161,16 @@ public static class Icons
 
     public static void Forget(string path) { foreach (var k in _cache.Keys.Where(k => k.Item1 == path).ToList()) _cache.Remove(k); }
 
+    /// <summary>Opened as a file, never as an address: WPF would fetch a picture from the internet if a settings file named one there.</summary>
     private static ImageSource? FromFile(string file, int px)
     {
         try
         {
-            var b = new BitmapImage();
-            b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelWidth = px; b.UriSource = new Uri(file); b.EndInit(); b.Freeze();
+            using var s = File.OpenRead(file); var b = new BitmapImage();
+            b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelWidth = px; b.StreamSource = s; b.EndInit(); b.Freeze();
             return b;
         }
-        catch (Exception e) when (e is IOException or NotSupportedException or UnauthorizedAccessException or ArgumentException) { return null; }
+        catch (Exception e) when (Board.Odd(e)) { return null; } // a damaged picture, too
     }
 
     /// <summary>Windows centres icons that have no large version inside a thin square outline.</summary>

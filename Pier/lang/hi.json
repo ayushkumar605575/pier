@@ -883,5 +883,7 @@
  "One line for the top bar": "ऊपरी पट्टी के लिए एक पंक्ति",
  "It stays in the top bar until you tick it off. Leave it empty to take it away.": "पूरा करने तक यह ऊपरी पट्टी में रहती है। हटाने के लिए खाली छोड़ दें।",
  "Top": "ऊपर",
- "{0} d": "{0} दिन"
+ "{0} d": "{0} दिन",
+ "This file can start programs or open places on the network:": "यह फ़ाइल प्रोग्राम शुरू कर सकती है या नेटवर्क की जगहें खोल सकती है:",
+ "Load it only if it is yours or from someone you trust.": "इसे तभी लोड करें जब यह आपकी हो या किसी भरोसेमंद व्यक्ति की हो।"
 }

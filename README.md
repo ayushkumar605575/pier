@@ -32,6 +32,7 @@ They are not code-signed yet, so Windows may warn about an unknown publisher; `S
 Right-click an empty part of the dock for Settings or Quit.
 
 - Settings: `%LOCALAPPDATA%\Pier\settings.json`. A crash writes `crash.txt` in the same folder; nothing is sent.
+  Settings > General saves them to a file and loads one. If the file could start programs, or names a web address or a place on the network that you don't use yet, Pier lists that and asks before loading it: load only files that are yours or from someone you trust.
 - Themes: `%LOCALAPPDATA%\Pier\themes\NAME\theme.json` with any of `DockFill DockEdge BarFill Text SubText Panel Hover Accent Page Card Line Track Off` as `"#AARRGGBB"`, plus optional `icons\APP NAME.png`.
 - Pier hides the Windows taskbar while it runs, and puts it back when you quit. To keep the taskbar, turn this off in the welcome window or in Settings > Dock, or right-click an empty part of the dock and choose "Show Windows taskbar". An update keeps the choice you already have.
 - Tray icons: while the taskbar is hidden, the small arrow in the top bar opens a list of the icons that apps put beside the clock of the taskbar. Left click, right click and double click do the same as there. The pin in the list keeps an icon in the top bar itself. "Show the tray icons" in Settings > Shortcuts opens the list with a key: arrow keys, Enter, the menu key and Esc work in it.
@@ -152,7 +153,7 @@ Right-click an empty part of the dock for Settings or Quit.
     dotnet publish Pier -c Release -r win-x64 --no-self-contained -o ..\Pier-app
 
 `Pier.PrivacyCheck` runs on every build and fails it if the app uses networking, input hooks or location APIs, anything of the clipboard except the few functions that the clipboard history needs,
-or anything of Windows' notifications except the few types that read them for the island, contains a web address, opens a database connection other than the one to Windows' own search index on this PC,
+or anything of Windows' notifications except the few types that read them for the island, contains a web address, opens a picture by its address instead of as a file, opens a database connection other than the one to Windows' own search index on this PC,
 or calls a Windows function that isn't on its list.
 
 ## Installer

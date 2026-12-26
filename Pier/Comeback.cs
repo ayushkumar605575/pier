@@ -104,7 +104,7 @@ internal sealed class Comeback : IDisposable
             bool open = s.Open && _app.PutAside(h); if (open) _app.Hush(); // Stage Manager put it aside because it came to a screen where another app was in front. One the user minimized stays so, but opens in its place
             for (int pass = 0; pass < 2 && Native.IsIconic(h); pass++) // a screen with another scale makes Windows resize it once in between
             {
-                var p = Native.Placement(h); p.ShowCmd = open ? 4 : 7; p.Flags |= 4; /* a hung app can't hold Pier up */ p.Normal = s.At; Native.SetWindowPlacement(h, ref p); await Task.Delay(150);
+                Native.PlaceAs(h, s.At, mon, open ? 4 : 7, s.Max); await Task.Delay(150);
             }
             if (!open) return; for (int i = 0; i < 30 && Native.IsIconic(h); i++) await Task.Delay(15);
         }

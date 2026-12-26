@@ -883,5 +883,7 @@
  "One line for the top bar": "Une ligne pour la barre supérieure",
  "It stays in the top bar until you tick it off. Leave it empty to take it away.": "Elle reste dans la barre supérieure jusqu'à ce que vous la cochiez. Laissez vide pour l'enlever.",
  "Top": "Haut",
- "{0} d": "{0} j"
+ "{0} d": "{0} j",
+ "This file can start programs or open places on the network:": "Ce fichier peut lancer des programmes ou ouvrir des emplacements réseau :",
+ "Load it only if it is yours or from someone you trust.": "Ne le chargez que s’il vient de vous ou d’une personne de confiance."
 }

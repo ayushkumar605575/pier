@@ -402,6 +402,12 @@ public sealed partial class SettingsWindow : Window
         var others = all.Where(n => !n.Equals(S.Profile, StringComparison.OrdinalIgnoreCase)).ToList(); if (others.Count == 0) return;
         Head("Delete"); foreach (var n in others) Push(L.T("Delete {0}", n), () => { if (MessageBox.Show(this, L.T("Delete the profile {0}?", n), "Pier", MessageBoxButton.OKCancel) == MessageBoxResult.OK) { Profiles.Delete(_app, n); Again(); } });
     }
+    /// <summary>Asks before a file is loaded that could start programs or reach other computers: it may not be the user's own.</summary>
+    private bool Trusted(Settings s)
+    {
+        var all = s.Reaches(S); if (all.Count == 0) return true; string list = string.Join("\n", all.Take(8).Select(x => "•  " + Signals.Plain(x))) + (all.Count > 8 ? "\n…" : "");
+        return MessageBox.Show(L.T("This file can start programs or open places on the network:") + "\n\n" + list + "\n\n" + L.T("Load it only if it is yours or from someone you trust."), "Pier", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) == MessageBoxResult.OK;
+    }
     private void GeneralPage()
     {
         Check("Show on every monitor", S.AllMonitors, v => S.AllMonitors = v); Check("Start when I sign in", Startup.Enabled, v => Startup.Enabled = v);
@@ -413,7 +419,7 @@ public sealed partial class SettingsWindow : Window
         Push("Run the first setup again", () => { Close(); _app.ShowWelcome(); });
         Head("Backup");
         Push("Save my settings to a file…", () => { var d = new Microsoft.Win32.SaveFileDialog { FileName = "pier-settings.json", Filter = "Pier settings|*.json" }; if (d.ShowDialog() == true && !S.Export(d.FileName)) MessageBox.Show(L.T("Couldn't write that file."), "Pier"); });
-        Push("Load settings from a file…", () => { var d = new Microsoft.Win32.OpenFileDialog { Filter = "Pier settings|*.json" }; if (d.ShowDialog() != true) return; if (Settings.Import(d.FileName) is { } s) { _app.Replace(s); Close(); } else MessageBox.Show(L.T("That file isn't a Pier settings file."), "Pier"); });
+        Push("Load settings from a file…", () => { var d = new Microsoft.Win32.OpenFileDialog { Filter = "Pier settings|*.json" }; if (d.ShowDialog() != true) return; if (Settings.Import(d.FileName) is { } s) { if (Trusted(s)) { _app.Replace(s); Close(); } } else MessageBox.Show(L.T("That file isn't a Pier settings file."), "Pier"); });
         Push("Reset everything", () => { if (MessageBox.Show(L.T("Reset all Pier settings, including pinned apps?"), "Pier", MessageBoxButton.OKCancel) == MessageBoxResult.OK) { _app.Replace(new Settings()); Close(); } });
         Head("Privacy"); Note("Pier never connects to the internet. Everything it saves is in this folder:"); Push("Open settings folder", () => { Directory.CreateDirectory(Settings.ThemesDir); Shell.Open(Settings.Dir); });
     }
