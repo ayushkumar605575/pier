@@ -170,6 +170,23 @@ public sealed class Settings
     public bool ShowScreenTime { get; set; } = true;   // today's screen time in the top bar, if it is recorded
     public bool ShowKeyboard { get; set; }
     public bool ShowBatteryTime { get; set; }
+    public bool NowLine { get; set; } = true;          // one line of the user's own in the top bar. The line itself is in now.json
+    public bool NowTime { get; set; }                  // with how long it has been there
+    public bool SwapScreens { get; set; } = true;      // keys that swap two screens or gather all windows (Shift.cs)
+    public bool SwapMinimized { get; set; } = true;    // also windows that the user minimized
+    public bool PointerFollows { get; set; }           // to the other screen, after switching there by key
+    public bool Tidy { get; set; } = true;             // keys that place the windows side by side, once
+    public bool TidyMain { get; set; }                 // the one in use gets half of the screen
+    public bool TidyStage { get; set; } = true;        // brings windows from the strip of Stage Manager, too
+    public double TidyMost { get; set; } = 4;          // no more than so many, those used last
+    public bool Drop { get; set; }                     // an app that a key slides over the work
+    public string DropApp { get; set; } = "";
+    public string DropEdge { get; set; } = "top";      // top, bottom, left, right
+    public double DropSize { get; set; } = 50;         // how far it reaches in, in percent of the free area
+    public double DropLong { get; set; } = 100;        // and how much of the edge it covers
+    public bool DropTop { get; set; } = true;          // above the other windows until it is sent away
+    public bool DropAway { get; set; }                 // goes by itself when another window is used
+    public bool DropSlide { get; set; } = true;
     public bool ShowNetwork { get; set; } = true;
     public bool ShowVolume { get; set; } = true;
     public bool ShowBattery { get; set; } = true;
@@ -196,6 +213,7 @@ public sealed class Settings
     public DateTime? ThemeAt { get; set; }             // the change that was made last
     public int? SavedTaskbarState { get; set; }        // the user's own taskbar state while ours is applied
     public List<string> SavedOnTop { get; set; } = new(); // windows Pier keeps on top now, as window:process
+    public Borrowed? SavedDrop { get; set; }           // how the drop-down app's window was before
     public List<string> SavedAside { get; set; } = new(); // windows that were at the side on other workspaces when Pier ended
 
     public static string Dir { get; set; } = Path.Combine(Environment.GetFolderPath(Environment.SpecialFolder.LocalApplicationData), "Pier");
@@ -229,6 +247,7 @@ public sealed class Settings
         PreviewDelay = In(PreviewDelay, 100, 2000, 400); AnimationSpeed = In(AnimationSpeed, 0.3, 3, 1); LaunchpadIcon = In(LaunchpadIcon, 40, 110, 72); ScreenRadius = In(ScreenRadius, 0, 40, 0);
         StageSize = In(StageSize, 120, 280, 180); StageExcluded ??= new(); SavedAside ??= new(); StageGroups ??= new(); StageGroups.RemoveAll(g => g == null || g.Count < 2); StageSide ??= "left"; StageScreens ??= new(); foreach (var k in StageScreens.Where(x => x.Value is not (Pier.StageSides.Left or Pier.StageSides.Right or Pier.StageSides.Off)).Select(x => x.Key).ToList()) StageScreens.Remove(k); StageStrip ??= "auto"; HiddenApps ??= new(); LaunchpadHidden ??= new(); Icons ??= new(); Corners ??= new(); Hotkeys ??= new(); SavedOnTop ??= new(); NotifySkip ??= new(); ClipSkip ??= new(); HintsOff ??= new(); OffersOff ??= new(); OfferSkip ??= new(); HintNos ??= new(); ClipMost = In(ClipMost, 10, 200, 50); SavedBanners ??= new(); Aliases ??= new(); foreach (var k in Aliases.Where(a => string.IsNullOrWhiteSpace(a.Value)).Select(a => a.Key).ToList()) Aliases.Remove(k);
         Layouts ??= new(); Layouts.RemoveAll(l => l?.Windows == null || l.Id == null || !l.Id.StartsWith(Pier.Layouts.Key)); foreach (var l in Layouts) { l.Name ??= ""; l.Windows.RemoveAll(w => w?.App == null); foreach (var w in l.Windows) { w.Screen ??= ""; w.X = In(w.X, -1, 1, 0); w.Y = In(w.Y, -1, 1, 0); w.W = In(w.W, 0.02, 2, 1); w.H = In(w.H, 0.02, 2, 1); } } WallpaperFolder ??= ""; DateFormat ??= ""; TimeFormat ??= "";
+        if (DropEdge is not ("bottom" or "left" or "right")) DropEdge = "top"; DropApp ??= ""; DropSize = In(DropSize, 20, 100, 50); DropLong = In(DropLong, 30, 100, 100); TidyMost = In(TidyMost, 2, 9, 4); if (SavedDrop is { Window: null }) SavedDrop = null;
         if (DockElsewhere != "new") DockElsewhere = "go"; if (!Pier.StageKeys.All.Contains(StageKeys)) StageKeys = "";
         StageSets ??= new(); StageSets.RemoveAll(x => x?.Apps == null || x.Id == null || !x.Id.StartsWith(Pier.StageSets.Key)); foreach (var x in StageSets) { x.Name ??= ""; x.Apps.RemoveAll(a => a == null); }
         Scenes ??= new(); Scenes.RemoveAll(x => x?.Id == null || !x.Id.StartsWith(Pier.Scenes.Key)); foreach (var x in Scenes) { x.Name ??= ""; x.Layout ??= ""; x.Output ??= ""; x.OutputName ??= ""; x.Power ??= ""; x.Theme ??= ""; x.When ??= ""; x.Focus = In(x.Focus, 0, 180, 0); }
@@ -250,7 +269,7 @@ public sealed class Settings
         void All(List<string> l) { var n = l.Select(To).ToList(); if (n.SequenceEqual(l)) return; l.Clear(); l.AddRange(n.Distinct()); }
         void Keys<T>(Dictionary<string, T> d, string before = "") { foreach (var k in d.Keys.Where(k => k.StartsWith(before, StringComparison.Ordinal)).ToList()) { string n = before + To(k[before.Length..]); if (n == k) continue; d.TryAdd(n, d[k]); d.Remove(k); } }
         foreach (var l in new[] { Pins, NoAnimation, HiddenApps, LaunchpadHidden, StageExcluded, ClipSkip, TrayInBar }.Concat(StageGroups).Concat(StageSets.Select(x => x.Apps)).Concat(Folders.Select(f => f.Apps))) All(l); StageGroups.RemoveAll(g => g.Count < 2);
-        Keys(Icons); Keys(AppRules); Keys(Aliases); Keys(Hotkeys, "app:"); foreach (var w in Layouts.SelectMany(l => l.Windows)) w.App = To(w.App); return any;
+        Keys(Icons); Keys(AppRules); Keys(Aliases); Keys(Hotkeys, "app:"); foreach (var w in Layouts.SelectMany(l => l.Windows)) w.App = To(w.App); DropApp = To(DropApp); return any;
     }
 
     public bool Export(string file) { try { File.WriteAllText(file, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true })); return true; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; } }

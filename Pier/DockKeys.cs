@@ -74,9 +74,9 @@ public sealed partial class DockWindow
         if (k == back) Step(-1); else if (k == on) Step(1); else if (k == menu || k == Key.Apps || k == Key.F10 && Keyboard.Modifiers == ModifierKeys.Shift) ShowMenu(BuildMenu(now, null), now);
         else if (k == Key.Tab) Step(Keyboard.Modifiers.HasFlag(ModifierKeys.Shift) ? -1 : 1);
         else if (k is Key.Home or Key.End) { var all = Stops(); Choose(k == Key.Home ? all[0] : all[^1]); }
-        else if (k is Key.Enter or Key.Space) Press(now);
+        else if (k is Key.Enter or Key.Space) { _app.Along.ByKey(); Press(now); }
         else if (k == Key.Escape) LeaveKeys(true);
-        else if ((k is >= Key.D1 and <= Key.D9 ? k - Key.D1 : k is >= Key.NumPad1 and <= Key.NumPad9 ? k - Key.NumPad1 : -1) is var n and >= 0) { if (_slots.Where(x => x.Kind == Kind.App).ElementAtOrDefault(n) is { } x) Press(x); }
+        else if ((k is >= Key.D1 and <= Key.D9 ? k - Key.D1 : k is >= Key.NumPad1 and <= Key.NumPad9 ? k - Key.NumPad1 : -1) is var n and >= 0) { if (_slots.Where(x => x.Kind == Kind.App).ElementAtOrDefault(n) is { } x) { _app.Along.ByKey(); Press(x); } }
         else e.Handled = false;
     }
     /// <summary>A letter goes to the next icon whose name begins with it.</summary>

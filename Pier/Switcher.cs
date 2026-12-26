@@ -54,7 +54,7 @@ internal abstract class KeySwitcher : Window
     protected async void Load(Image im, AppEntry a) => im.Source = await Icons.GetAsync(a.ShellPath, a.Name, (int)(im.Width * K));
     protected void AddTile(UIElement content, TextBlock label, Win win, string title, double w, double h)
     {
-        int n = Tiles.Count; string name = title + ", " + win.App.Name; var tile = Ui.Button(content, () => { Pick(n); Finish(true); }, new Thickness(0), 9); tile.Width = w; tile.Height = h; tile.BorderThickness = new Thickness(2); tile.BorderBrush = Brushes.Transparent;
+        int n = Tiles.Count; string name = title + ", " + win.App.Name; var tile = Ui.Button(content, () => { Pick(n); _clicked = true; Finish(true); }, new Thickness(0), 9); tile.Width = w; tile.Height = h; tile.BorderThickness = new Thickness(2); tile.BorderBrush = Brushes.Transparent;
         AutomationProperties.SetName(tile, name); Room.Children.Add(tile); Tiles.Add(tile); _names.Add(label); _words.Add(name); Small.Add(Native.DwmRegisterThumbnail(Hwnd, win.Handle, out var t) == 0 ? t : IntPtr.Zero);
         if (win.Minimized && !Pier.PutAside(win.Handle)) Faint(n);
     }
@@ -117,9 +117,10 @@ internal abstract class KeySwitcher : Window
     /// <summary>Pier is quitting with this open.</summary>
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e) { base.OnClosing(e); End(); }
     private bool End() { if (Done) return false; Done = true; if (_now == this) _now = null; Pier.Tracker.Changed -= Look; Clean(); foreach (var t in Small) if (t != IntPtr.Zero) Native.DwmUnregisterThumbnail(t); return true; }
+    private bool _clicked; // then the pointer is where the user wants it
     private void Finish(bool choose, bool back = true)
     {
-        if (!End()) return;
+        if (!End()) return; if (choose && At >= 0 && !_clicked) Pier.Along.ByKey();
         if (choose && At >= 0) Choose(); else if (back && Native.IsWindow(_before) && !Native.IsIconic(_before)) Native.SetForegroundWindow(_before); // while Pier still has the focus, and may hand it on
         Close(); Pier.BindKeys();
     }

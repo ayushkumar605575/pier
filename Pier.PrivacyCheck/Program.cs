@@ -33,6 +33,7 @@ var allowedImports = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     "user32!GetWindowTextW", "user32!GetClassNameW", "user32!GetWindowThreadProcessId", "user32!GetForegroundWindow",
     "user32!SetForegroundWindow", "user32!ShowWindow", "user32!ShowWindowAsync", "user32!PostMessageW",
     "user32!GetWindowLongPtrW", "user32!SetWindowLongPtrW", "user32!SetWindowPos", "user32!GetWindowRect",
+    "user32!SetCursorPos", // moves the pointer to another screen after the user switched there by key, or asked for it by key (Along.cs, off at first); reads nothing
     "user32!GetCursorPos", "user32!FindWindowW", "user32!FindWindowExW", "user32!EnumDisplayMonitors",
     "user32!GetMonitorInfoW", "user32!MonitorFromWindow", "user32!RegisterWindowMessageW", "user32!LockWorkStation",
     "user32!SetWinEventHook", "user32!UnhookWinEvent", // window events, out-of-context (nothing injected)

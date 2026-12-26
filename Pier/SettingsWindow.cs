@@ -142,6 +142,27 @@ public sealed partial class SettingsWindow : Window
         var page = _page; void Redo() => Again(page, WindowsPage); Head("Window layouts"); Note("Opens a set of apps and puts each window in its place. Other windows are minimized. Click a box to choose a shortcut key.");
         foreach (var l in S.Layouts.ToList()) { var open = new Button { Content = L.T("Open"), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0) }; AutomationProperties.SetName(open, L.T("Open") + ": " + l.Name); open.Click += (_, _) => Layouts.Open(_app, l); NamedRow(l.Name, new StackPanel { Orientation = Orientation.Horizontal, Children = { open, KeyBox(l.Id) } }, () => { Layouts.Remove(_app, l.Id); Redo(); }); }
         Push("Save the windows open now…", () => Layouts.Ask(_app, Redo));
+        void Keys() { S.Save(); _app.BindKeys(); }
+        if (Native.Monitors().Count > 1 || S.PointerFollows)
+        {
+            Head("From screen to screen"); Check("Swap the screens, or bring all windows to one", S.SwapScreens, v => S.SwapScreens = v, () => { Keys(); Redo(); });
+            if (S.SwapScreens) { Row("Swap the two screens", KeyBox("swapscreens")); Row("Bring all windows to this screen", KeyBox("gather")); Check("Also windows that I minimized", S.SwapMinimized, v => S.SwapMinimized = v, S.Save); Note("Each window takes the same part of the other screen, and windows at the side of Stage Manager move too. Press the key again to send them back. A full-screen window stays where it is."); }
+            Check("Take the pointer along when I switch by key", S.PointerFollows, v => S.PointerFollows = v, S.Save); Row("Move the pointer to the other screen", KeyBox("pointer")); Note("After you switched to a window on another screen with one of Pier's keys, the pointer is in the middle of it. Pier doesn't hear of Windows' own Alt+Tab. If you move the mouse meanwhile, it stays with you.");
+        }
+        Head("Side by side"); Check("Place the windows of a screen side by side, once", S.Tidy, v => S.Tidy = v, () => { Keys(); Redo(); });
+        if (S.Tidy)
+        {
+            Row("Place this screen's windows side by side", KeyBox("tidy")); Row("Put the windows placed side by side back", KeyBox("tidyback")); Check("The window in use gets half of the screen", S.TidyMain, v => S.TidyMain = v, S.Save); Slide("How many windows at most", 2, 9, 1, S.TidyMost, v => S.TidyMost = v, S.Save); Check("With Stage Manager, also those at the side", S.TidyStage, v => S.TidyStage = v, S.Save);
+            Note("Those used last come first. Pressing the first key again also puts them back, and windows from the side return there. Nothing is sorted by itself.");
+        }
+        Head("Drop-down app"); void Dropped() { Keys(); _app.Dropping(); } Check("Slide an app over my work with a key", S.Drop, v => S.Drop = v, () => { Dropped(); Redo(); });
+        if (S.Drop)
+        {
+            if (S.DropApp.Length > 0) AppRow(S.DropApp, null, () => { S.DropApp = ""; Dropped(); Redo(); }); else AddApp("App", Array.Empty<string>(), id => { S.DropApp = id; Dropped(); Redo(); }, () => Catalog.Apps.Concat(_app.Tracker.Windows.Select(w => w.App).Where(a => a.IsProgram)).DistinctBy(a => a.Id).Select(a => (a.Id, a.Name)).ToList());
+            Row("Shortcut key", KeyBox("drop")); Pick("Comes from", DropDown.Edges, S.DropEdge, v => S.DropEdge = v, S.Save); Slide("How far it reaches in, in percent", 20, 100, 5, S.DropSize, v => S.DropSize = v, S.Save); Slide("How much of the edge it covers, in percent", 30, 100, 5, S.DropLong, v => S.DropLong = v, S.Save);
+            Check("Keep it on top until I send it away", S.DropTop, v => S.DropTop = v, S.Save); Check("Send it away when I use another window", S.DropAway, v => S.DropAway = v, S.Save); Check("Let it slide", S.DropSlide, v => S.DropSlide = v, S.Save);
+            Note("For example a terminal, notes or music. The key brings it to the screen you are using and sends it away again; the stage of Stage Manager doesn't change. While it is away it is minimized. Its window goes back to its own place when you turn this off or close Pier. A hot corner can do the same.");
+        }
         Head("Window switcher"); Check("Type to find a window", S.SwitchFind, v => S.SwitchFind = v, S.Save); Check("W closes the chosen window, M minimizes it", S.SwitchActs, v => S.SwitchActs = v, S.Save);
         Note("Also in the switcher of Stage Manager. Once you have typed, you can let go of the keys: choose with the arrow keys and Enter. From then on it is Ctrl+W and Ctrl+M. F, or Ctrl+F, starts an empty search.");
         Head("Previews"); Check("Show previews when pointing at an app", S.Previews, v => S.Previews = v); Slide("Preview size", 120, 400, 20, S.PreviewSize, v => S.PreviewSize = v); Slide("Delay before showing", 100, 1500, 100, S.PreviewDelay, v => S.PreviewDelay = v);
@@ -215,6 +236,8 @@ public sealed partial class SettingsWindow : Window
         Check("Show the top bar", S.TopBar, v => S.TopBar = v); Check("Hide it until I point at the top edge", S.TopBarAutoHide, v => S.TopBarAutoHide = v); Check("Hide it while a window is maximized", S.TopBarHideMaximized, v => S.TopBarHideMaximized = v); Check("Match the colour of a maximized window", S.TopBarTint, v => S.TopBarTint = v);
         Head("Empty part of the bar"); Check("Turn the mouse wheel there for the volume", S.BarWheel, v => S.BarWheel = v); Pick("Double-click", Acts(), S.BarDouble, v => S.BarDouble = v); Pick("Middle-click", Acts(), S.BarMiddle, v => S.BarMiddle = v);
         var here = _page;
+        Head("What I'm doing now"); Check("One line of my own in the top bar", S.NowLine, v => S.NowLine = v, () => { Changed(); Again(here, BarPage); });
+        if (S.NowLine) { Row("Shortcut key", KeyBox("now")); Check("Show how long it has been there", S.NowTime, v => S.NowTime = v); Push("Write it now…", NowLine.Ask); Note("Or type it in Launchpad, for example: now Finish the report. It stays in the top bar until you tick it off, also after a restart. It is kept in a file of its own on this PC, never in a profile or a backup."); }
         void When(string name, string key, bool shown, Action<bool> show, Action? then = null) => Pick(name, new[] { ("on", "Always"), ("needed", "Only when needed"), ("", "Never") }, !shown ? "" : S.BarNeeded.Contains(key) ? "needed" : "on", v => { show(v.Length > 0); S.BarNeeded.Remove(key); if (v == "needed") S.BarNeeded.Add(key); }, then);
         if (S.HideTaskbar) { Head("Tray icons"); Check("List the tray icons of other apps", S.TrayIcons, v => S.TrayIcons = v); Note("These are the icons that apps put beside the clock of the Windows taskbar, which Pier hides. The arrow in the top bar opens the list; the pin there keeps an icon in the bar itself. If this is off, the arrow shows the taskbar for a moment."); }
         Head("Show"); When("Battery", "battery", S.ShowBattery, v => S.ShowBattery = v, () => { Changed(); Again(here, BarPage); }); if (S.ShowBattery && S.BarNeeded.Contains("battery")) Slide("Low battery, in percent", 10, 80, 5, S.LowBattery, v => S.LowBattery = v);
@@ -274,7 +297,7 @@ public sealed partial class SettingsWindow : Window
     {
         var page = _page; Check("Use Launchpad", S.Launchpad, v => S.Launchpad = v, () => { Changed(); Again(page, LaunchpadPage); }); if (!S.Launchpad) { Note("When it is off, its icon in the dock, the search button in the top bar and its menu entry are gone. Your folders and hidden apps are kept."); return; }
         Pick("Open it as", new[] { ("", "Full screen"), ("small", "Small search box") }, S.LaunchpadSmall ? "small" : "", v => S.LaunchpadSmall = v.Length > 0); Note("The small one grows with the results and leaves the rest of the screen as it is. Tab, or the button in it, opens the full screen with all apps.");
-        Slide("Icon size", 40, 110, 6, S.LaunchpadIcon, v => S.LaunchpadIcon = v); Check("Search file names in my folders", S.SearchFiles, v => S.SearchFiles = v); Check("Search inside files", S.SearchInside, v => S.SearchInside = v); Note("Search looks in Desktop, Documents, Downloads, Pictures, Music and Videos. Nothing you type is stored. It also does sums, such as 15% of 240 or 5 km to miles."); Note("You can also type commands: timer 25, awake 60, stopwatch, dark, light, mute, volume 40, brightness 60, remind 14:30 Call the dentist, break, bedtime, limit chrome 45, extend, duplicate, main only, second only."); Note("Drag one app onto another to make a folder. Right-click an app to hide it.");
+        Slide("Icon size", 40, 110, 6, S.LaunchpadIcon, v => S.LaunchpadIcon = v); Check("Search file names in my folders", S.SearchFiles, v => S.SearchFiles = v); Check("Search inside files", S.SearchInside, v => S.SearchInside = v); Note("Search looks in Desktop, Documents, Downloads, Pictures, Music and Videos. Nothing you type is stored. It also does sums, such as 15% of 240 or 5 km to miles."); Note("You can also type commands: timer 25, awake 60, stopwatch, dark, light, mute, volume 40, brightness 60, remind 14:30 Call the dentist, break, bedtime, limit chrome 45, extend, duplicate, main only, second only, now Finish the report."); Note("Drag one app onto another to make a folder. Right-click an app to hide it.");
         Note("Words inside files come from Windows' own search index on this PC. Which folders it covers is chosen in Windows' settings."); Push("Searching Windows, in Windows' settings", () => Shell.Open("ms-settings:cortana-windowssearch"));
         Head("Learning"); Check("Show what I use most first", S.LearnSearch, v => S.LearnSearch = v); Note("Pier counts how often you open each app, command and settings page from Launchpad. The counts stay on this PC. What you type and which files you open are never kept.");
         if (Learn.Any) { Button f = null!; f = Push("Forget what I used", () => { if (Learn.Forget()) f.IsEnabled = false; }); }
@@ -343,7 +366,7 @@ public sealed partial class SettingsWindow : Window
             var m = Keyboard.Modifiers; string text = (m.HasFlag(ModifierKeys.Control) ? "Ctrl+" : "") + (m.HasFlag(ModifierKeys.Alt) ? "Alt+" : "") + (m.HasFlag(ModifierKeys.Shift) ? "Shift+" : "") + (m.HasFlag(ModifierKeys.Windows) ? "Win+" : "") + key;
             if (!Actions.Parse(text, out var mods, out uint _k) || mods == 4) { box.Text = L.T("Add Ctrl, Alt or Win"); return; }
             S.Hotkeys[action] = text; box.Text = text; Changed(); await System.Threading.Tasks.Task.Delay(600);
-            if (S.Hotkeys.GetValueOrDefault(action) == text && !_app.KeyWorks(action)) { S.Hotkeys.Remove(action); box.Text = L.T("Already used by another app"); S.Save(); }
+            if (S.Hotkeys.GetValueOrDefault(action) == text && Actions.On(S, action) && !_app.KeyWorks(action)) { S.Hotkeys.Remove(action); box.Text = L.T("Already used by another app"); S.Save(); }
         };
         return box;
     }

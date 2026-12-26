@@ -73,7 +73,7 @@ public sealed class App : Application
             if (args[i] == "--render") { DrawWithCard(args[i + 1] == "gpu"); _fixedDrawing = true; } // the same for every window, to compare
             if (args[i] == "--snapshot") _snapshot = Path.GetFullPath(args[i + 1]); // renders our own windows to PNG and exits
         }
-        if (args.Contains("--restore")) { var s = Settings.Load(); Taskbar.Restore(s); Badges.Restore(); Banners.Restore(s); Genie.TakeOver(s, false); Snapper.TakeOver(s, false); Evening.TakeOver(s, false, false); Daylight.Restore(s); OnTop.Restore(s); return 0; }
+        if (args.Contains("--restore")) { var s = Settings.Load(); Taskbar.Restore(s); Badges.Restore(); Banners.Restore(s); Genie.TakeOver(s, false); Snapper.TakeOver(s, false); Evening.TakeOver(s, false, false); Daylight.Restore(s); DropDown.Restore(s); OnTop.Restore(s); return 0; }
         if (args.Contains("--quit")) { var open = Native.FindWindowW(null, "Pier Listener"); if (open != IntPtr.Zero) Native.PostMessageW(open, Native.RegisterWindowMessageW("PierQuit"), IntPtr.Zero, IntPtr.Zero); return 0; } // used by the installer // brings the taskbar back after a forced kill
         using var one = new Mutex(true, @"Local\Pier.Dock", out bool first);
         if (!first) return 0;
@@ -88,6 +88,7 @@ public sealed class App : Application
         DispatcherUnhandledException += (_, x) => Fail(x.Exception);
         AppDomain.CurrentDomain.UnhandledException += (_, x) => Fail(x.ExceptionObject as Exception);
         if (!Settings.HideTaskbar) Taskbar.Restore(Settings); // left over from a crash
+        DropDown.Restore(Settings);
         if (Settings.Minimize == "windows") Genie.TakeOver(Settings, false);
         Resources.MergedDictionaries.Add((ResourceDictionary)LoadComponent(new Uri("/Pier;component/Controls.xaml", UriKind.Relative)));
         Ui.DragSliders(); L.Load(Settings.Language); Theme.Apply(Settings); Monitors.Folder = Settings.Dir; bool monitorCrash = Monitors.Crashed(); if (monitorCrash) { Settings.MonitorBrightness = false; Settings.Save(); }
@@ -107,7 +108,7 @@ public sealed class App : Application
             else if (m == 0x219 && (long)w is 0x8000 or 0x8004 && l != IntPtr.Zero && System.Runtime.InteropServices.Marshal.ReadInt32(l, 4) == 2) DiskChanged((long)w == 0x8000, System.Runtime.InteropServices.Marshal.ReadInt32(l, 12)); // a disk came or went
             else if (m == 0x218 && (long)w == 0x8013 && System.Runtime.InteropServices.Marshal.PtrToStructure<Guid>(l) == BrightnessSetting) { int percent = System.Runtime.InteropServices.Marshal.ReadInt32(l, 20); Dispatcher.BeginInvoke(() => BrightnessChanged(percent)); }
             else if (m == 0x312 && (int)w >= Lent) { uint pressed = (uint)((long)l >> 16) & 0xFFFF; Dispatcher.BeginInvoke(() => _lent?.Invoke(pressed)); }
-            else if (m == 0x312 && _keys.TryGetValue((int)w, out var action)) Dispatcher.BeginInvoke(() => { if (action == "stageswitch") StageSwitch(true); else if (action is "switch" or "switchhere") SwitchWindows(true, action == "switchhere"); else if (!StageKeys.Press(this, action)) Actions.Run(action); });
+            else if (m == 0x312 && _keys.TryGetValue((int)w, out var action)) Dispatcher.BeginInvoke(() => { Along.ByKey(); if (action == "stageswitch") StageSwitch(true); else if (action is "switch" or "switchhere") SwitchWindows(true, action == "switchhere"); else if (!StageKeys.Press(this, action)) Actions.Run(action); });
             return IntPtr.Zero;
         });
         Native.RegisterShellHookWindow(_listener.Handle); var bright = BrightnessSetting; Native.RegisterPowerSettingNotification(_listener.Handle, ref bright, 0);
@@ -122,7 +123,7 @@ public sealed class App : Application
         Tracker.Changed += () => { _badges?.Clean(); Homes(); if (_later.Count > 0) BringLater(); _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); };
         Tracker.MinimizedChanged += () => { Homes(); Fit(); InSight(); _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); }; // a window that took a moment to come back
         Tracker.ForegroundChanged += () => { Fit(); InSight(); Remember(); _stands = (Tracker.Foreground, Native.MonitorFromWindow(Tracker.Foreground, 2)); _docks.ForEach(d => d.Alert(Tracker.ActiveApp?.Id, false)); if (Settings.Stage && Settings.StageDesktop && Native.Class(Tracker.Foreground) is "Progman" or "WorkerW") DesktopClicked(); Taskbar.Rehide(); _bars.ForEach(b => { b.OnActive(); b.Fit(); }); FitIsland(); Visibility(); CarryIsland(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
-        Tracker.Opening = Opening; Remembering(); Returning(); Clipping(); Hinting(); Offering();
+        Tracker.Opening = Opening; Dropping(); Remembering(); Returning(); Clipping(); Hinting(); Offering();
         Tracker.FilledChanged += () => { _bars.ForEach(b => b.Fit()); FitIsland(); Visibility(); CarryIsland(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
         Status.Minute += () => { Power.Sample(); Notes.Remind(); }; Power.Sample(); Notes.Remind(); Tracker.Raised += Focus.Follow; Tracker.ForegroundChanged += Focus.Follow; Tracker.Changed += Focus.Follow; Tracker.FilledChanged += Focus.Follow; if (!Posing) Focus.Apply();
         Tracker.Raised += () => Tray?.First(); Tracker.ForegroundChanged += () => Tray?.First(); Tracker.FilledChanged += () => Tray?.First(); Tracker.Changed += () => Tray?.Clean(); Status.Minute += () => Tray?.Join(); // the taskbar comes to the front at such moments
@@ -197,7 +198,7 @@ public sealed class App : Application
     {
         foreach (var id in _keys.Keys) Native.UnregisterHotKey(_listener!.Handle, id); _keys.Clear(); int n = 1;
         foreach (var (action, text) in Settings.Hotkeys)
-            if ((only == null || action == only) && Actions.Exists(action) && Actions.Parse(text, out var mods, out var key) && Native.RegisterHotKey(_listener!.Handle, n, mods | 0x4000, key)) _keys[n++] = action;
+            if ((only == null || action == only) && Actions.Exists(action) && Actions.On(Settings, action) && Actions.Parse(text, out var mods, out var key) && Native.RegisterHotKey(_listener!.Handle, n, mods | 0x4000, key)) _keys[n++] = action;
         if (only != null) return; StageKeys.Clear(); // after the user's own keys, which come first
         foreach (var (action, mods, key) in StageKeys.For(Settings)) if (Native.RegisterHotKey(_listener!.Handle, n, mods | 0x4000, key)) _keys[n++] = action; else StageKeys.Failed(action);
     }
@@ -280,7 +281,29 @@ public sealed class App : Application
     internal Stay Stay { get; private set; } = null!;
     /// <summary>Did Stage Manager minimize this window?</summary>
     internal bool PutAside(IntPtr h) => _stages.Any(s => s.PutAside.Contains(h));
-    internal IntPtr ScreenOf(IntPtr h) => _arrivals?.Target(h) ?? _back?.Target(h) ?? _places?.ScreenOf(h) ?? Native.MonitorFromWindow(h, 2);
+    private Shift? _shift; private SideBySide? _beside; private Along? _along; private DropDown? _drop;
+    internal Shift Shift => _shift ??= new(this); internal SideBySide SideBySide => _beside ??= new(this); internal Along Along => _along ??= new(this); internal DropDown? Drop => _drop;
+    /// <summary>Is this the window of the drop-down app?</summary>
+    internal bool Dropped(IntPtr h) => _drop?.Has(h) == true;
+    /// <summary>The drop-down app was chosen, changed or turned off: the window of another one gets its own place back.</summary>
+    internal void Dropping() { if (Posing) return; bool on = DropDown.Wanted(Settings); if (_drop != null && (!on || _drop.Id != Settings.DropApp)) { _drop.Dispose(); _drop = null; } if (on) _drop ??= new DropDown(this); }
+    /// <summary>Waits until no window is flying to or from a strip.</summary>
+    internal async System.Threading.Tasks.Task StagesIdle() { for (int i = 0; i < 40 && _stages.Any(s => !s.Idle); i++) await System.Threading.Tasks.Task.Delay(30); }
+    /// <summary>A window goes to another screen: only the strip there may count it as put aside.</summary>
+    /// <param name="opens">It is minimized now and will be open there.</param>
+    internal void HandOver(IntPtr h, IntPtr screen, bool put, bool opens) { foreach (var s in _stages) { s.Count(h, put && s.Monitor == screen); if (opens && s.Monitor == screen) s.Expect(h); } _spots.Remove(h); }
+    /// <summary>Gives a minimized window a place, perhaps on another screen, without opening it, or opens it there.</summary>
+    internal void PlaceSmall(IntPtr h, Native.RECT to, Native.MonitorInfo mon, int show, bool max)
+    {
+        _spots.Remove(h); bool other = Native.MonitorFromWindow(h, 2) != mon.Handle; var p = Native.PlaceAs(h, to, mon, show, max); if (show != 7 || !other || Dropped(h)) return;
+        _aims[h] = mon.Handle; if (!max) _fit[h] = p.Normal; // for when it opens
+    }
+    /// <summary>Windows went to other places or screens all at once, which Windows reports only for the one in use.</summary>
+    internal void Settled()
+    {
+        _stands = (Tracker.Foreground, Native.MonitorFromWindow(Tracker.Foreground, 2)); Homes(); Remember(); _bars.ForEach(b => b.Fit()); FitIsland(); CarryIsland(); if (DocksApart) _docks.ForEach(d => d.OnWindowsChanged()); else _docks.ForEach(d => d.Evaluate()); UpdateStages(); _stages.ForEach(s => s.Reveal()); Stay.Fit();
+    }
+    internal IntPtr ScreenOf(IntPtr h) => _shift?.Target(h) ?? _drop?.Target(h) ?? (_aims.Count > 0 && _aims.TryGetValue(h, out var aim) ? aim : null as IntPtr?) ?? _arrivals?.Target(h) ?? _back?.Target(h) ?? _places?.ScreenOf(h) ?? Native.MonitorFromWindow(h, 2);
     private Arrivals? _arrivals;
     /// <summary>The user starts an app: notes on which screen its window should open, if they want that (Settings.OpenOn). Without a screen that was clicked, as with a key, it is the one in use.</summary>
     internal void Starting(AppEntry a, IntPtr clicked = default)
@@ -296,6 +319,7 @@ public sealed class App : Application
     }
     private void Opening(Win w)
     {
+        if (_drop?.Opened(w) == true) return;
         var rule = Posing ? null : Arrivals.Rule(Settings.AppRules, w, Tracker.Windows, Places.Sizable); if (rule != null) _arrivals ??= new Arrivals(this);
         IntPtr? on = rule?.Screen.Length > 0 && Monitors.All.Find(d => d.Key == rule.Screen) is { } display ? Native.Monitors().Find(m => m.Device == display.Device)?.Handle : null; string place = rule?.Place ?? ""; // a screen that isn't connected doesn't count
         if (_places?.Opened(w, place.Length > 0 ? IntPtr.Zero : on ?? _arrivals?.Wish(w.App.Id)) == true) { if (Places.Sizable(w.Handle)) _arrivals?.Forget(w.App.Id); } else _arrivals?.Opened(w, on, place); // its old place, if no rule names one and it is on the screen the user wants
@@ -341,7 +365,7 @@ public sealed class App : Application
     /// <summary>Runs something that minimizes many windows at once, without animating each one.</summary>
     public void Quietly(Action a) { _quietUntil = Environment.TickCount64 + 800; a(); }
     /// <summary>For Stage Manager, which draws its own movement: no Windows animation on top of it.</summary>
-    public void Hush() => Genie.Hush(Settings);
+    public void Hush(int ms = 400) => Genie.Hush(Settings, ms);
     /// <summary>The same just before a window in front is minimized: Windows' animation would freeze the screen for a moment, or show the window twice.</summary>
     public void Close(IEnumerable<Win> wins) { var all = wins.ToList(); if (Settings.Stage && all.Any(w => !w.Minimized && Native.Class(w.Handle) == MinimizePress.Chromium)) Genie.Hush(Settings, 1200); all.ForEach(w => w.Close()); }
     public void Going(IntPtr h) { if (_stages.Any(s => s.Flies(h))) Genie.Hush(Settings, 1200); }
@@ -412,21 +436,28 @@ public sealed class App : Application
         foreach (var h in back) if (Native.IsIconic(h)) _fit[h] = _homes[h].Place; _moved.ExceptWith(back); UpdateStages();
     }
     private readonly Dictionary<IntPtr, Native.RECT> _fit = new();
+    /// <summary>Minimized windows that Pier took to another screen, and that screen. Some programs remember themselves where they were and open there again: until this is put right, they count as being on the new screen.</summary>
+    private readonly Dictionary<IntPtr, IntPtr> _aims = new();
     /// <summary>A window that went home minimized from a screen with another scale is resized by Windows once more when it opens, to half or double: then it gets its own size back.</summary>
     private async void Fit()
     {
+        foreach (var h in _aims.Keys.Where(h => !Native.IsWindow(h) || !Native.IsIconic(h) && !_fit.ContainsKey(h)).ToList()) _aims.Remove(h);
         foreach (var (h, to) in _fit.ToList())
         {
-            if (Native.IsWindow(h) && Native.IsIconic(h)) continue; _fit.Remove(h); if (_lost.Contains(h)) continue;
-            await System.Threading.Tasks.Task.Delay(120); if (!Native.IsWindow(h)) continue; // that happens a moment after it has opened
-            var p = Native.Placement(h); if (p.ShowCmd != 1 || p.Normal.Left != to.Left || p.Normal.Top != to.Top || p.Normal.Equals(to)) continue; // moved or maximized since: its size is the user's
-            p.ShowCmd = 4; p.Flags |= 4; p.Normal = to; Native.SetWindowPlacement(h, ref p);
+            if (Native.IsWindow(h) && Native.IsIconic(h)) continue; _fit.Remove(h); if (_lost.Contains(h)) { _aims.Remove(h); continue; }
+            for (int pass = 0; pass < 2; pass++) // a screen with another scale makes Windows resize it once in between
+            {
+                await System.Threading.Tasks.Task.Delay(120); if (!Native.IsWindow(h) || Native.IsIconic(h)) break; // that happens a moment after it has opened
+                var p = Native.Placement(h); bool back = _aims.TryGetValue(h, out var aim) && Native.MonitorFromWindow(h, 2) != aim; if (p.ShowCmd != 1 || p.Normal.Equals(to) || !back && (p.Normal.Left != to.Left || p.Normal.Top != to.Top)) break; // moved or maximized since: its size is the user's
+                p.ShowCmd = 4; p.Flags |= 4; p.Normal = to; Native.SetWindowPlacement(h, ref p);
+            }
+            if (_aims.Remove(h)) { await System.Threading.Tasks.Task.Delay(60); UpdateStages(); }
         }
     }
     /// <summary>A screen went away: Windows moves the open windows to another one, but a minimized window would open where that screen was, out of sight.</summary>
     private void Lost()
     {
-        int n = Native.Monitors().Count; if (n < _count) _lost.UnionWith(Tracker.Windows.Where(w => w.Minimized).Select(w => w.Handle)); else if (n > _count) _lost.Clear(); _count = n; // once the screen is back, Windows puts them there again
+        int n = Native.Monitors().Count; if (n != _count) _aims.Clear(); if (n < _count) _lost.UnionWith(Tracker.Windows.Where(w => w.Minimized).Select(w => w.Handle)); else if (n > _count) _lost.Clear(); _count = n; // once the screen is back, Windows puts them there again
     }
     private void InSight()
     {
@@ -445,6 +476,7 @@ public sealed class App : Application
     /// <summary>The window in use was taken to another screen, which isn't a change of the active app: both screens look again, once it has come to rest.</summary>
     private async void OtherScreen()
     {
+        if (_shift?.Busy == true) return; // it tells when it is done
         var h = Tracker.Foreground; var now = (h, Native.MonitorFromWindow(h, 2)); if (_stages.Count == 0 || _count < 2 || now == _stands) return;
         bool moved = _stands.Window == h; if (moved && StageOn(_stands.Monitor) == null) Tracker.Kept.Remove(h); /* it stood with nobody there */ _stands = now; if (!moved) return;
         for (int i = 0; i < 40; i++) { Native.GetWindowRect(h, out var was); await System.Threading.Tasks.Task.Delay(250); if (!Native.GetWindowRect(h, out var r) || r.Equals(was)) break; }
@@ -458,7 +490,7 @@ public sealed class App : Application
     public void ToggleDock() => _docks.ForEach(d => d.ToggleByUser());
     public void RebuildDocks() => _docks.ForEach(d => d.Rebuild());
     public void ResetDocks() => _docks.ForEach(d => d.Reset());
-    public void Replace(Settings s, string? profile = null) { bool open = profile != null && _settingsWindow != null; if (open) _settingsWindow!.Close(); s.Profile = profile ?? Settings.Profile; s.SavedDocking = Settings.SavedDocking; s.SavedTaskbarState = Settings.SavedTaskbarState; s.SavedMinAnimate = Settings.SavedMinAnimate; s.SavedWallpaper = Settings.SavedWallpaper; s.SavedLight = Settings.SavedLight; s.SavedTheme = Settings.SavedTheme; s.ThemeSet = Settings.ThemeSet; s.ThemeAt = Settings.ThemeAt; s.SavedOnTop = Settings.SavedOnTop; s.SavedAside = Settings.SavedAside; s.SavedBanners = Settings.SavedBanners; s.Rename(Catalog.Current); Settings = s; ApplySettings(); if (open) { ShowSettings(); _settingsWindow!.Open("Profiles"); } }
+    public void Replace(Settings s, string? profile = null) { bool open = profile != null && _settingsWindow != null; if (open) _settingsWindow!.Close(); s.Profile = profile ?? Settings.Profile; s.SavedDocking = Settings.SavedDocking; s.SavedTaskbarState = Settings.SavedTaskbarState; s.SavedMinAnimate = Settings.SavedMinAnimate; s.SavedWallpaper = Settings.SavedWallpaper; s.SavedLight = Settings.SavedLight; s.SavedTheme = Settings.SavedTheme; s.ThemeSet = Settings.ThemeSet; s.ThemeAt = Settings.ThemeAt; s.SavedOnTop = Settings.SavedOnTop; s.SavedAside = Settings.SavedAside; s.SavedDrop = Settings.SavedDrop; s.SavedBanners = Settings.SavedBanners; s.Rename(Catalog.Current); Settings = s; ApplySettings(); if (open) { ShowSettings(); _settingsWindow!.Open("Profiles"); } }
     private bool _raising;
     /// <summary>Puts the rounded and the hot corners back on top. A window that was clicked or placed since then would cover them.</summary>
     private void CornersOnTop()
@@ -511,7 +543,7 @@ public sealed class App : Application
     /// <summary>Applies settings shortly after the last change, so dragging a slider rebuilds once.</summary>
     public void ApplySettings()
     {
-        if (_apply == null) { _apply = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) }; _apply.Tick += (_, _) => { _apply.Stop(); Settings.Save(); Well.Theme(); Theme.Apply(Settings); Status.Configure(Settings); L.Load(Settings.Language); PowerMode.Apply(Settings, true); DayWallpaper.Update(Settings); Notices(); Remembering(); Returning(); Clipping(); Hinting(); Offering(); Build(); Focus.Apply(); }; }
+        if (_apply == null) { _apply = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) }; _apply.Tick += (_, _) => { _apply.Stop(); Settings.Save(); Well.Theme(); Theme.Apply(Settings); Status.Configure(Settings); L.Load(Settings.Language); PowerMode.Apply(Settings, true); DayWallpaper.Update(Settings); Notices(); Dropping(); Remembering(); Returning(); Clipping(); Hinting(); Offering(); Build(); Focus.Apply(); }; }
         _apply.Stop(); _apply.Start();
     }
 
@@ -554,14 +586,14 @@ public sealed class App : Application
     /// <summary>On a crash: put the taskbar back first, then leave a local note. Nothing is sent anywhere.</summary>
     private void Fail(Exception? x)
     {
-        try { Taskbar.Restore(Settings); Badges.Restore(); Banners.Restore(Settings); Genie.TakeOver(Settings, false); Snapper.TakeOver(Settings, false); Evening.TakeOver(Settings, false, false); Daylight.Restore(Settings); OnTop.Restore(Settings); Directory.CreateDirectory(Settings.Dir); File.WriteAllText(Path.Combine(Settings.Dir, "crash.txt"), $"{DateTime.Now}\n{x}"); }
+        try { Taskbar.Restore(Settings); Badges.Restore(); Banners.Restore(Settings); Genie.TakeOver(Settings, false); Snapper.TakeOver(Settings, false); Evening.TakeOver(Settings, false, false); Daylight.Restore(Settings); DropDown.Restore(Settings); OnTop.Restore(Settings); Directory.CreateDirectory(Settings.Dir); File.WriteAllText(Path.Combine(Settings.Dir, "crash.txt"), $"{DateTime.Now}\n{x}"); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
 
     protected override void OnExit(ExitEventArgs e)
     {
         SystemEvents.DisplaySettingsChanged -= OnDisplay; SystemEvents.UserPreferenceChanged -= OnPreference;
-        _back?.Dispose(); Stay?.Dispose(); _places?.Dispose(); /* before the windows at the side come back */ Offers?.Dispose(); Clips?.Dispose(); Hints?.Dispose(); _bluetooth?.Dispose(); _stages.ForEach(s => s.BringBack(_later)); CloseAll(); _press?.Dispose(); Snap?.Dispose(); Genie.TakeOver(Settings, false); Snapper.TakeOver(Settings, false);
+        _back?.Dispose(); _drop?.Dispose(); Stay?.Dispose(); _places?.Dispose(); /* before the windows at the side come back */ Offers?.Dispose(); Clips?.Dispose(); Hints?.Dispose(); _bluetooth?.Dispose(); _stages.ForEach(s => s.BringBack(_later)); CloseAll(); _press?.Dispose(); Snap?.Dispose(); Genie.TakeOver(Settings, false); Snapper.TakeOver(Settings, false);
         _badges?.Leave(); Tray?.Dispose(); Tray = null; OnTop.Restore(Settings); Monitors.Leave(); Awake.Dispose(); Well?.Dispose(); Island?.Dispose(); Focus?.Dispose(); Preview?.Close(); Tracker?.Dispose(); Status?.Dispose(); _listener?.Dispose();
         Taskbar.Restore(Settings); if (_later.Count > 0) BringAll();
         base.OnExit(e);

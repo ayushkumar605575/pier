@@ -100,7 +100,7 @@ internal sealed class Finder
     public bool Press(Key k)
     {
         if (_rows.Count == 0 || k is not (Key.Enter or Key.Down or Key.Up)) return false;
-        if (k == Key.Enter) Choose(_selected, Keyboard.Modifiers == ModifierKeys.Control); // Ctrl+Enter shows a file in its folder
+        if (k == Key.Enter) { _app.Along.ByKey(); Choose(_selected, Keyboard.Modifiers == ModifierKeys.Control); } // Ctrl+Enter shows a file in its folder
         else { _selected = Math.Clamp(_selected + (k == Key.Down ? 1 : -1), 0, _rows.Count - 1); Mark(true); }
         return true;
     }
