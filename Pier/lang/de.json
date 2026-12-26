@@ -959,5 +959,13 @@
  "Small dot": "Kleiner Punkt",
  "Small pill": "Kleine Pille",
  "Thin line": "Dünne Linie",
- "With \"Nothing\", the island is gone until something happens. The others only mark its place at the top of the screen.": "Bei „Nichts“ ist die Insel weg, bis etwas passiert. Die anderen zeigen nur ihren Platz am oberen Bildschirmrand."
+ "With \"Nothing\", the island is gone until something happens. The others only mark its place at the top of the screen.": "Bei „Nichts“ ist die Insel weg, bis etwas passiert. Die anderen zeigen nur ihren Platz am oberen Bildschirmrand.",
+ "Order of the symbols": "Reihenfolge der Symbole",
+ "From left to right in the bar, on every screen. Drag a line or use its arrows, then click \"Apply\". What isn't in the bar now keeps its place for later.": "Von links nach rechts in der Leiste, auf jedem Bildschirm. Ziehen Sie eine Zeile oder nutzen Sie ihre Pfeile, dann klicken Sie auf „Anwenden“. Was gerade nicht in der Leiste ist, behält seinen Platz für später.",
+ "Apply": "Anwenden",
+ "Standard order": "Standardreihenfolge",
+ "Move up": "Nach oben",
+ "Move down": "Nach unten",
+ "Not in the bar now": "Gerade nicht in der Leiste",
+ "Eject a disk": "Datenträger auswerfen"
 }

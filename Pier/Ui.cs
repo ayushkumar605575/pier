@@ -114,12 +114,18 @@ internal static class Ui
     public static void Owned(System.IntPtr own, System.Action close) => _owned[own] = close;
     /// <summary>To be called before such a window closes.</summary>
     public static void CloseOwned(System.IntPtr own) { if (_owned.Remove(own, out var close)) close(); }
+    /// <summary>
+    /// The place of a button within its window. A pop-up opens below this and not below the button itself: WPF places it again whenever its content changes size, and by then
+    /// the button may have moved, or gone to the island. Null if the button can't be seen.
+    /// </summary>
+    public static (UIElement Root, Rect Spot)? Place(UIElement button) =>
+        button.IsVisible && Window.GetWindow(button)?.Content is UIElement root && root.IsAncestorOf(button) ? (root, button.TransformToAncestor(root).TransformBounds(new Rect(button.RenderSize))) : null;
     /// <summary>Opens a menu from a window that never takes focus, so that a click elsewhere still closes it.</summary>
     public static void Open(Window owner, ContextMenu m, UIElement? below = null)
     {
         if (JustShut(below)) return; m.Closed += (_, _) => Shut(below);
         var back = Borrow(Handle(owner)); bool chosen = false; m.AddHandler(MenuItem.ClickEvent, new RoutedEventHandler((_, _) => chosen = true), true); m.Closed += (_, _) => back(() => chosen);
-        if (below != null) { m.PlacementTarget = below; m.Placement = PlacementMode.Bottom; } else m.Placement = PlacementMode.MousePoint;
+        if (below != null && Place(below) is var (root, spot)) { m.PlacementTarget = root; m.PlacementRectangle = spot; m.Placement = PlacementMode.Bottom; } else m.Placement = PlacementMode.MousePoint;
         m.IsOpen = true; Opened(below, () => m.IsOpen); Owned(Handle(owner), () => m.IsOpen = false);
     }
 

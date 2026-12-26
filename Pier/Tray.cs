@@ -193,10 +193,10 @@ public sealed partial class TopBarWindow
     private System.Windows.Controls.Primitives.Popup? _trayList; private Action? _fillList;
 
     /// <summary>The arrow, and before it the icons that the user wants in the bar itself.</summary>
-    private void AddTray(StackPanel right)
+    private void AddTray()
     {
-        if (!_app.Settings.HideTaskbar) return; right.Children.Add(_pinned); // otherwise they are on the taskbar
-        right.Children.Add(_arrow = Named(Ui.Button(Ui.Glyph("\uE70E", 10), () => { if (_app.Tray == null) Taskbar.Peek(); else TrayList(false); }), L.T("Show the tray icons"))); if (_app.Tray != null) ((TextBlock)_arrow.Child).Text = "\uE70D"; ShowTray();
+        if (!_app.Settings.HideTaskbar) return; Put("tray", _pinned); // otherwise they are on the taskbar
+        Put("tray", _arrow = Named(Ui.Button(Ui.Glyph("\uE70E", 10), () => { if (_app.Tray == null) Taskbar.Peek(); else TrayList(false); }), L.T("Show the tray icons"))); if (_app.Tray != null) ((TextBlock)_arrow.Child).Text = "\uE70D"; ShowTray();
     }
     private static Image TrayPicture(double size) { var p = new Image { Width = size, Height = size, Stretch = Stretch.Uniform, VerticalAlignment = VerticalAlignment.Center }; RenderOptions.SetBitmapScalingMode(p, BitmapScalingMode.HighQuality); return p; }
     private static void Say(FrameworkElement at, TrayItem x) { string tip = x.Tip.Length > 0 ? x.Tip : x.Name; if (at.ToolTip as string != tip) at.ToolTip = tip; }
