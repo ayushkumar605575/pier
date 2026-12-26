@@ -102,6 +102,7 @@ public sealed class App : Application
             if (m is >= 0x400 and < 0x500 && _badges != null) { done = true; return _badges.Got(m, w, l); }
             if (m == restarted) { if (Tray?.Said(w) != true) Dispatcher.BeginInvoke(() => { AppBar.Forget(); Build(); Stay.Renew(); Tray?.Renew(); }); }
             else if (m == quit) Dispatcher.BeginInvoke(Shutdown);
+            else if (m == 0x1E) Dispatcher.BeginInvoke(() => { TimeZoneInfo.ClearCachedData(); Status?.Retime(); }); // the clock or the time zone was changed; .NET keeps the old zone otherwise
             else if (m == 0x31D) Clips?.Arrived(); // something was copied; Windows says so only while the clipboard history is on
             else if (m == shell && (long)w is (4 or 0x8004)) Dispatcher.BeginInvoke(Tracker.UpdateForeground); // another window became active; the ordinary event for this doesn't always come
             else if (m == shell && (long)w == 0x8006 && Tracker.Windows.FirstOrDefault(x => x.Handle == l) is { } win && Tracker.ActiveApp != win.App && Environment.TickCount64 > _calmUntil) _docks.ForEach(d => d.Bounce(win));
@@ -159,7 +160,7 @@ public sealed class App : Application
         Monitors.Forget(); var aside = _stages.SelectMany(s => s.PutAside).ToList(); bool own = _settingsWindow?.IsActive == true; if (!Settings.Stage) _stages.ForEach(s => s.BringBack(_later, !own)); else { aside.AddRange(_later); _later.Clear(); }
         var screens = Native.Monitors().Where(m => m.Primary || Settings.AllMonitors).Select(m => m.Device).ToHashSet(); _dockAt = Native.Monitors().Where(m => m.Primary || Settings.AllMonitors || Settings.DockScreens).Select(m => m.Handle).ToHashSet(); var docks = Native.Monitors().Where(m => DockOn(m.Handle)).Select(m => m.Device).ToHashSet(); uint side = Settings.DockEdge switch { "left" => 0u, "right" => 2u, _ => 3u };
         AppBar.Rebuild(CloseAll, (screen, edge) => (edge == 1 ? screens : docks).Contains(screen) && (edge == 1 ? Settings.TopBar && !Settings.TopBarAutoHide && !(Settings.TopBarHideMaximized && Native.Monitors().Find(m => m.Device == screen) is { } on && Tracker.MaximizedOn(on.Handle)) : edge == side && Settings.DockMode == "reserve"));
-        Genie.TakeOver(Settings, Settings.Minimize != "windows" && !Settings.Stage); Snapper.TakeOver(Settings, Settings.SnapDrag); Snap?.Dispose(); Snap = new Snapper(this); BindKeys(); _press?.Dispose(); _press = Settings.Stage ? new MinimizePress(Going, () => Genie.Hush(Settings, 1200)) : null;
+        Genie.TakeOver(Settings, Settings.Minimize != "windows" && !Settings.Stage); Snapper.TakeOver(Settings, Settings.SnapDrag); Snap?.Dispose(); Snap = new Snapper(this, Snap); BindKeys(); _press?.Dispose(); _press = Settings.Stage ? new MinimizePress(Going, () => Genie.Hush(Settings, 1200)) : null;
         if (Settings.HideTaskbar) Taskbar.Hide(Settings); else Taskbar.Restore(Settings);
         if (Settings.HideTaskbar && Settings.TaskBadges && _snapshot == null) (_badges ??= new Badges(this, _listener!.Handle)).Take(); else _badges?.Leave();
         Traying();
@@ -377,7 +378,7 @@ public sealed class App : Application
     /// <param name="here">Only those on one screen: the one in use, or, without the keyboard, the one with the pointer.</param>
     public void SwitchWindows(bool byKey, bool here = false) => WindowSwitcher.Open(this, byKey, here ? "switchhere" : "switch", !here ? IntPtr.Zero : byKey ? Native.MonitorFromWindow(Tracker.Foreground, 2) : Pointed().Handle);
     /// <summary>The screen with the pointer.</summary>
-    internal Native.MonitorInfo Pointed() { var all = Native.Monitors(); return Native.GetCursorPos(out var p) && all.Find(m => p.X >= m.Bounds.Left && p.X < m.Bounds.Right && p.Y >= m.Bounds.Top && p.Y < m.Bounds.Bottom) is { } at ? at : all.First(m => m.Primary); }
+    internal Native.MonitorInfo Pointed() { var all = Native.Monitors(); return Native.GetCursorPos(out var p) && all.Find(m => p.X >= m.Bounds.Left && p.X < m.Bounds.Right && p.Y >= m.Bounds.Top && p.Y < m.Bounds.Bottom) is { } at ? at : all.Find(m => m.Primary) ?? all[0]; }
     internal StageManager? StageOn(IntPtr monitor) => _stages.Find(s => s.Monitor == monitor);
     /// <summary>Stage Manager on the screen in use, or the only one there is.</summary>
     internal StageManager? StageHere() => StageOn(InUse().Handle) ?? (_stages.Count == 1 ? _stages[0] : null);
@@ -427,13 +428,13 @@ public sealed class App : Application
     /// <summary>The screen is back: windows that Pier had to move meanwhile go home, and those at the side stay there. Windows returns the others itself.</summary>
     private async void Home()
     {
-        var mons = Native.Monitors(); var back = _moved.Where(h => Native.IsWindow(h) && _homes.TryGetValue(h, out var home) && mons.Any(m => m.Device == home.Screen)).ToList(); if (back.Count == 0) return;
+        var mons = Native.Monitors(); var back = _moved.Where(h => Native.IsWindow(h) && _homes.TryGetValue(h, out var home) && mons.Any(m => m.Device == home.Screen)).ToList(); if (back.Count == 0) return; var to = back.ToDictionary(h => h, h => _homes[h].Place); // one may be closed while the others are on their way
         for (int pass = 0; pass < 2; pass++) // a screen with another scale makes Windows resize it once in between
         {
-            foreach (var h in back) { var p = Native.Placement(h); p.ShowCmd = Native.IsIconic(h) ? 7 : p.ShowCmd == 3 ? 3 : 4; p.Flags |= 4; /* a hung app can't hold Pier up */ p.Normal = _homes[h].Place; Native.SetWindowPlacement(h, ref p); }
+            foreach (var h in back) { var p = Native.Placement(h); p.ShowCmd = Native.IsIconic(h) ? 7 : p.ShowCmd == 3 ? 3 : 4; p.Flags |= 4; /* a hung app can't hold Pier up */ p.Normal = to[h]; Native.SetWindowPlacement(h, ref p); }
             await System.Threading.Tasks.Task.Delay(150);
         }
-        foreach (var h in back) if (Native.IsIconic(h)) _fit[h] = _homes[h].Place; _moved.ExceptWith(back); UpdateStages();
+        foreach (var h in back) if (Native.IsIconic(h)) _fit[h] = to[h]; _moved.ExceptWith(back); UpdateStages();
     }
     private readonly Dictionary<IntPtr, Native.RECT> _fit = new();
     /// <summary>Minimized windows that Pier took to another screen, and that screen. Some programs remember themselves where they were and open there again: until this is put right, they count as being on the new screen.</summary>
@@ -559,8 +560,8 @@ public sealed class App : Application
         bool small = Settings.LaunchpadSmall && !whole; if (!small) DrawWithCard(true); Window w = small ? new SmallLaunchpad(this, m) : new LaunchpadWindow(this, m); _launchpad = (ILaunchpad)w;
         w.Closed += (_, _) => { if (_launchpad == w) { _launchpad = null; DrawWithCard(false); } Trim(); }; // another may have been opened while this one was leaving
         w.Show();
-        int before = Catalog.Apps.Count; await Catalog.UpdateAsync(); // pick up newly installed apps
-        if (Catalog.Apps.Count != before) { if (Settings.Rename(Catalog.Current)) Settings.Save(); Well.Renamed(); Tracker.Reset(); _docks.ForEach(d => d.Rebuild()); }
+        var before = Catalog.Apps; await Catalog.UpdateAsync(); // pick up newly installed apps
+        if (!before.SequenceEqual(Catalog.Apps)) { (_launchpad as LaunchpadWindow)?.Renew(); if (Settings.Rename(Catalog.Current)) Settings.Save(); Well.Renamed(); Tracker.Reset(); _docks.ForEach(d => d.Rebuild()); }
     }
 
     internal void OpenSettings(string page) => _settingsWindow?.Open(page);
@@ -586,8 +587,12 @@ public sealed class App : Application
     /// <summary>On a crash: put the taskbar back first, then leave a local note. Nothing is sent anywhere.</summary>
     private void Fail(Exception? x)
     {
-        try { Taskbar.Restore(Settings); Badges.Restore(); Banners.Restore(Settings); Genie.TakeOver(Settings, false); Snapper.TakeOver(Settings, false); Evening.TakeOver(Settings, false, false); Daylight.Restore(Settings); DropDown.Restore(Settings); OnTop.Restore(Settings); Directory.CreateDirectory(Settings.Dir); File.WriteAllText(Path.Combine(Settings.Dir, "crash.txt"), $"{DateTime.Now}\n{x}"); }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        foreach (var step in new Action[] // each on its own: if one fails, the others still count
+        {
+            () => Taskbar.Restore(Settings), () => { Directory.CreateDirectory(Settings.Dir); File.WriteAllText(Path.Combine(Settings.Dir, "crash.txt"), $"{DateTime.Now}\n{x}"); },
+            Badges.Restore, () => Banners.Restore(Settings), () => Genie.TakeOver(Settings, false), () => Snapper.TakeOver(Settings, false), () => Evening.TakeOver(Settings, false, false), () => Daylight.Restore(Settings), () => DropDown.Restore(Settings), () => OnTop.Restore(Settings)
+        })
+            try { step(); } catch (Exception) { }
     }
 
     protected override void OnExit(ExitEventArgs e)

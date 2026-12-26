@@ -91,7 +91,7 @@ internal sealed class Timeline : Grid
 
 public sealed partial class SettingsWindow
 {
-    private Wellbeing W => _app.Well; private DateTime _shown = DateTime.Today;
+    private Wellbeing W => _app.Well; private DateTime _shown = DateTime.Today, _drawn = DateTime.Today;
     /// <summary>Draws a page again, after a choice that adds or removes lines.</summary>
     private void Again(StackPanel page, Action fill) { page.Children.Clear(); _page = page; _card = null; fill(); }
     private void Plain(FrameworkElement e) { _card = null; _page.Children.Add(e); }
@@ -100,6 +100,7 @@ public sealed partial class SettingsWindow
 
     private void ScreenTimePage()
     {
+        if (_shown == _drawn) _shown = DateTime.Today; _drawn = DateTime.Today; // a new day began meanwhile
         var page = _page; Check("Record how long each app is used", W.Rules.Record, v => { W.Rules.Record = v; _shown = DateTime.Today; Again(page, ScreenTimePage); }, W.Edited);
         Note(L.T("Pier notes when each app was in use, how often it was opened and how often you unlocked the PC. It never notes window titles or websites. Everything stays on this PC and is deleted after {0} days.", UseBook.Keep)); if (!W.Rules.Record) return;
         var box = new StackPanel(); Plain(box); bool all = false; (DateTime Day, int From)? near = null; Draw(); if (_ready) _scroll.ScrollToTop();
@@ -129,9 +130,9 @@ public sealed partial class SettingsWindow
             if (apps.Count == 0) { var none = Ui.Label("Nothing recorded on this day.", 12.5, "SubText"); none.Margin = new Thickness(0, 4, 0, 4); rows.Children.Add(none); }
             foreach (var (id, u) in apps.Take(all ? int.MaxValue : 8))
             {
-                var g = new Grid { Height = 32, ToolTip = $"{u.Name}:  {Wellbeing.Text(u.Seconds)}  ·  {L.T("Opened: {0}", u.Opened)}" }; foreach (var w in new[] { new GridLength(30), new GridLength(1, GridUnitType.Star), new GridLength(170), new GridLength(96), new GridLength(44) }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = w });
+                var g = new Grid { Height = 32, ToolTip = $"{u.Name}:  {Wellbeing.Text(u.Seconds)}  ·  {L.T("Opened: {0}", u.Opened)}" }; foreach (var w in new[] { new GridLength(30), new GridLength(1, GridUnitType.Star), new GridLength(1, GridUnitType.Star), new GridLength(96), new GridLength(44) }) g.ColumnDefinitions.Add(new ColumnDefinition { Width = w }); g.ColumnDefinitions[2].MaxWidth = 170; // in a narrow window half of the room stays for the name
                 void Put(FrameworkElement e, int c) { Grid.SetColumn(e, c); g.Children.Add(e); } var pic = new Image { Width = 20, Height = 20, HorizontalAlignment = HorizontalAlignment.Left }; if (Catalog.Find(id) is { } a) Picture(pic, a); Put(pic, 0);
-                var name = Ui.Label("", 13); name.Text = u.Name; name.Margin = new Thickness(0, 0, 10, 0); Put(name, 1); Put(new Border { Height = 6, Width = Math.Max(u.Seconds > 0 ? 3 : 0, 170 * u.Seconds / most), CornerRadius = new CornerRadius(0, 3, 3, 0), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Center }.Themed(Border.BackgroundProperty, "Accent"), 2);
+                var name = Ui.Label("", 13); name.Text = u.Name; name.Margin = new Thickness(0, 0, 10, 0); Put(name, 1); var part = new Grid(); foreach (double x in new[] { u.Seconds / most, 1 - u.Seconds / most }) part.ColumnDefinitions.Add(new ColumnDefinition { Width = new GridLength(Math.Max(0, x), GridUnitType.Star) }); part.Children.Add(new Border { Height = 6, MinWidth = u.Seconds > 0 ? 3 : 0, CornerRadius = new CornerRadius(0, 3, 3, 0), VerticalAlignment = VerticalAlignment.Center }.Themed(Border.BackgroundProperty, "Accent")); Put(part, 2);
                 var time = Ui.Label("", 12.5); time.Text = Wellbeing.Text(u.Seconds); time.HorizontalAlignment = HorizontalAlignment.Right; Put(time, 3); var opened = Ui.Label("", 12, "SubText"); opened.Text = u.Opened + "×"; opened.HorizontalAlignment = HorizontalAlignment.Right; Put(opened, 4); AutomationProperties.SetName(g, (string)g.ToolTip); rows.Children.Add(g);
             }
             if (apps.Count > 8) { var more = new Button { Content = L.T(all ? "Show fewer" : "Show all"), Style = (Style)FindResource("RowButton"), Margin = new Thickness(-16, 2, -16, -6) }; more.Click += (_, _) => { all = !all; Draw(); }; rows.Children.Add(more); }

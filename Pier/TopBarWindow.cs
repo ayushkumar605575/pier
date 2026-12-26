@@ -20,7 +20,7 @@ public sealed class Status : IDisposable
     private readonly Dispatcher _ui = Application.Current.Dispatcher;
     private readonly DispatcherTimer _clock = new(DispatcherPriority.Background), _meterTimer = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(5) };
     private readonly Meters _meters = new(); private readonly NetSpeed _net = new(); private Settings _s;
-    private GlobalSystemMediaTransportControlsSessionManager? _media; private GlobalSystemMediaTransportControlsSession? _session;
+    private GlobalSystemMediaTransportControlsSessionManager? _media; private Player? _player; private readonly System.Collections.Generic.List<Player> _others = new(); // the one Windows thinks of as the current one, and those that were asked about
     private bool _disposed; private InUse? _inUse;
     public string UseGlyphs { get; private set; } = ""; public string UseText { get; private set; } = "";
     internal System.Collections.Generic.List<(string Kind, string Glyph, string Text)> Using { get; private set; } = new();
@@ -53,7 +53,7 @@ public sealed class Status : IDisposable
     {
         _s = s;
         Audio = new Audio(a => _ui.BeginInvoke(a), () => { Raise(); if (!_disposed) VolumeChanged?.Invoke(); });
-        _clock.Tick += (_, _) => { Arm(); Raise(); Minute?.Invoke(); };
+        _clock.Tick += (_, _) => Retime();
         _meterTimer.Tick += (_, _) => ReadMeters();
         Arm(); Configure(s);
         NetworkInformation.NetworkStatusChanged += OnNet; ReadNet();
@@ -67,6 +67,7 @@ public sealed class Status : IDisposable
         else _meterTimer.Stop();
         Raise();
     }
+    internal void Retime() { if (_disposed) return; Arm(); Raise(); Minute?.Invoke(); }
     private void Raise() { if (!_disposed) Changed?.Invoke(); }
     private void Arm() { var n = DateTime.Now; bool seconds = _s.TopBar && _s.TimeFormat.Contains('s'); // wake every second only if seconds are shown
         _clock.Interval = TimeSpan.FromMilliseconds((seconds ? 1000 : 60_000 - n.Second * 1000) - n.Millisecond + 30); _clock.Start(); }
@@ -96,49 +97,39 @@ public sealed class Status : IDisposable
             else if (p.IsWlanConnectionProfile) (NetGlyph, NetText) = (p.GetSignalBars() switch { <= 1 => "\uE872", 2 => "\uE873", 3 => "\uE874", _ => "\uE701" }, "Wi-Fi connected");
             else (NetGlyph, NetText) = ("\uE839", "Connected");
         }
-        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { (NetGlyph, NetText) = ("", ""); Offline = false; }
+        catch (Exception e) when (Player.Odd(e)) { (NetGlyph, NetText) = ("", ""); Offline = false; }
     }
 
     private void ReadVpn()
     {
         try { Vpn = _s.Island && _s.IslandNetwork && NetworkInformation.GetConnectionProfiles().Any(p => p.GetNetworkConnectivityLevel() != NetworkConnectivityLevel.None && p.NetworkAdapter?.IanaInterfaceType is 23 or 53 or 131); } // PPP, virtual, tunnel
-        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { }
+        catch (Exception e) when (Player.Odd(e)) { }
     }
 
     private async void StartMedia()
     {
         try
         {
-            _media = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync();
-            _media.CurrentSessionChanged += (_, _) => _ui.BeginInvoke(HookSession);
+            _media = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync(); if (_disposed) return;
+            _media.CurrentSessionChanged += OnCurrent;
             HookSession();
         }
-        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { }
+        catch (Exception e) when (Player.Odd(e)) { }
     }
+    private void OnCurrent(GlobalSystemMediaTransportControlsSessionManager m, CurrentSessionChangedEventArgs e) => _ui.BeginInvoke(HookSession);
     private void HookSession()
     {
         if (_disposed) return;
-        if (_session != null) { _session.MediaPropertiesChanged -= OnMedia; _session.PlaybackInfoChanged -= OnPlayback; }
-        _session = _media?.GetCurrentSession();
-        if (_session != null) { _session.MediaPropertiesChanged += OnMedia; _session.PlaybackInfoChanged += OnPlayback; }
+        try { var s = _media?.GetCurrentSession(); if (s != null && s == _player?.Session) return; /* its events have told everything */ _player?.Dispose(); _player = null; if (s != null) _player = new Player(s, () => _ui.BeginInvoke(ReadMedia), () => _ui.BeginInvoke(() => { ReadMedia(); MediaChanged?.Invoke(); })); } catch (Exception e) when (Player.Odd(e)) { }
         ReadMedia();
     }
-    private void OnMedia(GlobalSystemMediaTransportControlsSession s, MediaPropertiesChangedEventArgs e) => _ui.BeginInvoke(() => { ReadMedia(); MediaChanged?.Invoke(); });
-    private void OnPlayback(GlobalSystemMediaTransportControlsSession s, PlaybackInfoChangedEventArgs e) => _ui.BeginInvoke(ReadMedia);
+    private static string Song(GlobalSystemMediaTransportControlsSessionMediaProperties? p) => p == null ? "" : string.IsNullOrEmpty(p.Artist) ? p.Title ?? "" : $"{p.Title} – {p.Artist}";
     private async void ReadMedia()
     {
-        var s = _session; string title = ""; bool playing = false;
-        try
-        {
-            if (s != null)
-            {
-                playing = s.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
-                var p = await s.TryGetMediaPropertiesAsync();
-                title = p == null ? "" : string.IsNullOrEmpty(p.Artist) ? p.Title : $"{p.Title} – {p.Artist}";
-            }
-        }
-        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { } // the player just closed
-        if (s != _session || (title == MediaTitle && playing == Playing)) return;
+        var s = _player; string title = "";
+        try { if (s != null) title = Song(await s.Session.TryGetMediaPropertiesAsync()); }
+        catch (Exception e) when (Player.Odd(e)) { } // the player just closed
+        bool playing = s?.Playing == true; if (_disposed || s != _player || (title == MediaTitle && playing == Playing)) return;
         MediaTitle = title; Playing = playing; Raise();
     }
     /// <summary>Title, artist and cover from the player itself, read when the pop-up opens. No online lookup.</summary>
@@ -146,7 +137,7 @@ public sealed class Status : IDisposable
     {
         try
         {
-            if (_session == null || await _session.TryGetMediaPropertiesAsync() is not { } p) return ("", "", null);
+            if (_player == null || await _player.Session.TryGetMediaPropertiesAsync() is not { } p) return ("", "", null);
             BitmapImage? cover = null;
             if (p.Thumbnail != null)
             {
@@ -155,53 +146,59 @@ public sealed class Status : IDisposable
             }
             return (p.Title ?? "", p.Artist ?? "", cover);
         }
-        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or UnauthorizedAccessException or IOException) { return ("", "", null); }
+        catch (Exception e) when (Player.Odd(e)) { return ("", "", null); }
     }
-    internal (double At, double Length)? MediaPosition()
-    {
-        try { var t = _session?.GetTimelineProperties(); if (t == null || t.EndTime <= t.StartTime) return null; double at = (t.Position - t.StartTime).TotalSeconds + (Playing && t.LastUpdatedTime.Year > 2000 ? (DateTimeOffset.Now - t.LastUpdatedTime).TotalSeconds : 0), len = (t.EndTime - t.StartTime).TotalSeconds; return (Math.Clamp(at, 0, len), len); }
-        catch (System.Runtime.InteropServices.COMException) { return null; }
-    }
-    internal async void MediaSeek(double seconds) { try { if (_session != null) await _session.TryChangePlaybackPositionAsync((long)(seconds * 1e7)); } catch (System.Runtime.InteropServices.COMException) { } }
+    internal (double At, double Length)? MediaPosition() => _player?.Position;
+    internal async void MediaSeek(double seconds) { try { if (_player != null) await _player.Session.TryChangePlaybackPositionAsync((long)(seconds * 1e7)); } catch (Exception e) when (Player.Odd(e)) { } }
     /// <summary>The player of one app, whichever Windows thinks of as the current one: whether it tells Windows what it plays, whether it plays, and the song.</summary>
     internal async System.Threading.Tasks.Task<(bool Known, bool Playing, string Title)> PlayerOf(AppEntry app)
     {
         try
         {
-            if (Of(app) is not { } s) return (false, false, ""); bool plays = s.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing; var p = await s.TryGetMediaPropertiesAsync();
-            return (true, plays, p == null ? "" : string.IsNullOrEmpty(p.Artist) ? p.Title ?? "" : $"{p.Title} – {p.Artist}");
+            if (Of(app) is not { } s) return (false, false, ""); string title = Song(await s.Session.TryGetMediaPropertiesAsync()); return (true, s.Playing, title);
         }
-        catch (Exception e) when (e is System.Runtime.InteropServices.COMException or UnauthorizedAccessException) { return (false, false, ""); }
+        catch (Exception e) when (Player.Odd(e)) { return (false, false, ""); }
     }
     private (string App, bool Yes, long At) _heard;
     /// <summary>Is this app playing something now? Some players tell Windows nothing, but they can be heard. Kept for a moment, because dragging the volume asks many times.</summary>
     internal bool Plays(AppEntry app)
     {
         if (_heard.App == app.Id && Environment.TickCount64 - _heard.At < 1500) return _heard.Yes; bool yes = false;
-        try { yes = Of(app)?.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing; } catch (System.Runtime.InteropServices.COMException) { } // it has just ended
+        yes = Of(app)?.Playing == true;
         yes = yes || Audio.Apps().Any(a => a.Playing && a.App?.Id == app.Id); _heard = (app.Id, yes, Environment.TickCount64); return yes;
     }
-    private GlobalSystemMediaTransportControlsSession? Of(AppEntry app) => _media?.GetSessions().FirstOrDefault(s => s.SourceAppUserModelId is { Length: > 0 } id && (id.Equals(app.Id, StringComparison.OrdinalIgnoreCase) || app.Exe != null && id.Equals(Path.GetFileName(app.Exe), StringComparison.OrdinalIgnoreCase) || Catalog.Match(id, null)?.Id == app.Id));
+    /// <summary>The player of an app. One that was asked about is kept as long as Windows lists it, so that it is told of changes and needn't be asked again.</summary>
+    private Player? Of(AppEntry app)
+    {
+        bool Its(string id) => id.Length > 0 && (id.Equals(app.Id, StringComparison.OrdinalIgnoreCase) || app.Exe != null && id.Equals(Path.GetFileName(app.Exe), StringComparison.OrdinalIgnoreCase) || Catalog.Match(id, null)?.Id == app.Id);
+        if (_disposed) return null; if (_player != null && Its(_player.Id)) return _player;
+        try
+        {
+            var all = _media?.GetSessions(); if (all == null) return null; _others.RemoveAll(o => { if (all.Contains(o.Session)) return false; o.Dispose(); return true; });
+            if (all.FirstOrDefault(s => Its(s.SourceAppUserModelId ?? "")) is not { } one) return null; var p = _others.Find(o => o.Session == one); if (p == null) _others.Add(p = new Player(one)); return p;
+        }
+        catch (Exception e) when (Player.Odd(e)) { return null; } // it has just ended
+    }
     /// <summary>Starts it. A player that Windows doesn't know yet gets the message of a keyboard's Play key, sent to its own window only.</summary>
     internal async void PlayIn(AppEntry app, IntPtr h)
     {
-        try { if (Of(app) is { } s && await s.TryPlayAsync()) return; } catch (System.Runtime.InteropServices.COMException) { }
+        try { if (Of(app) is { } s && await s.Session.TryPlayAsync()) return; } catch (Exception e) when (Player.Odd(e)) { }
         await System.Threading.Tasks.Task.Run(() => Native.SendMessageTimeoutW(h, 0x319, h, (IntPtr)(46 << 16), 2, 2000, out _));
     }
     public async void Media(int action)
     {
         try
         {
-            if (_session == null) return;
-            if (action < 0) await _session.TrySkipPreviousAsync(); else if (action > 0) await _session.TrySkipNextAsync(); else await _session.TryTogglePlayPauseAsync();
+            if (_player?.Session is not { } s) return;
+            if (action < 0) await s.TrySkipPreviousAsync(); else if (action > 0) await s.TrySkipNextAsync(); else await s.TryTogglePlayPauseAsync();
         }
-        catch (System.Runtime.InteropServices.COMException) { }
+        catch (Exception e) when (Player.Odd(e)) { }
     }
     public void Dispose()
     {
         _disposed = true; _clock.Stop(); _meterTimer.Stop(); _inUse?.Dispose(); Audio.Dispose();
         NetworkInformation.NetworkStatusChanged -= OnNet; Microsoft.Win32.SystemEvents.PowerModeChanged -= OnPower;
-        if (_session != null) { _session.MediaPropertiesChanged -= OnMedia; _session.PlaybackInfoChanged -= OnPlayback; }
+        try { if (_media != null) _media.CurrentSessionChanged -= OnCurrent; } catch (Exception e) when (Player.Odd(e)) { } _player?.Dispose(); _others.ForEach(o => o.Dispose()); _others.Clear();
     }
 }
 
@@ -298,6 +295,7 @@ public sealed partial class TopBarWindow : Window
     private byte _shade;
     public void Place()
     {
+        if (Ui.Live(this) == IntPtr.Zero) return; // asked for just before the bar was closed: it would take the room from the new one
         int px = (int)Math.Round(BarHeight * _mon.Scale); var r = _mon.Bounds; r.Bottom = r.Top + px;
         _hides = Hides; if (_hides) { _bar.Release(); if (!IsMouseOver && !_open && !_app.IslandNeedsBar) r.Bottom = r.Top + 2; } // hidden: a two-pixel strip that brings it back
         else r = _bar.Reserve(1, _mon.Bounds, px);
@@ -345,8 +343,8 @@ public sealed partial class TopBarWindow : Window
     }
     private string Layout()
     {
-        uint t = Native.GetWindowThreadProcessId(_app.Tracker.Foreground, out _); int id = (int)((long)Native.GetKeyboardLayout(t) & 0xFFFF);
-        try { return System.Globalization.CultureInfo.GetCultureInfo(id).TwoLetterISOLanguageName.ToUpperInvariant(); } catch (System.Globalization.CultureNotFoundException) { return ""; }
+        uint t = Native.GetWindowThreadProcessId(_app.Tracker.Foreground, out _); int id = (int)((long)Native.GetKeyboardLayout(t) & 0xFFFF); if (id == 0) return ""; // a console window doesn't tell
+        try { return System.Globalization.CultureInfo.GetCultureInfo(id).TwoLetterISOLanguageName.ToUpperInvariant(); } catch (ArgumentException) { return ""; }
     }
     private static async void ShowBluetooth(Panel at)
     {
@@ -416,13 +414,14 @@ public sealed partial class TopBarWindow : Window
         p.Children.Add(row); Popup(at, p);
     }
 
-    private Popup? Popup(UIElement at, UIElement child)
+    /// <param name="done">Stops what runs only while the pop-up is open. It is called in every case: also if the pop-up doesn't open, and if the bar is closed under it.</param>
+    private Popup? Popup(UIElement at, UIElement child, Action? done = null)
     {
-        if (Ui.JustShut(at)) return null;
+        if (Ui.JustShut(at)) { done?.Invoke(); return null; }
         var back = Ui.Borrow(_hwnd);
         var box = new Border { Child = child, Padding = new Thickness(12), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1) }.Themed(Border.BackgroundProperty, "Panel").Themed(Border.BorderBrushProperty, "Hover");
         _open = true; var pop = new Popup { PlacementTarget = at, Placement = PlacementMode.Bottom, StaysOpen = false, AllowsTransparency = true, VerticalOffset = 4, Child = box };
-        pop.Closed += (_, _) => { back(null); _open = false; Ui.Shut(at); Refresh(); if (_hides) _hide.Start(); }; pop.IsOpen = true; Ui.Opened(at, () => pop.IsOpen);
+        pop.Closed += (_, _) => { done?.Invoke(); done = null; back(null); _open = false; Ui.Shut(at); Refresh(); if (_hides) _hide.Start(); }; pop.IsOpen = true; Ui.Opened(at, () => pop.IsOpen); Ui.Owned(_hwnd, () => pop.IsOpen = false);
         box.Focusable = true; box.FocusVisualStyle = null; box.KeyDown += (_, e) => { if (e.Key != Key.Escape) return; e.Handled = true; if (e.OriginalSource is TextBox { Text.Length: > 0 } t) t.Clear(); else pop.IsOpen = false; };
         Dispatcher.BeginInvoke(DispatcherPriority.Input, () => { if (pop.IsOpen && !box.IsKeyboardFocusWithin) Keyboard.Focus(box); }); return pop;
     }
@@ -463,15 +462,14 @@ public sealed partial class TopBarWindow : Window
             var level = new Slider { Width = 180, Minimum = 0, Maximum = 100, Value = mic.Level * 100, IsMoveToPointEnabled = true, VerticalAlignment = VerticalAlignment.Center }; level.ValueChanged += (_, _) => mic.Level = level.Value / 100; System.Windows.Automation.AutomationProperties.SetName(level, L.T("Input"));
             TextBlock mark = null!; mark = Ui.Glyph(mic.Muted ? "\uF781" : "\uE720"); all.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 4, 0, 0), Children = { Ui.Button(mark, () => { mic.Muted = !mic.Muted; mark.Text = mic.Muted ? "\uF781" : "\uE720"; }), level } });
         }
-        all.Unloaded += (_, _) => mic.Dispose();
-        Popup(_volBox, all);
+        Popup(_volBox, all, mic.Dispose);
     }
     private void LayoutMenu(UIElement at)
     {
         int n = Native.GetKeyboardLayoutList(0, null); var all = new IntPtr[n]; n = Native.GetKeyboardLayoutList(n, all); var target = _app.Tracker.Foreground; var now = Native.GetKeyboardLayout(Native.GetWindowThreadProcessId(target, out _)); var m = new ContextMenu();
         foreach (var k in all.Take(n))
         {
-            string name; try { name = System.Globalization.CultureInfo.GetCultureInfo((int)((long)k & 0xFFFF)).NativeName; } catch (System.Globalization.CultureNotFoundException) { name = $"{(long)k & 0xFFFF:X4}"; }
+            string name; try { name = System.Globalization.CultureInfo.GetCultureInfo((int)((long)k & 0xFFFF)).NativeName; } catch (ArgumentException) { name = $"{(long)k & 0xFFFF:X4}"; }
             m.Items.Add(Ui.Item(name, () => { Native.SetForegroundWindow(target); Native.PostMessageW(target, 0x50, IntPtr.Zero, k); var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) }; t.Tick += (_, _) => { t.Stop(); Refresh(); }; t.Start(); }, true, k == now));
         }
         m.Items.Add(new Separator()); m.Items.Add(Ui.Item("Keyboard settings", () => Shell.Open("ms-settings:regionlanguage"))); Ui.Open(this, m, at);
@@ -490,7 +488,7 @@ public sealed partial class TopBarWindow : Window
         }
         var play = Ui.Glyph(s.Playing ? "\uE769" : "\uE768", 18); void Mark() => Set(play, s.Playing ? "\uE769" : "\uE768"); s.Changed += Mark;
         p.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 0), Children = { Ui.Button(Ui.Glyph("\uE892", 16), () => s.Media(-1), new Thickness(12, 6, 12, 6)), Ui.Button(play, () => s.Media(0), new Thickness(12, 6, 12, 6)), Ui.Button(Ui.Glyph("\uE893", 16), () => s.Media(1), new Thickness(12, 6, 12, 6)) } });
-        p.Unloaded += (_, _) => { timer?.Stop(); s.Changed -= Mark; }; Popup(at, p);
+        Popup(at, p, () => { timer?.Stop(); s.Changed -= Mark; });
     }
     private void AppMenu(UIElement at)
     {
@@ -518,6 +516,7 @@ public sealed partial class TopBarWindow : Window
         if (MessageBox.Show(q + " Unsaved work may be lost.", "Pier", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) == MessageBoxResult.OK)
             Shell.Open(System.IO.Path.Combine(Environment.SystemDirectory, "shutdown.exe"), args);
     }
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e) { base.OnClosing(e); if (!e.Cancel) Ui.CloseOwned(_hwnd); }
     protected override void OnClosed(EventArgs e) { _app.Status.Changed -= Refresh; _app.Status.Metered -= Meter; _app.Focus.Changed -= ShowFocus; _app.Well.Changed -= ShowTime; _app.Awake.Changed -= ShowAwake; _tint?.Dispose(); _glass?.Dispose(); _bar.Release(); _hide.Stop(); base.OnClosed(e); }
 }
 

@@ -66,10 +66,10 @@ internal abstract class KeySwitcher : Window
         Pick(first); Show(); Native.TakeKeyboard(Hwnd); Activate(); Focus(); _ready = true;
         await System.Threading.Tasks.Task.Delay(60); if (!Done && Native.GetForegroundWindow() != Hwnd) { Finish(false); return; } Released(); // a quick tap: the keys are up already
     }
-    private void Released() { if (Done || !_ready || _free || _held == ModifierKeys.None || (Keyboard.Modifiers & _held) == _held) return; if (_finding) { _free = true; Tell(); } else Finish(true); }
+    private void Released() { if (Done || !_ready || _free || _held == ModifierKeys.None || (Ui.Held & _held) == _held) return; if (_finding) { _free = true; Tell(); } else Finish(true); }
     private void Press(KeyEventArgs e, Key k)
     {
-        var mods = Keyboard.Modifiers; bool back = mods.HasFlag(ModifierKeys.Shift), held = !_free && _held != ModifierKeys.None && (mods & _held) == _held, letter = k is >= Key.A and <= Key.Z, digit = k is >= Key.D0 and <= Key.D9;
+        var mods = Ui.Held; bool back = mods.HasFlag(ModifierKeys.Shift), held = !_free && _held != ModifierKeys.None && (mods & _held) == _held, letter = k is >= Key.A and <= Key.Z, digit = k is >= Key.D0 and <= Key.D9;
         if (letter && (held && !_finding || !held && mods == ModifierKeys.Control)) // once a search has begun with the keys still held, W and M are letters like any other
         {
             if (Acts && k == Key.W) { Shut(); return; } if (Acts && k == Key.M) { Shrink(); return; } if (Finds && k == Key.F) { Find(_text); return; }

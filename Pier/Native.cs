@@ -316,6 +316,8 @@ internal static class Native
 
     public sealed record MonitorInfo(IntPtr Handle, string Device, RECT Bounds, RECT Work, bool Primary, double Scale);
 
+    private static List<MonitorInfo> _lastMonitors = new();
+    /// <summary>The screens there are. For a moment there can be none, as when the only one is unplugged: then those that were there last.</summary>
     public static List<MonitorInfo> Monitors()
     {
         var list = new List<MonitorInfo>();
@@ -329,6 +331,6 @@ internal static class Native
             }
             return true;
         }, IntPtr.Zero);
-        return list;
+        if (list.Count == 0) return new(_lastMonitors); _lastMonitors = new(list); return list;
     }
 }

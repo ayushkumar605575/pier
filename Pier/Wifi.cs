@@ -71,7 +71,7 @@ internal static class Wifi
                     if (ssid.Length > 0) return (p.ProfileName, ssid, p.GetSignalBars() ?? 0, (p.NetworkAdapter?.InboundMaxBitsPerSecond ?? 0) / 1e6);
                 }
         }
-        catch (Exception e) when (e is COMException or UnauthorizedAccessException) { }
+        catch (Exception e) when (Player.Odd(e)) { }
         return ("", "", 0, 0);
     }
 

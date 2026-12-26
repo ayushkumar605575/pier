@@ -37,8 +37,10 @@ public sealed partial class SettingsWindow : Window
     /// <summary>A page is made when it is first opened.</summary>
     internal void Open(int i)
     {
-        var page = _pages[i].Page; if (_scroll.Content == page) return; if (page.Children.Count == 0) { _ready = false; Again(page, _pages[i].Fill); _ready = true; }
-        _scroll.Content = page; _scroll.ScrollToTop(); _title.Text = L.T(_pages[i].Name); _pages[i].Tab.IsChecked = true;
+        if (_pages[i].Tab.IsChecked != true) { _pages[i].Tab.IsChecked = true; return; } // comes back here
+        var page = _pages[i].Page; bool times = _pages[i].Fill == ScreenTimePage; if (_scroll.Content == page && !times) return; if (times) page.Children.Clear(); // what it shows has gone on since
+        if (page.Children.Count == 0) { _ready = false; Again(page, _pages[i].Fill); _ready = true; }
+        _scroll.Content = page; _scroll.ScrollToTop(); _title.Text = L.T(_pages[i].Name);
     }
 
     // ---- controls ------------------------------------------------------------------------------------------
@@ -363,7 +365,7 @@ public sealed partial class SettingsWindow : Window
             var key = e.Key == Key.System ? e.SystemKey : e.Key; if (key == Key.Tab) return; e.Handled = true;
             if (key is Key.Delete or Key.Back) { S.Hotkeys.Remove(action); box.Text = ""; Changed(); return; }
             if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin) return;
-            var m = Keyboard.Modifiers; string text = (m.HasFlag(ModifierKeys.Control) ? "Ctrl+" : "") + (m.HasFlag(ModifierKeys.Alt) ? "Alt+" : "") + (m.HasFlag(ModifierKeys.Shift) ? "Shift+" : "") + (m.HasFlag(ModifierKeys.Windows) ? "Win+" : "") + key;
+            var m = Ui.Held; string text = (m.HasFlag(ModifierKeys.Control) ? "Ctrl+" : "") + (m.HasFlag(ModifierKeys.Alt) ? "Alt+" : "") + (m.HasFlag(ModifierKeys.Shift) ? "Shift+" : "") + (m.HasFlag(ModifierKeys.Windows) ? "Win+" : "") + key;
             if (!Actions.Parse(text, out var mods, out uint _k) || mods == 4) { box.Text = L.T("Add Ctrl, Alt or Win"); return; }
             S.Hotkeys[action] = text; box.Text = text; Changed(); await System.Threading.Tasks.Task.Delay(600);
             if (S.Hotkeys.GetValueOrDefault(action) == text && Actions.On(S, action) && !_app.KeyWorks(action)) { S.Hotkeys.Remove(action); box.Text = L.T("Already used by another app"); S.Save(); }

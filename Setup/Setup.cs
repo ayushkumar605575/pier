@@ -14,7 +14,7 @@ using Microsoft.Win32;
 
 [assembly: AssemblyTitle("Pier Setup")]
 [assembly: AssemblyProduct("Pier")]
-[assembly: AssemblyVersion("0.19.1.0")]
+[assembly: AssemblyVersion("0.19.2.0")]
 
 static class Setup
 {
@@ -27,7 +27,7 @@ static class Setup
     static int Main(string[] args)
     {
         bool quiet = args.Contains("/quiet"), remove = args.Contains("/uninstall"), settings = args.Contains("/removesettings");
-        foreach (var a in args) if (a.StartsWith("/dir=")) _dir = Path.GetFullPath(a.Substring(5));
+        foreach (var a in args) if (a.StartsWith("/dir=")) { _dir = Path.GetFullPath(a.Substring(5).TrimEnd('"')); if (_dir.Length > 3) _dir = _dir.TrimEnd('\\'); } // "C:\\x\\" would take in the closing quote
         Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
         try
         {

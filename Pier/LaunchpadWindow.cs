@@ -88,6 +88,8 @@ internal sealed class LaunchpadWindow : Window, ILaunchpad
 
     // ---- grid ----------------------------------------------------------------------------------------------
 
+    /// <summary>Apps have come or gone since it was opened.</summary>
+    internal void Renew() { if (!_closing && _press == null && !_dragging) Filter(); }
     private void Filter()
     {
         var folders = _app.Settings.Folders; bool searching = _find.Searching;

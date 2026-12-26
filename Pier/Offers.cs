@@ -216,7 +216,7 @@ internal sealed partial class IslandWindow
         b.PreviewMouseMove += (_, e) =>
         {
             if (e.LeftButton != MouseButtonState.Pressed) { press = null; return; } if (press is not { } from || _taking || (e.GetPosition(this) - from).Length < 8 || what() is not { Picture: null } c) return;
-            press = null; _taking = _state.Taking = true; try { if (DragDrop.DoDragDrop(b, c.Files != null ? new DataObject(DataFormats.FileDrop, c.Files.ToArray()) : new DataObject(DataFormats.UnicodeText, c.Text!), DragDropEffects.Copy) != DragDropEffects.None) _app.Offers?.Dropped(c); } finally { _taking = _state.Taking = false; if (!Pointed) { _leave.Stop(); _leave.Start(); } }
+            press = null; _taking = _state.Taking = true; try { if (DragDrop.DoDragDrop(b, c.Files != null ? new DataObject(DataFormats.FileDrop, c.Files.ToArray()) : new DataObject(DataFormats.UnicodeText, c.Text!), DragDropEffects.Copy) != DragDropEffects.None) _app.Offers?.Dropped(c); } catch (System.Runtime.InteropServices.COMException) { } /* the other program failed */ finally { _taking = _state.Taking = false; if (!_closed && !Pointed) { _leave.Stop(); _leave.Start(); } }
         };
     }
 }

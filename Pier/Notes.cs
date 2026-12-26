@@ -102,7 +102,7 @@ internal sealed class DayNotes : StackPanel
         if (day != _day) { _edit = null; _text.Text = _time.Text = ""; } _day = day; _title.Text = day == DateTime.Today ? L.T("Today") : day.ToString("D"); _list.Children.Clear();
         foreach (var n in Notes.On(day))
         {
-            var t = new TextBlock { Text = (n.Time.Length > 0 ? DateTime.ParseExact(n.Time, "HH:mm", CultureInfo.InvariantCulture).ToString("t") + "  " : "") + n.Text, FontSize = 12.5, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center }.Themed(TextBlock.ForegroundProperty, "Text");
+            var t = new TextBlock { Text = (n.Time.Length > 0 ? (DateTime.TryParseExact(n.Time, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var due) ? due.ToString("t") : n.Time) + "  " : "") + n.Text, FontSize = 12.5, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center }.Themed(TextBlock.ForegroundProperty, "Text");
             var off = Ui.Button(Ui.Glyph("\uE711", 9), () => { Notes.Remove(day, n); if (_edit == n) _edit = null; Show(day); _changed(); }, new Thickness(7, 6, 7, 6)); off.VerticalAlignment = VerticalAlignment.Top; AutomationProperties.SetName(off, L.T("Remove") + ": " + n.Text); DockPanel.SetDock(off, Dock.Right);
             var body = Ui.Button(t, () => { _edit = n; _text.Text = n.Text; _time.Text = n.Time; _text.Focus(); _text.SelectAll(); }, new Thickness(9, 4, 4, 4)); AutomationProperties.SetName(body, t.Text); _list.Children.Add(new DockPanel { Children = { off, body } });
         }

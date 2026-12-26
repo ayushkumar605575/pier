@@ -50,7 +50,7 @@ internal static class Search
     /// <summary>The result filed under this key, or null if it is gone.</summary>
     internal static Found? Keyed(App app, string key)
     {
-        if (key.StartsWith("set:")) return Pages.FirstOrDefault(p => "set:" + p.Page == key) is { Title: not null } p ? new("Settings", L.T(p.Title), "", "\uE713", null, null, () => Shell.Open("ms-settings:" + p.Page), key) : null;
+        if (key.StartsWith("set:") && Pages.FirstOrDefault(p => "set:" + p.Page == key) is { Title: not null } p) return new("Settings", L.T(p.Title), "", "\uE713", null, null, () => Shell.Open("ms-settings:" + p.Page), key); // the IDs of named sets begin the same
         if (Commands(app).FirstOrDefault(c => c.Key == key) is { Name: not null } c) return new("Commands", L.T(c.Name), "", key.StartsWith(Layouts.Key) ? Layouts.Glyph : "\uE756", null, null, c.Do, key);
         return Catalog.Find(key) is { } a ? new("Apps", a.Name, "", "", a, null, a.Launch, key) : null;
     }

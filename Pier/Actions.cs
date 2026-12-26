@@ -239,7 +239,7 @@ public sealed class NetSpeed
         if (Native.GetIfTable2(out var t) != 0) return null; var all = new Dictionary<ulong, (ulong In, ulong Out)>();
         try
         {
-            long n = Marshal.ReadInt64(t);
+            long n = (uint)Marshal.ReadInt32(t);
             for (long k = 0; k < n; k++)
             {
                 var row = t + 8 + (nint)(k * Size); byte flags = Marshal.ReadByte(row, Flags);

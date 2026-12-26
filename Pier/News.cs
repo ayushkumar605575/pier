@@ -52,7 +52,7 @@ internal sealed class News : IDisposable
     public static bool Allowed { get { try { return UserNotificationListener.Current.GetAccessStatus() == UserNotificationListenerAccessStatus.Allowed; } catch (Exception e) when (Odd(e)) { return false; } } }
     /// <summary>Windows asks the user the first time, or not at all, depending on its version.</summary>
     private static async Task<bool> Ask() { try { return Allowed || await UserNotificationListener.Current.RequestAccessAsync() == UserNotificationListenerAccessStatus.Allowed; } catch (Exception e) when (Odd(e)) { return false; } }
-    private static bool Odd(Exception e) => e is COMException or UnauthorizedAccessException or InvalidOperationException or ArgumentException or IOException or InvalidCastException or System.Security.SecurityException or TypeLoadException;
+    private static bool Odd(Exception e) => Player.Odd(e) || e is System.Security.SecurityException or TypeLoadException;
 
     /// <summary>Windows' own pop-ups: away while the island shows the same. With Do Not Disturb on, Windows holds them back itself and lets through what the user chose there.</summary>
     public void Apply() { if (_closed || !_allowed) return; if (_app.Settings.NotifyAlone && !Quiet) Banners.Take(_app.Settings); else Banners.Restore(_app.Settings); }

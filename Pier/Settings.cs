@@ -223,14 +223,23 @@ public sealed class Settings
     /// <summary>True if there was no settings file when Pier started.</summary>
     public static bool FirstRun { get; private set; }
 
+    private static bool _unread;
+    /// <summary>Reads a file that another program, such as a backup or a virus scanner, may hold for a moment.</summary>
+    internal static string ReadAll(string file)
+    {
+        for (int i = 0; ; i++)
+            try { return File.ReadAllText(file); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException && i < 15) { System.Threading.Thread.Sleep(100); }
+    }
     public static Settings Load()
     {
         FirstRun = !File.Exists(FilePath);
         try
         {
-            if (File.Exists(FilePath)) return (JsonSerializer.Deserialize<Settings>(File.ReadAllText(FilePath)) ?? new()).Clean();
+            if (File.Exists(FilePath)) return (JsonSerializer.Deserialize<Settings>(ReadAll(FilePath)) ?? new()).Clean();
         }
-        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException)
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _unread = true; } // it may be all right: nothing is saved this time, so it stays as it is
+        catch (JsonException)
         {
             // Keep a damaged file for the user instead of overwriting it.
             try { File.Copy(FilePath, FilePath + ".bad", true); } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { }
@@ -299,6 +308,7 @@ public sealed class Settings
 
     public void Save()
     {
+        if (_unread) return;
         try
         {
             Directory.CreateDirectory(Dir);
