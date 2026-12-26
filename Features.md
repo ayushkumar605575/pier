@@ -62,7 +62,7 @@ Settings > Top bar.
 - **Network speed (off).**
 - **Today's screen time.** Shows once Screen time is on.
 - **Focus timer.** *Use:* click the stopwatch symbol, choose the minutes and start.
-- **Order of the symbols on the right.** *Use:* Settings > Top bar > *Order of the symbols*: drag a line or use its arrows, then click *Apply*.
+- **Order of the symbols on the right.** *Use:* Settings > Top bar > *Order of the symbols*: drag a line or use its arrows, then click *Apply*. It counts for every screen; *Standard order* brings back the original.
 - **Drives.** *Use:* click the drive symbol to open a disk or eject a USB stick.
 - **Tray icons of other apps.** *Use:* click the small arrow. Left, right and double click work as on the taskbar. The pin keeps an icon in the bar.
 - **Quick settings.** *Use:* click the sliders symbol for brightness, light and dark, keeping the PC awake, window layouts, a second screen and more.
@@ -97,6 +97,7 @@ Settings > Top bar.
 - **Teleprompter.** *Use:* *Write the text…*, then start it with a key or from Launchpad. Click to pause, turn the wheel to move it, plus and minus for the pace. It is left out of shared and recorded screens.
 - **Camera mirror (off).** *Use:* turn it on, then open it with a key or from Launchpad to see yourself before a call. Nothing is recorded.
 - **Music bars that follow the sound (off).** *Use:* *Let the bars beside a song follow the sound*. Uses a little more power.
+- **Always in front.** It needs no top bar and stays above other windows, also those kept on top; only a full-screen app hides it. *Use:* *Always in front, except in full screen* turns it off.
 - **Follows the screen you are using**, if you have several.
 
 ## Launchpad
