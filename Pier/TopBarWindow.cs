@@ -364,21 +364,24 @@ public sealed partial class TopBarWindow : Window
     }
     private void EjectMenu(UIElement at)
     {
-        var m = new ContextMenu(); foreach (var d in Disks.Removable()) { string root = d.Name; m.Items.Add(Ui.Item(L.T("Eject {0}", root.TrimEnd('\\')), () => Disks.Eject(root))); }
+        var m = new ContextMenu(); foreach (var d in Disks.Removable()) { string root = d.Name; m.Items.Add(Ui.Item(L.T("Eject {0}", root.TrimEnd('\\')), async () => { if (!await Disks.Eject(root)) Osd.Message("\uE783", L.T("Couldn't eject {0}", root), null); })); }
         Ui.Open(this, m, at);
     }
     /// <summary>What Narrator says for a button that shows only a symbol.</summary>
     private static void Says(UIElement b, string text) => System.Windows.Automation.AutomationProperties.SetName(b, L.T(text));
-    private void DriveMenu(UIElement at)
+    /// <summary>A drive that is busy, asleep or far away may take seconds to tell its name and room. The menu waits only a moment for that; the rest is filled in when it comes.</summary>
+    private async void DriveMenu(UIElement at)
     {
+        var drives = System.IO.DriveInfo.GetDrives().Select(d => (Root: d.Name, Text: System.Threading.Tasks.Task.Run(() => Told(d)))).ToList(); await System.Threading.Tasks.Task.WhenAny(System.Threading.Tasks.Task.WhenAll(drives.Select(d => d.Text)), System.Threading.Tasks.Task.Delay(150)); if (!IsLoaded) return; // a Build() closed the bar meanwhile
         var m = new ContextMenu(); foreach (var (n, p) in new[] { ("Home", Environment.SpecialFolder.UserProfile), ("Desktop", Environment.SpecialFolder.DesktopDirectory), ("Documents", Environment.SpecialFolder.MyDocuments) }) { string path = Environment.GetFolderPath(p); m.Items.Add(Ui.Item(n, () => Shell.Open(path))); }
         m.Items.Add(Ui.Item("Downloads", () => Shell.Open("shell:Downloads"))); m.Items.Add(new Separator());
-        foreach (var d in System.IO.DriveInfo.GetDrives())
-        {
-            string text = d.Name; try { if (d.IsReady) text = $"{(d.VolumeLabel.Length > 0 ? d.VolumeLabel : d.DriveType == System.IO.DriveType.Removable ? "Removable disk" : "Local disk")} ({d.Name.TrimEnd('\\')})   {d.AvailableFreeSpace / 1e9:0} GB free"; } catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { }
-            m.Items.Add(Ui.Item(text, () => Shell.Open(d.Name)));
-        }
+        foreach (var (root, text) in drives) { var item = Ui.Item(text.IsCompleted ? text.Result : root, () => Shell.Open(root)); m.Items.Add(item); if (!text.IsCompleted) Later(item, text); }
         Ui.Open(this, m, at);
+        static async void Later(MenuItem item, System.Threading.Tasks.Task<string> text) => item.Header = (await text).Replace("_", "__");
+        static string Told(System.IO.DriveInfo d)
+        {
+            string text = d.Name; try { if (d.IsReady) text = $"{(d.VolumeLabel.Length > 0 ? d.VolumeLabel : d.DriveType == System.IO.DriveType.Removable ? "Removable disk" : "Local disk")} ({d.Name.TrimEnd('\\')})   {d.AvailableFreeSpace / 1e9:0} GB free"; } catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { } return text;
+        }
     }
     private void ShowAwake() { _awake.Visibility = _app.Awake.On ? Visibility.Visible : Visibility.Collapsed; _awake.ToolTip = L.T("Keep the PC awake") + ": " + _app.Awake.Text; }
     private void AwakeMenu(UIElement? at)

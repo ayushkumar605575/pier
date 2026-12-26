@@ -398,7 +398,7 @@ public sealed partial class DockWindow : Window
         _over = true; _hideTimer.Stop(); Fade(true);
         var power = Power.Read(); _saver = power.Saver; // battery saver: no magnify animation
         if (_hidden) { double wait = Yielding ? Math.Max(200, _app.Settings.ShowDelay) : _app.Settings.ShowDelay; /* brushing the edge while working doesn't count */ if (wait < 1) Slide(false); else { _showTimer.Interval = TimeSpan.FromMilliseconds(wait); _showTimer.Start(); } }
-        UpdateTrash(_slots[^1]);
+        UpdateTrash();
         _mouse = Along(e.GetPosition(_stage)); Wake();
     }
     protected override void OnMouseLeave(MouseEventArgs e)
@@ -535,18 +535,20 @@ public sealed partial class DockWindow : Window
         _wheelAt = Environment.TickCount64; _hoverTimer.Stop(); _app.Preview.Dismiss(); _app.Step(a, by, Mine().Where(w => w.App == a).ToList());
     }
 
-    private void OpenFolder(Slot x)
+    private bool _reading;
+    private async void OpenFolder(Slot x)
     {
         string id = x.App!.Id, path = x.App.ShellPath, view = _app.Settings.FolderView.GetValueOrDefault(id, "grid"); var (ax, ay) = Anchor(x);
         if (view == "open") { Shell.Open(path); return; }
         string sort = _app.Settings.FolderSort.GetValueOrDefault(id, view == "fan" ? "date" : "name");
-        if (view == "list") { var m = FolderMenu(path, sort); _menuOpen = true; m.Closed += (_, _) => { _menuOpen = false; Evaluate(); }; Ui.Open(this, m); return; }
-        var files = FolderWindow.Files(path, sort); if (view == "fan") new FanWindow(x.App, files, ax, ay, _mon, _edge).Show();
+        if (_reading) return; _reading = true; var files = await System.Threading.Tasks.Task.Run(() => FolderWindow.Files(path, sort)); _reading = false; if (_closed) return; // the folder may be on a drive that is busy or asleep
+        if (view == "list") { var m = FolderMenu(path, files); _menuOpen = true; m.Closed += (_, _) => { _menuOpen = false; Evaluate(); }; Ui.Open(this, m); return; }
+        if (view == "fan") new FanWindow(x.App, files, ax, ay, _mon, _edge).Show();
         else new FolderWindow(x.App, files, ax, ay, _mon, _edge).Show();
     }
-    private static ContextMenu FolderMenu(string path, string sort)
+    private static ContextMenu FolderMenu(string path, List<FileSystemInfo> files)
     {
-        var files = FolderWindow.Files(path, sort); var m = new ContextMenu(); foreach (var f in files.Take(30)) m.Items.Add(Ui.Item(f.Name, () => Shell.Open(f.FullName))); if (files.Count > 0) m.Items.Add(new Separator()); m.Items.Add(Ui.Item("Open in Explorer", () => Shell.Open(path)));
+        var m = new ContextMenu(); foreach (var f in files.Take(30)) m.Items.Add(Ui.Item(f.Name, () => Shell.Open(f.FullName))); if (files.Count > 0) m.Items.Add(new Separator()); m.Items.Add(Ui.Item("Open in Explorer", () => Shell.Open(path)));
         return m;
     }
     /// <summary>A submenu where one of several choices is ticked.</summary>
@@ -602,7 +604,8 @@ public sealed partial class DockWindow : Window
         else if (x?.Kind == Kind.Trash)
         {
             Add(Ui.Item("Open", () => Shell.Open("shell:RecycleBinFolder")));
-            Add(Ui.Item("Empty Recycle Bin…", () => { Native.SHEmptyRecycleBinW(IntPtr.Zero, null, 0); UpdateTrash(x); }, TrashCount() > 0)); // Windows asks to confirm
+            var empty = Ui.Item("Empty Recycle Bin…", async () => { await Shell.Aside(() => Native.SHEmptyRecycleBinW(IntPtr.Zero, null, 0)); UpdateTrash(); }, _trash != 0); Add(empty); Able(); // Windows asks to confirm
+            async void Able() => empty.IsEnabled = await System.Threading.Tasks.Task.Run(TrashCount) > 0;
         }
         else
         {
@@ -635,11 +638,13 @@ public sealed partial class DockWindow : Window
         return Native.SHQueryRecycleBinW(null, ref i) == 0 ? i.Items : 0;
     }
     private long _trash = -1;
-    private void UpdateTrash(Slot x)
+    private bool _counting;
+    /// <summary>Counted on another thread: Windows looks at every drive for it, and one that is busy copying takes its time.</summary>
+    private async void UpdateTrash()
     {
-        long n = Math.Min(1, TrashCount());
-        if (n == _trash) return;
-        if (_trash >= 0) { Icons.Forget(Trash); LoadIcon(x, null); }
+        if (_counting) return; _counting = true; long n = Math.Min(1, await System.Threading.Tasks.Task.Run(TrashCount)); _counting = false;
+        if (_closed || n == _trash) return;
+        if (_trash >= 0 && _slots.Find(s => s.Kind == Kind.Trash) is { } x) { Icons.Forget(Trash); LoadIcon(x, null); }
         _trash = n;
     }
 

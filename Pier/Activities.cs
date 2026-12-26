@@ -19,18 +19,26 @@ internal sealed class Downloads : IDisposable
 {
     internal sealed class Item { public string Path = "", Name = ""; public long Size; public int Still; }
     private static readonly string[] Open = { ".crdownload", ".part", ".partial", ".opdownload" };
-    private readonly FileSystemWatcher? _watch; private readonly Dispatcher _ui = Dispatcher.CurrentDispatcher; private readonly DispatcherTimer _size = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(2) }; private readonly Action _changed; private bool _closed;
+    private FileSystemWatcher? _watch; private readonly Dispatcher _ui = Dispatcher.CurrentDispatcher; private readonly DispatcherTimer _size = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(2) }; private readonly Action _changed; private bool _closed;
     public List<Item> Items { get; } = new();
 
     public Downloads(Action changed)
     {
-        _changed = changed; _size.Tick += (_, _) => Measure();
+        _changed = changed; _size.Tick += (_, _) => Measure(); Start();
+    }
+    /// <summary>On another thread: the folder may have been moved to a drive that is asleep or far away.</summary>
+    private async void Start()
+    {
+        var w = await System.Threading.Tasks.Task.Run(Watch); if (_closed) w?.Dispose(); else _watch = w;
+    }
+    private FileSystemWatcher? Watch()
+    {
         try
         {
-            string dir = Folder(); if (!Directory.Exists(dir)) return; var w = new FileSystemWatcher(dir) { NotifyFilter = NotifyFilters.FileName };
-            w.Created += (_, e) => Post(() => Begin(e.FullPath)); w.Deleted += (_, e) => Post(() => End(e.FullPath)); w.Renamed += (_, e) => Post(() => Rename(e.OldFullPath, e.FullPath)); w.EnableRaisingEvents = true; _watch = w;
+            string dir = Folder(); if (!Directory.Exists(dir)) return null; var w = new FileSystemWatcher(dir) { NotifyFilter = NotifyFilters.FileName };
+            w.Created += (_, e) => Post(() => Begin(e.FullPath)); w.Deleted += (_, e) => Post(() => End(e.FullPath)); w.Renamed += (_, e) => Post(() => Rename(e.OldFullPath, e.FullPath)); w.EnableRaisingEvents = true; return w;
         }
-        catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) { }
+        catch (Exception e) when (e is IOException or ArgumentException or UnauthorizedAccessException) { return null; }
     }
     private void Post(Action a) => _ui.BeginInvoke(() => { if (!_closed) a(); });
     internal static string Folder()

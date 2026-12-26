@@ -87,9 +87,9 @@ public sealed partial class DockWindow
     }
 
     /// <summary>The same as a click, with Ctrl and Shift as there. The contents of a folder open as a menu, which the arrow keys can use.</summary>
-    private void Press(Slot x)
+    private async void Press(Slot x)
     {
-        if (x.App is { IsFolder: true } f && _app.Settings.FolderView.GetValueOrDefault(f.Id, "grid") is "grid" or "list") { Choose(x); ShowMenu(FolderMenu(f.ShellPath, _app.Settings.FolderSort.GetValueOrDefault(f.Id, "name")), x); return; }
+        if (x.App is { IsFolder: true } f && _app.Settings.FolderView.GetValueOrDefault(f.Id, "grid") is "grid" or "list") { Choose(x); if (_reading) return; _reading = true; string path = f.ShellPath, sort = _app.Settings.FolderSort.GetValueOrDefault(f.Id, "name"); var files = await System.Threading.Tasks.Task.Run(() => FolderWindow.Files(path, sort)); _reading = false; if (!_closed && _keys && _chosen == x) ShowMenu(FolderMenu(path, files), x); return; }
         var held = Keyboard.Modifiers; LeaveKeys(true); _ctrl = held == ModifierKeys.Control; _shift = held == ModifierKeys.Shift; Click(x); _ctrl = _shift = false; // first back to the window in use, because what is chosen may act on it
     }
     private void ShowMenu(ContextMenu m, Slot x)

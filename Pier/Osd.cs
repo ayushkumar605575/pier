@@ -111,15 +111,16 @@ internal static class Disks
 {
     public static IEnumerable<System.IO.DriveInfo> Removable() => System.IO.DriveInfo.GetDrives().Where(d => d.DriveType == System.IO.DriveType.Removable);
 
-    /// <summary>Runs Explorer's own "Eject" command, which refuses if files are in use.</summary>
-    public static void Eject(string root)
+    /// <summary>Runs Explorer's own "Eject" command, which refuses if files are in use. False if it failed. On another thread: what was copied last may still have to be written.</summary>
+    public static async Task<bool> Eject(string root)
     {
         try
         {
+            await Shell.Aside(() => {
             object shell = Activator.CreateInstance(Type.GetTypeFromProgID("Shell.Application")!)!; object? Call(object o, string n, params object[] a) => o.GetType().InvokeMember(n, BindingFlags.InvokeMethod, null, o, a);
-            if (Call(shell, "NameSpace", 17) is { } pc && Call(pc, "ParseName", root) is { } item) Call(item, "InvokeVerb", "Eject");
+            if (Call(shell, "NameSpace", 17) is { } pc && Call(pc, "ParseName", root) is { } item) Call(item, "InvokeVerb", "Eject"); }); return true;
         }
-        catch (Exception e) when (e is COMException or TargetInvocationException) { Osd.Message("\uE783", L.T("Couldn't eject {0}", root), null); }
+        catch (Exception e) when (e is COMException or TargetInvocationException) { return false; }
     }
 }
 

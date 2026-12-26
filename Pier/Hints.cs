@@ -70,7 +70,7 @@ internal sealed class Hints : IDisposable
     /// <summary>A download is complete. False if the ordinary message should tell it.</summary>
     public bool Downloaded(string file, string name)
     {
-        var yes = new List<(string, Action)> { ("Show it", () => Downloads.Show(file)) }; if (_app.Settings.IslandShelf) yes.Add(("Put it on the shelf", () => { if (File.Exists(file)) Shelf.Add(new[] { file }); }));
+        var yes = new List<(string, Action)> { ("Show it", () => Downloads.Show(file)) }; if (_app.Settings.IslandShelf) yes.Add(("Put it on the shelf", async () => { if (await System.Threading.Tasks.Task.Run(() => File.Exists(file))) Shelf.Add(new[] { file }); }));
         return Offer("download", "\uE73E", L.T("Downloaded: {0}", name), "", yes.ToArray());
     }
 
