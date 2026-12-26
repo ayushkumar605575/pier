@@ -58,8 +58,8 @@ internal sealed class StageManager : IDisposable
     {
         public Win Win = null!; public IntPtr[] Thumbs = Array.Empty<IntPtr>(); public Native.SIZE Size, Source; public Rect From, To, Now; public int Used; public readonly int[] Edges = new int[Columns + 1]; public double At, Goal, Speed, Flat; public bool Rides, Away; // its place on the wheel, counted from the middle. Until it has arrived there it flies from From to To. Flat: it straightens while the wheel turns, because few slanted columns look like stairs
         public Vector Pull; public double FromTilt, ToTilt, Tilt, FromFade = 1, ToFade = 1, Fade = 1, Lift; public bool Hover, Flying, Soft, Bare, Dirty = true; public long Start; public double Seconds; public Action? Done;
-        public Border Hit = null!, Label = null!, Shut = null!; public Image Icon = null!; public TextBlock Name = null!;
-        public IEnumerable<UIElement> Parts => new UIElement[] { Hit, Icon, Label, Shut };
+        public Border Hit = null!, Label = null!, Shut = null!, Number = null!; public Image Icon = null!; public TextBlock Name = null!, Digit = null!;
+        public IEnumerable<UIElement> Parts => new UIElement[] { Hit, Icon, Label, Number, Shut };
     }
 
     private readonly App _app; private Native.MonitorInfo _mon; private readonly HwndSource _layer; private readonly Window _input; private readonly IntPtr _hwnd; private readonly Canvas _canvas = new(); private readonly Rectangle _edge, _pad;
@@ -100,7 +100,7 @@ internal sealed class StageManager : IDisposable
         _leave.Tick += (_, _) => { _leave.Stop(); if (_menu) return; if (Crossing()) { _leave.Start(); return; } _inside = _input.IsMouseOver; Reveal(); };
         _peek.Tick += (_, _) => { _peek.Stop(); _peeking = false; Reveal(); };
         _roll.Tick += (_, _) => { if (_drag == null) _roll.Stop(); else if (_dragAt.Y * K < First) Scroll(-1); else if (_dragAt.Y * K > First + Shows * Step - Gap * K) Scroll(1); }; // a picture held beyond the first or last one
-        Update();
+        if (Steady && _orders.TryGetValue(mon.Device, out var known)) _order.AddRange(known); Update();
     }
 
     public void Show(bool on) { if (on && !_input.IsVisible) { _input.Show(); Native.ShowWindow(_layer.Handle, 8); Update(); } else if (!on && _input.IsVisible) { _input.Hide(); Native.ShowWindow(_layer.Handle, 0); } }
@@ -151,6 +151,29 @@ internal sealed class StageManager : IDisposable
         return wins.GroupBy(w => Key(w.App) is var k && Grouped(k) ? k : w.Handle.ToString()).OrderBy(g => g.Min(At)).SelectMany(g => g.OrderBy(At)).ToList();
     }
 
+    // With keys for the pictures, each one keeps its number: a window that goes to the side takes the place of the one that comes, and one
+    // without such a place goes to the end. Windows on other workspaces keep theirs too, and a rebuild hands the order on.
+    private readonly List<IntPtr> _order = new(); private static readonly Dictionary<string, List<IntPtr>> _orders = new();
+    private bool Steady => _app.Settings.StageKeys.Length > 0 && _app.Settings.StageSteady;
+    private bool Numbered => _app.Settings.StageKeys.Length > 0 && _app.Settings.StageNumbers;
+    private void Trade(IEnumerable<IntPtr> come, IEnumerable<IntPtr> go)
+    {
+        var gone = come.ToHashSet(); int at = _order.FindIndex(gone.Contains); _order.RemoveAll(gone.Contains); _order.InsertRange(at < 0 ? _order.Count : at, go.Where(h => !_order.Contains(h)).ToList());
+    }
+    /// <summary>In the kept order. Windows of one group stand together here, too.</summary>
+    private List<Win> InOrder(IEnumerable<Win> wins) => wins.OrderBy(w => _order.IndexOf(w.Handle)).GroupBy(w => Key(w.App) is var k && Grouped(k) ? k : w.Handle.ToString()).SelectMany(g => g).ToList();
+    private void Line(IntPtr show)
+    {
+        var all = InOrder(_cards.Select(c => c.Win)); _cards.Sort((a, b) => all.IndexOf(a.Win) - all.IndexOf(b.Win));
+        int i = _cards.FindIndex(c => c.Win.Handle == show); if (i >= 0) _aim = Math.Clamp(_aim, i - Shows + 1, i); // the one that just arrived is in sight
+    }
+    /// <summary>A key with a number: that picture comes to the front, or beside those in front.</summary>
+    internal async void Pick(int at, bool beside)
+    {
+        for (int i = 0; i < 25 && _busy; i++) await System.Threading.Tasks.Task.Delay(30); // the last switch is just landing
+        if (_closed || _busy || _drag != null || at < 0 || at >= _cards.Count) return; if (beside) Beside(_cards[at].Win); else Switch(_cards[at]);
+    }
+
     // While a window is just being minimized, Windows makes a new request for its picture wait up to a third of a second. The few that a
     // flight needs are therefore held ready, unseen, for the windows in front.
     private readonly Dictionary<IntPtr, IntPtr[]> _ready = new();
@@ -178,7 +201,7 @@ internal sealed class StageManager : IDisposable
         for (int i = 0; i < 12 && !Native.IsIconic(h); i++) await System.Threading.Tasks.Task.Delay(8); // it is announced just before it happens
         if (_busy || _closed || _drag != null || _front == null || !Native.IsIconic(h) || _cards.Any(c => c.Win.Handle == h)) return;
         var here = Here(); if (here.Find(w => w.Handle == h) is not { } win || !InFront(win)) return;
-        _app.Tracker.Kept.Remove(h); _coming.Remove(h); _out.Remove(h); _cards.Insert(0, Fresh(win)); _aim = 0; var front = Front(here); if (front.All(w => Key(w.App) != _front)) _front = front.Count == 0 ? null : Key(front[0].App); Peek(); Settle();
+        _app.Tracker.Kept.Remove(h); _coming.Remove(h); _out.Remove(h); _cards.Insert(0, Fresh(win)); _aim = 0; if (Steady) { Trade(Array.Empty<IntPtr>(), new[] { h }); Line(h); } var front = Front(here); if (front.All(w => Key(w.App) != _front)) _front = front.Count == 0 ? null : Key(front[0].App); Peek(); Settle();
     }
 
     /// <summary>Is this window on its way back? It still counts as minimized for a moment.</summary>
@@ -211,11 +234,12 @@ internal sealed class StageManager : IDisposable
         });
         _put.RemoveWhere(h => !Native.IsWindow(h)); foreach (var w in here) if (InFront(w) && !w.Minimized) { _put.Remove(w.Handle); _coming.Remove(w.Handle); }
 
-        var aside = ByUse(here.Where(w => !InFront(w) || w.Minimized && !Coming(w.Handle))); bool arrived = false;
+        var aside = ByUse(here.Where(w => !InFront(w) || w.Minimized && !Coming(w.Handle))); bool arrived = false; IntPtr last = default;
+        if (Steady) { _order.RemoveAll(h => !Native.IsWindow(h)); var side = aside.Select(w => w.Handle).ToHashSet(); last = aside.Select(w => w.Handle).FirstOrDefault(h => _out.Contains(h)); Trade(here.Select(w => w.Handle).Where(h => !side.Contains(h)), aside.Select(w => w.Handle)); aside = InOrder(aside); }
         foreach (var c in _cards.Where(c => aside.All(w => w.Handle != c.Win.Handle)).ToList()) Remove(c);
         foreach (var w in aside) if (_cards.All(c => c.Win.Handle != w.Handle)) { arrived |= _out.Contains(w.Handle); _cards.Add(_out.Contains(w.Handle) && w.Minimized && !_put.Contains(w.Handle) ? Fresh(w) : NewCard(w, starts.GetValueOrDefault(w.Handle))); }
         _cards.Sort((a, b) => aside.FindIndex(w => w.Handle == a.Win.Handle) - aside.FindIndex(w => w.Handle == b.Win.Handle));
-        if (arrived) _aim = 0; if ((_front != before && !held || arrived) && before != null && _cards.Count > 0) Peek();
+        if (Steady) Line(last); else if (arrived) _aim = 0; if ((_front != before && !held || arrived) && before != null && _cards.Count > 0) Peek();
         var front = Front(here); _out = front.Select(w => w.Handle).ToHashSet(); Settle(); Ready(front);
     }
 
@@ -234,7 +258,7 @@ internal sealed class StageManager : IDisposable
     private void Arrange()
     {
         _aim = Math.Clamp(_snap.IsEnabled ? _aim : Math.Round(_aim), 0, _cards.Count - Shows); int first = (int)Math.Round(_aim);
-        for (int i = 0; i < _cards.Count; i++) if (_cards[i] != _drag) Send(_cards[i], i - _aim - (Shows - 1) / 2.0);
+        for (int i = 0; i < _cards.Count; i++) { if (Numbered) _cards[i].Digit.Text = i < 9 ? (i + 1).ToString() : ""; if (_cards[i] != _drag) Send(_cards[i], i - _aim - (Shows - 1) / 2.0); }
         for (int i = 0; i < 2; i++)
         {
             int n = i == 0 ? first : _cards.Count - first - Shows; var (box, text) = _more[i]; bool on = _shown && n > 0; if (on) { text.Text = L.T("{0} more", n); System.Windows.Automation.AutomationProperties.SetName(box, text.Text); }
@@ -309,7 +333,7 @@ internal sealed class StageManager : IDisposable
         if (_busy || c.Flying) return; _busy = true; string key = Key(c); var here = Here(); bool with = join || key == _front || Kept(here).Any(w => Key(w.App) == key);
         if (!with && Grouped(key)) _flying.AddRange(_cards.Where(x => x != c && Key(x) == key).Reverse()); if (along != null) _flying.AddRange(along); _flying.Add(c); // the chosen one last: it gets the keyboard
         foreach (var x in _flying) { x.Flying = true; x.Hover = false; Register(x); _cards.Remove(x); }
-        if (!with) Aside(here.Where(w => Key(w.App) != key && !w.Minimized), Front(here));
+        if (!with) Aside(here.Where(w => Key(w.App) != key && !w.Minimized), Front(here), _flying); else if (Steady) Trade(_flying.Select(x => x.Win.Handle), Array.Empty<IntPtr>());
         _front = key; _shown = true; Arrange();
         foreach (var x in _flying) { x.From = x.Now; x.To = Local(_app.Place(x.Win.Handle)); x.FromFade = x.Fade; x.ToFade = 1; x.Rides = false; Go(x, 0, 0.36, x == c ? Landed : null); }
     }
@@ -320,10 +344,11 @@ internal sealed class StageManager : IDisposable
         t.Tick += (_, _) => { t.Stop(); _flying.ForEach(Remove); _flying.Clear(); _busy = false; Peek(); if (!_closed) { _app.Tracker.UpdateForeground(); Settle(); Catch(); } }; t.Start();
     }
     /// <summary>Puts windows aside, and gives those that were in front their pictures at the top of the strip.</summary>
-    private void Aside(IEnumerable<Win> wins, List<Win> front)
+    /// <param name="come">The pictures whose windows take their place, if any.</param>
+    private void Aside(IEnumerable<Win> wins, List<Win> front, List<Card>? come = null)
     {
         var from = front.Select(w => Local(_app.Place(w.Handle))).ToList(); _app.Quietly(() => { foreach (var w in wins) { _app.Hush(); _app.Tracker.Kept.Remove(w.Handle); _put.Add(w.Handle); w.PutAside(); } });
-        for (int i = 0; i < front.Count; i++) _cards.Insert(i, NewCard(front[i], from[i])); if (front.Count > 0) _aim = 0;
+        for (int i = 0; i < front.Count; i++) _cards.Insert(i, NewCard(front[i], from[i])); if (Steady) { Trade(come?.Select(c => c.Win.Handle) ?? Array.Empty<IntPtr>(), front.Select(w => w.Handle)); Line(front.Count > 0 ? front[0].Handle : default); } else if (front.Count > 0) _aim = 0;
     }
     private List<IntPtr> _cleared = new(); // what Clear put aside, until something else comes to the front
     internal bool Idle => !_busy && !_closed && _drag == null;
@@ -352,7 +377,7 @@ internal sealed class StageManager : IDisposable
         if (cards.Count > 0) Switch(cards[0], true, cards.Skip(1).Reverse()); else { _front = Key(mine[0].App); mine[0].Activate(); Peek(); Settle(); } return true;
     }
     /// <summary>Brings out the window at the end of the strip; repeated use walks through all of them.</summary>
-    public void Next() { if (_cards.Count > 0) Switch(_cards[^1]); }
+    public void Next() { if (_cards.Count > 0) Switch(Steady && ByUse(_cards.Select(c => c.Win))[^1] is var last ? _cards.Find(c => c.Win == last)! : _cards[^1]); }
 
     // A window opened beside the others stays with them in Kept, so nothing is saved: they part again once another app is brought in.
     /// <summary>This window joins those in front. For one that was just opened, before anyone looks at it.</summary>
@@ -366,8 +391,8 @@ internal sealed class StageManager : IDisposable
     }
 
     internal bool HasFront => _front != null;
-    /// <summary>What the keyboard switcher offers: the windows in front, then the strip from top to bottom.</summary>
-    internal List<Win> Choices() => Front(Here()).Concat(_cards.Select(c => c.Win).Where(w => Native.IsWindow(w.Handle))).ToList();
+    /// <summary>What the keyboard switcher offers: the windows in front, then the strip from top to bottom. If the strip keeps its order, the one used last comes first here.</summary>
+    internal List<Win> Choices() { var side = _cards.Select(c => c.Win).Where(w => Native.IsWindow(w.Handle)); return Front(Here()).Concat(Steady ? ByUse(side) : side).ToList(); }
     internal async void Choose(Win win)
     {
         for (int i = 0; i < 25 && _busy; i++) await System.Threading.Tasks.Task.Delay(30); // the last switch is just landing
@@ -375,7 +400,7 @@ internal sealed class StageManager : IDisposable
     }
 
     /// <summary>Closes a window at the side. If it is still there after a while, or a dialog is open, it has a question for the user: then it comes out.</summary>
-    private async void Shut(Win w)
+    internal async void Shut(Win w)
     {
         _app.Close(new[] { w });
         for (int i = 0; i < 25 && !w.Blocked; i++) { await System.Threading.Tasks.Task.Delay(100); if (_closed || !Native.IsWindow(w.Handle) || !Native.IsWindowVisible(w.Handle)) return; }
@@ -388,7 +413,8 @@ internal sealed class StageManager : IDisposable
     {
         var c = new Card { Win = win, Now = from, Icon = new Image { Width = 34, Height = 34, IsHitTestVisible = false }, Name = Ui.Label("", 11.5) }; LoadIcon(c.Icon, win.App); c.Name.MaxWidth = _app.Settings.StageSize - 40;
         c.Label = new Border { Child = c.Name, Padding = new Thickness(8, 2, 8, 3), CornerRadius = new CornerRadius(8), Opacity = 0, IsHitTestVisible = false }.Themed(Border.BackgroundProperty, "Panel");
-        c.Hit = new Border { Background = _edge.Fill };
+        c.Hit = new Border { Background = _edge.Fill }; c.Digit = Ui.Label("", 11.5); c.Digit.FontWeight = FontWeights.SemiBold;
+        c.Number = new Border { Width = 18, Height = 18, CornerRadius = new CornerRadius(9), Opacity = 0, IsHitTestVisible = false, Visibility = Visibility.Collapsed, Child = Centred(c.Digit) }.Themed(Border.BackgroundProperty, "Panel");
         c.Shut = new Border { Width = 24, Height = 24, CornerRadius = new CornerRadius(12), Opacity = 0, Child = Ui.Button(Centred(Ui.Glyph("\uE711", 10)), () => { c.Hover = false; Shut(win); }, new Thickness(0), 12) }.Themed(Border.BackgroundProperty, "Panel");
         Retitle(c); System.Windows.Automation.AutomationProperties.SetName(c.Shut, L.T("Close"));
         foreach (var part in new[] { c.Hit, c.Shut }) { part.MouseEnter += (_, _) => { if (_drag != null) return; Retitle(c); c.Hover = true; Wake(); }; part.MouseLeave += (_, _) => { if (_drag != null) return; c.Hover = false; Wake(); }; }
@@ -504,12 +530,13 @@ internal sealed class StageManager : IDisposable
         if (c.Used != cols) { var off0 = new Native.THUMBPROPS { Flags = 8, Visible = false }; for (int i = cols; i < c.Thumbs.Length; i++) Native.DwmUpdateThumbnailProperties(c.Thumbs[i], ref off0); c.Used = cols; }
         // The strip window is redrawn whole, so nothing in it moves along with a picture: icons go at the start and come back at the end.
         bool usable = !c.Flying && c.ToFade > 0.99;
-        if (bare || fine != Columns && c.Lift == 0) { if (!c.Bare) { c.Bare = true; c.Icon.Opacity = c.Label.Opacity = c.Shut.Opacity = 0; c.Shut.Visibility = Visibility.Collapsed; if (!usable) c.Hit.Visibility = Visibility.Collapsed; } return; }
-        if (c.Bare) { c.Bare = false; c.Icon.BeginAnimation(UIElement.OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(140)) { FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop }); }
+        if (bare || fine != Columns && c.Lift == 0) { if (!c.Bare) { c.Bare = true; c.Icon.Opacity = c.Label.Opacity = c.Number.Opacity = c.Shut.Opacity = 0; c.Shut.Visibility = Visibility.Collapsed; if (!usable) c.Hit.Visibility = Visibility.Collapsed; } return; }
+        if (c.Bare) { c.Bare = false; foreach (var part in new UIElement[] { c.Icon, c.Number }) part.BeginAnimation(UIElement.OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(140)) { FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop }); }
         // Icon, name, close button and click area, in the strip window's own coordinates.
         var m = Rect.Offset(c.Now, c.Pull); double off = Right ? _mon.Bounds.Width - Span : 0, x = (m.X - off) / K, y = m.Y / K, ww = m.Width / K, hh = m.Height / K, seen = c.Flying ? 0 : c.Tilt * c.Fade;
         c.Hit.Visibility = c.Icon.Visibility = c.Label.Visibility = usable ? Visibility.Visible : Visibility.Collapsed; double from = Right ? (last - off) / K : x, to = Right ? x + ww : (last - off) / K; c.Hit.Width = Math.Max(1, to - from) + 8; c.Hit.Height = hh + 20; Canvas.SetLeft(c.Hit, from - 4); Canvas.SetTop(c.Hit, y - 4);
         c.Icon.Opacity = seen; Canvas.SetLeft(c.Icon, Right ? x + ww - 28 : x - 6); Canvas.SetTop(c.Icon, y + hh - 20 + 4 * c.Lift);
+        c.Number.Visibility = usable && Numbered && c.Digit.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed; c.Number.Opacity = seen; Canvas.SetLeft(c.Number, Right ? x + ww - 38 : x + 20); Canvas.SetTop(c.Number, y + hh - 30 + 4 * c.Lift);
         c.Label.Opacity = c.Lift * seen; Canvas.SetLeft(c.Label, Right ? x + 4 : x + 32); Canvas.SetTop(c.Label, y + hh + 2 + 4 * c.Lift);
         c.Shut.Visibility = usable && c.Lift > 0.05 && _drag == null ? Visibility.Visible : Visibility.Collapsed; c.Shut.Opacity = c.Lift * seen; Canvas.SetLeft(c.Shut, Right ? x + ww - 14 : x - 10); Canvas.SetTop(c.Shut, y + hh / 2 - hh * grow / 2 - 10);
     }
@@ -518,7 +545,7 @@ internal sealed class StageManager : IDisposable
     /// <summary>Stops, and brings back every window that Stage Manager itself had put aside.</summary>
     public void Dispose()
     {
-        if (_closed) return; _closed = true; _pacer?.Stop();
+        if (_closed) return; _closed = true; _pacer?.Stop(); if (Steady) _orders[_mon.Device] = _order; else _orders.Remove(_mon.Device);
         _leave.Stop(); _enter.Stop(); _peek.Stop(); _roll.Stop(); _snap.Stop(); foreach (var c in _cards.Concat(_flying).ToList()) Remove(c); Ready(Array.Empty<Win>()); _input.Close(); _layer.Dispose();
     }
     /// <summary>Shows everything set aside again, then the front app, unless Pier's own Settings window is being used. Windows on other workspaces are only added to the list.</summary>

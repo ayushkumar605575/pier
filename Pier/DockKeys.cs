@@ -106,8 +106,8 @@ public sealed partial class DockWindow
     /// <summary>For example "Chrome, running, 3 windows".</summary>
     private string Says(Slot x)
     {
-        if (x.Kind == Kind.Window) return x.Label + ", " + L.T("minimized"); if (x.App == null) return x.Label; int n = _app.Tracker.Windows.Count(w => w.App == x.App);
-        return x.Label + (n == 0 ? "" : ", " + L.T("running")) + (n > 1 ? ", " + L.T("{0} windows", n) : "") + (_alerts.Contains(x.App.Id) ? ", " + L.T("needs attention") : "");
+        if (x.Kind == Kind.Window) return x.Label + ", " + L.T("minimized"); if (x.App == null) return x.Label; int n = Of(x).Count;
+        return Caption(x) + (x.One != null ? ", " + x.Label : "") + (n == 0 ? "" : ", " + L.T("running")) + (n > 1 ? ", " + L.T("{0} windows", n) : "") + (_alerts.Contains(x.App.Id) ? ", " + L.T("needs attention") : "");
     }
     protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
     /// <summary>Tells helpers only about the icons, not about the pictures and shapes they are drawn with.</summary>

@@ -96,6 +96,17 @@ public sealed partial class SettingsWindow : Window
         Check("Show the progress and badges of programs on their icons", S.TaskBadges, v => S.TaskBadges = v); Note("Works while Pier hides the Windows taskbar. Programs that were open before Pier show them after their next start.");
         Check("Bounce icons when apps open or need attention", S.Bounce, v => S.Bounce = v); Check("List recent files in right-click menus", S.RecentFiles, v => S.RecentFiles = v);
         if (S.HiddenApps.Count > 0) { Button b = null!; b = Push(L.T("Show {0} hidden apps again", S.HiddenApps.Count), () => { S.HiddenApps.Clear(); b.IsEnabled = false; Changed(); }); }
+        Check("One icon for each window instead of one for each app", S.DockEach, v => S.DockEach = v);
+        if (Native.Monitors().Count > 1 || S.DockScreens || S.DockOwn)
+        {
+            var page = _page; void Then() { Changed(); Again(page, DockPage); } Head("Several screens"); if (!S.AllMonitors) Check("Show the dock on every screen", S.DockScreens, v => S.DockScreens = v, Then);
+            if (S.AllMonitors || S.DockScreens)
+            {
+                Check("Each dock shows only the windows of its own screen", S.DockOwn, v => S.DockOwn = v, Then);
+                if (S.DockOwn) { Pick("An app that is open only on another screen", new[] { ("go", "Go to its window"), ("new", "Open a new window here") }, S.DockElsewhere, v => S.DockElsewhere = v); Note("This is about a click on its icon. Shift+click always opens a new window."); }
+            }
+            else Note("The top bar stays on the main screen. \"Show on every monitor\" in General puts both on every screen.");
+        }
         Head("Empty part of the dock"); Check("Turn the mouse wheel there for the volume", S.DockWheel, v => S.DockWheel = v); Pick("Double-click", Acts(), S.DockDouble, v => S.DockDouble = v); Pick("Middle-click", Acts(), S.DockMiddle, v => S.DockMiddle = v); Note("The empty part is both ends of the dock and the space around separators.");
         Head("Appearance");
         Check("Blur what is behind the dock and top bar", S.Glass, v => S.Glass = v); Check("Put every icon on a matching tile", S.Tiles, v => S.Tiles = v); Slide("Background strength", 0.05, 1, 0.05, S.DockOpacity, v => S.DockOpacity = v); Check("Reflect icons in the dock (bottom position)", S.Reflection, v => S.Reflection = v); Check("Fade the dock when not in use", S.IdleFade, v => S.IdleFade = v);
@@ -131,6 +142,8 @@ public sealed partial class SettingsWindow : Window
         var page = _page; void Redo() => Again(page, WindowsPage); Head("Window layouts"); Note("Opens a set of apps and puts each window in its place. Other windows are minimized. Click a box to choose a shortcut key.");
         foreach (var l in S.Layouts.ToList()) { var open = new Button { Content = L.T("Open"), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0) }; AutomationProperties.SetName(open, L.T("Open") + ": " + l.Name); open.Click += (_, _) => Layouts.Open(_app, l); NamedRow(l.Name, new StackPanel { Orientation = Orientation.Horizontal, Children = { open, KeyBox(l.Id) } }, () => { Layouts.Remove(_app, l.Id); Redo(); }); }
         Push("Save the windows open now…", () => Layouts.Ask(_app, Redo));
+        Head("Window switcher"); Check("Type to find a window", S.SwitchFind, v => S.SwitchFind = v, S.Save); Check("W closes the chosen window, M minimizes it", S.SwitchActs, v => S.SwitchActs = v, S.Save);
+        Note("Also in the switcher of Stage Manager. Once you have typed, you can let go of the keys: choose with the arrow keys and Enter. From then on it is Ctrl+W and Ctrl+M. F, or Ctrl+F, starts an empty search.");
         Head("Previews"); Check("Show previews when pointing at an app", S.Previews, v => S.Previews = v); Slide("Preview size", 120, 400, 20, S.PreviewSize, v => S.PreviewSize = v); Slide("Delay before showing", 100, 1500, 100, S.PreviewDelay, v => S.PreviewDelay = v);
         if (Glass.Works)
         {
@@ -147,6 +160,15 @@ public sealed partial class SettingsWindow : Window
         Sides(page); Check("Clicking the desktop puts the front app aside", S.StageDesktop, v => S.StageDesktop = v); Check("Always open apps beside the current one", S.StageBeside, v => S.StageBeside = v); Slide("Picture size", 120, 280, 20, S.StageSize, v => S.StageSize = v);
         Note("Ctrl+click an app in the dock or in Launchpad to open it beside the current one. They share the screen until you bring in another app.");
         if (S.StageExcluded.Count > 0) { Button b = null!; b = Push(L.T("Include {0} apps again", S.StageExcluded.Count), () => { S.StageExcluded.Clear(); b.IsEnabled = false; Changed(); }); }
+        Head("Keys for the pictures"); async void Keys() { Changed(); await System.Threading.Tasks.Task.Delay(700); if (IsLoaded) Again(page, StagePage); } // by then Windows has told which keys are free
+        Pick("Bring a picture to the front with", StageKeys.All.Select(k => (k, k.Length == 0 ? "Off" : k + "+1…9")).ToArray(), S.StageKeys, v => S.StageKeys = v, Keys);
+        if (S.StageKeys.Length > 0)
+        {
+            Check("Ctrl+Alt+Shift with the number: beside those in front", S.StageKeysBeside, v => S.StageKeysBeside = v, Keys); Check("Show the numbers on the pictures", S.StageNumbers, v => S.StageNumbers = v); Check("Pictures keep their numbers", S.StageSteady, v => S.StageSteady = v);
+            Note("The window that goes to the side then takes the place of the one that comes, so the same key brings it back. When this is off, the window used last is number 1.");
+            if (S.Stage && StageKeys.Taken.Count > 0) Note(L.T("Already used by another app: {0}", string.Join(", ", StageKeys.Taken)));
+        }
+        else Note("The keys work on the screen you are using. While they are on, other programs don't get them. On some keyboards Ctrl+Alt with a number types a character; choose other keys there.");
         Head("Windows that stay"); Check("Keep the space of such a window free", S.StayFree, v => S.StayFree = v); Note("Right-click an app in the dock and choose \"Keep in every stage\", for example for a call or notes. The window then stays while the stages change. If it stands at the left or right edge, maximized windows end beside it.");
         Head("Named sets"); Note("Brings several open apps to the front together, in place of the others on that screen. Other screens stay as they are. Click a box to choose a shortcut key.");
         foreach (var x in S.StageSets.ToList()) { var open = new Button { Content = L.T("Open"), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0), ToolTip = string.Join(", ", x.Apps.Select(Wellbeing.NameOf)) }; AutomationProperties.SetName(open, L.T("Open") + ": " + x.Name); open.Click += (_, _) => StageSets.Bring(_app, x); NamedRow(x.Name, new StackPanel { Orientation = Orientation.Horizontal, Children = { open, KeyBox(x.Id) } }, () => { StageSets.Remove(_app, x.Id); Again(page, StagePage); }); }
