@@ -15,7 +15,7 @@ public static class Actions
     {
         ["launchpad"] = "Launchpad", ["tasks"] = "Show all windows", ["desktop"] = "Show desktop", ["desktophere"] = "Show desktop on this screen", ["start"] = "Start menu", ["lock"] = "Lock screen",
         ["screenoff"] = "Turn screen off", ["taskbar"] = "Show or hide taskbar", ["dock"] = "Show or hide dock", ["dockkeys"] = "Use the dock with the keyboard", ["bar"] = "Show or hide top bar", ["island"] = "Show or hide the island", ["stage"] = "Stage Manager", ["stagenext"] = "Next app in Stage Manager", ["switch"] = "Switch windows", ["switchhere"] = "Switch windows on this screen", ["stageswitch"] = "Switch apps in Stage Manager", ["minimize"] = "Minimize the active window", ["focus"] = "Start or stop the focus timer", ["stopwatch"] = "Start or pause the stopwatch", ["break"] = "Take a break", ["bedtime"] = "Turn bedtime mode on or off", ["calendar"] = "Calendar", ["clock"] = "Clock", ["icons"] = "Show or hide desktop icons",
-        ["ontop"] = "Keep the active window on top", ["everystage"] = "Keep the active window in every stage", ["nextwindow"] = "Next window of the same app", ["swapscreens"] = "Swap the two screens", ["gather"] = "Bring all windows to this screen", ["pointer"] = "Move the pointer to the other screen", ["tidy"] = "Place this screen's windows side by side", ["tidyback"] = "Put the windows placed side by side back", ["drop"] = "Drop-down app", ["now"] = "Write what I'm doing now", ["awake"] = "Keep the PC awake", ["tray"] = "Show the tray icons", ["clipboard"] = "Clipboard history", ["dim"] = "Darken what I'm not using",
+        ["ontop"] = "Keep the active window on top", ["everystage"] = "Keep the active window in every stage", ["nextwindow"] = "Next window of the same app", ["swapscreens"] = "Swap the two screens", ["gather"] = "Bring all windows to this screen", ["pointer"] = "Move the pointer to the other screen", ["tidy"] = "Place this screen's windows side by side", ["tidyback"] = "Put the windows placed side by side back", ["drop"] = "Drop-down app", ["now"] = "Write what I'm doing now", ["prompter"] = "Start or pause the teleprompter", ["mirror"] = "Camera mirror", ["awake"] = "Keep the PC awake", ["tray"] = "Show the tray icons", ["clipboard"] = "Clipboard history", ["dim"] = "Darken what I'm not using",
         ["volup"] = "Volume up", ["voldown"] = "Volume down", ["mute"] = "Mute", ["output"] = "Next sound output", ["micmute"] = "Mute microphone", ["brightup"] = "Brightness up", ["brightdown"] = "Brightness down", ["profile"] = "Next profile"
     };
     static Actions()
@@ -27,7 +27,7 @@ public static class Actions
     public const string AppKey = "app:";
     public static bool Exists(string a) => Names.ContainsKey(a) || a.StartsWith(AppKey) || a.StartsWith(Layouts.Key) || a.StartsWith(Scenes.Key) || a.StartsWith(StageSets.Key);
     /// <summary>Is what this action belongs to turned on? If not, its key stays free for other programs.</summary>
-    public static bool On(Settings s, string a) => a switch { "swapscreens" or "gather" => s.SwapScreens, "tidy" or "tidyback" => s.Tidy, "drop" => DropDown.Wanted(s), "now" => s.NowLine && s.TopBar, _ => true };
+    public static bool On(Settings s, string a) => a switch { "swapscreens" or "gather" => s.SwapScreens, "tidy" or "tidyback" => s.Tidy, "drop" => DropDown.Wanted(s), "now" => s.NowLine && s.TopBar, "prompter" => s.Island && s.IslandPrompt, "mirror" => s.Island && s.IslandMirror, _ => true };
     private static readonly List<IntPtr> _minimized = new();
     private const string Tasks = "{3080F90E-D7AD-11D9-BD95-0000947B0257}";
     /// <summary>Can Windows' own overview of all windows still be opened? Newer builds of Windows 11 don't have this entry any more; Pier's window switcher stands in for it.</summary>
@@ -86,6 +86,7 @@ public static class Actions
             case "tidyback": app.SideBySide.Undo(); break;
             case "drop": app.Drop?.Toggle(); break;
             case "now": NowLine.Ask(); break;
+            case "prompter": app.Island.Prompt(); break; case "mirror": app.Island.Reflect(); break;
             case "awake": app.Awake.Toggle(); break;
             case "tray": app.ShowTray(); break;
             case "clipboard": app.ShowClips(); break;
@@ -109,7 +110,7 @@ public static class Actions
     /// <summary>Actions that make sense for a screen corner.</summary>
     public static readonly string[] CornerActions = { "launchpad", "tasks", "switch", "switchhere", "desktop", "desktophere", "start", "lock", "screenoff", "taskbar", "dock", "bar", "stage", "icons", "clipboard", "swapscreens", "gather", "tidy", "drop" };
     /// <summary>And for the empty part of the top bar.</summary>
-    public static readonly string[] BarActions = CornerActions.Concat(new[] { "mute", "micmute", "output", "awake", "focus", "dim", "minimize", "now" }).ToArray();
+    public static readonly string[] BarActions = CornerActions.Concat(new[] { "mute", "micmute", "output", "awake", "focus", "dim", "minimize", "now", "prompter", "mirror" }).ToArray();
 
     /// <summary>The same as right-clicking the desktop and choosing View > Show desktop icons.</summary>
     private static void DesktopIcons()

@@ -202,7 +202,7 @@ internal sealed partial class IslandWindow
     {
         if (_state.Asked) { Unask(); return false; } /* pressed again: the whole list, to search in it */ if (!Ready || _next != null || !_state.HasClips || _state.Stays.Count > 0) return false;
         _enter.Stop(); _leave.Stop(); if (_state.Now?.Clip != null) _state.Dismiss(); _state.Asked = _open = true; _pick = "clips"; Decide(); if (_strip is not { Order.Count: > 0 } s) { Unask(); return false; }
-        _askedOver = _app.Tracker.Foreground; _app.Tracker.ForegroundChanged += Elsewhere; _app.LendKeys(Walk, 0x25, 0x27, 0x28, 0x0D, 0x1B); s.Picked = s.Order[0]; Lay(s, null);
+        Unpoint(); _askedOver = _app.Tracker.Foreground; _app.Tracker.ForegroundChanged += Elsewhere; _app.LendKeys(Walk, 0x25, 0x27, 0x28, 0x0D, 0x1B); s.Picked = s.Order[0]; Lay(s, null);
         if (_asks == null) { _asks = new() { Interval = TimeSpan.FromSeconds(8) }; _asks.Tick += (_, _) => { if (!_over) Unask(); }; } _asks.Start(); return true;
     }
     private void Elsewhere() { if (_app.Tracker.Foreground != _askedOver) Unask(); }

@@ -153,7 +153,8 @@ public sealed class Meters
 /// <summary>Volume of the default speaker, updated by Windows callbacks.</summary>
 public sealed class Audio : IDisposable
 {
-    [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] private class Enumerator { }
+    /// <summary>Also for Sound: Windows has only one such object per program, and .NET knows it by the first class it was made with, so a second class for it can't be cast.</summary>
+    [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] internal class Enumerator { }
     [ComImport, Guid("A95664D2-9614-4F35-A746-DE8DB63617E6"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface IEnumerator
     {

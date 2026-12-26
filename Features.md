@@ -1,6 +1,6 @@
 # Pier: all features
 
-Every feature up to version 0.19.2, with how to use it. The finer details are in the [README](README.md#good-to-know).
+Every feature up to version 0.20.0, with how to use it. The finer details are in the [README](README.md#good-to-know).
 
 - **(off)** means the feature is off at first. Turn it on at the place given.
 - **Settings:** right-click an empty part of the dock > *Settings…*, or click the house in the top bar > *Pier settings…*.
@@ -89,6 +89,10 @@ Settings > Top bar.
 - **Suggestions (off).** Asks, for example, whether to pause the music when a call starts. *Use:* *Never again* turns one off.
 - **What fits the app in front (off).** *Use:* copy something, go to an app for writing, and click *Paste*. In a music player it offers to play, in a video player to darken the rest.
 - **Messages from your own programs (off).** *Use:* a script writes a small file into `%LOCALAPPDATA%\Pier\island`, for example `{"text": "Building", "progress": 40}`. See the README for all fields, and for Claude Code.
+- **Next appointment.** *Use:* export your calendar as an `.ics` file, then *Import a calendar file…*. It appears 30 minutes before it begins, and in the calendar under the clock. *Join* opens the meeting in your browser. Import the file again when something changed.
+- **Teleprompter.** *Use:* *Write the text…*, then start it with a key or from Launchpad. Click to pause, turn the wheel to move it, plus and minus for the pace. It is left out of shared and recorded screens.
+- **Camera mirror (off).** *Use:* turn it on, then open it with a key or from Launchpad to see yourself before a call. Nothing is recorded.
+- **Music bars that follow the sound (off).** *Use:* *Let the bars beside a song follow the sound*. Uses a little more power.
 - **Follows the screen you are using**, if you have several.
 
 ## Launchpad
@@ -170,6 +174,7 @@ Settings > Windows.
 
 ## Sound, brightness and power
 
+- **Low battery of headphones, a mouse or another Bluetooth device.** Pier says so at 20, 10 and 5 percent. The switch is in Settings > Top bar > Pop-ups.
 - **Volume and brightness by key.** *Use:* set keys in Settings > Shortcuts. Pier shows its own pop-up instead of Windows'.
 - **Volume of one app.** *Use:* hold Ctrl and turn the wheel over its dock icon. Right-click it > *Mute*.
 - **Next sound output.** *Use:* a key goes from headphones to speakers. Settings > General chooses which ones take part.
@@ -226,6 +231,7 @@ Settings > General.
 - **Save, load or reset all settings.** *Use:* Pier warns you before it loads a file that could start programs or reach other computers.
 - **First setup again.** *Use:* *Run the first setup again*.
 - **For Narrator.** The dock, the buttons of the top bar, the island and the lists have names and can be pressed.
+- **Preview with the space bar.** *Use:* choose a file with the arrow keys in Launchpad, or point at one in a folder of the dock or on the file shelf, and press the space bar. Shows pictures, texts, PDF pages and folders. Space or Esc closes it.
 - **Fully offline.** No network code, accounts or telemetry. Your data stays in `%LOCALAPPDATA%\Pier`.
 - **Puts Windows back.** *Use:* quitting restores the taskbar, theme and animations. After a forced kill, run `Pier.exe --restore`.
 

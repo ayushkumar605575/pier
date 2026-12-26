@@ -31,6 +31,10 @@ public sealed class App : Application
     internal bool IslandShows => _island?.Shows == true; private bool _showed;
     private void Share() { bool on = IslandShows; if (on == _showed) return; _showed = on; _bars.ForEach(b => b.IslandChanged()); }
     internal void FitIsland() { _island?.Decide(); Share(); }
+    /// <summary>There is an island, even if a full-screen app hides it now.</summary>
+    internal bool HasIsland => _island != null; internal double IslandScale => _island?.Scale ?? 1;
+    /// <summary>The teleprompter or the mirror opened or closed: they also stay over a full-screen app, such as a call.</summary>
+    internal void IslandHolds() { if (_island == null) return; Visibility(); CarryIsland(); }
     private DispatcherTimer? _carry;
     /// <summary>The screen for the island: the main one, or the one in use. It doesn't come to a screen that a full-screen app fills, and stays where it is while only the desktop is in front.</summary>
     private Native.MonitorInfo? IslandScreen()
@@ -43,12 +47,12 @@ public sealed class App : Application
     /// <summary>Another screen may be in use. The island follows once the user has settled there, and never while the pointer or a file is on it.</summary>
     private void CarryIsland()
     {
-        if (_island == null || !Settings.IslandFollows || Native.MonitorFromWindow(Tracker.Foreground, 2) == _island.Monitor) { _carry?.Stop(); return; }
+        if (_island == null || !Settings.IslandFollows || Island.Holds /* it stays in front of the camera; IslandHolds looks again afterwards */ || Native.MonitorFromWindow(Tracker.Foreground, 2) == _island.Monitor) { _carry?.Stop(); return; }
         if (_carry == null)
         {
             _carry = new DispatcherTimer(DispatcherPriority.Background); _carry.Tick += (_, _) =>
             {
-                _carry.Stop(); if (_island == null || IslandScreen() is not { } to || to.Handle == _island.Monitor) return; if (IslandHeld || Island.Offered || Island.Taking) { _carry.Interval = TimeSpan.FromSeconds(1); _carry.Start(); return; }
+                _carry.Stop(); if (_island == null || IslandScreen() is not { } to || to.Handle == _island.Monitor) return; if (IslandHeld || Island.Offered || Island.Taking || Island.Holds) { _carry.Interval = TimeSpan.FromSeconds(1); _carry.Start(); return; }
                 _island.MoveTo(to, _bars.Find(b => b.Monitor == to.Handle)); _island.SetVisible(true); _bars.ForEach(b => b.IslandChanged());
             };
         }
@@ -65,6 +69,7 @@ public sealed class App : Application
     [STAThread]
     public static int Main(string[] args)
     {
+        if (args.Length == 2 && args[0] == PdfPages.Command) { PdfPages.Serve(args[1]); return 0; } // a second process that only draws the pages of a PDF for Pier (Peek.cs)
         DrawWithCard(false);
         for (int i = 0; i + 1 < args.Length; i++)
         {
@@ -102,7 +107,7 @@ public sealed class App : Application
             if (m is >= 0x400 and < 0x500 && _badges != null) { done = true; return _badges.Got(m, w, l); }
             if (m == restarted) { if (Tray?.Said(w) != true) Dispatcher.BeginInvoke(() => { AppBar.Forget(); Build(); Stay.Renew(); Tray?.Renew(); }); }
             else if (m == quit) Dispatcher.BeginInvoke(Shutdown);
-            else if (m == 0x1E) Dispatcher.BeginInvoke(() => { TimeZoneInfo.ClearCachedData(); Status?.Retime(); }); // the clock or the time zone was changed; .NET keeps the old zone otherwise
+            else if (m == 0x1E) Dispatcher.BeginInvoke(() => { TimeZoneInfo.ClearCachedData(); Appointments.Again(); Status?.Retime(); }); // the clock or the time zone was changed; .NET keeps the old zone otherwise
             else if (m == 0x31D) Clips?.Arrived(); // something was copied; Windows says so only while the clipboard history is on
             else if (m == shell && (long)w is (4 or 0x8004)) Dispatcher.BeginInvoke(Tracker.UpdateForeground); // another window became active; the ordinary event for this doesn't always come
             else if (m == shell && (long)w == 0x8006 && Tracker.Windows.FirstOrDefault(x => x.Handle == l) is { } win && Tracker.ActiveApp != win.App && Environment.TickCount64 > _calmUntil) _docks.ForEach(d => d.Bounce(win));
@@ -119,7 +124,7 @@ public sealed class App : Application
         Tracker.Minimizing += h => { if (Settings.Stage) _stages.ForEach(s => s.Left(h)); else if (Animated && Environment.TickCount64 > _quietUntil && Tracker.Windows.FirstOrDefault(w => w.Handle == h) is { } w && !Settings.NoAnimation.Contains(w.App.Id)) Animate(w, false, null); };
         Tracker.Shown += h => { if (Settings.Popups) Osd.HideNative(h); Island.DragSeen(h); }; Tracker.Gone += h => Island.DragGone(h);
         Status.VolumeChanged += () => { var a = Status.Audio; if (Settings.Popups && Environment.TickCount64 > Actions.OutputNamed && !_bars.Any(b => b.PopupOpen)) Osd.Level(Osd.Speaker(a), a.Muted ? 0 : a.Level, true); };
-        PowerMode.Apply(Settings, true); Notices();
+        PowerMode.Apply(Settings, true); Notices(); if (!Posing) Appointments.Load();
         Tracker.Moved += () => { _bars.ForEach(b => b.Fit()); FitIsland(); CarryIsland(); Remember(); if (DocksApart) _docks.ForEach(d => d.OnWindowsChanged()); else _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Reveal()); OtherScreen(); };
         Tracker.Changed += () => { _badges?.Clean(); Homes(); if (_later.Count > 0) BringLater(); _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); };
         Tracker.MinimizedChanged += () => { Homes(); Fit(); InSight(); _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); }; // a window that took a moment to come back
@@ -209,12 +214,15 @@ public sealed class App : Application
     {
         for (; _lentMany > 0; _lentMany--) Native.UnregisterHotKey(_listener!.Handle, Lent + _lentMany - 1); _lent = act; foreach (var k in keys) Native.RegisterHotKey(_listener!.Handle, Lent + _lentMany++, 0, k);
     }
+    /// <summary>One more, for as long as the others.</summary>
+    internal void LendMore(uint key) { if (_lent != null) Native.RegisterHotKey(_listener!.Handle, Lent + _lentMany++, 0, key); }
     /// <summary>The clipboard history: in the island if the user wants that and it can show it, otherwise its own window.</summary>
     internal void ShowClips() { if (Settings.IslandClipKey && !ClipWindow.IsOpen && _island?.Ask() == true) return; ClipWindow.Toggle(this); }
     public bool KeyWorks(string action) => _keys.ContainsValue(action);
 
     private BluetoothNotice? _bluetooth;
-    private void Notices() { if (Settings.BluetoothNotices) _bluetooth ??= new BluetoothNotice(Dispatcher); else { _bluetooth?.Dispose(); _bluetooth = null; } }
+    private void Notices() { if (Settings.BluetoothNotices) _bluetooth ??= new BluetoothNotice(Dispatcher); else { _bluetooth?.Dispose(); _bluetooth = null; } if (Settings.DeviceBattery && !Posing) _charge ??= new Charge(Dispatcher); else { _charge?.Dispose(); _charge = null; } }
+    private Charge? _charge;
     private void DiskChanged(bool added, int mask) => Dispatcher.BeginInvoke(() =>
     {
         Status.ReadDisks(); if (!Settings.DiskNotices) return;
@@ -536,7 +544,7 @@ public sealed class App : Application
     {
         if (_docks.Concat<Window>(_bars).Concat(_extras).Any(w => Ui.Live(w) == IntPtr.Zero)) return; // quitting: WPF closes the windows one after another, and a closed one can't be shown
         bool Free(IntPtr monitor) => !Tracker.FilledOn(monitor);
-        foreach (var d in _docks) d.SetVisible(Free(d.Monitor)); foreach (var b in _bars) b.SetVisible(Free(b.Monitor)); _island?.SetVisible(Free(_island.Monitor)); Share();
+        foreach (var d in _docks) d.SetVisible(Free(d.Monitor)); foreach (var b in _bars) b.SetVisible(Free(b.Monitor)); _island?.SetVisible(Free(_island.Monitor) || Island.Holds); Share();
         foreach (var s in _stages) s.Show(Free(s.Monitor));
         foreach (var x in _extras) { bool on = Free((IntPtr)x.Tag); if (on != x.IsVisible) if (on) x.Show(); else x.Hide(); }
     }
@@ -598,7 +606,7 @@ public sealed class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         SystemEvents.DisplaySettingsChanged -= OnDisplay; SystemEvents.UserPreferenceChanged -= OnPreference;
-        _back?.Dispose(); _drop?.Dispose(); Stay?.Dispose(); _places?.Dispose(); /* before the windows at the side come back */ Offers?.Dispose(); Clips?.Dispose(); Hints?.Dispose(); _bluetooth?.Dispose(); _stages.ForEach(s => s.BringBack(_later)); CloseAll(); _press?.Dispose(); Snap?.Dispose(); Genie.TakeOver(Settings, false); Snapper.TakeOver(Settings, false);
+        _back?.Dispose(); _drop?.Dispose(); Stay?.Dispose(); _places?.Dispose(); /* before the windows at the side come back */ Offers?.Dispose(); Clips?.Dispose(); Hints?.Dispose(); _bluetooth?.Dispose(); _charge?.Dispose(); _stages.ForEach(s => s.BringBack(_later)); CloseAll(); _press?.Dispose(); Snap?.Dispose(); Genie.TakeOver(Settings, false); Snapper.TakeOver(Settings, false);
         _badges?.Leave(); Tray?.Dispose(); Tray = null; OnTop.Restore(Settings); Monitors.Leave(); Awake.Dispose(); Well?.Dispose(); Island?.Dispose(); Focus?.Dispose(); Preview?.Close(); Tracker?.Dispose(); Status?.Dispose(); _listener?.Dispose();
         Taskbar.Restore(Settings); if (_later.Count > 0) BringAll();
         base.OnExit(e);
@@ -663,7 +671,8 @@ public sealed class App : Application
         {
             Settings.FocusDim = false; Island.Demo(); void Take(string name, bool open = false) { island.Pose(open, true); Save(island, "island-" + name); }
             Take("music"); Take("player", true); Focus.Start(25); Take("two"); Take("timer", true); Osd.Level("\uE994", 0.6); Take("volume"); Osd.Message("\uE702", L.T("{0} connected", "Headphones"), null); Take("message"); Island.Suggest(new Hints.Hint("\uE769", L.T("Pause the music?"), L.T("{0} is using the microphone", "Teams"), new[] { (L.T("Pause"), (Action)(() => { })) }, _ => { })); Take("hint"); Island.DismissHint(); Island.DemoOffer(true); Take("offer"); Island.DemoOffer(false); island.Choose(null); Take("offer-small"); island.Choose("offer"); Take("offer-open", true); island.Choose(null); Island.DemoOffer(null); island.Pose(false, true); Osd.Stay("\uEA8F", "14:00  Call the dentist about the appointment next week, and ask whether the earlier one is still free"); Take("reminder"); Island.DismissStays(); var copies = Pier.Clips.Demo(this); Island.DemoClips(copies, true); Take("copied"); Island.DemoClips(copies); island.Choose("clips"); await System.Threading.Tasks.Task.Delay(50); Take("clips"); island.Pose(true, true); await System.Threading.Tasks.Task.Delay(700); Take("clips-open", true); Island.DemoOffer(false); island.Choose("offer"); island.Pose(true, true); await System.Threading.Tasks.Task.Delay(700); Take("offer-clips", true); Island.DemoOffer(null); island.Choose(null); Island.DemoClips(null); island.Pose(false, true); Focus.Stop();
-            Island.DemoMore(true); Watch.Toggle(); await System.Threading.Tasks.Task.Delay(1300); Watch.Lap(); await System.Threading.Tasks.Task.Delay(700); Watch.Lap(); foreach (var item in new[] { "watch", "job", "bell", "down", "next", "shelf" }) { island.Choose(item); await System.Threading.Tasks.Task.Delay(50); Take(item); island.Pose(true, true); await System.Threading.Tasks.Task.Delay(500); Take(item + "-open", true); }
+            Island.DemoMore(true); Watch.Toggle(); await System.Threading.Tasks.Task.Delay(1300); Watch.Lap(); await System.Threading.Tasks.Task.Delay(700); Watch.Lap(); foreach (var item in new[] { "watch", "job", "bell", "down", "meet", "next", "shelf" }) { island.Choose(item); await System.Threading.Tasks.Task.Delay(50); Take(item); island.Pose(true, true); await System.Threading.Tasks.Task.Delay(500); Take(item + "-open", true); }
+            Island.BeginPrompt("Good morning, and thank you for coming.\n\nToday I would like to show you three things: what we planned, what we learned, and what comes next.\n\nLet us begin with the plan."); Island.Reading!.At = 0.12; Take("prompter"); Island.EndPrompt(); Island.DemoMirror(true); Take("mirror"); Island.DemoMirror(false);
             Island.Offer(true); Take("drop"); Island.Offer(false); Watch.Stop(); Island.DemoMore(false); Well.Rules.FocusTimes = new Schedule { On = true, From = "00:00", To = "23:59" }; Island.Refresh(); island.Choose("calm"); Take("calm"); island.Pose(true, true); Take("calm-open", true); Well.Rules.FocusTimes.On = false; island.Choose(null);
         }
         ShowSettings(); await System.Threading.Tasks.Task.Delay(300); for (int i = 0; i < _settingsWindow!.PageCount; i++) { _settingsWindow.Open(i); await System.Threading.Tasks.Task.Delay(80); Save(_settingsWindow, "settings" + i); } _settingsWindow.Close();

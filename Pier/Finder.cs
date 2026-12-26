@@ -27,7 +27,7 @@ internal sealed record Look(Action<TextBlock, double> Ink, Action<Border, bool> 
 internal sealed class Finder
 {
     private readonly App _app; private readonly Native.MonitorInfo _mon; private readonly ILaunchpad _host; private readonly TextBox _box; private readonly Look _look;
-    private readonly StackPanel _list = new(); private List<Found> _found = new(); private readonly List<Border> _rows = new(); private int _selected; private bool _moved, _ended; private Point? _pointer;
+    private readonly StackPanel _list = new(); private List<Found> _found = new(); private readonly List<Border> _rows = new(); private int _selected; private bool _moved, _ended, _walked; private Point? _pointer;
     private FileNames? _files; private readonly CancellationTokenSource _stop = new(); private bool _reading, _asking, _noIndex, _wanted; private List<string>? _inside;
     private readonly DispatcherTimer _pause = new() { Interval = TimeSpan.FromMilliseconds(200) };
 
@@ -48,11 +48,11 @@ internal sealed class Finder
         _app = app; _mon = mon; _host = (ILaunchpad)window; _box = box; _look = look; _list.Width = width; Menu = a => { var m = Open(); Fill(m, a); m.IsOpen = true; };
         View = new ScrollViewer { Content = _list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false }; AutomationProperties.SetName(_box, L.T("Search apps"));
         _pause.Tick += (_, _) => { _pause.Stop(); if (_wanted) ReadFiles(); if (_asking) ReadInside(); };
-        _box.TextChanged += (_, _) => { _selected = 0; _inside = null; _pause.Stop(); _asking = app.Settings.SearchInside && !_noIndex && Inside.Question(_box.Text, 1) != null; _wanted = app.Settings.SearchFiles && _files == null && _box.Text.Trim().Length > 1; if (_asking || _wanted) _pause.Start(); Again(); };
+        _box.TextChanged += (_, _) => { _selected = 0; _walked = false; Peek.Shut(); _inside = null; _pause.Stop(); _asking = app.Settings.SearchInside && !_noIndex && Inside.Question(_box.Text, 1) != null; _wanted = app.Settings.SearchFiles && _files == null && _box.Text.Trim().Length > 1; if (_asking || _wanted) _pause.Start(); Again(); };
         window.PreviewMouseMove += (_, e) => { var p = e.GetPosition(window); _moved = _pointer is { } was && was != p; _pointer = p; }; // rows that appear under a resting pointer are reported as a move too, and mustn't take the selection
     }
     /// <summary>Launchpad leaves: answers that are still on their way are dropped.</summary>
-    public void End() { _ended = true; _pause.Stop(); _stop.Cancel(); }
+    public void End() { _ended = true; Peek.Shut(); _pause.Stop(); _stop.Cancel(); }
 
     /// <summary>Searches once more for what is in the box.</summary>
     public void Again()
@@ -99,9 +99,11 @@ internal sealed class Finder
     /// <summary>The keys for the list. False if there is nothing to choose from.</summary>
     public bool Press(Key k)
     {
-        if (_rows.Count == 0 || k is not (Key.Enter or Key.Down or Key.Up)) return false;
+        if (k == Key.Escape && Peek.Shut()) return true; if (_rows.Count == 0) return false;
+        if (k == Key.Space && _app.Settings.Peek && Keyboard.Modifiers == ModifierKeys.None && _walked && _selected < _found.Count && _found[_selected].Path is { } file) { if (!Peek.Shut()) Peek.Show(file, _mon); return true; } // only once the arrow keys chose a file: before that a space belongs to the words
+        if (k is not (Key.Enter or Key.Down or Key.Up)) return false;
         if (k == Key.Enter) { _app.Along.ByKey(); Choose(_selected, Keyboard.Modifiers == ModifierKeys.Control); } // Ctrl+Enter shows a file in its folder
-        else { _selected = Math.Clamp(_selected + (k == Key.Down ? 1 : -1), 0, _rows.Count - 1); Mark(true); }
+        else { _selected = Math.Clamp(_selected + (k == Key.Down ? 1 : -1), 0, _rows.Count - 1); _walked = true; Mark(true); if (Peek.IsOpen) if (_found[_selected].Path is { } next) Peek.Show(next, _mon); else Peek.Shut(); }
         return true;
     }
     private void Choose(int i, bool folder)

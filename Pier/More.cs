@@ -91,19 +91,19 @@ internal sealed class BluetoothNotice : IDisposable
 /// </summary>
 internal sealed class FanWindow : Window
 {
-    private const double Step = 60, Pic = 48, Label = 290; private bool _closing, _leaving, _dragging; private int _at = -1; private readonly List<(Border Label, Action Open)> _rows = new(); private readonly Canvas _canvas = new();
+    private const double Step = 60, Pic = 48, Label = 290; private bool _closing, _leaving, _dragging; private int _at = -1; private readonly List<(Border Label, Action Open, string? Path)> _rows = new(); private readonly Native.MonitorInfo _mon; private readonly Canvas _canvas = new();
     /// <summary>Downloads that aren't finished yet are left out.</summary>
     internal static bool Finished(FileSystemInfo f) => f is DirectoryInfo || f.Extension.ToLowerInvariant() is not (".crdownload" or ".part" or ".partial" or ".download" or ".opdownload" or ".tmp");
     public FanWindow(AppEntry folder, List<FileSystemInfo> all, int x, int y, Native.MonitorInfo mon, string edge = "bottom")
     {
-        Title = "Pier Fan"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; Topmost = true; Content = _canvas;
+        _mon = mon; Title = "Pier Fan"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; Topmost = true; Content = _canvas;
         double k = mon.Scale, above = (y - mon.Work.Top) / k, below = (mon.Work.Bottom - y) / k; bool side = edge != "bottom", down = side && below > above; int sign = edge == "right" ? -1 : 1; bool labelsRight = edge == "left"; // names stand away from the dock's own edge
         var files = all.Where(Finished).ToList(); int n = Math.Clamp((int)((down ? below : above) / Step) - 1, 1, 10); var shown = files.Take(n).ToList(); double high = (shown.Count + 1) * Step + 24, bow = Math.Pow(shown.Count, 2) * 0.85 + 34;
         double leftRoom = (labelsRight ? 40 : Label + Pic) + (sign < 0 ? bow : 0), rightRoom = (labelsRight ? Label + Pic : 40) + (sign > 0 ? bow : 0), centre = leftRoom; if (side) x += (int)(sign * 38 * k);
         void Add(int i, string text, string about, FrameworkElement pic, Action open, string? path)
         {
             var words = new StackPanel { Children = { Ui.Label("", 12.5) } }; ((TextBlock)words.Children[0]).Text = text; if (about.Length > 0) words.Children.Add(Ui.Label(about, 10.5, "SubText"));
-            var label = new Border { Child = words, Padding = new Thickness(9, 3, 9, 4), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1.5), BorderBrush = Brushes.Transparent, Margin = new Thickness(10, 0, 10, 0), MaxWidth = Label - 20, VerticalAlignment = VerticalAlignment.Center }.Themed(Border.BackgroundProperty, "Panel"); int me = _rows.Count; _rows.Add((label, open));
+            var label = new Border { Child = words, Padding = new Thickness(9, 3, 9, 4), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1.5), BorderBrush = Brushes.Transparent, Margin = new Thickness(10, 0, 10, 0), MaxWidth = Label - 20, VerticalAlignment = VerticalAlignment.Center }.Themed(Border.BackgroundProperty, "Panel"); int me = _rows.Count; _rows.Add((label, open, path));
             pic.Width = pic.Height = Pic; var row = new DockPanel { Width = Label + Pic, Height = Step - 4, Background = Brushes.Transparent, LastChildFill = false, Cursor = Cursors.Hand }; var where = labelsRight ? Dock.Left : Dock.Right; DockPanel.SetDock(pic, where); DockPanel.SetDock(label, where); row.Children.Add(pic); row.Children.Add(label);
             System.Windows.Automation.AutomationProperties.SetName(row, text); row.MouseLeftButtonUp += (_, e) => { e.Handled = true; Finish(); open(); }; row.MouseEnter += (_, _) => Select(me); Point press = default; row.MouseLeftButtonDown += (_, e) => press = e.GetPosition(this);
             if (path != null)
@@ -129,14 +129,14 @@ internal sealed class FanWindow : Window
     }
     private void Press(Key key, bool down)
     {
-        if (key == Key.Escape) Finish(); else if (key == Key.Enter && _at >= 0) { Finish(); _rows[_at].Open(); }
+        if (key == Key.Escape) { if (!Peek.Shut()) Finish(); } else if (key == Key.Space) { if (!Peek.Shut() && _at >= 0 && _rows[_at].Path is { } file && ((App)Application.Current).Settings.Peek) Peek.Show(file, _mon); } else if (key == Key.Enter && _at >= 0) { Finish(); _rows[_at].Open(); }
         else if (key is Key.Up or Key.Down or Key.Tab) Select(_at < 0 ? 0 : (_at + (key == Key.Tab || key == Key.Down == down ? 1 : -1) + _rows.Count) % _rows.Count);
     }
-    private void Select(int i) { if (_at >= 0) _rows[_at].Label.BorderBrush = Brushes.Transparent; _at = i; _rows[i].Label.SetResourceReference(Border.BorderBrushProperty, "Accent"); }
+    private void Select(int i) { if (_at >= 0) _rows[_at].Label.BorderBrush = Brushes.Transparent; _at = i; _rows[i].Label.SetResourceReference(Border.BorderBrushProperty, "Accent"); if (Peek.IsOpen) if (_rows[i].Path is { } file) Peek.Show(file, _mon); else Peek.Shut(); }
     private static async void Load(Image im, string path, int px) => im.Source = await Icons.PictureAsync(path, px);
     private void Finish()
     {
-        if (_closing || _leaving) return; _leaving = true; IsHitTestVisible = false; if (Power.Read().Saver) { Close(); return; }
+        if (_closing || _leaving) return; _leaving = true; Peek.Shut(); IsHitTestVisible = false; if (Power.Read().Saver) { Close(); return; }
         var a = new DoubleAnimation(0, TimeSpan.FromMilliseconds(110)); a.Completed += (_, _) => { if (!_closing) Close(); }; _canvas.BeginAnimation(OpacityProperty, a);
     }
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e) { _closing = true; base.OnClosing(e); }

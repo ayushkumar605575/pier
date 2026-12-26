@@ -171,7 +171,7 @@ internal sealed class RoundCorner : Window
 /// <summary>Contents of a folder pinned to the dock.</summary>
 internal sealed class FolderWindow : Window
 {
-    private bool _closing;
+    private bool _closing; private string? _on;
     public static List<FileSystemInfo> Files(string path, string sort)
     {
         try
@@ -188,7 +188,7 @@ internal sealed class FolderWindow : Window
         foreach (var f in files)
         {
             var im = new Image { Width = 48, Height = 48 }; Load(im, f.FullName, (int)(48 * mon.Scale)); var name = Ui.Label(f.Name, 11.5); name.TextAlignment = TextAlignment.Center; name.Margin = new Thickness(0, 5, 0, 0);
-            grid.Children.Add(Ui.Button(new StackPanel { Width = 80, Children = { im, name } }, () => { Finish(); Shell.Open(f.FullName); }, new Thickness(8, 6, 8, 6)));
+            var tile = Ui.Button(new StackPanel { Width = 80, Children = { im, name } }, () => { Finish(); Shell.Open(f.FullName); }, new Thickness(8, 6, 8, 6)); tile.MouseEnter += (_, _) => { _on = f.FullName; if (Peek.IsOpen) Peek.Show(_on, mon); }; tile.MouseLeave += (_, _) => { if (!Peek.IsOpen) _on = null; }; grid.Children.Add(tile);
         }
         if (files.Count == 0) grid.Children.Add(Ui.Label("This folder is empty or can't be read."));
         double height = Math.Min(480, Math.Max(1, Math.Ceiling(files.Count / (double)cols)) * 84); var head = Ui.Label(folder.Name, 14); head.FontWeight = FontWeights.SemiBold;
@@ -197,11 +197,11 @@ internal sealed class FolderWindow : Window
         double k = mon.Scale; int w = (int)((cols * 96 + 42) * k), h = (int)((height + 64) * k), l = edge switch { "left" => x, "right" => x - w, _ => x - w / 2 }, t = edge == "bottom" ? y - h : y - h / 2;
         var hwnd = Ui.Handle(this); Native.MakeOverlay(hwnd, false); int round = 2; Native.DwmSetWindowAttribute(hwnd, 33, ref round, 4);
         Ui.Put(hwnd, Math.Clamp(l, mon.Work.Left, Math.Max(mon.Work.Left, mon.Work.Right - w)), Math.Clamp(t, mon.Work.Top, Math.Max(mon.Work.Top, mon.Work.Bottom - h)), w, h, 0);
-        Loaded += (_, _) => Activate(); Deactivated += (_, _) => Finish(); KeyDown += (_, e) => { if (e.Key == Key.Escape) Finish(); };
+        Loaded += (_, _) => Activate(); Deactivated += (_, _) => Finish(); KeyDown += (_, e) => { if (e.Key == Key.Escape) { if (!Peek.Shut()) Finish(); } else if (e.Key == Key.Space && !Peek.Shut() && _on != null && ((App)Application.Current).Settings.Peek) Peek.Show(_on, mon); }; // the file under the pointer
     }
     private static async void Load(Image im, string path, int px) => im.Source = await Icons.PictureAsync(path, px);
     private void Finish() { if (!_closing) Close(); }
-    protected override void OnClosing(System.ComponentModel.CancelEventArgs e) { _closing = true; base.OnClosing(e); }
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e) { _closing = true; Peek.Shut(); base.OnClosing(e); }
 }
 
 /// <summary>Changes one dock icon's name, picture and size.</summary>

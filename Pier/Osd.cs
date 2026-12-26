@@ -70,16 +70,17 @@ internal sealed class Osd : Window
     }
 }
 
-/// <summary>Bluetooth devices and their battery level, asked from Windows only when the list is opened.</summary>
+/// <summary>Bluetooth devices and their battery level, asked from Windows only when the list is opened. Charge.cs waits for the same values to change.</summary>
 internal static class Bluetooth
 {
-    private const string Battery = "{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2", Connected = "{83DA6326-97A6-4088-9453-A1923F573B29} 15", Container = "System.Devices.ContainerId";
+    internal const string Devices = "System.Devices.DeviceInstanceId:~<\"BTH\"", Battery = "{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2", Connected = "{83DA6326-97A6-4088-9453-A1923F573B29} 15", Container = "System.Devices.ContainerId";
+    internal static readonly string[] Asked = { Battery, Connected, Container };
     public static async Task<List<(string Name, int? Battery)>> ReadAsync()
     {
         var result = new Dictionary<string, (string Name, bool On, int? Battery)>();
         try
         {
-            foreach (var d in await DeviceInformation.FindAllAsync("System.Devices.DeviceInstanceId:~<\"BTH\"", new[] { Battery, Connected, Container }, DeviceInformationKind.Device))
+            foreach (var d in await DeviceInformation.FindAllAsync(Devices, Asked, DeviceInformationKind.Device))
             {
                 string key = d.Properties.GetValueOrDefault(Container)?.ToString() ?? d.Id; int? b = d.Properties.GetValueOrDefault(Battery) is byte v ? v : null; bool on = d.Properties.GetValueOrDefault(Connected) is true;
                 bool device = d.Id.Contains("DEV_", StringComparison.OrdinalIgnoreCase); // the headset itself rather than one of its services

@@ -19,7 +19,16 @@ string[] allowedTypes =
     "Windows.UI.Notifications.Management.UserNotificationListener", "Windows.UI.Notifications.Management.UserNotificationListenerAccessStatus",
     "Windows.UI.Notifications.UserNotification", "Windows.UI.Notifications.Notification", "Windows.UI.Notifications.NotificationVisual",
     "Windows.UI.Notifications.NotificationBinding", "Windows.UI.Notifications.AdaptiveNotificationText", "Windows.UI.Notifications.KnownNotificationBindings",
-    "Windows.UI.Notifications.NotificationKinds"
+    "Windows.UI.Notifications.NotificationKinds",
+    // The camera mirror, which the user has to turn on (Mirror.cs, the only file that uses these). They open a camera and hand over one picture after the other.
+    // Left out on purpose: whatever takes photographs, records, or listens (LowLagPhotoCapture, LowLagMediaRecording, AppCapture and others).
+    "Windows.Media.Capture.MediaCapture", "Windows.Media.Capture.MediaCaptureInitializationSettings", "Windows.Media.Capture.MediaCaptureSharingMode",
+    "Windows.Media.Capture.MediaCaptureMemoryPreference", "Windows.Media.Capture.StreamingCaptureMode", "Windows.Media.Capture.MediaStreamType",
+    "Windows.Media.Capture.MediaCaptureFailedEventHandler", "Windows.Media.Capture.MediaCaptureFailedEventArgs",
+    "Windows.Media.Capture.Frames.MediaFrameReader", "Windows.Media.Capture.Frames.MediaFrameReference", "Windows.Media.Capture.Frames.VideoMediaFrame",
+    "Windows.Media.Capture.Frames.VideoMediaFrameFormat", "Windows.Media.Capture.Frames.MediaFrameFormat", "Windows.Media.Capture.Frames.MediaFrameSource",
+    "Windows.Media.Capture.Frames.MediaFrameSourceInfo", "Windows.Media.Capture.Frames.MediaFrameSourceKind", "Windows.Media.Capture.Frames.MediaFrameArrivedEventArgs",
+    "Windows.Media.Capture.Frames.MediaFrameReaderAcquisitionMode", "Windows.Media.Capture.Frames.MediaFrameReaderStartStatus"
 };
 string[] bannedTypes =
 {
@@ -41,6 +50,7 @@ var allowedImports = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     // The icons that programs send to the taskbar (Tray.cs): an unseen window with the taskbar's name, which passes everything on. The last one lets
     // the program whose icon was clicked come to the front.
     "user32!RegisterClassW", "user32!CreateWindowExW", "user32!DefWindowProcW", "user32!DestroyWindow", "user32!AllowSetForegroundWindow",
+    "user32!SetWindowDisplayAffinity", // leaves Pier's own island out of shared and recorded screens while the teleprompter is open; it hides, and reads nothing
     "user32!GetPropW", "user32!SetPropW", // the window that programs send their taskbar progress and badges to (Badges.cs)
     "user32!RegisterShellHookWindow", // "window is flashing" messages; despite the name, no hook is installed
     "user32!GetKeyboardLayout", "user32!SystemParametersInfoW", "user32!SendMessageTimeoutW", "user32!GetDpiForWindow",
