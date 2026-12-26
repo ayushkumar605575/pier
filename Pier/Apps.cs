@@ -25,6 +25,12 @@ public sealed record AppEntry(string Id, string Name, string? Exe)
 
 public static class Shell
 {
+    /// <summary>For what Windows may take long to do, or shows a window of its own for: on a thread of its own, of the kind that Explorer's functions need, so that Pier goes on.</summary>
+    internal static Task Aside(Action act)
+    {
+        var done = new TaskCompletionSource(); var t = new System.Threading.Thread(() => { try { act(); done.SetResult(); } catch (Exception e) { done.SetException(e); } }) { IsBackground = true, Name = "Pier aside" };
+        t.SetApartmentState(System.Threading.ApartmentState.STA); t.Start(); return done.Task;
+    }
     public static void Open(string target, string args = "", bool admin = false)
     {
         try { Process.Start(new ProcessStartInfo(target, args) { UseShellExecute = true, Verb = admin ? "runas" : "" })?.Dispose(); }
@@ -153,7 +159,7 @@ public static class Icons
     /// <summary>A file's own picture (a photo, a page, a video frame) if Windows has one, otherwise its icon. Files that are only online are left there.</summary>
     public static async Task<ImageSource?> PictureAsync(string path, int px)
     {
-        FileAttributes at; long when; try { at = File.GetAttributes(path); when = File.GetLastWriteTimeUtc(path).Ticks; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+        if (await Task.Run(() => { try { return (File.GetAttributes(path), File.GetLastWriteTimeUtc(path).Ticks); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return ((FileAttributes, long)?)null; } }) is not var (at, when)) return null; // on another thread: a drive that is busy, asleep or far away takes its time
         if ((at & (FileAttributes.Directory | FileAttributes.Offline | (FileAttributes)0x440000 /* fetched when opened or read */)) != 0) return await GetAsync(path, "", px);
         var key = (path + "|" + when, px); if (_cache.TryGetValue(key, out var w) && w.TryGetTarget(out var hit)) return hit;
         var img = await Load(() => FromShell(path, px, true)); if (img != null) _cache[key] = new(img); return img;

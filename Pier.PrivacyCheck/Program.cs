@@ -82,6 +82,7 @@ var allowedImports = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     "shlwapi!SHAllocShared", "shlwapi!SHLockShared", "shlwapi!SHUnlockShared", "shlwapi!SHFreeShared", // hands Pier's own request for the room of the bar on to Explorer (Tray.cs): a place on the screen, nothing else
     "shell32!SHAppBarMessage", "shell32!SHCreateItemFromParsingName", "shell32!SHGetPropertyStoreForWindow",
     "shell32!SHQueryRecycleBinW", "shell32!SHEmptyRecycleBinW", "ole32!PropVariantClear",
+    "ole32!DoDragDrop", // drags a file or text out of Pier while the user holds the button (Drag.cs); WPF's own way of doing it leaves Pier standing still until a large file is copied
     "shell32!SHAssocEnumHandlers", // which programs Windows recommends for a file type (Offers.cs): tells a writing app from a music player; opens nothing
     // The clipboard history, which the user has to turn on (Clips.cs, the only file that uses these). Reading, and putting an entry back when the
     // user picks it. The ready-made classes of .NET and Windows stay banned, so that nothing else in Pier can touch the clipboard by the way.

@@ -175,7 +175,7 @@ internal sealed class Offers : IDisposable
     /// <summary>Copied files, or a copied picture, onto the shelf.</summary>
     public static async void Shelve(Clip c)
     {
-        if (c.Files is { } files) { Shelf.Add(files.Where(f => File.Exists(f) || Directory.Exists(f))); return; }
+        if (c.Files is { } files) { Shelf.Add(await Task.Run(() => files.Where(f => File.Exists(f) || Directory.Exists(f)).ToList())); return; } // on another thread: a drive may take a while to answer
         bool kept = await Shelf.Keep(() => c.Picture is { Length: > 0 } p ? p : Board.Read(true)?.Picture); App.Tidy(); if (!kept) Osd.Message("\uE783", L.T("The picture couldn't be saved"), null);
     }
     /// <summary>The player for which the rest was darkened is gone.</summary>
@@ -216,7 +216,7 @@ internal sealed partial class IslandWindow
         b.PreviewMouseMove += (_, e) =>
         {
             if (e.LeftButton != MouseButtonState.Pressed) { press = null; return; } if (press is not { } from || _taking || (e.GetPosition(this) - from).Length < 8 || what() is not { Picture: null } c) return;
-            press = null; _taking = _state.Taking = true; try { if (DragDrop.DoDragDrop(b, c.Files != null ? new DataObject(DataFormats.FileDrop, c.Files.ToArray()) : new DataObject(DataFormats.UnicodeText, c.Text!), DragDropEffects.Copy) != DragDropEffects.None) _app.Offers?.Dropped(c); } catch (System.Runtime.InteropServices.COMException) { } /* the other program failed */ finally { _taking = _state.Taking = false; if (!_closed && !Pointed) { _leave.Stop(); _leave.Start(); } }
+            press = null; _taking = _state.Taking = true; try { if ((c.Files != null ? Drag.Out(DataFormats.FileDrop, c.Files.ToArray(), DragDropEffects.Copy) : Drag.Out(DataFormats.UnicodeText, c.Text!, DragDropEffects.Copy)) != DragDropEffects.None) _app.Offers?.Dropped(c); } finally { _taking = _state.Taking = false; if (!_closed && !Pointed) { _leave.Stop(); _leave.Start(); } }
         };
     }
 }

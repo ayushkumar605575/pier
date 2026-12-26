@@ -108,7 +108,7 @@ internal sealed class FanWindow : Window
             System.Windows.Automation.AutomationProperties.SetName(row, text); row.MouseLeftButtonUp += (_, e) => { e.Handled = true; Finish(); open(); }; row.MouseEnter += (_, _) => Select(me); Point press = default; row.MouseLeftButtonDown += (_, e) => press = e.GetPosition(this);
             if (path != null)
             {
-                row.MouseMove += (_, e) => { if (e.LeftButton != MouseButtonState.Pressed || _dragging || (e.GetPosition(this) - press).Length < 8) return; _dragging = true; try { DragDrop.DoDragDrop(row, new DataObject(DataFormats.FileDrop, new[] { path }), DragDropEffects.Copy | DragDropEffects.Link); } finally { _dragging = false; Finish(); } }; // never a move, so a slip can't lose a file
+                row.MouseMove += (_, e) => { if (e.LeftButton != MouseButtonState.Pressed || _dragging || (e.GetPosition(this) - press).Length < 8) return; _dragging = true; try { Drag.Out(DataFormats.FileDrop, new[] { path }, DragDropEffects.Copy | DragDropEffects.Link); } finally { _dragging = false; Finish(); } }; // never a move, so a slip can't lose a file
                 row.MouseRightButtonUp += (_, e) => { e.Handled = true; Finish(); Shell.Open("explorer.exe", $"/select,\"{path}\""); }; row.ToolTip = L.T("Right-click: show in Explorer");
             }
             double bend = sign * i * i * 0.85, py = down ? 12 + (i + 0.5) * Step : high - 12 - (i + 0.5) * Step, home = down ? 12 : high - 12; var move = new TranslateTransform(); double pivot = labelsRight ? Pic / 2 : Label + Pic / 2;
