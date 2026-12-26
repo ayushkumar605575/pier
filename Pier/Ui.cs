@@ -56,6 +56,8 @@ internal static class Ui
         for (int i = 0; i < 2; i++) { Native.SetWindowPos(h, after ?? Native.HWND_TOPMOST, x, y, w, high, flags); if (!Native.GetWindowRect(h, out var r) || r.Left == x && r.Top == y && r.Width == w && r.Height == high) return; }
     }
 
+    /// <summary>The held keys, with the Windows key: Keyboard.Modifiers never tells that one.</summary>
+    public static System.Windows.Input.ModifierKeys Held => System.Windows.Input.Keyboard.Modifiers | (System.Windows.Input.Keyboard.IsKeyDown(System.Windows.Input.Key.LWin) || System.Windows.Input.Keyboard.IsKeyDown(System.Windows.Input.Key.RWin) ? System.Windows.Input.ModifierKeys.Windows : 0);
     /// <summary>The window's handle, or zero once it has been closed: Handle would throw then.</summary>
     public static IntPtr Live(Window w) => new WindowInteropHelper(w).Handle;
 
@@ -107,13 +109,18 @@ internal static class Ui
             Native.SetForegroundWindow(used);
         };
     }
+    private static readonly System.Collections.Generic.Dictionary<System.IntPtr, System.Action> _owned = new();
+    /// <summary>Notes how to close what is open on a window of Pier. WPF doesn't report a menu or pop-up as closed if its window is closed first; its timers would go on, and the keyboard would never be given back again.</summary>
+    public static void Owned(System.IntPtr own, System.Action close) => _owned[own] = close;
+    /// <summary>To be called before such a window closes.</summary>
+    public static void CloseOwned(System.IntPtr own) { if (_owned.Remove(own, out var close)) close(); }
     /// <summary>Opens a menu from a window that never takes focus, so that a click elsewhere still closes it.</summary>
     public static void Open(Window owner, ContextMenu m, UIElement? below = null)
     {
         if (JustShut(below)) return; m.Closed += (_, _) => Shut(below);
         var back = Borrow(Handle(owner)); bool chosen = false; m.AddHandler(MenuItem.ClickEvent, new RoutedEventHandler((_, _) => chosen = true), true); m.Closed += (_, _) => back(() => chosen);
         if (below != null) { m.PlacementTarget = below; m.Placement = PlacementMode.Bottom; } else m.Placement = PlacementMode.MousePoint;
-        m.IsOpen = true; Opened(below, () => m.IsOpen);
+        m.IsOpen = true; Opened(below, () => m.IsOpen); Owned(Handle(owner), () => m.IsOpen = false);
     }
 
     /// <summary>A flat clickable area with a hover tint.</summary>

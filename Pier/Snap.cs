@@ -34,13 +34,14 @@ internal sealed class Snapper : IDisposable
     public static void UseSuggested(Settings s) { foreach (var (a, k) in Suggested) if (!s.Hotkeys.ContainsKey(a) && !s.Hotkeys.ContainsValue(k)) s.Hotkeys[a] = k; }
 
     private sealed class Memory { public Native.RECT Before, Placed; public double Scale = 1; public string Place = ""; public int Step; public bool Max; } // Scale: of the screen on which Before was taken
-    private readonly App _app; private readonly Dictionary<IntPtr, Memory> _windows = new();
+    private readonly App _app; private readonly Dictionary<IntPtr, Memory> _windows;
     private readonly Native.WinEventProc _cb; private IntPtr _hook; private readonly DispatcherTimer _drag = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(20) };
     private IntPtr _moving; private Native.RECT _start; private bool _wasMax, _moved; private double _scale = 1; private string? _zone; private Native.MonitorInfo? _zoneMon; private Window? _hint; private List<Native.MonitorInfo> _mons = new();
 
-    public Snapper(App app)
+    /// <param name="old">The one before a rebuild: the new one goes on with the old places of the windows.</param>
+    public Snapper(App app, Snapper? old = null)
     {
-        _app = app; _cb = OnDrag; _drag.Tick += (_, _) => { Native.GetCursorPos(out var p); Follow(p); };
+        _app = app; _windows = old?._windows ?? new(); _cb = OnDrag; _drag.Tick += (_, _) => { if (!Native.IsWindow(_moving)) { _drag.Stop(); _moving = IntPtr.Zero; _zone = null; Hint(); return; } /* closed while it was dragged */ Native.GetCursorPos(out var p); Follow(p); };
         if (app.Settings.SnapDrag) _hook = Native.Listen(0x000A, 0x000B, _cb); // a window starts or stops being dragged
     }
 

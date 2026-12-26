@@ -101,7 +101,8 @@ internal sealed class UseBook
     private void Open(DateTime day)
     {
         Save(); Date = day; var read = Load(day); _unread = read == null; Today = read ?? new(); _dirty = false;
-        foreach (var f in Files()) if (DayOf(f) < day.AddDays(-Keep)) try { File.Delete(f); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
+        var files = Files().ToList(); if (!files.Any(f => DayOf(f) is { } d && d < day && d >= day.AddDays(-Keep))) return; // nothing from the last weeks: the clock may be wrong, and the history must not go for that
+        foreach (var f in files) if (DayOf(f) < day.AddDays(-Keep)) try { File.Delete(f); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
     }
     /// <summary>Starts a new day if it is one. True if so.</summary>
     public bool Turn(DateTime now) { if (now.Date == Date) return false; Open(now.Date); return true; }
@@ -180,15 +181,17 @@ public sealed class WellRules
 
     public static WellRules Load(string file)
     {
-        WellRules? r = null;
-        try { if (System.IO.File.Exists(file)) r = JsonSerializer.Deserialize<WellRules>(System.IO.File.ReadAllText(file)); }
-        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { try { System.IO.File.Copy(file, file + ".bad", true); } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { } }
-        r ??= new(); r.Clean(); r.File = file; return r;
+        WellRules? r = null; bool read = true;
+        try { if (System.IO.File.Exists(file)) r = JsonSerializer.Deserialize<WellRules>(Settings.ReadAll(file)); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { read = false; } // it may be all right: never write over it
+        catch (JsonException) { try { System.IO.File.Copy(file, file + ".bad", true); } catch (Exception x) when (x is IOException or UnauthorizedAccessException) { } }
+        r ??= new(); r.Clean(); r.File = file; r.Writes = read; return r;
     }
     internal void Clean()
     {
-        static Dictionary<string, int> Whole(Dictionary<string, int>? d, int most) { var n = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase); foreach (var (k, v) in (d ?? new()).OrderBy(x => UseDay.Now(x.Key) != x.Key)) n[UseDay.Now(k)] = Math.Clamp(v, 0, most); return n; } // the old ID comes last and wins: that limit was the one that worked
-        static List<string> Names(List<string>? l) => (l ?? new()).Where(x => !string.IsNullOrWhiteSpace(x)).Select(UseDay.Now).Distinct(StringComparer.OrdinalIgnoreCase).ToList();
+        // changed in place where possible: an open page of Settings holds them
+        static Dictionary<string, int> Whole(Dictionary<string, int>? d, int most) { var n = new Dictionary<string, int>(StringComparer.OrdinalIgnoreCase); foreach (var (k, v) in (d ?? new()).OrderBy(x => UseDay.Now(x.Key) != x.Key)) n[UseDay.Now(k)] = Math.Clamp(v, 0, most); if (d?.Comparer != StringComparer.OrdinalIgnoreCase) return n; d.Clear(); foreach (var (k, v) in n) d[k] = v; return d; } // the old ID comes last and wins: that limit was the one that worked
+        static List<string> Names(List<string>? l) { l ??= new(); var n = l.Where(x => !string.IsNullOrWhiteSpace(x)).Select(UseDay.Now).Distinct(StringComparer.OrdinalIgnoreCase).ToList(); l.Clear(); l.AddRange(n); return l; }
         Limits = Whole(Limits, 1440); Extra = Whole(Extra, 2 * 86400); ExtraDay ??= ""; DayLimit = Math.Clamp(DayLimit, 0, 1440); Always = Names(Always); FocusApps = Names(FocusApps); Slow = Names(Slow);
         EyeEvery = Math.Clamp(EyeEvery, 5, 120); MoveEvery = Math.Clamp(MoveEvery, 15, 240); BedRemind = Math.Clamp(BedRemind, 0, 120); (FocusTimes ??= new()).Clean("09:00", "17:00"); (Bedtime ??= new()).Clean("22:30", "07:00");
     }
@@ -234,14 +237,17 @@ internal sealed class Meter
     public void Tick(DateTime now, string? id, string name, double idle, bool busy)
     {
         if (busy) idle = 0;
-        if (!IsAway && (now < _seen || (now - _seen).TotalSeconds > Gap)) Leave(_seen, Math.Max(0, now < _seen ? 0 : idle - (now - _seen).TotalSeconds)); // the PC slept, or its clock was changed
+        if (Slept(now)) Leave(now, idle, true);
         _seen = now; _idle = idle;
         if (idle >= Away) { if (!IsAway) Leave(now, idle); (_id, _name) = (id, name); return; }
         if (IsAway) { IsAway = false; _since = now; (_id, _name) = (id, name); if (_left == default || (now - _left).TotalSeconds >= Away || now < _left) Rested?.Invoke(); return; }
         if (id != _id) { Book(now); (_id, _name) = (id, name); } else if (idle < Sure) Book(now);
     }
     /// <summary>Locked, asleep or closing.</summary>
-    public void Stop(DateTime now, double idle) { if (!IsAway) Leave(now, idle >= Sure ? idle : 0); }
+    public void Stop(DateTime now, double idle) { if (!IsAway) Leave(now, idle >= Sure ? idle : 0, Slept(now)); }
+    /// <summary>The PC slept, or its clock was changed: what came after the last look can't count.</summary>
+    private bool Slept(DateTime now) => !IsAway && (now < _seen || (now - _seen).TotalSeconds > Gap);
+    private void Leave(DateTime now, double idle, bool slept) { if (slept) Leave(_seen, Math.Max(0, now < _seen ? 0 : idle - (now - _seen).TotalSeconds)); else Leave(now, idle); }
     private void Leave(DateTime now, double idle) { Book(now.AddSeconds(-idle)); IsAway = true; _left = now.AddSeconds(-idle); }
     private void Book(DateTime to) { if (to <= _since) return; if (_id != null) Booked?.Invoke(_id, _name, _since, to); _since = to; }
 }

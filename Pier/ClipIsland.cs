@@ -52,7 +52,7 @@ internal sealed partial class IslandWindow
 
     // ---- what a copy looks like ----------------------------------------------------------------------------
 
-    private static readonly Regex Hex = new("^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant), Rgb = new(@"^rgba?\(\s*(\d{1,3})\s*,\s*(\d{1,3})\s*,\s*(\d{1,3})\s*(,\s*[\d.]+%?\s*)?\)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
+    private static readonly Regex Hex = new("^#([0-9a-f]{3}|[0-9a-f]{6}|[0-9a-f]{8})$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant), Rgb = new(@"^rgba?\(\s*([0-9]{1,3})\s*,\s*([0-9]{1,3})\s*,\s*([0-9]{1,3})\s*(,\s*[0-9.]+%?\s*)?\)$", RegexOptions.IgnoreCase | RegexOptions.CultureInvariant);
     /// <summary>The colour that a text such as #4C9BFF or rgb(76, 155, 255) means. How transparent it is doesn't matter here.</summary>
     internal static Color? ColourOf(string? text)
     {

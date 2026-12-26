@@ -38,11 +38,11 @@ internal static class Inside
             if (Call(rows, "EOF", BindingFlags.GetProperty) is false && Call(rows, "GetRows", BindingFlags.InvokeMethod, max * 6) is Array table) for (int i = 0; i < table.GetLength(1) && found.Count < max; i++) if (table.GetValue(0, i) is string path && path.Length > 0 && !Skip(path)) found.Add(path);
             return found;
         }
-        catch (Exception e) when (e is COMException or InvalidCastException || e is TargetInvocationException { InnerException: COMException or InvalidCastException }) { return null; }
+        catch (Exception e) when (Player.Odd(e) || e is TargetInvocationException or MissingMethodException) { return null; }
         finally
         {
             if (rows != null) Marshal.ReleaseComObject(rows);
-            if (link != null) { try { Call(link, "Close", BindingFlags.InvokeMethod); } catch (Exception e) when (e is COMException or TargetInvocationException) { } Marshal.ReleaseComObject(link); }
+            if (link != null) { try { Call(link, "Close", BindingFlags.InvokeMethod); } catch (Exception e) when (Player.Odd(e) || e is TargetInvocationException or MissingMethodException) { } Marshal.ReleaseComObject(link); }
         }
     }
 }

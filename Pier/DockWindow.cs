@@ -111,7 +111,7 @@ public sealed partial class DockWindow : Window
         Slot Take(AppEntry a, bool pinned, Win? one)
         {
             var x = old.Find(o => o.App!.Id == a.Id && o.One?.Handle == one?.Handle) ?? old.Find(o => o.App!.Id == a.Id && !each.Exists(w => w.Handle == o.One?.Handle)); if (x != null) old.Remove(x); else x = Make(a.Id.StartsWith("sep:") ? Kind.Separator : Kind.App, a);
-            x.Pinned = pinned; x.One = one; return x;
+            if (x.Label == x.App?.Name) x.Label = a.Name; x.App = a; /* its name or program may have changed */ x.Pinned = pinned; x.One = one; return x;
         }
 
         var was = _chosen; int at = was == null ? 0 : Stops().IndexOf(was); _slots = list; _press = null; SetHover(null);
@@ -141,7 +141,7 @@ public sealed partial class DockWindow : Window
     private static string Caption(Slot x) => x.One?.Title is { Length: > 0 } title ? title : x.Label;
 
     /// <summary>Drops loaded icons, after a theme or icon change.</summary>
-    public void Reset() { _slots.Clear(); Rebuild(); }
+    public void Reset() { if (_drag != null) { _drag = null; ReleaseMouseCapture(); } /* Rebuild does nothing during a drag, and the dock would stay empty */ _slots.Clear(); Rebuild(); }
 
     private Slot Make(Kind k, AppEntry? app)
     {
@@ -256,6 +256,7 @@ public sealed partial class DockWindow : Window
 
     public void Place()
     {
+        if (_closed) return; // asked for just before the dock was closed: it would take the room from the new one
         var fresh = Native.Monitors().FirstOrDefault(m => m.Handle == _mon.Handle); if (fresh == null) return; // unplugged; a rebuild follows
         _mon = fresh; double k = _mon.Scale; uint side = _edge switch { "left" => 0u, "right" => 2u, _ => 3u };
         Native.RECT area;

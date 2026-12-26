@@ -14,7 +14,7 @@ internal static class StageSets
     /// <summary>Asks for a name. A set of the same name is replaced and keeps its shortcut key.</summary>
     public static void Ask(App app, List<string> apps, Action? done)
     {
-        if (apps.Count == 0) { Osd.Message("\uE783", L.T("No windows are open"), null); return; }
+        if (apps.Count == 0) { Osd.Message("\uE783", L.T("No windows are open"), null); return; } apps = apps.ToList(); // it may be the list of a group, which goes on changing
         new NameWindow("Named set", "Name", "", string.Join(", ", apps.Select(Wellbeing.NameOf)) + "\n" + L.T("A set with the same name is replaced."), n =>
         {
             if (n.Length == 0) return false; var s = app.Settings; if (s.StageSets.Find(x => x.Name.Equals(n, StringComparison.CurrentCultureIgnoreCase)) is { } old) { old.Name = n; old.Apps = apps; } else s.StageSets.Add(new StageSet { Id = Key + Guid.NewGuid().ToString("N")[..8], Name = n, Apps = apps });

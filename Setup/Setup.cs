@@ -27,7 +27,7 @@ static class Setup
     static int Main(string[] args)
     {
         bool quiet = args.Contains("/quiet"), remove = args.Contains("/uninstall"), settings = args.Contains("/removesettings");
-        foreach (var a in args) if (a.StartsWith("/dir=")) _dir = Path.GetFullPath(a.Substring(5));
+        foreach (var a in args) if (a.StartsWith("/dir=")) { _dir = Path.GetFullPath(a.Substring(5).TrimEnd('"')); if (_dir.Length > 3) _dir = _dir.TrimEnd('\\'); } // "C:\\x\\" would take in the closing quote
         Application.EnableVisualStyles(); Application.SetCompatibleTextRenderingDefault(false);
         try
         {

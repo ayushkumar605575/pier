@@ -86,7 +86,7 @@ internal static class Bluetooth
                 result[key] = result.TryGetValue(key, out var o) ? (device ? d.Name : o.Name, o.On || on, o.Battery ?? b) : (d.Name, on, b);
             }
         }
-        catch (Exception e) when (e is COMException or ArgumentException or UnauthorizedAccessException) { }
+        catch (Exception e) when (Player.Odd(e)) { }
         return result.Values.Where(x => x.On).Select(x => (x.Name, x.Battery)).ToList();
     }
 }

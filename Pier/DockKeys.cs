@@ -40,7 +40,7 @@ public sealed partial class DockWindow
         _over = IsMouseOver; if (_over) _mouse = Along(Mouse.GetPosition(_stage)); else { SetHover(null); Fade(false); } if (_unhid) { _unhid = false; if (!_forced) ToggleByUser(); }
         Wake(); Evaluate();
     }
-    protected override void OnClosing(System.ComponentModel.CancelEventArgs e) { base.OnClosing(e); if (!e.Cancel) LeaveKeys(true); } // docks are made anew, for example when a screen comes: while it is still open, or Windows chooses which window comes next
+    protected override void OnClosing(System.ComponentModel.CancelEventArgs e) { base.OnClosing(e); if (e.Cancel) return; Ui.CloseOwned(_hwnd); LeaveKeys(true); } // docks are made anew, for example when a screen comes: while it is still open, or Windows chooses which window comes next
     protected override void OnDeactivated(EventArgs e) { base.OnDeactivated(e); LeaveKeys(false); }
     /// <summary>The mouse takes over once it is really moved. Icons that move under a resting pointer are reported as a movement too.</summary>
     private bool Rests() { if (!_keys) return false; Native.GetCursorPos(out var p); if (Math.Abs(p.X - _rested.X) + Math.Abs(p.Y - _rested.Y) < 6) return true; LeaveKeys(true); return false; }

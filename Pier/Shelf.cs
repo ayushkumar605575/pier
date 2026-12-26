@@ -101,7 +101,7 @@ internal sealed partial class IslandWindow
         b.MouseMove += (_, e) =>
         {
             if (e.LeftButton != MouseButtonState.Pressed) { press = null; return; } if (press is not { } from || _taking || (e.GetPosition(this) - from).Length < 8) return;
-            press = null; _taking = _state.Taking = true; try { DragDrop.DoDragDrop(b, new DataObject(DataFormats.FileDrop, new[] { path }), DragDropEffects.Copy | DragDropEffects.Link); } finally { _taking = _state.Taking = false; if (!Pointed) { _leave.Stop(); _leave.Start(); } } // never a move, so a slip can't lose a file
+            press = null; _taking = _state.Taking = true; try { DragDrop.DoDragDrop(b, new DataObject(DataFormats.FileDrop, new[] { path }), DragDropEffects.Copy | DragDropEffects.Link); } catch (System.Runtime.InteropServices.COMException) { } /* the other program failed */ finally { _taking = _state.Taking = false; if (!_closed && !Pointed) { _leave.Stop(); _leave.Start(); } } // never a move, so a slip can't lose a file
         };
         return b; async void Load() => pic.Source = await Icons.PictureAsync(path, (int)Math.Ceiling(40 * _mon.Scale));
     }

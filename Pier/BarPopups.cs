@@ -160,7 +160,7 @@ public sealed partial class TopBarWindow
         }
         async void Again() { if (closed) return; s = await Task.Run(Wifi.Read); if (!closed) Draw(); }
         string seen = _app.Status.NetGlyph + _app.Status.NetText; void Changed() { string now = _app.Status.NetGlyph + _app.Status.NetText; if (now != seen) { seen = now; if (busy.Length == 0) Again(); } }
-        Draw(); _app.Status.Changed += Changed; p.Unloaded += (_, _) => { closed = true; _app.Status.Changed -= Changed; }; Popup(_netBox, p);
+        Draw(); _app.Status.Changed += Changed; Popup(_netBox, p, () => { closed = true; _app.Status.Changed -= Changed; });
     }
 
     private static string Span(double hours) { int m = Math.Max(1, (int)Math.Round(hours * 60)); return m < 60 ? L.T("{0} min", m) : L.T("{0} h", m / 60) + (m % 60 > 0 ? " " + L.T("{0} min", m % 60) : ""); }
@@ -191,7 +191,7 @@ public sealed partial class TopBarWindow
         p.Children.Add(new Border { Height = 1, Margin = new Thickness(7, 8, 7, 4) }.Themed(Border.BackgroundProperty, "Hover"));
         void Link(string glyph, string t, string to) { var g = Ui.Glyph(glyph); g.Width = 26; p.Children.Add(Named(Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { g, Ui.Label(t) } }, () => Shell.Open(to), new Thickness(7, 6, 7, 6)), L.T(t))); }
         Link("\uE9D9", "Battery use by app", "ms-settings:batterysaver-usagedetails"); Link("\uE713", "Battery settings", "ms-settings:batterysaver");
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) }; timer.Tick += (_, _) => Fill(); timer.Start(); p.Unloaded += (_, _) => timer.Stop(); Fill(); Popup(_batBox, p); // read again only while it is open
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) }; timer.Tick += (_, _) => Fill(); timer.Start(); Fill(); Popup(_batBox, p, timer.Stop); // read again only while it is open
     }
 
     private void FocusPopup()
@@ -215,7 +215,7 @@ public sealed partial class TopBarWindow
             if (s.Island) { var watch = Do(Actions.Names["stopwatch"], () => Actions.Run("stopwatch")); watch.Margin = new Thickness(-3, 6, 0, 0); p.Children.Add(watch); }
         }
         void Tell() { if (left == null) return; if (!f.Running) { Fill(); return; } var t = f.Left; left.Text = $"{(int)t.TotalMinutes}:{t.Seconds:00}"; }
-        timer.Tick += (_, _) => Tell(); timer.Start(); p.Unloaded += (_, _) => { timer.Stop(); s.Save(); }; Fill(); Popup(_focusBox, p);
+        timer.Tick += (_, _) => Tell(); timer.Start(); Fill(); Popup(_focusBox, p, () => { timer.Stop(); s.Save(); });
     }
 
     private void UsagePopup()
@@ -242,6 +242,6 @@ public sealed partial class TopBarWindow
         var first = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(250) }; first.Tick += (_, _) => { first.Stop(); Tick(); }; first.Start(); // a processor reading needs a short span to measure
         var g = Ui.Glyph("\uE9D9"); g.Width = 26; p.Children.Add(new Border { Height = 1, Margin = new Thickness(7, 8, 7, 4) }.Themed(Border.BackgroundProperty, "Hover"));
         p.Children.Add(Named(Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { g, Ui.Label("Task Manager") } }, () => Shell.Open("taskmgr.exe"), new Thickness(7, 6, 7, 6)), L.T("Task Manager")));
-        p.Unloaded += (_, _) => { closed = true; timer.Stop(); first.Stop(); }; List(); Popup(_meterBox, p);
+        List(); Popup(_meterBox, p, () => { closed = true; timer.Stop(); first.Stop(); });
     }
 }

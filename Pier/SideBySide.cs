@@ -48,7 +48,7 @@ internal sealed class SideBySide
         var side = stage != null && s.TidyStage ? all.Where(w => w.Minimized && _app.PutAside(w.Handle)).ToList() : new(); int most = (int)s.TidyMost; open = open.Take(most).ToList(); side = side.Take(most - open.Count).ToList();
         if (open.Count + side.Count == 0) { Osd.Message("\uE737", L.T("No windows are open on this screen"), null); return; }
         var front = Native.GetForegroundWindow(); foreach (var h in _laid.Keys.Where(h => !Held(h) || _screen != mon.Handle).ToList()) _laid.Remove(h); _screen = mon.Handle; _brought.RemoveAll(h => !_laid.ContainsKey(h));
-        if (side.Count > 0) { _brought.AddRange(side.Select(w => w.Handle)); await stage!.Bring(side); open.AddRange(side.Where(w => !w.Minimized)); }
+        if (side.Count > 0) { _brought.AddRange(side.Select(w => w.Handle)); await stage!.Bring(side); open.AddRange(side.Where(w => !w.Minimized)); if (open.Count == 0) return; /* none of them opened */ }
         var cells = Cells(open.Count, (double)mon.Work.Width / mon.Work.Height, s.TidyMain).Select(c => Snapper.Area(c.X, c.Y, c.W, c.H, mon.Work, _app.Snap.Gap(mon))).ToList(); var to = new Dictionary<IntPtr, Native.RECT>();
         var left = open.ToList(); if (s.TidyMain) { to[left[0].Handle] = cells[0]; cells.RemoveAt(0); left.RemoveAt(0); }
         foreach (var cell in cells) { var near = left.MinBy(w => Far(Snapper.Frame(w.Handle), cell))!; to[near.Handle] = cell; left.Remove(near); } // each goes to the place nearest to where it is

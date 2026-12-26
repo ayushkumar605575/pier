@@ -30,6 +30,7 @@ public static class Theme
         var c = Dark
             ? new Dictionary<string, string> { ["DockFill"] = "#C826282C", ["DockEdge"] = "#40FFFFFF", ["BarFill"] = "#FF1D1F22", ["Text"] = "#FFF2F2F2", ["SubText"] = "#FFA8ABB0", ["Panel"] = "#FF2A2C30", ["Hover"] = "#26FFFFFF", ["Accent"] = "#FF4C9BFF" }
             : new Dictionary<string, string> { ["DockFill"] = "#D0F4F5F7", ["DockEdge"] = "#50FFFFFF", ["BarFill"] = "#FFF1F2F4", ["Text"] = "#FF1B1C1E", ["SubText"] = "#FF5F6368", ["Panel"] = "#FFFFFFFF", ["Hover"] = "#18000000", ["Accent"] = "#FF0A66D8" };
+        foreach (var (k, dark, light) in new[] { ("Page", "#FF1F2124", "#FFF3F4F6"), ("Card", "#FF2A2C30", "#FFFFFFFF"), ("Line", "#1FFFFFFF", "#1A000000"), ("Track", "#FF45484E", "#FFDDE0E4"), ("Off", "#FF5E626A", "#FF9A9FA8") }) c[k] = Dark ? dark : light;
         _folder = null; _icons = new(StringComparer.OrdinalIgnoreCase);
         // Compare against real folder names so a hand-edited setting can't point outside themes\.
         if (s.Theme.Length > 0 && Available().Contains(s.Theme))
@@ -40,16 +41,15 @@ public static class Theme
                 string json = Path.Combine(_folder, "theme.json"), icons = Path.Combine(_folder, "icons");
                 if (File.Exists(json))
                     foreach (var kv in JsonSerializer.Deserialize<Dictionary<string, string>>(File.ReadAllText(json)) ?? new())
-                        if (kv.Value != null && c.ContainsKey(kv.Key)) c[kv.Key] = kv.Value;
+                        if (kv.Value is { Length: > 0 } v && c.ContainsKey(kv.Key) && v.All(x => x == '#' || char.IsAsciiLetterOrDigit(x))) c[kv.Key] = v; // only #AARRGGBB or a name: WPF also takes the address of a colour profile, and would open it
                 if (Directory.Exists(icons)) foreach (var f in Directory.GetFiles(icons, "*.png")) _icons[Path.GetFileNameWithoutExtension(f)] = f;
             }
             catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { }
         }
-        if (c["DockFill"].Length == 9) c["DockFill"] = "#" + ((int)((s.Glass && Glass.Works ? s.DockOpacity : Math.Max(0.8, s.DockOpacity)) * 255)).ToString("X2") + c["DockFill"][3..];
+        if (c["DockFill"].Length == 9 && c["DockFill"][0] == '#') c["DockFill"] = "#" + ((int)((s.Glass && Glass.Works ? s.DockOpacity : Math.Max(0.8, s.DockOpacity)) * 255)).ToString("X2") + c["DockFill"][3..];
         if (s.Glass && Glass.Works && c["BarFill"].StartsWith("#FF")) c["BarFill"] = "#90" + c["BarFill"][3..];
         if (s.Accent == "windows") { using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\DWM"); if (k?.GetValue("AccentColor") is int v) c["Accent"] = $"#FF{v & 0xFF:X2}{v >> 8 & 0xFF:X2}{v >> 16 & 0xFF:X2}"; }
         else if (s.Accent.StartsWith('#')) c["Accent"] = s.Accent;
-        foreach (var (k, dark, light) in new[] { ("Page", "#FF1F2124", "#FFF3F4F6"), ("Card", "#FF2A2C30", "#FFFFFFFF"), ("Line", "#1FFFFFFF", "#1A000000"), ("Track", "#FF45484E", "#FFDDE0E4"), ("Off", "#FF5E626A", "#FF9A9FA8") }) c[k] = Dark ? dark : light;
         c["Tile"] = Dark ? "#FF2B2C2F" : "#FFFFFFFF";
         foreach (var kv in c)
         {
