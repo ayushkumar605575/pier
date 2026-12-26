@@ -83,8 +83,26 @@ internal sealed class TrayIcons : IDisposable
         bool data = m == 0x4A && l != IntPtr.Zero; if (!data && m is not (0x111 or 0x112 or >= 0x400 and < 0xC000)) return Native.DefWindowProcW(h, m, w, l); // registered messages go to all windows, so the taskbar gets them itself
         var c = data ? Marshal.PtrToStructure<Native.COPYDATA>(l) : default; long kind = (long)c.Kind;
         if (data && kind == 3 && Place(c) is { } at) return at;
-        if (!Native.IsWindow(_real)) _real = Taskbar.Real(); IntPtr r = IntPtr.Zero; if (_real != IntPtr.Zero) Native.SendMessageTimeoutW(_real, m, w, l, 2, 2000, out r);
+        if (!Native.IsWindow(_real)) _real = Taskbar.Real(); IntPtr r = IntPtr.Zero; if (data && kind == 0 && Ours(c, w, l) is { } done) return done; if (_real != IntPtr.Zero) Native.SendMessageTimeoutW(_real, m, w, l, 2, 2000, out r);
         return data && kind == 1 && c.Size >= Full && c.Data != IntPtr.Zero && Read(c.Data) ? new IntPtr(1) : r;
+    }
+    /// <summary>
+    /// Pier itself asks the taskbar to keep room free (SHAppBarMessage). To a window of its own program Windows sends a plain address instead of shared memory, which Explorer can't read,
+    /// so the room would never be kept. Here it goes on as shared memory made for Explorer, and the answer comes back the same way. Requests of other programs are shared already.
+    /// </summary>
+    private IntPtr? Ours(Native.COPYDATA c, IntPtr w, IntPtr l)
+    {
+        const int Shared = 48, Owner = 56, Size = 40; if (c.Size < 64 || c.Data == IntPtr.Zero || _real == IntPtr.Zero) return null; var mine = Marshal.ReadIntPtr(c.Data, Shared); if (mine == IntPtr.Zero) return null;
+        Native.GetWindowThreadProcessId(new IntPtr(Marshal.ReadInt32(c.Data, 4)), out var asks); if (asks != Environment.ProcessId) return null; // the window that wants the room
+        int me = Marshal.ReadInt32(c.Data, Owner); Native.GetWindowThreadProcessId(_real, out var shell); var from = Native.SHLockShared(mine, (uint)me); if (from == IntPtr.Zero) return null;
+        var theirs = Native.SHAllocShared(from, Size, shell); if (theirs == IntPtr.Zero) { Native.SHUnlockShared(from); return null; }
+        try
+        {
+            Marshal.WriteIntPtr(c.Data, Shared, theirs); Marshal.WriteInt32(c.Data, Owner, (int)shell); Native.SendMessageTimeoutW(_real, 0x4A, w, l, 2, 2000, out var r);
+            var back = Native.SHLockShared(theirs, shell); if (back != IntPtr.Zero) { for (int i = 0; i < Size; i += 4) Marshal.WriteInt32(from, i, Marshal.ReadInt32(back, i)); Native.SHUnlockShared(back); }
+            return r;
+        }
+        finally { Marshal.WriteIntPtr(c.Data, Shared, mine); Marshal.WriteInt32(c.Data, Owner, me); Native.SHFreeShared(theirs, shell); Native.SHUnlockShared(from); }
     }
     /// <summary>Takes note of an icon. True if it was new here: the taskbar may say no, because it knows it from before.</summary>
     private bool Read(IntPtr d)

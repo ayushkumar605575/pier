@@ -159,6 +159,10 @@ internal static class Native
     [DllImport("dwmapi", ExactSpelling = true)] public static extern int DwmUpdateThumbnailProperties(IntPtr id, ref THUMBPROPS p);
     [DllImport("dwmapi", ExactSpelling = true)] public static extern int DwmQueryThumbnailSourceSize(IntPtr id, out SIZE s);
     [DllImport("shell32", ExactSpelling = true)] public static extern IntPtr SHAppBarMessage(uint m, ref APPBARDATA d);
+    [DllImport("shlwapi", ExactSpelling = true)] public static extern IntPtr SHAllocShared(IntPtr data, int size, uint pid); // memory that one other program can open (Tray.cs)
+    [DllImport("shlwapi", ExactSpelling = true)] public static extern IntPtr SHLockShared(IntPtr h, uint pid);
+    [DllImport("shlwapi", ExactSpelling = true)] public static extern bool SHUnlockShared(IntPtr data);
+    [DllImport("shlwapi", ExactSpelling = true)] public static extern bool SHFreeShared(IntPtr h, uint pid);
     [DllImport("shell32", ExactSpelling = true, CharSet = CharSet.Unicode)]
     public static extern int SHCreateItemFromParsingName(string path, IntPtr bc, ref Guid iid, [MarshalAs(UnmanagedType.IUnknown)] out object? item);
     [DllImport("shell32", ExactSpelling = true)]
