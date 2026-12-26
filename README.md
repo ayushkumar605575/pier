@@ -12,7 +12,7 @@ A macOS-style dock, top bar and app launcher for Windows 10/11. It never connect
 
 ![The island at the top of the screen, offering to paste copied text into the Notes window](screenshots/island.png)
 
-Also: a dock you can use with the keyboard, a window switcher, window layouts and snapping, scenes, clipboard history, a file shelf, focus timer, screen time and wellbeing.
+Also: a dock you can use with the keyboard, on every screen if you like, a window switcher where you can type to find a window, window layouts and snapping, scenes, clipboard history, a file shelf, focus timer, screen time and wellbeing.
 
 | Launchpad | Settings |
 |---|---|
