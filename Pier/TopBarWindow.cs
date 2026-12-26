@@ -224,7 +224,7 @@ public sealed partial class TopBarWindow : Window
         var left = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 2, 0, 2) };
         Border menu = null!; menu = Ui.Button(Ui.Glyph("\uE80F", 13), () => SystemMenu(menu)); left.Children.Add(menu);
         Border name = null!; name = Ui.Button(_active, () => AppMenu(name)); left.Children.Add(name);
-        Border drives = null!; drives = Ui.Button(Ui.Glyph("\uEDA2", 13), () => DriveMenu(drives)); left.Children.Add(drives);
+        Border drives = null!; drives = Ui.Button(Ui.Glyph("\uEDA2", 13), () => DriveMenu(drives)); left.Children.Add(drives); AddNow(left);
 
         var right = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 8, 2) };
         Border song = null!; song = Ui.Button(_title, () => MediaPopup(song)); _mediaBox.Children.Add(song);
@@ -321,7 +321,7 @@ public sealed partial class TopBarWindow : Window
     private void Refresh()
     {
         var s = _app.Status; var p = Power.Read();
-        Set(_clock, Clock(_app.Settings)); 
+        Set(_clock, Clock(_app.Settings)); if (_app.Settings.NowTime) ShowNow();
         var opt = _app.Settings; Symbol(_meterBox, opt.ShowMeters, "meters", s.Busy); Symbol(_speed, opt.ShowNetSpeed, "speed", s.Flowing); if (opt.ShowNetSpeed) Set(_speed, s.Speed);
         _useBox.Visibility = s.UseGlyphs.Length > 0 ? Visibility.Visible : Visibility.Collapsed; Set(_use, s.UseGlyphs); _useBox.ToolTip = s.UseText;
         _eject.Visibility = s.HasDisk ? Visibility.Visible : Visibility.Collapsed;

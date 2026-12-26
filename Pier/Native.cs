@@ -125,6 +125,7 @@ internal static class Native
     [DllImport("user32", ExactSpelling = true)] public static extern bool GetWindowRect(IntPtr h, out RECT r);
     [DllImport("user32", ExactSpelling = true)] public static extern uint GetDpiForWindow(IntPtr h);
     [DllImport("user32", ExactSpelling = true)] public static extern bool GetCursorPos(out POINT p);
+    [DllImport("user32", ExactSpelling = true)] public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32", ExactSpelling = true, CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string? cls, string? title);
     // The window that receives the tray icons (Tray.cs). Its class name matters, and WPF chooses the names of its own windows itself.
     public delegate IntPtr WindowProc(IntPtr h, uint m, IntPtr w, IntPtr l);
@@ -246,6 +247,14 @@ internal static class Native
     public static RECT NormalRect(IntPtr h)
     {
         var p = new WINDOWPLACEMENT { Length = Marshal.SizeOf<WINDOWPLACEMENT>() }; GetWindowPlacement(h, ref p); var mon = Monitors().Find(x => x.Handle == MonitorFromWindow(h, 2)); return mon == null ? p.Normal : Shift(p, mon);
+    }
+    /// <summary>Gives a window a place in pixels of the screen, and shows, minimizes or maximizes it. Works for a minimized one too, without opening it.</summary>
+    /// <param name="show">4: open without the keyboard, 7: minimized, 3: maximized.</param>
+    /// <param name="max">Is it maximized once it opens?</param>
+    public static WINDOWPLACEMENT PlaceAs(IntPtr h, RECT to, MonitorInfo mon, int show, bool max)
+    {
+        int dx = mon.Work.Left - mon.Bounds.Left, dy = mon.Work.Top - mon.Bounds.Top; var p = Placement(h); p.ShowCmd = show; p.Flags = 4 /* a hung app can't hold Pier up */ | (max ? 2 : 0);
+        p.Normal = new RECT { Left = to.Left - dx, Right = to.Right - dx, Top = to.Top - dy, Bottom = to.Bottom - dy }; SetWindowPlacement(h, ref p); return p;
     }
     private static RECT Shift(WINDOWPLACEMENT p, MonitorInfo mon)
     {

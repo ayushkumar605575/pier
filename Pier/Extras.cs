@@ -49,12 +49,14 @@ internal sealed class Genie
 {
     private const int Strips = 32; // at most. Windows draws each one separately: many more make the movement stutter, many fewer look blocky
     private HwndSource? _src; private Pacer? _pacer; private int _used; private readonly List<IntPtr> _thumbs = new(); private Action? _done; private Stopwatch _clock = new();
-    private Native.RECT _from, _to; private Native.SIZE _size; private bool _reverse, _scale; private double _seconds; private string _edge = "bottom"; private Native.MonitorInfo _mon = null!;
+    private Native.RECT _from, _to; private Native.SIZE _size; private bool _reverse, _scale, _slide; private double _seconds; private string _edge = "bottom"; private Native.MonitorInfo _mon = null!;
     public bool Busy => _src != null;
 
+    /// <summary>Slides a window over one edge of the free area, in or out. At the end the picture stays until Stop, so that the real window can take its place unseen.</summary>
+    public void Slide(IntPtr window, Native.RECT place, Native.MonitorInfo mon, string edge, bool comes, double speed, Action done) { Stop(); _slide = true; Play(window, place, mon.Work, mon, edge, comes, true, speed, done); }
     public void Play(IntPtr window, Native.RECT place, Native.RECT icon, Native.MonitorInfo mon, string edge, bool reverse, bool scale, double speed, Action? done)
     {
-        Stop(); _mon = mon; _from = Local(place); _to = Local(icon); _reverse = reverse; _scale = scale; _edge = edge; _seconds = (scale ? 0.22 : 0.38) / speed; _done = done;
+        if (!_slide) Stop(); _mon = mon; _from = Local(place); _to = Local(icon); _reverse = reverse; _scale = scale; _edge = edge; _seconds = (scale ? 0.22 : 0.38) / speed; _done = done;
         _src = Layer.Create(mon, "Pier Genie");
         for (int i = 0; i < (scale ? 1 : Strips); i++) if (Native.DwmRegisterThumbnail(_src.Handle, window, out var t) == 0) _thumbs.Add(t);
         if (_thumbs.Count < (scale ? 1 : Strips)) { Stop(); return; }
@@ -63,13 +65,19 @@ internal sealed class Genie
     }
 
     private Native.RECT Local(Native.RECT r) => new() { Left = r.Left - _mon.Bounds.Left, Right = r.Right - _mon.Bounds.Left, Top = r.Top - _mon.Bounds.Top, Bottom = r.Bottom - _mon.Bounds.Top };
-    private void Tick() { double t = _clock.Elapsed.TotalSeconds / _seconds; if (t >= 1) Stop(); else Draw(t); }
+    private void Tick() { double t = _clock.Elapsed.TotalSeconds / _seconds; if (t < 1) Draw(t); else if (!_slide) Stop(); else { _pacer!.Stop(); Draw(1); var done = _done; _done = null; done?.Invoke(); } }
     private static double Ease(double x) { x = Math.Clamp(x, 0, 1); return x * x * (3 - 2 * x); }
     private static double Mix(double a, double b, double t) => a + (b - a) * t;
 
     private void Draw(double t)
     {
         if (_reverse) t = 1 - t;
+        if (_slide) // only the part within the free area is drawn: it comes out from under the top bar
+        {
+            double e = Ease(t), dx = _edge == "left" ? _to.Left - _from.Right : _edge == "right" ? _to.Right - _from.Left : 0, dy = _edge == "top" ? _to.Top - _from.Bottom : _edge == "bottom" ? _to.Bottom - _from.Top : 0;
+            var now = new Rect(_from.Left + dx * e, _from.Top + dy * e, _from.Width, _from.Height); var part = Rect.Intersect(now, new Rect(_to.Left, _to.Top, _to.Width, _to.Height)); if (part.IsEmpty || part.Width < 1 || part.Height < 1) { Hide(_thumbs[0]); return; }
+            double fx = _size.W / now.Width, fy = _size.H / now.Height; Put(_thumbs[0], part, new Rect((part.X - now.X) * fx, (part.Y - now.Y) * fy, part.Width * fx, part.Height * fy), 255); return;
+        }
         if (_scale)
         {
             double e = Ease(t); Put(_thumbs[0], new Rect(new Point(Mix(_from.Left, _to.Left, e), Mix(_from.Top, _to.Top, e)), new Point(Mix(_from.Right, _to.Right, e), Mix(_from.Bottom, _to.Bottom, e))), new Rect(0, 0, _size.W, _size.H), (byte)(255 * (1 - 0.6 * e)));
@@ -104,8 +112,8 @@ internal sealed class Genie
 
     public void Stop()
     {
-        if (_src == null) return;
-        _pacer?.Stop(); var done = _done; _done = null; done?.Invoke();
+        if (_src == null) { _slide = false; return; }
+        _pacer?.Stop(); _slide = false; var done = _done; _done = null; done?.Invoke();
         foreach (var t in _thumbs) Native.DwmUnregisterThumbnail(t); _thumbs.Clear(); _src.Dispose(); _src = null;
     }
 

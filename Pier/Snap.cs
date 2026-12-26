@@ -28,7 +28,8 @@ internal sealed class Snapper : IDisposable
     {
         ("snap:left", "Ctrl+Alt+Left"), ("snap:right", "Ctrl+Alt+Right"), ("snap:fill", "Ctrl+Alt+Up"), ("snap:center", "Ctrl+Alt+Down"), ("snap:topleft", "Ctrl+Alt+Home"), ("snap:topright", "Ctrl+Alt+PageUp"),
         ("snap:bottomleft", "Ctrl+Alt+End"), ("snap:bottomright", "Ctrl+Alt+PageDown"), ("snap:undo", "Ctrl+Alt+Back"),
-        ("stageswitch", "Ctrl+Alt+Space"), ("switch", "Ctrl+Alt+Return"), ("minimize", "Ctrl+Alt+M"), ("dockkeys", "Ctrl+Alt+F3")
+        ("stageswitch", "Ctrl+Alt+Space"), ("switch", "Ctrl+Alt+Return"), ("minimize", "Ctrl+Alt+M"), ("dockkeys", "Ctrl+Alt+F3"),
+        ("swapscreens", "Ctrl+Alt+F7"), ("gather", "Ctrl+Alt+F8"), ("tidy", "Ctrl+Alt+F9"), ("pointer", "Ctrl+Alt+F10"), ("drop", "Ctrl+Alt+F11")
     };
     public static void UseSuggested(Settings s) { foreach (var (a, k) in Suggested) if (!s.Hotkeys.ContainsKey(a) && !s.Hotkeys.ContainsValue(k)) s.Hotkeys[a] = k; }
 
@@ -60,7 +61,7 @@ internal sealed class Snapper : IDisposable
         double W = work.Width - gap, H = work.Height - gap; int l = work.Left + gap + (int)Math.Round(x * W), t = work.Top + gap + (int)Math.Round(y * H);
         return new Native.RECT { Left = l, Top = t, Right = work.Left + (int)Math.Round((x + w) * W), Bottom = work.Top + (int)Math.Round((y + h) * H) };
     }
-    private int Gap(Native.MonitorInfo m) => (int)Math.Round(_app.Settings.SnapGap * m.Scale);
+    internal int Gap(Native.MonitorInfo m) => (int)Math.Round(_app.Settings.SnapGap * m.Scale);
 
     // ---- shortcuts ------------------------------------------------------------------------------------------
 
@@ -93,6 +94,9 @@ internal sealed class Snapper : IDisposable
         if (what is "left" or "right") { w = part; x = what == "left" ? 0 : 1 - part; } else if (what is "top" or "bottom") { t = part; y = what == "top" ? 0 : 1 - part; }
         Native.GetWindowRect(h, out var now); Remember(h, _moving == h && !_wasMax ? _start : now, what, step); return Put(h, Area(x, y, w, t, mon.Work, Gap(mon)), true, mon.Handle != Native.MonitorFromWindow(h, 2));
     }
+    /// <summary>For a window that is placed with others (Tidy). Its old place is noted, so "Back to its old place" works for it alone.</summary>
+    internal Task Lay(IntPtr h, Native.RECT to) { Native.GetWindowRect(h, out var now); Remember(h, now, "tidy", 0); return Put(h, to, true); }
+    internal void Forget(IntPtr h) => _windows.Remove(h);
     private void Remember(IntPtr h, Native.RECT now, string place, int step)
     {
         foreach (var gone in _windows.Keys.Where(k => !Native.IsWindow(k)).ToList()) _windows.Remove(gone);

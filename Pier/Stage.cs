@@ -135,7 +135,9 @@ internal sealed class StageManager : IDisposable
     /// <summary>Takes one app out of its group.</summary>
     public static void Leave(App app, string id) { foreach (var g in app.Settings.StageGroups) g.Remove(id); app.Settings.StageGroups.RemoveAll(g => g.Count < 2); app.Settings.Save(); app.UpdateStages(); }
 
-    private List<Win> Here() => _app.Tracker.Windows.Where(w => Native.IsWindowVisible(w.Handle) && !WindowTracker.Cloaked(w.Handle) /* the list is a moment behind: one just closed, or left behind on another workspace, must not get a picture */ && !_app.Settings.StageExcluded.Contains(w.App.Id) && !OnTop.Has(_app.Settings, w.Handle) && !_app.Stay.Has(w.Handle) && _app.ScreenOf(w.Handle) == _mon.Handle).ToList();
+    private List<Win> Here() => _app.Tracker.Windows.Where(w => Native.IsWindowVisible(w.Handle) && !WindowTracker.Cloaked(w.Handle) /* the list is a moment behind: one just closed, or left behind on another workspace, must not get a picture */ && Takes(w) && _app.ScreenOf(w.Handle) == _mon.Handle).ToList();
+    /// <summary>Does Stage Manager look after this window at all?</summary>
+    internal bool Takes(Win w) => !_app.Settings.StageExcluded.Contains(w.App.Id) && !OnTop.Has(_app.Settings, w.Handle) && !_app.Stay.Has(w.Handle) && !_app.Dropped(w.Handle);
     /// <summary>
     /// Does this window belong to those in front? Besides the app in front these are the windows that were open when the user came to this
     /// workspace: they stay together until one is minimized, or another app is brought in.
@@ -206,7 +208,7 @@ internal sealed class StageManager : IDisposable
 
     /// <summary>Is this window on its way back? It still counts as minimized for a moment.</summary>
     private bool Coming(IntPtr h) => _coming.TryGetValue(h, out var until) && Environment.TickCount64 < until;
-    private async void Expect(IntPtr h) { _coming[h] = Environment.TickCount64 + 1500; await System.Threading.Tasks.Task.Delay(1600); if (!_closed && _coming.Remove(h)) Update(); } // it never came: back to the strip
+    internal async void Expect(IntPtr h) { _coming[h] = Environment.TickCount64 + 1500; await System.Threading.Tasks.Task.Delay(1600); if (!_closed && _coming.Remove(h)) Update(); } // it never came: back to the strip
 
     /// <summary>Called when windows open, close, or the active app changes.</summary>
     public void Update()
@@ -363,6 +365,18 @@ internal sealed class StageManager : IDisposable
     {
         if (!Idle || _front != null) return; var cards = _cleared.Select(h => _cards.Find(c => c.Win.Handle == h)).OfType<Card>().ToList(); _cleared = new(); if (cards.Count == 0) return;
         _app.Tracker.Kept.UnionWith(cards.Select(c => c.Win.Handle)); Switch(cards[0], true, cards.Skip(1).Reverse());
+    }
+    /// <summary>These windows come out of the strip and join those in front. Done when they have landed.</summary>
+    internal async System.Threading.Tasks.Task Bring(List<Win> wins)
+    {
+        var cards = wins.Select(w => _cards.Find(c => c.Win.Handle == w.Handle)).OfType<Card>().ToList(); if (!Idle || cards.Count == 0) return; _app.Tracker.Kept.UnionWith(Front(Here()).Concat(wins).Select(w => w.Handle)); _app.NoGuest();
+        Switch(cards[0], true, cards.Skip(1).Reverse()); for (int i = 0; i < 100 && (_busy || cards.Any(c => c.Win.Minimized)); i++) await System.Threading.Tasks.Task.Delay(20);
+    }
+    /// <summary>Some of the windows in front go to the strip, and the others stay.</summary>
+    internal void Send(List<IntPtr> windows)
+    {
+        if (!Idle) return; var front = Front(Here()); var go = front.Where(w => windows.Contains(w.Handle)).ToList(); var stay = front.Except(go).ToList(); if (go.Count == 0) return; bool used = windows.Contains(Native.GetForegroundWindow());
+        Aside(go, go); _front = stay.Count > 0 ? Key(stay[0].App) : null; if (used && stay.Count > 0) stay[0].Activate(); Peek(); Settle();
     }
     /// <summary>The apps in front on this screen.</summary>
     internal List<string> FrontApps() => Front(Here()).Select(w => w.App.Id).Distinct().ToList();
@@ -551,6 +565,8 @@ internal sealed class StageManager : IDisposable
     /// <summary>Shows everything set aside again, then the front app, unless Pier's own Settings window is being used. Windows on other workspaces are only added to the list.</summary>
     public void BringBack(HashSet<IntPtr> later, bool front = true) { foreach (var h in _put) if (Native.IsWindow(h)) { if (!Workspace.Has(h)) later.Add(h); /* also one that is open now: Windows may still minimize it */ else if (Native.IsIconic(h)) Native.ShowWindowAsync(h, 4); } _put.Clear(); if (front && _front != null) _app.Tracker.Windows.FirstOrDefault(w => Key(w.App) == _front && !w.Minimized)?.Activate(); }
     internal IEnumerable<IntPtr> PutAside => _put;
+    /// <summary>A window goes to another screen, or comes from there: only the strip where it stands may count it as put aside.</summary>
+    internal void Count(IntPtr h, bool put) { if (put) _put.Add(h); else _put.Remove(h); }
     /// <summary>Takes over the windows that stand on this screen; the other screens have their own.</summary>
     internal void Adopt(IEnumerable<IntPtr> windows) { foreach (var h in windows) if (Native.MonitorFromWindow(h, 2) == _mon.Handle) _put.Add(h); }
     internal bool Holds(Native.POINT p) => p.X >= _mon.Bounds.Left && p.X < _mon.Bounds.Right && p.Y >= _mon.Bounds.Top && p.Y < _mon.Bounds.Bottom;

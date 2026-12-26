@@ -50,7 +50,7 @@ internal sealed class Places : IDisposable
     /// <summary>The place of the window in use, after it moved or another one came to the front.</summary>
     private void Note()
     {
-        var h = _app.Tracker.Foreground; if (_app.Tracker.ActiveApp is not { IsProgram: true } a || !_done.Contains(a.Id) || _travel.ContainsKey(h) || _app.Tracker.Fullscreen || !Native.IsWindowVisible(h) || Native.IsIconic(h) || !Sizable(h)) return;
+        var h = _app.Tracker.Foreground; if (_app.Tracker.ActiveApp is not { IsProgram: true } a || !_done.Contains(a.Id) || _travel.ContainsKey(h) || _app.Dropped(h) || _app.Tracker.Fullscreen || !Native.IsWindowVisible(h) || Native.IsIconic(h) || !Sizable(h)) return;
         if (a.Exe != null && a.Exe.StartsWith(Temp, StringComparison.OrdinalIgnoreCase)) return; // a setup program
         var mons = Native.Monitors(); if (Layouts.Read(a.Id, h, mons) is not { } now) return; string screens = Name(mons); int day = DateOnly.FromDateTime(DateTime.Now).DayNumber; var s = Find(screens, a.Id);
         if (s == null) _all.Add(s = new Spot { Screens = screens }); else if (s.Day == day && s.Window is var w && w.Screen == now.Screen && w.X == now.X && w.Y == now.Y && w.W == now.W && w.H == now.H && w.Max == now.Max) return;
