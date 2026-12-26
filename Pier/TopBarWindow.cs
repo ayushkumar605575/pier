@@ -430,10 +430,10 @@ public sealed partial class TopBarWindow : Window
     /// <param name="done">Stops what runs only while the pop-up is open. It is called in every case: also if the pop-up doesn't open, and if the bar is closed under it.</param>
     private Popup? Popup(UIElement at, UIElement child, Action? done = null)
     {
-        if (Ui.JustShut(at)) { done?.Invoke(); return null; }
+        if (Ui.JustShut(at) || Ui.Place(at) is not var (root, spot)) { done?.Invoke(); return null; } // without its symbol there is no place for it: the song may have gone to the island while its picture was read
         var back = Ui.Borrow(_hwnd);
         var box = new Border { Child = child, Padding = new Thickness(12), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1) }.Themed(Border.BackgroundProperty, "Panel").Themed(Border.BorderBrushProperty, "Hover");
-        _open = true; var pop = new Popup { PlacementTarget = at, Placement = PlacementMode.Bottom, StaysOpen = false, AllowsTransparency = true, VerticalOffset = 4, Child = box };
+        _open = true; var pop = new Popup { PlacementTarget = root, PlacementRectangle = spot, Placement = PlacementMode.Bottom, StaysOpen = false, AllowsTransparency = true, VerticalOffset = 4, Child = box };
         pop.Closed += (_, _) => { done?.Invoke(); done = null; back(null); _open = false; Ui.Shut(at); Refresh(); if (_hides) _hide.Start(); }; pop.IsOpen = true; Ui.Opened(at, () => pop.IsOpen); Ui.Owned(_hwnd, () => pop.IsOpen = false);
         box.Focusable = true; box.FocusVisualStyle = null; box.KeyDown += (_, e) => { if (e.Key != Key.Escape) return; e.Handled = true; if (e.OriginalSource is TextBox { Text.Length: > 0 } t) t.Clear(); else pop.IsOpen = false; };
         Dispatcher.BeginInvoke(DispatcherPriority.Input, () => { if (pop.IsOpen && !box.IsKeyboardFocusWithin) Keyboard.Focus(box); }); return pop;
