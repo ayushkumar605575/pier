@@ -885,5 +885,8 @@
  "Top": "Arriba",
  "{0} d": "{0} d",
  "This file can start programs or open places on the network:": "Este archivo puede iniciar programas o abrir ubicaciones de red:",
- "Load it only if it is yours or from someone you trust.": "Cárgalo solo si es tuyo o de alguien de confianza."
+ "Load it only if it is yours or from someone you trust.": "Cárgalo solo si es tuyo o de alguien de confianza.",
+ "Pier menu": "Menú de Pier",
+ "Quick settings": "Ajustes rápidos",
+ "Drives": "Unidades"
 }

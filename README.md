@@ -27,6 +27,23 @@ Two installers on the [Releases page](https://github.com/ayushkumar605575/pier/r
 
 They are not code-signed yet, so Windows may warn about an unknown publisher; `SHA256SUMS.txt` lets you check a download.
 
+## Everything it does
+
+Nearly all of this has its own switch or choice in Settings. How the less obvious parts work is under [Good to know](#good-to-know).
+
+- **Dock** (Settings > Dock): at the bottom, left or right; floating over windows, kept clear by them, hidden until you point at the edge or when a window covers it, or only on the desktop. Pinned and running apps, folders shown as grid, list or fan, files, separators, commands and links, a calendar and a clock, the Recycle Bin. Magnification, names, dots under running apps, bouncing icons, progress and badges, recent files, live previews, minimized windows as pictures, icons locked in place. One icon for each app or each window. One dock, or one for each screen. The wheel, double-click and middle-click on its empty part. Works with the keyboard and Narrator. Blur, matching tiles, reflections, background strength, fading when not in use.
+- **Top bar** (Settings > Top bar): the menu of the app in front, clock, calendar with notes, reminders, week numbers and world clocks, battery with time left, volume for each app and choice of sound output, Wi-Fi, network speed, processor and memory, disks, keyboard language, microphone, camera or location in use, tray icons, focus timer, today's screen time, quick settings, and a line saying what you are doing now. It can hide itself and take on the colour of a maximized window.
+- **Island** (Settings > Top bar): music with cover and buttons, timers, stopwatch, downloads, the next reminder, notifications, volume, brightness, charger, Bluetooth, disks, network changes, microphone and camera, a file shelf, copied things as cards, offers for the app in front, suggestions, and messages from your own programs.
+- **Launchpad** (Settings > Launchpad): full screen with pages and folders, or a small search box. Finds apps, open windows, Windows' settings, commands, file names and words inside files; does sums and conversions; takes typed commands; has short names, apps you use most first, and suggested apps.
+- **Stage Manager** (Settings > Stage Manager): one app in front, the others as live pictures on a wheel; for each screen on its own; groups, named sets, windows kept in every stage, and keys for the pictures.
+- **Windows** (Settings > Windows): window switcher with live pictures and typing, snapping by dragging or by key, several windows side by side, layouts, rules for single apps, choice of the screen where apps open, apps and windows that return to their places, swapping screens or gathering windows, moving the pointer to the other screen, an app that drops down over your work, windows kept on top, darkening all but the window in use, and the minimize animation (genie or scale) with its speed.
+- **Clipboard** (Settings > Clipboard): a history of texts, links, files and pictures with search and pinned entries, encrypted if it is kept after a restart, and apps to leave out.
+- **Look** (Settings > Look): light, dark or as in Windows, highlight colour, themes of your own, rounded screen corners, light and dark at set times, warmer colours in the evening, and a wallpaper that changes through the day from a folder of pictures.
+- **Screen time and wellbeing** (Settings > Screen time, Wellbeing): time in each app by day and week, daily limits, apps that ask first, focus at set times, focus timer with a darkened background, breaks for the eyes and for moving, and bedtime mode (dark and black and white).
+- **Scenes and profiles** (Settings > Scenes, Profiles): a scene sets layout, sound output, power mode, theme and focus timer in one step, also when the number of screens changes. A profile is a whole set of settings, and can change with the number of screens too.
+- **Keys and corners** (Settings > Shortcuts): a key for every action, app, layout, scene and set, and an action for each corner of the screen. Besides those above: lock, screen off, keep the PC awake, mute the microphone, next sound output, brightness, show the desktop, hide desktop icons, next profile.
+- **The rest** (Settings > General): brightness of external monitors, power mode when plugged in and on battery, seven languages, start with Windows, saving and loading all settings, and a reset.
+
 ## Good to know
 
 Right-click an empty part of the dock for Settings or Quit.
@@ -89,6 +106,7 @@ Right-click an empty part of the dock for Settings or Quit.
 - App keys: Settings > Shortcuts > Apps gives any app its own key. It opens the app or brings it forward; again goes to its next window, or minimizes the only one.
 - Profiles (Settings > Profiles): `%LOCALAPPDATA%\Pier\profiles\NAME.json`. They can switch by themselves with the number of screens.
 - Scenes (Settings > Scenes): one name for several things at once, such as "Work" or "Film": a window layout, the sound output, the power mode, the light or dark theme and the focus timer. Start it with a key, from Launchpad, or by itself when another screen is connected or only one is left. What you leave at "Don't change" stays as it is. A layout also starts its apps and minimizes the others. A power mode chosen this way holds until the charger is connected or removed.
+- Lists that open from the top bar close with Esc, or a click elsewhere. Their sliders also work with the arrow keys and Narrator. Narrator reads and presses the buttons of the top bar, the island and these lists.
 - The sound menu has a volume for each app that is using sound. So does the dock: hold Ctrl and turn the wheel over an app's icon, or right-click it to mute the app. An app can be changed only once it has played something.
 - Next sound output: a key in Settings > Shortcuts goes from one output to the next, for example from headphones to speakers. Settings > General > Sound outputs chooses which ones take part.
 - The network menu turns Wi-Fi on and off, shows the current network and connects to saved ones. Windows treats a list of nearby networks as reading this PC's location, so Pier never asks for it; "Other networks" opens Windows' own list.

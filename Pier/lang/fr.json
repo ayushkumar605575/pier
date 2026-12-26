@@ -885,5 +885,8 @@
  "Top": "Haut",
  "{0} d": "{0} j",
  "This file can start programs or open places on the network:": "Ce fichier peut lancer des programmes ou ouvrir des emplacements réseau :",
- "Load it only if it is yours or from someone you trust.": "Ne le chargez que s’il vient de vous ou d’une personne de confiance."
+ "Load it only if it is yours or from someone you trust.": "Ne le chargez que s’il vient de vous ou d’une personne de confiance.",
+ "Pier menu": "Menu de Pier",
+ "Quick settings": "Réglages rapides",
+ "Drives": "Lecteurs"
 }
