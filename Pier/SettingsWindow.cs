@@ -27,7 +27,7 @@ public sealed partial class SettingsWindow : Window
             var page = new StackPanel { Margin = new Thickness(28, 0, 24, 24), MaxWidth = 720 }; int i = _pages.Count;
             var tab = new RadioButton { Content = L.T(name), Tag = glyph, GroupName = "pages", FontSize = 13, Style = (Style)FindResource("Nav") }; tab.Checked += (_, _) => Open(i); tabs.Children.Add(tab); _pages.Add((name, tab, page, fill));
         }
-        Page("Dock", "\uE75B", DockPage); Page("Windows", "\uE737", WindowsPage); Page("Stage Manager", "\uE7C4", StagePage); Page("Top bar", "\uE8FD", BarPage); Page("Launchpad", "\uF0E2", LaunchpadPage); Page("Clipboard", "\uF0E3", ClipPage); Page("Look", "\uE790", LookPage); Page("Shortcuts", "\uE765", ShortcutsPage); Page("Screen time", "\uE9D9", ScreenTimePage); Page("Wellbeing", Wellbeing.Glyph, WellbeingPage); Page("Scenes", Scenes.Glyph, ScenesPage); Page("Profiles", "\uE77B", ProfilesPage); Page("General", "\uE713", GeneralPage);
+        Page("Dock", "\uE75B", DockPage); Page("Windows", "\uE737", WindowsPage); Page("Stage Manager", "\uE7C4", StagePage); Page("Top bar", "\uE8FD", BarPage); Page("Island", "\uEC11", IslandPage); Page("Launchpad", "\uF0E2", LaunchpadPage); Page("Clipboard", "\uF0E3", ClipPage); Page("Look", "\uE790", LookPage); Page("Shortcuts", "\uE765", ShortcutsPage); Page("Screen time", "\uE9D9", ScreenTimePage); Page("Wellbeing", Wellbeing.Glyph, WellbeingPage); Page("Scenes", Scenes.Glyph, ScenesPage); Page("Profiles", "\uE77B", ProfilesPage); Page("General", "\uE713", GeneralPage);
         SourceInitialized += (_, _) => Frame(); Activated += (_, _) => Frame(); Open(0);
     }
     /// <summary>Windows draws the title bar; this only tells it dark or light.</summary>
@@ -247,15 +247,26 @@ public sealed partial class SettingsWindow : Window
         Pick("Focus timer", new[] { ("on", "Always"), ("", "Only while it runs") }, S.ShowFocus ? "on" : "", v => S.ShowFocus = v.Length > 0);
         Note("Needed means: the battery is low, there is no connection, the sound is off, the processor or memory is very busy, or at least 1 MB a second is being transferred.");
         Check("Keyboard language", S.ShowKeyboard, v => S.ShowKeyboard = v); Check("Microphone, camera or location in use", S.ShowInUse, v => S.ShowInUse = v); Check("Battery time left", S.ShowBatteryTime, v => S.ShowBatteryTime = v);
-        Head("Island"); Check("Show the island", S.Island, v => S.Island = v); Check("Always in front, except in full screen", S.IslandTop, v => S.IslandTop = v); Check("With several screens, follow the one in use", S.IslandFollows, v => S.IslandFollows = v); Check("Music", S.IslandMusic, v => S.IslandMusic = v); Check("Focus timer", S.IslandTimer, v => S.IslandTimer = v);
-        Check("File shelf", S.IslandShelf, v => S.IslandShelf = v); Check("Downloads", S.IslandDownloads, v => S.IslandDownloads = v); Check("Next reminder, 30 minutes before", S.IslandNext, v => S.IslandNext = v); Check("Tell me when Wi-Fi or a VPN connects or drops", S.IslandNetwork, v => S.IslandNetwork = v); Check("Focus at set times and bedtime mode", S.IslandCalm, v => S.IslandCalm = v);
-        Check("Messages from your scripts and programs", S.IslandSignals, v => S.IslandSignals = v); Note("Any program on this PC can then leave a short message or its progress in a folder, and the island shows it. Pier never runs anything from there. The README has examples, also for Claude Code.");
-        Note("A black pill at the top of the main screen. It shows music and the focus timer, and takes the place of Pier's pop-ups. Point at it or click it to open it; it closes when the pointer leaves.");
+        Head("Pop-ups"); Check("Show Pier's volume and brightness pop-up instead of Windows'", S.Popups, v => S.Popups = v); Check("Tell me when a disk is connected or removed", S.DiskNotices, v => S.DiskNotices = v); Check("Tell me when a Bluetooth device connects or leaves", S.BluetoothNotices, v => S.BluetoothNotices = v); Check("Tell me when headphones, a mouse or another Bluetooth device runs low", S.DeviceBattery, v => S.DeviceBattery = v);
+        Head("Clock"); Text("Date format", S.DateFormat, v => S.DateFormat = v); Text("Time format", S.TimeFormat, v => S.TimeFormat = v);
+        Pick("First day of the week", new[] { ("", "Match Windows"), ("1", "Monday"), ("0", "Sunday"), ("6", "Saturday") }, S.WeekStart, v => S.WeekStart = v); Check("Show week numbers in the calendar", S.WeekNumbers, v => S.WeekNumbers = v);
+        Note("Examples: ddd d MMM, yyyy-MM-dd, H:mm, h:mm tt, HH:mm:ss. Leave the time empty to follow Windows. Showing seconds uses a little more power.");
+        Head("World clocks"); WorldClockList(); Note("They are shown under the calendar, when you click the clock.");
+    }
+    private void IslandPage()
+    {
+        var page = _page; void Redo() { Changed(); Again(page, IslandPage); }
+        Check("Show the island", S.Island, v => S.Island = v); Note("A black pill at the top of the main screen. It shows music and the focus timer, and takes the place of Pier's pop-ups. Point at it or click it to open it; it closes when the pointer leaves.");
+        Head("Design"); Pictures("design", IslandWindow.Forms, S.IslandShape, v => S.IslandShape = v, IslandWindow.Sketch); Note("This is how the symbols beside the music look, and a symbol that is alone. With \"Circle, music too\", the music is free of the screen edge as well. Everything works the same in each design.");
+        Head("While nothing is going on"); Pictures("idle", IslandWindow.Idles, S.IslandIdle, v => S.IslandIdle = v, IslandWindow.SketchIdle); Note("With \"Nothing\", the island is gone until something happens. The others only mark its place at the top of the screen.");
+        Head("Behaviour"); Check("Always in front, except in full screen", S.IslandTop, v => S.IslandTop = v); Check("With several screens, follow the one in use", S.IslandFollows, v => S.IslandFollows = v); Check("Up to five things side by side, music in the middle", S.IslandSides, v => S.IslandSides = v);
         Note("Drop files on the island or the top bar to put them on the shelf. Swipe sideways on it to change the song.");
-        var page = _page; void Redo() { Changed(); Again(page, BarPage); }
+        Head("Show"); Check("Music", S.IslandMusic, v => S.IslandMusic = v); Check("Focus timer", S.IslandTimer, v => S.IslandTimer = v); Check("File shelf", S.IslandShelf, v => S.IslandShelf = v); Check("Downloads", S.IslandDownloads, v => S.IslandDownloads = v); Check("Next reminder, 30 minutes before", S.IslandNext, v => S.IslandNext = v);
+        Check("Tell me when Wi-Fi or a VPN connects or drops", S.IslandNetwork, v => S.IslandNetwork = v); Check("Focus at set times and bedtime mode", S.IslandCalm, v => S.IslandCalm = v);
+        Check("Messages from your scripts and programs", S.IslandSignals, v => S.IslandSignals = v); Note("Any program on this PC can then leave a short message or its progress in a folder, and the island shows it. Pier never runs anything from there. The README has examples, also for Claude Code.");
         Check("Let the bars beside a song follow the sound", S.IslandBeat, v => S.IslandBeat = v); Note("While music plays and the bars are in sight, Pier listens to what the speakers play, never to the microphone. It makes four numbers of it, 20 times a second, and keeps nothing. This uses a little more power; it stops on battery saver.");
         Head("Appointments"); Check("Next appointment in the island", S.IslandMeet, v => S.IslandMeet = v); Push("Import a calendar file…", () => ImportCalendar(page));
-        foreach (var (name, count) in Appointments.Files) NamedRow(name, Ui.Label(count == 1 ? L.T("1 appointment") : L.T("{0} appointments", count), 12, "SubText"), () => { if (Appointments.Remove(name)) Again(page, BarPage); });
+        foreach (var (name, count) in Appointments.Files) NamedRow(name, Ui.Label(count == 1 ? L.T("1 appointment") : L.T("{0} appointments", count), 12, "SubText"), () => { if (Appointments.Remove(name)) Again(page, IslandPage); });
         Note("Export your calendar from Outlook, Google Calendar or another program as an .ics file and choose it here. Pier keeps a copy on this PC and asks nobody for changes, so import the file again when your appointments have changed. A file with the same name replaces the old one.");
         Note("The appointment comes 30 minutes before it begins. \"Join\" appears only for links to known meeting services, shows where it leads, and opens it in your browser when you click it. The appointments are also in the calendar under the clock.");
         Head("Teleprompter"); Check("Teleprompter in the island", S.IslandPrompt, v => S.IslandPrompt = v, Redo);
@@ -284,16 +295,23 @@ public sealed partial class SettingsWindow : Window
             Check("Show the copied text itself", S.OfferText, v => S.OfferText = v); Note("Pier remembers only the last thing you copied, in memory, for ten minutes. Whatever a password manager marks as secret is never offered. When you click \"Paste\", Pier presses Ctrl+V for you; it sends no other keys.");
             if (S.OfferSkip.Count > 0) { Head("Apps in which pasting isn't offered"); foreach (var id in S.OfferSkip.ToList()) AppRow(id, null, () => { S.OfferSkip.Remove(id); Redo(); }); }
         }
-        Head("Pop-ups"); Check("Show Pier's volume and brightness pop-up instead of Windows'", S.Popups, v => S.Popups = v); Check("Tell me when a disk is connected or removed", S.DiskNotices, v => S.DiskNotices = v); Check("Tell me when a Bluetooth device connects or leaves", S.BluetoothNotices, v => S.BluetoothNotices = v); Check("Tell me when headphones, a mouse or another Bluetooth device runs low", S.DeviceBattery, v => S.DeviceBattery = v);
-        Head("Clock"); Text("Date format", S.DateFormat, v => S.DateFormat = v); Text("Time format", S.TimeFormat, v => S.TimeFormat = v);
-        Pick("First day of the week", new[] { ("", "Match Windows"), ("1", "Monday"), ("0", "Sunday"), ("6", "Saturday") }, S.WeekStart, v => S.WeekStart = v); Check("Show week numbers in the calendar", S.WeekNumbers, v => S.WeekNumbers = v);
-        Note("Examples: ddd d MMM, yyyy-MM-dd, H:mm, h:mm tt, HH:mm:ss. Leave the time empty to follow Windows. Showing seconds uses a little more power.");
-        Head("World clocks"); WorldClockList(); Note("They are shown under the calendar, when you click the clock.");
+    }
+    /// <summary>A choice between small pictures of the island in the top bar.</summary>
+    private void Pictures(string group, (string Key, string Name)[] choices, string now, Action<string> set, Func<string, FrameworkElement> sketch)
+    {
+        var all = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2, Margin = new Thickness(8) };
+        foreach (var (key, name) in choices)
+        {
+            var bar = new Border { Height = 25, CornerRadius = new CornerRadius(4), Background = new LinearGradientBrush(Color.FromRgb(0x5B, 0x74, 0x8C), Color.FromRgb(0x8A, 0x6F, 0x86), 0), Child = sketch(key) }; var text = Ui.Label(name, 12.5); text.HorizontalAlignment = HorizontalAlignment.Center; text.Margin = new Thickness(0, 8, 0, 0);
+            var b = new RadioButton { GroupName = group, Style = (Style)FindResource("Choice"), IsChecked = key == now, Margin = new Thickness(4), Content = new StackPanel { Children = { bar, text } } };
+            AutomationProperties.SetName(b, L.T(name)); Ui.Switched(b, on => { if (!on) return; set(key); Changed(); }); all.Children.Add(b);
+        }
+        Line(all);
     }
     private async void ImportCalendar(StackPanel page)
     {
         var d = new Microsoft.Win32.OpenFileDialog { Filter = L.T("Calendar files") + "|*.ics" }; if (d.ShowDialog(this) != true) return; var n = await Appointments.Import(d.FileName);
-        Osd.Message(n == null ? "\uE783" : "\uE787", n == null ? L.T("This isn't a calendar file that Pier can read") : n == 1 ? L.T("1 appointment") : L.T("{0} appointments", n), null); if (n != null && IsLoaded) Again(page, BarPage);
+        Osd.Message(n == null ? "\uE783" : "\uE787", n == null ? L.T("This isn't a calendar file that Pier can read") : n == 1 ? L.T("1 appointment") : L.T("{0} appointments", n), null); if (n != null && IsLoaded) Again(page, IslandPage);
     }
     private void WorldClockList()
     {

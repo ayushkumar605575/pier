@@ -611,6 +611,7 @@
  "Messages from programs": "プログラムからのメッセージ",
  "Messages from your scripts and programs": "自分のスクリプトやプログラムからのメッセージ",
  "Any program on this PC can then leave a short message or its progress in a folder, and the island shows it. Pier never runs anything from there. The README has examples, also for Claude Code.": "有効にすると、このPCのどのプログラムも短いメッセージや進行状況をフォルダーに置けるようになり、アイランドに表示されます。Pierがそこから何かを実行することはありません。READMEにClaude Code用を含む例があります。",
+ "Up to five things side by side, music in the middle": "最大5つを並べて表示し、音楽は中央に置く",
  "With several screens, follow the one in use": "複数の画面では、使用中の画面に移動する",
  "After a restart": "再起動後",
  "Open each app where it was last": "各アプリを最後にあった場所で開く",
@@ -947,5 +948,16 @@
  "Preview": "プレビュー",
  "Show a file large with the space bar": "スペースキーでファイルを大きく表示",
  "In Launchpad after you chose a file with the arrow keys, in a folder of the dock, and on the file shelf while the pointer is on a file. It shows pictures, texts, PDF pages and what is in a folder. The space bar or Esc closes it.": "Launchpad で矢印キーを使ってファイルを選んだあと、Dock のフォルダー内、ファイルシェルフでポインターをファイルに合わせている間に使えます。画像、テキスト、PDF のページ、フォルダーの中身を表示します。スペースキーか Esc で閉じます。",
- "Space bar: preview": "スペースキー: プレビュー"
+ "Space bar: preview": "スペースキー: プレビュー",
+ "Design": "デザイン",
+ "Circle": "円",
+ "U shape": "U字形",
+ "Circle, music too": "円（音楽も）",
+ "Flower": "花",
+ "This is how the symbols beside the music look, and a symbol that is alone. With \"Circle, music too\", the music is free of the screen edge as well. Everything works the same in each design.": "音楽の横の記号と、1つだけのときの記号の見た目です。「円（音楽も）」では、音楽も画面の端から離れます。どのデザインでも操作は同じです。",
+ "While nothing is going on": "何も起きていないとき",
+ "Small dot": "小さな点",
+ "Small pill": "小さなピル",
+ "Thin line": "細い線",
+ "With \"Nothing\", the island is gone until something happens. The others only mark its place at the top of the screen.": "「なし」では、何かが起きるまでアイランドは消えます。ほかの選択肢は、画面上部での位置を示すだけです。"
 }

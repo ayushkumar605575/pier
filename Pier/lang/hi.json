@@ -611,6 +611,7 @@
  "Messages from programs": "प्रोग्रामों के संदेश",
  "Messages from your scripts and programs": "आपकी स्क्रिप्ट और प्रोग्रामों के संदेश",
  "Any program on this PC can then leave a short message or its progress in a folder, and the island shows it. Pier never runs anything from there. The README has examples, also for Claude Code.": "तब इस PC का कोई भी प्रोग्राम एक फ़ोल्डर में छोटा संदेश या अपनी प्रगति छोड़ सकता है, और आइलैंड उसे दिखाता है। Pier वहाँ से कभी कुछ नहीं चलाता। README में उदाहरण हैं, Claude Code के लिए भी।",
+ "Up to five things side by side, music in the middle": "एक साथ पाँच चीज़ें तक, संगीत बीच में",
  "With several screens, follow the one in use": "कई स्क्रीन होने पर इस्तेमाल हो रही स्क्रीन पर जाएँ",
  "After a restart": "रीस्टार्ट के बाद",
  "Open each app where it was last": "हर ऐप वहीं खोलें जहाँ वह पिछली बार था",
@@ -947,5 +948,16 @@
  "Preview": "प्रीव्यू",
  "Show a file large with the space bar": "स्पेस बार से फ़ाइल को बड़ा दिखाएँ",
  "In Launchpad after you chose a file with the arrow keys, in a folder of the dock, and on the file shelf while the pointer is on a file. It shows pictures, texts, PDF pages and what is in a folder. The space bar or Esc closes it.": "Launchpad में तीर कुंजियों से फ़ाइल चुनने के बाद, डॉक के फ़ोल्डर में, और फ़ाइल शेल्फ़ पर जब पॉइंटर किसी फ़ाइल पर हो। यह तस्वीरें, टेक्स्ट, PDF के पेज और फ़ोल्डर की सामग्री दिखाता है। स्पेस बार या Esc इसे बंद करता है।",
- "Space bar: preview": "स्पेस बार: प्रीव्यू"
+ "Space bar: preview": "स्पेस बार: प्रीव्यू",
+ "Design": "डिज़ाइन",
+ "Circle": "गोल",
+ "U shape": "U आकार",
+ "Circle, music too": "गोल, संगीत भी",
+ "Flower": "फूल",
+ "This is how the symbols beside the music look, and a symbol that is alone. With \"Circle, music too\", the music is free of the screen edge as well. Everything works the same in each design.": "संगीत के पास के चिह्न और अकेला चिह्न ऐसे दिखते हैं। \"गोल, संगीत भी\" में संगीत भी स्क्रीन के किनारे से अलग रहता है। हर डिज़ाइन में सब कुछ एक जैसा काम करता है।",
+ "While nothing is going on": "जब कुछ नहीं चल रहा हो",
+ "Small dot": "छोटा बिंदु",
+ "Small pill": "छोटी पिल",
+ "Thin line": "पतली रेखा",
+ "With \"Nothing\", the island is gone until something happens. The others only mark its place at the top of the screen.": "\"कुछ नहीं\" चुनने पर, कुछ होने तक आइलैंड गायब रहता है। बाकी विकल्प स्क्रीन के ऊपर केवल उसकी जगह दिखाते हैं।"
 }

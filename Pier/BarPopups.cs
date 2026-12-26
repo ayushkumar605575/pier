@@ -131,10 +131,10 @@ public sealed partial class TopBarWindow
                 p.Children.Add(Ends(title, on));
                 if (s.Name.Length > 0)
                 {
-                    var g = Ui.Glyph(s.Bars switch { <= 1 => "\uE872", 2 => "\uE873", 3 => "\uE874", _ => "\uE701" }, 16); g.Width = 26;
+                    var g = Ui.Glyph(s.Bars switch { <= 1 => "\uE872", 2 => "\uE873", 3 => "\uE874", _ => "\uE701" }, 16); var signal = new Grid { Width = 26, Children = { g } }; if (Weak(g.Text)) signal.Children.Add(Waves(16));
                     var about = new StackPanel { Children = { Text(s.Name, 13), Text(L.T("Connected") + (s.Mbps > 0 ? $"  ·  {s.Mbps:0} Mbps" : ""), 11.5, "SubText") } }; about.MaxWidth = 150;
                     var off = Named(Ui.Button(Ui.Label("Disconnect", 12), async () => { await Task.Run(Wifi.Disconnect); await Task.Delay(600); Again(); }, new Thickness(7, 4, 7, 4)), L.T("Disconnect"));
-                    var row = Ends(new StackPanel { Orientation = Orientation.Horizontal, Children = { g, about } }, off); row.Margin = new Thickness(7, 10, 0, 0); p.Children.Add(row);
+                    var row = Ends(new StackPanel { Orientation = Orientation.Horizontal, Children = { signal, about } }, off); row.Margin = new Thickness(7, 10, 0, 0); p.Children.Add(row);
                 }
                 else { var none = Ui.Label(s.HardwareOff ? "Wi-Fi is switched off on the device" : s.On ? "Not connected" : "Wi-Fi is off", 12.5, "SubText"); none.Margin = new Thickness(7, 10, 0, 0); p.Children.Add(none); }
                 if (note.Length > 0) { var n = Text(note, 12, "SubText"); n.TextWrapping = TextWrapping.Wrap; n.Margin = new Thickness(7, 8, 7, 0); p.Children.Add(n); }
@@ -209,7 +209,7 @@ public sealed partial class TopBarWindow
             else
             {
                 var min = Text(L.T("{0} min", (int)s.FocusMinutes), 13); var length = new Slider { Minimum = 5, Maximum = 120, Value = s.FocusMinutes, TickFrequency = 5, IsSnapToTickEnabled = true, IsMoveToPointEnabled = true, Width = 165, VerticalAlignment = VerticalAlignment.Center }; AutomationProperties.SetName(length, L.T("Length"));
-                length.ValueChanged += (_, _) => { s.FocusMinutes = length.Value; min.Text = L.T("{0} min", (int)length.Value); }; p.Children.Add(Ends(length, min)); var go = Do("Start", () => { s.Save(); f.Start(s.FocusMinutes); Fill(); }); go.HorizontalAlignment = HorizontalAlignment.Center; go.Margin = new Thickness(0, 8, 0, 2); ((TextBlock)go.Child).SetResourceReference(TextBlock.ForegroundProperty, "Accent"); ((TextBlock)go.Child).FontWeight = FontWeights.SemiBold; p.Children.Add(go);
+                length.ValueChanged += (_, _) => { s.FocusMinutes = length.Value; min.Text = L.T("{0} min", (int)length.Value); }; length.HorizontalAlignment = HorizontalAlignment.Left; p.Children.Add(Ends(length, min)); var go = Do("Start", () => { s.Save(); f.Start(s.FocusMinutes); Fill(); }); go.HorizontalAlignment = HorizontalAlignment.Center; go.Margin = new Thickness(0, 8, 0, 2); ((TextBlock)go.Child).SetResourceReference(TextBlock.ForegroundProperty, "Accent"); ((TextBlock)go.Child).FontWeight = FontWeights.SemiBold; p.Children.Add(go);
             }
             if (Glass.Works) { var dim = new CheckBox { IsChecked = s.FocusDim }; AutomationProperties.SetName(dim, L.T("Darken everything but the window in use")); Ui.Switched(dim, on => { s.FocusDim = on; s.Save(); f.Follow(); }); var text = Ui.Label("Darken everything but the window in use", 12); text.TextWrapping = TextWrapping.Wrap; text.Margin = new Thickness(0, 0, 8, 0); var row = Ends(text, dim); row.Margin = new Thickness(7, 8, 7, 2); p.Children.Add(row); }
             if (s.Island) { var watch = Do(Actions.Names["stopwatch"], () => Actions.Run("stopwatch")); watch.Margin = new Thickness(-3, 6, 0, 0); p.Children.Add(watch); }

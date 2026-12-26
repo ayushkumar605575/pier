@@ -75,6 +75,7 @@ public sealed class WindowTracker : IDisposable
     public event Action<IntPtr>? Minimizing, Shown, Gone;
     public event Action? ForegroundChanged;  // active app or full-screen state changed
     public event Action? FilledChanged;      // a full-screen window came or went on a screen that isn't in use
+    public event Action? Reordered;          // the app in use changed the order of the windows, without another one coming to the front: it may keep its own on top now
     public event Action? Raised;             // any window came to the front, one of Pier's own included
 
     private readonly Native.WinEventProc _cb, _moved, _named;
@@ -106,16 +107,17 @@ public sealed class WindowTracker : IDisposable
     }
 
     // Move events are watched for the active window's thread only, so other apps' activity never wakes Pier.
-    private IntPtr _moveHook; private uint _moveThread; private DispatcherTimer? _moveTimer;
+    private IntPtr _moveHook, _orderHook; private uint _moveThread; private DispatcherTimer? _moveTimer;
     private void WatchMoves(IntPtr h)
     {
         uint t = Native.GetWindowThreadProcessId(h, out _);
         if (t == _moveThread) return;
-        if (_moveHook != IntPtr.Zero) Native.UnhookWinEvent(_moveHook);
-        _moveThread = t; _moveHook = Native.ListenThread(0x800B, _moved, t);
+        if (_moveHook != IntPtr.Zero) Native.UnhookWinEvent(_moveHook); if (_orderHook != IntPtr.Zero) Native.UnhookWinEvent(_orderHook);
+        _moveThread = t; _moveHook = Native.ListenThread(0x800B, _moved, t); _orderHook = Native.ListenThread(0x8004, _moved, t);
     }
     private void OnMoved(IntPtr hook, uint ev, IntPtr h, int obj, int child, uint thread, uint time)
     {
+        if (ev == 0x8004) { if (Native.Class(h) == "#32769" /* the desktop: the order of whole windows, not of parts of one */) Reordered?.Invoke(); return; }
         if (obj != 0 || child != 0 || h != Foreground && !_full.ContainsValue(h)) return;
         if (_moveTimer == null) { _moveTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(150) }; _moveTimer.Tick += (_, _) => { _moveTimer.Stop(); UpdateForeground(); Moved?.Invoke(); }; }
         if (!_moveTimer.IsEnabled) _moveTimer.Start();
@@ -250,5 +252,5 @@ public sealed class WindowTracker : IDisposable
         return Native.Class(h) is not ("Progman" or "WorkerW" or "Windows.UI.Core.CoreWindow");
     }
 
-    public void Dispose() { if (_moveHook != IntPtr.Zero) Native.UnhookWinEvent(_moveHook); _moveTimer?.Stop(); foreach (var h in _fullHooks.Values) Native.UnhookWinEvent(h); _fullHooks.Clear(); foreach (var h in _nameHooks.Values) Native.UnhookWinEvent(h); _nameHooks.Clear(); foreach (var h in _hooks) Native.UnhookWinEvent(h); _hooks.Clear(); _merge.Stop(); }
+    public void Dispose() { if (_moveHook != IntPtr.Zero) Native.UnhookWinEvent(_moveHook); if (_orderHook != IntPtr.Zero) Native.UnhookWinEvent(_orderHook); _moveTimer?.Stop(); foreach (var h in _fullHooks.Values) Native.UnhookWinEvent(h); _fullHooks.Clear(); foreach (var h in _nameHooks.Values) Native.UnhookWinEvent(h); _nameHooks.Clear(); foreach (var h in _hooks) Native.UnhookWinEvent(h); _hooks.Clear(); _merge.Stop(); }
 }

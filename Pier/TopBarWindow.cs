@@ -207,7 +207,7 @@ public sealed partial class TopBarWindow : Window
     private const double BarHeight = 25;
     private readonly App _app; private readonly Native.MonitorInfo _mon; private readonly IntPtr _hwnd; private readonly AppBar _bar;
     private readonly TextBlock _active = Ui.Label(""), _title = Ui.Label("", 12.5), _play = Ui.Glyph("", 11),
-        _keys = Ui.Label("", 12), _net = Ui.Glyph(""), _vol = Ui.Glyph(""), _bat = Ui.Glyph("", 16), _batText = Ui.Label("", 12), _clock = Ui.Label("");
+        _keys = Ui.Label("", 12), _net = Ui.Glyph(""), _waves = Waves(14), _vol = Ui.Glyph(""), _bat = Ui.Glyph("", 16), _batText = Ui.Label("", 12), _clock = Ui.Label("");
     private readonly StackPanel _mediaBox = new() { Orientation = Orientation.Horizontal }; private readonly TextBlock _focusText = Ui.Label("", 12); private readonly Border _focusBox, _batBox, _volBox, _keyBox, _netBox, _meterBox; private readonly DispatcherTimer _hide = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private readonly TextBlock _use; private readonly Border _useBox; private Slider? _slider; private readonly Glass? _glass; private readonly Graph _cpu = new("CPU"), _mem = new("MEM"); private readonly TextBlock _speed = Ui.Label("", 8.6); private readonly Border _eject, _awake;
 
@@ -240,19 +240,32 @@ public sealed partial class TopBarWindow : Window
         _use = Ui.Glyph("", 13); _use.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x9A, 0x3C)); right.Children.Add(_useBox = Ui.Button(_use, () => Shell.Open("ms-settings:privacy")));
         _volBox = Ui.Button(_vol, VolumePopup); Says(_volBox, "Volume"); right.Children.Add(_volBox);
         _volBox.MouseWheel += (_, e) => _app.Status.Audio.Level += e.Delta > 0 ? 0.02 : -0.02;
-        right.Children.Add(_netBox = Named(Ui.Button(_net, WifiPopup), L.T("Network")));
+        right.Children.Add(_netBox = Named(Ui.Button(new Grid { Children = { _waves, _net } }, WifiPopup), L.T("Network")));
         _batBox = Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { _batText, _bat } }, BatteryPopup); Named(_batBox, L.T("Battery")); _bat.Margin = new Thickness(5, 0, 0, 0);
         right.Children.Add(_batBox);
         if (_app.Settings.Launchpad) right.Children.Add(Named(Ui.Button(Ui.Glyph("\uE721", 12), () => _app.ToggleLaunchpad(_mon)), L.T("Search")));
         Border quick = null!; quick = Ui.Button(Ui.Glyph("\uE9E9", 13), () => QuickPopup(quick)); Says(quick, "Quick settings"); right.Children.Add(quick);
         Border clock = null!; clock = Ui.Button(_clock, () => Popup(clock, new StackPanel { Children = { new Month(int.TryParse(_app.Settings.WeekStart, out int day) && day is >= 0 and < 7 ? (DayOfWeek)day : System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek, _app.Settings.WeekNumbers), new WorldClocks(_app) } })); right.Children.Add(clock);
 
-        var dock = new DockPanel(); DockPanel.SetDock(right, Dock.Right); dock.Children.Add(right); dock.Children.Add(left); Content = dock;
+        var dock = new DockPanel(); DockPanel.SetDock(right, Dock.Right); dock.Children.Add(right); dock.Children.Add(left); Content = dock; Level(_active, _title, _keys, _batText, _clock, _focusText, _timeText, _nowText);
         _hwnd = Ui.Handle(this); Native.MakeOverlay(_hwnd); _bar = new AppBar(_hwnd, _mon.Device); if (AllowsTransparency) _glass = Glass.TryCreate(_hwnd); if (AllowsTransparency && _app.Settings.TopBarTint) _tint = new BarTint(_glass?.Handle ?? _hwnd);
         HwndSource.FromHwnd(_hwnd)!.AddHook(Hook);
         _hide.Tick += (_, _) => { _hide.Stop(); Place(); };
         _app.Status.Changed += Refresh; _app.Status.Metered += Meter; _app.Focus.Changed += ShowFocus; _app.Well.Changed += ShowTime; _app.Awake.Changed += ShowAwake; ShowTime(); ShowFocus(); Refresh(); if (_app.Settings.ShowMeters) Meter(); OnActive(); Place(); Shelf.Accept(this, _app);
     }
+
+    /// <summary>
+    /// Puts the texts of the bar on one line. Centred each on its own, a larger and a smaller one end up a pixel apart, and both below the symbols, because a line of
+    /// text has more room above its letters than below.
+    /// </summary>
+    private void Level(params TextBlock[] all)
+    {
+        double k = _mon.Scale, inside = 2 * Math.Round(2 * k) /* the margin of the row and that of a button */, line = Math.Round(Math.Round(BarHeight * k) / 2 + 0.35 * 12.5 * k); // half a capital letter below the middle
+        foreach (var t in all) { t.VerticalAlignment = VerticalAlignment.Top; t.Margin = new Thickness(t.Margin.Left, (line - Math.Round(t.FontFamily.Baseline * t.FontSize * k) - inside) / k, t.Margin.Right, 0); }
+    }
+    /// <summary>A weak Wi-Fi signal is only the lower part of the symbol. The whole one is faintly behind it, as in Windows, or it would look as if it had slipped down.</summary>
+    internal static bool Weak(string glyph) => glyph is "\uE872" or "\uE873" or "\uE874";
+    internal static TextBlock Waves(double size) { var t = Ui.Glyph("\uE701", size); t.Opacity = 0.35; return t; }
 
     /// <summary>Is this the bar itself, with nothing of it there? The panels have no background, so between two items the window's own is hit.</summary>
     private bool Empty(object at) => at == this || at is FrameworkElement e && e.TemplatedParent == this;
@@ -325,7 +338,7 @@ public sealed partial class TopBarWindow : Window
         _eject.Visibility = s.HasDisk ? Visibility.Visible : Visibility.Collapsed;
         _mediaBox.Visibility = s.MediaTitle.Length > 0 && !(_app.IslandShows && _app.Island.HasMusic) ? Visibility.Visible : Visibility.Collapsed;
         Set(_title, s.MediaTitle); Set(_play, s.Playing ? "\uE769" : "\uE768");
-        Set(_net, s.NetGlyph); _net.ToolTip = s.NetText; Symbol(_netBox, opt.ShowNetwork, "network", s.Offline);
+        Set(_net, s.NetGlyph); _waves.Visibility = Weak(s.NetGlyph) ? Visibility.Visible : Visibility.Collapsed; _net.ToolTip = s.NetText; Symbol(_netBox, opt.ShowNetwork, "network", s.Offline);
         _keyBox.Visibility = _app.Settings.ShowKeyboard ? Visibility.Visible : Visibility.Collapsed; if (_app.Settings.ShowKeyboard) Set(_keys, Layout());
         double v = s.Audio.Level; Symbol(_volBox, opt.ShowVolume && s.Audio.Available, "volume", s.Audio.Muted || v == 0);
         Set(_vol, s.Audio.Muted || v == 0 ? "\uE74F" : v < 0.34 ? "\uE993" : v < 0.67 ? "\uE994" : "\uE995");
@@ -383,14 +396,14 @@ public sealed partial class TopBarWindow : Window
         if (Brightness.Get() is not double b) return null;
         var s = _light = new Slider { Minimum = 0, Maximum = 100, Value = b * 100, IsMoveToPointEnabled = true, Width = width, VerticalAlignment = VerticalAlignment.Center };
         s.ValueChanged += (_, _) => { if (!_told) Brightness.Set(s.Value / 100); }; s.Unloaded += (_, _) => { if (_light == s) _light = null; };
-        var icon = Ui.Glyph("\uE706"); icon.Margin = new Thickness(7, 0, 8, 0); return new StackPanel { Orientation = Orientation.Horizontal, Children = { icon, s } };
+        var icon = Ui.Glyph("\uE706"); icon.Margin = new Thickness(7, 0, 7, 0); return new StackPanel { Orientation = Orientation.Horizontal, Children = { icon, s } };
     }
     /// <summary>A slider for an external monitor. It wakes up once the monitor has told its brightness.</summary>
     private static StackPanel MonitorRow(Display d, double width)
     {
         string name = d.Name.Length > 0 ? d.Name : L.T("External monitor"); var title = new TextBlock { Text = name, FontSize = 12, Margin = new Thickness(7, 0, 0, 2), TextTrimming = TextTrimming.CharacterEllipsis }.Themed(TextBlock.ForegroundProperty, "SubText");
         var s = new Slider { Minimum = 0, Maximum = 100, IsMoveToPointEnabled = true, Width = width, VerticalAlignment = VerticalAlignment.Center, IsEnabled = false, Opacity = 0.5 }; System.Windows.Automation.AutomationProperties.SetName(s, name);
-        var icon = Ui.Glyph("\uE706"); icon.Margin = new Thickness(7, 0, 8, 0); var row = new StackPanel { Orientation = Orientation.Horizontal, Children = { icon, s } }; var box = new StackPanel { Margin = new Thickness(0, 0, 0, 8), Children = { title, row } };
+        var icon = Ui.Glyph("\uE706"); icon.Margin = new Thickness(7, 0, 7, 0); var row = new StackPanel { Orientation = Orientation.Horizontal, Children = { icon, s } }; var box = new StackPanel { Margin = new Thickness(0, 0, 0, 8), Children = { title, row } };
         void Off() { row.Visibility = Visibility.Collapsed; title.Text = L.T("{0}: the brightness can't be changed", name); title.TextWrapping = TextWrapping.Wrap; }
         async void Fill() { if (await Monitors.Read(d) is not { } now) { Off(); return; } s.Value = now * 100; s.IsEnabled = true; s.Opacity = 1; s.ValueChanged += async (_, _) => { if (!await Monitors.Set(d, s.Value / 100)) Off(); }; }
         Fill(); return box;
@@ -448,7 +461,7 @@ public sealed partial class TopBarWindow : Window
             var head = Ui.Label("Apps", 12, "SubText"); head.Margin = new Thickness(7, 10, 0, 2); all.Children.Add(head); var rows = new StackPanel(); all.Children.Add(new ScrollViewer { MaxHeight = 190, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Content = rows });
             foreach (var x in apps)
             {
-                FrameworkElement pic; if (x.App != null) { var im = new Image { Width = 20, Height = 20 }; Fill(im, x.App); pic = im; } else pic = Ui.Glyph("\uE7F5", 15);
+                FrameworkElement pic; if (x.App != null) { var im = new Image { Width = 20, Height = 20 }; Fill(im, x.App); pic = im; } else pic = Centre(Ui.Glyph("\uE7F5", 15)); static TextBlock Centre(TextBlock t) { t.HorizontalAlignment = HorizontalAlignment.Center; return t; }
                 var off = Ui.Glyph("\uE74F", 10); off.HorizontalAlignment = HorizontalAlignment.Right; off.VerticalAlignment = VerticalAlignment.Bottom; void Show() { pic.Opacity = x.Muted ? 0.35 : 1; off.Visibility = x.Muted ? Visibility.Visible : Visibility.Collapsed; } Show();
                 var mute = Ui.Button(new Grid { Width = 24, Children = { pic, off } }, () => { x.Muted = !x.Muted; Show(); }, new Thickness(5, 4, 5, 4)); mute.ToolTip = x.Name; System.Windows.Automation.AutomationProperties.SetName(mute, x.Name + ", " + L.T("Mute"));
                 var name = Ui.Label("", 12); name.Text = x.Name; name.Width = 84; name.Margin = new Thickness(4, 0, 8, 0); var v = new Slider { Width = 116, Minimum = 0, Maximum = 100, Value = x.Level * 100, IsMoveToPointEnabled = true, VerticalAlignment = VerticalAlignment.Center }; v.ValueChanged += (_, _) => x.Level = v.Value / 100; System.Windows.Automation.AutomationProperties.SetName(v, x.Name);

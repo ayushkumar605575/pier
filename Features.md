@@ -75,9 +75,12 @@ Settings > Top bar.
 
 ## Island
 
-**(off)** A black pill at the top centre. Turn on *Show the island* in Settings > Top bar. Each part has its own switch there.
+**(off)** A black pill at the top centre. Turn on *Show the island* in Settings > Island. Each part has its own switch there.
 
 - **Open it.** *Use:* point at it or click it. Turn the wheel for the volume, middle-click to play or pause.
+- **Several things side by side.** The wide one is in the middle (music, while a song plays), with a symbol on each side and a small dot further out for the fourth and the fifth. *Use:* point at a symbol or a dot to open it. *Up to five things side by side* turns it off.
+- **Four designs.** Circle, U shape, Circle with the music free of the edge too, or Flower. *Use:* click one under *Design* in Settings > Island.
+- **A mark while nothing is going on (off).** A small dot, a small pill or a thin line where the island will appear. *Use:* click one under *While nothing is going on*; *Nothing* hides it completely.
 - **Music.** *Use:* cover, play, pause, next, previous and position. Swipe sideways to change the song.
 - **Focus timer.** *Use:* pause, add five minutes or stop.
 - **Stopwatch with laps.** *Use:* type `stopwatch` in Launchpad, or set a key. It needs the island.

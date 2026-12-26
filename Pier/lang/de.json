@@ -611,6 +611,7 @@
  "Messages from programs": "Meldungen von Programmen",
  "Messages from your scripts and programs": "Meldungen von eigenen Skripten und Programmen",
  "Any program on this PC can then leave a short message or its progress in a folder, and the island shows it. Pier never runs anything from there. The README has examples, also for Claude Code.": "Jedes Programm auf diesem PC kann dann eine kurze Meldung oder seinen Fortschritt in einem Ordner ablegen, und die Insel zeigt sie an. Pier führt daraus nie etwas aus. Beispiele stehen in der README, auch für Claude Code.",
+ "Up to five things side by side, music in the middle": "Bis zu fünf Dinge nebeneinander, Musik in der Mitte",
  "With several screens, follow the one in use": "Bei mehreren Bildschirmen dem benutzten folgen",
  "After a restart": "Nach einem Neustart",
  "Open each app where it was last": "Jede App dort öffnen, wo sie zuletzt war",
@@ -947,5 +948,16 @@
  "Preview": "Vorschau",
  "Show a file large with the space bar": "Datei mit der Leertaste groß anzeigen",
  "In Launchpad after you chose a file with the arrow keys, in a folder of the dock, and on the file shelf while the pointer is on a file. It shows pictures, texts, PDF pages and what is in a folder. The space bar or Esc closes it.": "Im Launchpad, nachdem du mit den Pfeiltasten eine Datei gewählt hast, in einem Ordner des Docks und auf der Dateiablage, solange der Zeiger auf einer Datei steht. Zeigt Bilder, Texte, PDF-Seiten und den Inhalt von Ordnern. Leertaste oder Esc schließt sie.",
- "Space bar: preview": "Leertaste: Vorschau"
+ "Space bar: preview": "Leertaste: Vorschau",
+ "Design": "Form",
+ "Circle": "Kreis",
+ "U shape": "U-Form",
+ "Circle, music too": "Kreis, auch die Musik",
+ "Flower": "Blume",
+ "This is how the symbols beside the music look, and a symbol that is alone. With \"Circle, music too\", the music is free of the screen edge as well. Everything works the same in each design.": "So sehen die Symbole neben der Musik aus, und ein Symbol, das allein steht. Mit „Kreis, auch die Musik“ hängt auch die Musik nicht am Bildschirmrand. Bedient wird alles in jeder Form gleich.",
+ "While nothing is going on": "Solange nichts los ist",
+ "Small dot": "Kleiner Punkt",
+ "Small pill": "Kleine Pille",
+ "Thin line": "Dünne Linie",
+ "With \"Nothing\", the island is gone until something happens. The others only mark its place at the top of the screen.": "Bei „Nichts“ ist die Insel weg, bis etwas passiert. Die anderen zeigen nur ihren Platz am oberen Bildschirmrand."
 }

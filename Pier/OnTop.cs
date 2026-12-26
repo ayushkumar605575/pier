@@ -31,7 +31,7 @@ internal static class OnTop
         Native.SetWindowPos(h, on ? Native.HWND_TOPMOST : Native.HWND_NOTOPMOST, 0, 0, 0, 0, Flags);
         for (int i = 0; i < 20 && Is(h) != on; i++) await Task.Delay(15);
         if (Is(h) != on) { if (on) { app.Settings.SavedOnTop.Remove(key); app.Settings.Save(); } return false; }
-        app.UpdateStages(); app.AboveOnTop(); return true;
+        app.UpdateStages(); app.AboveOnTop(); app.IslandOver(); return true;
     }
 
     /// <summary>Lets every window go that Pier kept on top.</summary>

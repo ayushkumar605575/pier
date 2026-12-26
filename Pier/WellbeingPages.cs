@@ -227,7 +227,7 @@ public sealed partial class TopBarWindow
     internal FrameworkElement TimeMenu()
     {
         var w = _app.Well; var p = new StackPanel { Width = 290 }; var d = w.Day(DateTime.Today); var now = DateTime.Now; var big = Text(Wellbeing.Text(w.Total), 24); big.FontWeight = FontWeights.SemiBold; p.Children.Add(Ends(big, Ui.Label("Today", 12.5, "SubText")));
-        p.Children.Add(new Border { Margin = new Thickness(7, 12, 0, 6), Child = Bars.Hours(d, 48) });
+        p.Children.Add(new Border { Margin = new Thickness(7, 12, 7, 6), Child = Bars.Hours(d, 48) });
         foreach (var (id, u) in d.Apps.Where(a => a.Value.Seconds >= 60).OrderByDescending(a => a.Value.Seconds).Take(5)) { string left = w.Rules.Limits.TryGetValue(id, out int m) ? " / " + Wellbeing.Text(m * 60) : ""; var row = Ends(Text(u.Name, 12.5), Text(Wellbeing.Text(u.Seconds) + left, 12, "SubText")); row.Height = 24; p.Children.Add(row); }
         p.Children.Add(new Border { Height = 1, Margin = new Thickness(7, 8, 7, 4) }.Themed(Border.BackgroundProperty, "Hover"));
         void Link(string glyph, string t, Action a) { var g = Ui.Glyph(glyph); g.Width = 26; p.Children.Add(Named(Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { g, Ui.Label(t) } }, a, new Thickness(7, 6, 7, 6)), L.T(t))); }
