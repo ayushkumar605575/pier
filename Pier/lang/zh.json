@@ -959,5 +959,13 @@
  "Small dot": "小圆点",
  "Small pill": "小药丸",
  "Thin line": "细线",
- "With \"Nothing\", the island is gone until something happens. The others only mark its place at the top of the screen.": "选择“无”时，在有事发生之前灵动岛会消失。其他选项只在屏幕顶部标出它的位置。"
+ "With \"Nothing\", the island is gone until something happens. The others only mark its place at the top of the screen.": "选择“无”时，在有事发生之前灵动岛会消失。其他选项只在屏幕顶部标出它的位置。",
+ "Order of the symbols": "图标顺序",
+ "From left to right in the bar, on every screen. Drag a line or use its arrows, then click \"Apply\". What isn't in the bar now keeps its place for later.": "在栏中从左到右，每个屏幕都一样。拖动一行或使用其箭头，然后点击“应用”。当前不在栏中的图标会保留其位置。",
+ "Apply": "应用",
+ "Standard order": "标准顺序",
+ "Move up": "上移",
+ "Move down": "下移",
+ "Not in the bar now": "当前不在栏中",
+ "Eject a disk": "弹出磁盘"
 }

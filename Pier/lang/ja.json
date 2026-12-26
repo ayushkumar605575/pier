@@ -959,5 +959,13 @@
  "Small dot": "小さな点",
  "Small pill": "小さなピル",
  "Thin line": "細い線",
- "With \"Nothing\", the island is gone until something happens. The others only mark its place at the top of the screen.": "「なし」では、何かが起きるまでアイランドは消えます。ほかの選択肢は、画面上部での位置を示すだけです。"
+ "With \"Nothing\", the island is gone until something happens. The others only mark its place at the top of the screen.": "「なし」では、何かが起きるまでアイランドは消えます。ほかの選択肢は、画面上部での位置を示すだけです。",
+ "Order of the symbols": "アイコンの順序",
+ "From left to right in the bar, on every screen. Drag a line or use its arrows, then click \"Apply\". What isn't in the bar now keeps its place for later.": "バーの左から右への順で、すべての画面に共通です。行をドラッグするか矢印で動かし、「適用」をクリックします。今バーにないものも、場所は保たれます。",
+ "Apply": "適用",
+ "Standard order": "標準の順序",
+ "Move up": "上へ移動",
+ "Move down": "下へ移動",
+ "Not in the bar now": "今はバーにありません",
+ "Eject a disk": "ディスクの取り出し"
 }

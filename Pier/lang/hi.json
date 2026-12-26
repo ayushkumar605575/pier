@@ -959,5 +959,13 @@
  "Small dot": "छोटा बिंदु",
  "Small pill": "छोटी पिल",
  "Thin line": "पतली रेखा",
- "With \"Nothing\", the island is gone until something happens. The others only mark its place at the top of the screen.": "\"कुछ नहीं\" चुनने पर, कुछ होने तक आइलैंड गायब रहता है। बाकी विकल्प स्क्रीन के ऊपर केवल उसकी जगह दिखाते हैं।"
+ "With \"Nothing\", the island is gone until something happens. The others only mark its place at the top of the screen.": "\"कुछ नहीं\" चुनने पर, कुछ होने तक आइलैंड गायब रहता है। बाकी विकल्प स्क्रीन के ऊपर केवल उसकी जगह दिखाते हैं।",
+ "Order of the symbols": "प्रतीकों का क्रम",
+ "From left to right in the bar, on every screen. Drag a line or use its arrows, then click \"Apply\". What isn't in the bar now keeps its place for later.": "पट्टी में बाएँ से दाएँ, हर स्क्रीन पर। किसी पंक्ति को खींचें या उसके तीरों का उपयोग करें, फिर “लागू करें” पर क्लिक करें। जो अभी पट्टी में नहीं है, उसकी जगह बाद के लिए बनी रहती है।",
+ "Apply": "लागू करें",
+ "Standard order": "मानक क्रम",
+ "Move up": "ऊपर ले जाएँ",
+ "Move down": "नीचे ले जाएँ",
+ "Not in the bar now": "अभी पट्टी में नहीं",
+ "Eject a disk": "डिस्क निकालें"
 }

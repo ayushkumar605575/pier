@@ -564,6 +564,9 @@ public sealed class App : Application
         _apply.Stop(); _apply.Start();
     }
 
+    /// <summary>Only the order of the symbols in the top bar has changed: the bars move them, and nothing is built again.</summary>
+    internal void ArrangeBars() { Settings.Save(); foreach (var b in _bars) b.Arrange(); }
+    internal bool BarShows(string key) => _bars.Count == 0 || _bars[0].Shows(key);
     public void SetPins(List<string> pins) { Settings.Pins = pins; Settings.Save(); foreach (var d in _docks) d.Rebuild(); }
     public void TogglePin(string id) { var p = Settings.Pins.ToList(); if (!p.Remove(id)) p.Add(id); SetPins(p); }
 

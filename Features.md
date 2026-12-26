@@ -62,6 +62,7 @@ Settings > Top bar.
 - **Network speed (off).**
 - **Today's screen time.** Shows once Screen time is on.
 - **Focus timer.** *Use:* click the stopwatch symbol, choose the minutes and start.
+- **Order of the symbols on the right.** *Use:* Settings > Top bar > *Order of the symbols*: drag a line or use its arrows, then click *Apply*.
 - **Drives.** *Use:* click the drive symbol to open a disk or eject a USB stick.
 - **Tray icons of other apps.** *Use:* click the small arrow. Left, right and double click work as on the taskbar. The pin keeps an icon in the bar.
 - **Quick settings.** *Use:* click the sliders symbol for brightness, light and dark, keeping the PC awake, window layouts, a second screen and more.
