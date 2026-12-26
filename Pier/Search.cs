@@ -40,7 +40,7 @@ internal static class Search
 
     /// <summary>Everything Launchpad can do by name.</summary>
     private static IEnumerable<(string Name, Action Do, string Key)> Commands(App app) =>
-        Actions.CornerActions.Where(a => a is not ("launchpad" or "start") && (a is not ("switchhere" or "desktophere" or "swapscreens" or "gather") || Native.Monitors().Count > 1)).Concat(new[] { "mute", "micmute", "stopwatch", "break", "bedtime", "awake", "ontop", "tidyback", "now" }).Where(a => Actions.On(app.Settings, a)).Concat(Actions.Names.Keys.Where(k => k.StartsWith("snap:"))).Select(a => (Actions.Names[a], (Action)(() => Actions.Run(a)), "do:" + a))
+        Actions.CornerActions.Where(a => a is not ("launchpad" or "start") && (a is not ("switchhere" or "desktophere" or "swapscreens" or "gather") || Native.Monitors().Count > 1)).Concat(new[] { "mute", "micmute", "stopwatch", "break", "bedtime", "awake", "ontop", "tidyback", "now", "prompter", "mirror" }).Where(a => Actions.On(app.Settings, a)).Concat(Actions.Names.Keys.Where(k => k.StartsWith("snap:"))).Select(a => (Actions.Names[a], (Action)(() => Actions.Run(a)), "do:" + a))
         .Concat(new (string, Action, string)[] { (Theme.Dark ? "Switch Windows to light" : "Switch Windows to dark", Actions.ToggleDark, "do:theme"), ("Sleep", () => Native.SetSuspendState(false, false, false), "do:sleep"), ("Pier settings", app.ShowSettings, "do:settings"), ("Save the windows open now…", () => Layouts.Ask(app), "do:savelayout") })
         .Concat(Projection.Select(p => (Called(p.Name), (Action)(() => Project(p.Switch)), "do:project" + p.Switch)))
         .Concat(app.Settings.Layouts.Select(l => (L.T("Layout: {0}", l.Name), (Action)(() => Layouts.Open(app, l)), l.Id)))

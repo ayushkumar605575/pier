@@ -100,6 +100,11 @@ internal sealed class DayNotes : StackPanel
     public void Show(DateTime day)
     {
         if (day != _day) { _edit = null; _text.Text = _time.Text = ""; } _day = day; _title.Text = day == DateTime.Today ? L.T("Today") : day.ToString("D"); _list.Children.Clear();
+        foreach (var m in Appointments.Between(day, day.AddDays(1))) // from calendar files; they can only be read
+        {
+            var t = new TextBlock { Text = Appointments.When(m) + "  " + Appointments.Name(m), FontSize = 12.5, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(9, 4, 4, 4), ToolTip = m.Place.Length > 0 ? m.Place : null }.Themed(TextBlock.ForegroundProperty, "Text"); var line = new DockPanel(); _list.Children.Add(line);
+            if (m.Link.Length > 0 && m.End > DateTime.Now) { var join = Ui.Button(Ui.Label("Join", 12, "Accent"), () => Appointments.Join(m), new Thickness(8, 4, 8, 4)); join.VerticalAlignment = VerticalAlignment.Top; join.ToolTip = m.Host; AutomationProperties.SetName(join, L.T("Join") + ": " + m.Host); DockPanel.SetDock(join, Dock.Right); line.Children.Add(join); } line.Children.Add(t);
+        }
         foreach (var n in Notes.On(day))
         {
             var t = new TextBlock { Text = (n.Time.Length > 0 ? (DateTime.TryParseExact(n.Time, "HH:mm", CultureInfo.InvariantCulture, DateTimeStyles.None, out var due) ? due.ToString("t") : n.Time) + "  " : "") + n.Text, FontSize = 12.5, TextWrapping = TextWrapping.Wrap, VerticalAlignment = VerticalAlignment.Center }.Themed(TextBlock.ForegroundProperty, "Text");

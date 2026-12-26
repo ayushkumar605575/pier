@@ -159,6 +159,9 @@ public static class Icons
         var img = await Load(() => FromShell(path, px, true)); if (img != null) _cache[key] = new(img); return img;
     }
 
+    /// <summary>Only a picture of the content, which many kinds of files don't have. Not kept: it is large.</summary>
+    public static Task<ImageSource?> ThumbAsync(string path, int px) => Load(() => FromShell(path, px, true, true));
+
     public static void Forget(string path) { foreach (var k in _cache.Keys.Where(k => k.Item1 == path).ToList()) _cache.Remove(k); }
 
     /// <summary>Opened as a file, never as an address: WPF would fetch a picture from the internet if a settings file named one there.</summary>
@@ -181,7 +184,7 @@ public static class Icons
         return true;
     }
 
-    private static ImageSource? FromShell(string path, int px, bool picture = false)
+    private static ImageSource? FromShell(string path, int px, bool picture = false, bool only = false)
     {
         var iid = typeof(Native.IShellItemImageFactory).GUID;
         if (Native.SHCreateItemFromParsingName(path, IntPtr.Zero, ref iid, out var o) != 0 || o is not Native.IShellItemImageFactory f) return null;
@@ -191,7 +194,7 @@ public static class Icons
             // "Pending" (0x8000000A) means Windows is still loading the icon; this runs on a worker thread, so wait briefly.
             for (int t = 0; ; t++)
             {
-                int hr = f.GetImage(new Native.SIZE { W = px, H = px }, picture ? 0x100 : 0x104 /* icon only, scale up */, out bmp);
+                int hr = f.GetImage(new Native.SIZE { W = px, H = px }, only ? 0x8 : picture ? 0x100 : 0x104 /* icon only, scale up */, out bmp);
                 if (hr == 0 && bmp != IntPtr.Zero) break;
                 if (hr != unchecked((int)0x8000000A) || t == 20) return null;
                 System.Threading.Thread.Sleep(50);

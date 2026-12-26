@@ -252,7 +252,19 @@ public sealed partial class SettingsWindow : Window
         Check("Messages from your scripts and programs", S.IslandSignals, v => S.IslandSignals = v); Note("Any program on this PC can then leave a short message or its progress in a folder, and the island shows it. Pier never runs anything from there. The README has examples, also for Claude Code.");
         Note("A black pill at the top of the main screen. It shows music and the focus timer, and takes the place of Pier's pop-ups. Point at it or click it to open it; it closes when the pointer leaves.");
         Note("Drop files on the island or the top bar to put them on the shelf. Swipe sideways on it to change the song.");
-        var page = _page; void Redo() { Changed(); Again(page, BarPage); } Head("Notifications in the island"); Check("Show notifications from all apps", S.IslandNotify, v => S.IslandNotify = v, Redo);
+        var page = _page; void Redo() { Changed(); Again(page, BarPage); }
+        Check("Let the bars beside a song follow the sound", S.IslandBeat, v => S.IslandBeat = v); Note("While music plays and the bars are in sight, Pier listens to what the speakers play, never to the microphone. It makes four numbers of it, 20 times a second, and keeps nothing. This uses a little more power; it stops on battery saver.");
+        Head("Appointments"); Check("Next appointment in the island", S.IslandMeet, v => S.IslandMeet = v); Push("Import a calendar file…", () => ImportCalendar(page));
+        foreach (var (name, count) in Appointments.Files) NamedRow(name, Ui.Label(count == 1 ? L.T("1 appointment") : L.T("{0} appointments", count), 12, "SubText"), () => { if (Appointments.Remove(name)) Again(page, BarPage); });
+        Note("Export your calendar from Outlook, Google Calendar or another program as an .ics file and choose it here. Pier keeps a copy on this PC and asks nobody for changes, so import the file again when your appointments have changed. A file with the same name replaces the old one.");
+        Note("The appointment comes 30 minutes before it begins. \"Join\" appears only for links to known meeting services, shows where it leads, and opens it in your browser when you click it. The appointments are also in the calendar under the clock.");
+        Head("Teleprompter"); Check("Teleprompter in the island", S.IslandPrompt, v => S.IslandPrompt = v, Redo);
+        if (S.IslandPrompt) { Row("Shortcut key", KeyBox("prompter")); Push("Write the text…", () => ScriptWindow.Open(_app)); Slide("Text size", 14, 48, 1, S.PromptSize, v => S.PromptSize = v); Slide("Words a minute", 60, 260, 10, S.PromptPace, v => S.PromptPace = (int)v); Check("Leave it out of shared and recorded screens", S.PromptHide, v => S.PromptHide = v); if (!S.Island) Note("This needs the island, which is off."); }
+        Note("Your own text scrolls slowly at the top of the screen, near the camera. Click it to pause, and turn the mouse wheel to move it. The text is kept in a file of its own on this PC, never in a profile or a backup.");
+        Head("Camera mirror"); Check("Camera mirror in the island", S.IslandMirror, v => S.IslandMirror = v, Redo);
+        if (S.IslandMirror) { Row("Shortcut key", KeyBox("mirror")); if (S.Island) Push("Open the mirror", () => Actions.Run("mirror")); else Note("This needs the island, which is off."); }
+        Note("For a look at yourself before a call. The camera runs only while the mirror is open, for three minutes at most. Nothing is recorded, saved or sent, and the microphone stays off.");
+        Head("Notifications in the island"); Check("Show notifications from all apps", S.IslandNotify, v => S.IslandNotify = v, Redo);
         Note("Pier then reads the notifications that apps give Windows. They stay on this PC: they are kept in memory until you have seen them, never saved, and never sent anywhere.");
         if (S.IslandNotify)
         {
@@ -272,11 +284,16 @@ public sealed partial class SettingsWindow : Window
             Check("Show the copied text itself", S.OfferText, v => S.OfferText = v); Note("Pier remembers only the last thing you copied, in memory, for ten minutes. Whatever a password manager marks as secret is never offered. When you click \"Paste\", Pier presses Ctrl+V for you; it sends no other keys.");
             if (S.OfferSkip.Count > 0) { Head("Apps in which pasting isn't offered"); foreach (var id in S.OfferSkip.ToList()) AppRow(id, null, () => { S.OfferSkip.Remove(id); Redo(); }); }
         }
-        Head("Pop-ups"); Check("Show Pier's volume and brightness pop-up instead of Windows'", S.Popups, v => S.Popups = v); Check("Tell me when a disk is connected or removed", S.DiskNotices, v => S.DiskNotices = v); Check("Tell me when a Bluetooth device connects or leaves", S.BluetoothNotices, v => S.BluetoothNotices = v);
+        Head("Pop-ups"); Check("Show Pier's volume and brightness pop-up instead of Windows'", S.Popups, v => S.Popups = v); Check("Tell me when a disk is connected or removed", S.DiskNotices, v => S.DiskNotices = v); Check("Tell me when a Bluetooth device connects or leaves", S.BluetoothNotices, v => S.BluetoothNotices = v); Check("Tell me when headphones, a mouse or another Bluetooth device runs low", S.DeviceBattery, v => S.DeviceBattery = v);
         Head("Clock"); Text("Date format", S.DateFormat, v => S.DateFormat = v); Text("Time format", S.TimeFormat, v => S.TimeFormat = v);
         Pick("First day of the week", new[] { ("", "Match Windows"), ("1", "Monday"), ("0", "Sunday"), ("6", "Saturday") }, S.WeekStart, v => S.WeekStart = v); Check("Show week numbers in the calendar", S.WeekNumbers, v => S.WeekNumbers = v);
         Note("Examples: ddd d MMM, yyyy-MM-dd, H:mm, h:mm tt, HH:mm:ss. Leave the time empty to follow Windows. Showing seconds uses a little more power.");
         Head("World clocks"); WorldClockList(); Note("They are shown under the calendar, when you click the clock.");
+    }
+    private async void ImportCalendar(StackPanel page)
+    {
+        var d = new Microsoft.Win32.OpenFileDialog { Filter = L.T("Calendar files") + "|*.ics" }; if (d.ShowDialog(this) != true) return; var n = await Appointments.Import(d.FileName);
+        Osd.Message(n == null ? "\uE783" : "\uE787", n == null ? L.T("This isn't a calendar file that Pier can read") : n == 1 ? L.T("1 appointment") : L.T("{0} appointments", n), null); if (n != null && IsLoaded) Again(page, BarPage);
     }
     private void WorldClockList()
     {
@@ -414,6 +431,7 @@ public sealed partial class SettingsWindow : Window
     {
         Check("Show on every monitor", S.AllMonitors, v => S.AllMonitors = v); Check("Start when I sign in", Startup.Enabled, v => Startup.Enabled = v);
         Pick("Language", L.Choices(), S.Language, v => S.Language = v); Note("Reopen this window after changing the language.");
+        Head("Preview"); Check("Show a file large with the space bar", S.Peek, v => S.Peek = v); Note("In Launchpad after you chose a file with the arrow keys, in a folder of the dock, and on the file shelf while the pointer is on a file. It shows pictures, texts, PDF pages and what is in a folder. The space bar or Esc closes it.");
         Head("External monitors"); Check("Change the brightness of external monitors", S.MonitorBrightness, v => S.MonitorBrightness = v); Note("Adds a slider for each monitor to the quick settings. The brightness keys in Shortcuts then change the screen with the window in use. Not every monitor allows it, and a few react badly, so save your work before the first try. If Windows stops while a monitor is tried, Pier turns this off again.");
         var outputs = _app.Status.Audio.Devices();
         if (outputs.Count > 0) { Head("Sound outputs"); foreach (var d in outputs) Check(d.Name, !S.SkipOutputs.Contains(d.Id), on => { S.SkipOutputs.Remove(d.Id); if (!on) S.SkipOutputs.Add(d.Id); }); Note("The key for \"Next sound output\" in Shortcuts goes through the outputs that are on here. Only connected ones are listed."); }

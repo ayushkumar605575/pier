@@ -67,7 +67,7 @@ internal sealed class SmallLaunchpad : Window, ILaunchpad
     {
         switch (e.Key)
         {
-            case Key.Escape: if (_box.Text.Length > 0) _box.Text = ""; else Finish(); break;
+            case Key.Escape: if (_find.Press(Key.Escape)) break; if (_box.Text.Length > 0) _box.Text = ""; else Finish(); break;
             case Key.Tab: Whole(); break;
             default: if (_find.Press(e.Key)) break; base.OnPreviewKeyDown(e); return;
         }

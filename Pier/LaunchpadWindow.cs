@@ -207,7 +207,7 @@ internal sealed class LaunchpadWindow : Window, ILaunchpad
     {
         switch (e.Key)
         {
-            case Key.Escape: if (_overlay != null) CloseFolder(); else if (_search.Text.Length > 0) _search.Text = ""; else Finish(); break;
+            case Key.Escape: if (_find.Press(Key.Escape)) break; if (_overlay != null) CloseFolder(); else if (_search.Text.Length > 0) _search.Text = ""; else Finish(); break;
             case Key.PageDown or Key.PageUp when _find.Count == 0: Turn(e.Key == Key.PageDown ? 1 : -1); break;
             default: if (_overlay == null && _find.Press(e.Key)) break; base.OnPreviewKeyDown(e); return;
         }

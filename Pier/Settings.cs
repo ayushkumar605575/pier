@@ -135,6 +135,16 @@ public sealed class Settings
     public bool IslandNext { get; set; } = true;       // a note with a time, half an hour before
     public bool IslandNetwork { get; set; } = true;    // Wi-Fi and VPN coming and going
     public bool IslandCalm { get; set; } = true;       // focus at set times, and bedtime mode
+    public bool IslandMeet { get; set; } = true;       // the next appointment, from calendar files that the user imported (Appointments.cs)
+    public bool IslandPrompt { get; set; } = true;     // the teleprompter (Prompter.cs). Its text is in a file of its own
+    public double PromptSize { get; set; } = 24;
+    public int PromptPace { get; set; } = 130;         // words a minute
+    public bool PromptHide { get; set; } = true;       // the island is left out of shared and recorded screens meanwhile
+    public bool IslandMirror { get; set; }             // the picture of the camera, on request (Mirror.cs). Off at first: it uses the camera
+    public string MirrorCamera { get; set; } = "";     // which one; empty: the first
+    public bool IslandBeat { get; set; }               // the bars beside a song follow the sound (Sound.cs). Off at first: Pier then listens to what the PC plays
+    public bool DeviceBattery { get; set; } = true;    // says when headphones or a mouse run low (Charge.cs)
+    public bool Peek { get; set; } = true;             // the space bar shows a file (Peek.cs)
     public bool IslandTop { get; set; } = true;        // the island stays in front of maximized windows; only a full-screen app hides it
     public bool IslandFollows { get; set; } = true;    // with several screens, the island comes to the one in use
     public bool IslandNotify { get; set; }             // other apps' notifications in the island. Off at first: the user decides that Pier may read them
@@ -256,7 +266,7 @@ public sealed class Settings
         PreviewDelay = In(PreviewDelay, 100, 2000, 400); AnimationSpeed = In(AnimationSpeed, 0.3, 3, 1); LaunchpadIcon = In(LaunchpadIcon, 40, 110, 72); ScreenRadius = In(ScreenRadius, 0, 40, 0);
         StageSize = In(StageSize, 120, 280, 180); StageExcluded ??= new(); SavedAside ??= new(); StageGroups ??= new(); StageGroups.RemoveAll(g => g == null || g.Count < 2); StageSide ??= "left"; StageScreens ??= new(); foreach (var k in StageScreens.Where(x => x.Value is not (Pier.StageSides.Left or Pier.StageSides.Right or Pier.StageSides.Off)).Select(x => x.Key).ToList()) StageScreens.Remove(k); StageStrip ??= "auto"; HiddenApps ??= new(); LaunchpadHidden ??= new(); Icons ??= new(); Corners ??= new(); Hotkeys ??= new(); SavedOnTop ??= new(); NotifySkip ??= new(); ClipSkip ??= new(); HintsOff ??= new(); OffersOff ??= new(); OfferSkip ??= new(); HintNos ??= new(); ClipMost = In(ClipMost, 10, 200, 50); SavedBanners ??= new(); Aliases ??= new(); foreach (var k in Aliases.Where(a => string.IsNullOrWhiteSpace(a.Value)).Select(a => a.Key).ToList()) Aliases.Remove(k);
         Layouts ??= new(); Layouts.RemoveAll(l => l?.Windows == null || l.Id == null || !l.Id.StartsWith(Pier.Layouts.Key)); foreach (var l in Layouts) { l.Name ??= ""; l.Windows.RemoveAll(w => w?.App == null); foreach (var w in l.Windows) { w.Screen ??= ""; w.X = In(w.X, -1, 1, 0); w.Y = In(w.Y, -1, 1, 0); w.W = In(w.W, 0.02, 2, 1); w.H = In(w.H, 0.02, 2, 1); } } WallpaperFolder ??= ""; DateFormat ??= ""; TimeFormat ??= "";
-        if (DropEdge is not ("bottom" or "left" or "right")) DropEdge = "top"; DropApp ??= ""; DropSize = In(DropSize, 20, 100, 50); DropLong = In(DropLong, 30, 100, 100); TidyMost = In(TidyMost, 2, 9, 4); if (SavedDrop is { Window: null }) SavedDrop = null;
+        if (DropEdge is not ("bottom" or "left" or "right")) DropEdge = "top"; DropApp ??= ""; DropSize = In(DropSize, 20, 100, 50); DropLong = In(DropLong, 30, 100, 100); TidyMost = In(TidyMost, 2, 9, 4); PromptSize = In(PromptSize, 14, 48, 24); PromptPace = Math.Clamp(PromptPace, 60, 260); MirrorCamera ??= ""; if (SavedDrop is { Window: null }) SavedDrop = null;
         if (DockElsewhere != "new") DockElsewhere = "go"; if (!Pier.StageKeys.All.Contains(StageKeys)) StageKeys = "";
         StageSets ??= new(); StageSets.RemoveAll(x => x?.Apps == null || x.Id == null || !x.Id.StartsWith(Pier.StageSets.Key)); foreach (var x in StageSets) { x.Name ??= ""; x.Apps.RemoveAll(a => a == null); }
         Scenes ??= new(); Scenes.RemoveAll(x => x?.Id == null || !x.Id.StartsWith(Pier.Scenes.Key)); foreach (var x in Scenes) { x.Name ??= ""; x.Layout ??= ""; x.Output ??= ""; x.OutputName ??= ""; x.Power ??= ""; x.Theme ??= ""; x.When ??= ""; x.Focus = In(x.Focus, 0, 180, 0); }

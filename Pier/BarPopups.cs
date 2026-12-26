@@ -33,7 +33,7 @@ internal sealed class Month : StackPanel
         TextBlock Cell(string text, string color, double size = 12.5) => new TextBlock { Text = text, FontSize = size, HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center }.Themed(TextBlock.ForegroundProperty, color);
         if (_weeks) _days.Children.Add(new Grid());
         for (int i = 0; i < 7; i++) _days.Children.Add(new Grid { Height = 28, Children = { Cell(c.DateTimeFormat.ShortestDayNames[((int)_first + i) % 7], "SubText", 11.5) } });
-        var day = _month.AddDays(-(((int)_month.DayOfWeek - (int)_first + 7) % 7));
+        var day = _month.AddDays(-(((int)_month.DayOfWeek - (int)_first + 7) % 7)); var meets = Appointments.Between(day, day.AddDays(42)).ToLookup(m => m.Start.Date);
         for (int i = 0; i < 42; i++, day = day.AddDays(1))
         {
             if (_weeks && i % 7 == 0) // the week that most of the row belongs to is the one of its Thursday
@@ -41,10 +41,10 @@ internal sealed class Month : StackPanel
                 int n = System.Globalization.ISOWeek.GetWeekOfYear(day.AddDays((4 - (int)day.DayOfWeek + 7) % 7)); var w = Cell(n.ToString(c), "SubText", 11); w.Opacity = 0.75; AutomationProperties.SetName(w, L.T("Week {0}", n)); _days.Children.Add(new Grid { Height = 32, ToolTip = L.T("Week {0}", n), Background = Brushes.Transparent, Children = { w } });
             }
             var t = Cell(day.Day.ToString(c), day.Month == _month.Month ? "Text" : "SubText"); if (day.Month != _month.Month) t.Opacity = 0.55; var cell = new Grid { Height = 32, ToolTip = day.ToString("D", c), Background = Brushes.Transparent }; var d = day; cell.MouseLeftButtonUp += (_, e) => { e.Handled = true; Choose(d); };
-            var notes = Notes.On(day); if (notes.Count > 0) cell.ToolTip += "\n" + string.Join("\n", notes.Take(5).Select(n => n.Text));
+            var notes = Notes.On(day); if (notes.Count > 0) cell.ToolTip += "\n" + string.Join("\n", notes.Take(5).Select(n => n.Text)); if (meets.Contains(day)) cell.ToolTip += "\n" + string.Join("\n", meets[day].Take(5).Select(m => Appointments.When(m) + "  " + Appointments.Name(m)));
             if (day == _day && day != today) cell.Children.Add(new System.Windows.Shapes.Ellipse { Width = 29, Height = 29, StrokeThickness = 1.5 }.Themed(System.Windows.Shapes.Shape.StrokeProperty, "Accent"));
             if (day == today) { cell.Children.Add(new System.Windows.Shapes.Ellipse { Width = 29, Height = 29 }.Themed(System.Windows.Shapes.Shape.FillProperty, "Accent")); t.Foreground = Brushes.White; t.FontWeight = FontWeights.SemiBold; }
-            cell.Children.Add(t); if (notes.Count > 0) { var dot = new System.Windows.Shapes.Ellipse { Width = 4, Height = 4, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 4) }; if (day == today) dot.Fill = Brushes.White; else dot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "Accent"); cell.Children.Add(dot); }
+            cell.Children.Add(t); if (notes.Count > 0 || meets.Contains(day)) { var dot = new System.Windows.Shapes.Ellipse { Width = 4, Height = 4, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(0, 0, 0, 4) }; if (day == today) dot.Fill = Brushes.White; else dot.SetResourceReference(System.Windows.Shapes.Shape.FillProperty, "Accent"); cell.Children.Add(dot); }
             _days.Children.Add(cell);
         }
     }

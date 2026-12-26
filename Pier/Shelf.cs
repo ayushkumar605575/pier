@@ -9,6 +9,7 @@ using System.Windows.Automation;
 using System.Windows.Controls;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace Pier;
 
@@ -96,16 +97,28 @@ internal sealed partial class IslandWindow
     {
         string name = Path.GetFileName(path.TrimEnd('\\')); if (name.Length == 0) name = path; var pic = new Image { Width = 40, Height = 40, Stretch = Stretch.Uniform }; RenderOptions.SetBitmapScalingMode(pic, BitmapScalingMode.HighQuality); Load();
         var text = Line(10.5, 58); text.Text = name; text.HorizontalAlignment = HorizontalAlignment.Center; text.Margin = new Thickness(0, 5, 0, 0); Point? press = null;
-        var b = Ui.Button(new StackPanel { Children = { pic, text } }, () => { if (!_taking) Shell.Open(path); }, new Thickness(2, 6, 2, 5), 8); b.ToolTip = path; AutomationProperties.SetName(b, name);
+        var b = Ui.Button(new StackPanel { Children = { pic, text } }, () => { if (_taking) return; Unpoint(); Shell.Open(path); }, new Thickness(2, 6, 2, 5), 8); b.ToolTip = _app.Settings.Peek ? path + "\n" + L.T("Space bar: preview") : path; AutomationProperties.SetName(b, name); b.MouseEnter += (_, _) => Point(path); b.MouseLeave += (_, _) => { if (!Peek.IsOpen) Unpoint(); };
         b.MouseLeftButtonDown += (_, e) => { press = e.GetPosition(this); e.Handled = true; b.CaptureMouse(); }; b.PreviewMouseLeftButtonUp += (_, _) => b.ReleaseMouseCapture(); b.MouseRightButtonUp += (_, e) => { e.Handled = true; Shelf.Remove(path); };
         b.MouseMove += (_, e) =>
         {
             if (e.LeftButton != MouseButtonState.Pressed) { press = null; return; } if (press is not { } from || _taking || (e.GetPosition(this) - from).Length < 8) return;
-            press = null; _taking = _state.Taking = true; try { DragDrop.DoDragDrop(b, new DataObject(DataFormats.FileDrop, new[] { path }), DragDropEffects.Copy | DragDropEffects.Link); } catch (System.Runtime.InteropServices.COMException) { } /* the other program failed */ finally { _taking = _state.Taking = false; if (!_closed && !Pointed) { _leave.Stop(); _leave.Start(); } } // never a move, so a slip can't lose a file
+            press = null; Unpoint(); _taking = _state.Taking = true; try { DragDrop.DoDragDrop(b, new DataObject(DataFormats.FileDrop, new[] { path }), DragDropEffects.Copy | DragDropEffects.Link); } catch (System.Runtime.InteropServices.COMException) { } /* the other program failed */ finally { _taking = _state.Taking = false; if (!_closed && !Pointed) { _leave.Stop(); _leave.Start(); } } // never a move, so a slip can't lose a file
         };
         return b; async void Load() => pic.Source = await Icons.PictureAsync(path, (int)Math.Ceiling(40 * _mon.Scale));
     }
     private bool _taking;
+
+    // The island doesn't have the keyboard, so the space bar is borrowed while the pointer rests on a file: for five seconds, or until the preview closes. Every way of leaving goes through Unpoint.
+    private string? _on; private DispatcherTimer? _lends; private IntPtr _onOver;
+    private void Point(string path)
+    {
+        if (!_app.Settings.Peek || _state.Asked || _state.Taking || _closed) return; bool had = _on != null; _on = path; if (Peek.IsOpen) { Preview(path); return; }
+        if (_lends == null) { _lends = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) }; _lends.Tick += (_, _) => { _lends.Stop(); if (!Peek.IsOpen) Unpoint(); }; } _lends.Stop(); _lends.Start(); if (had) return;
+        _onOver = _app.Tracker.Foreground; _app.Tracker.ForegroundChanged += Turned; _app.LendKeys(k => { if (_on is not { } file) return; if (Peek.IsOpen) Unpoint(); else if (k == 0x20) { Preview(file); _app.LendMore(0x1B); } }, 0x20);
+    }
+    private void Preview(string path) => Peek.Show(path, _mon, _mon.Bounds.Top + (int)((_h.To + 10) * _mon.Scale), Unpoint);
+    private void Turned() { if (_app.Tracker.Foreground != _onOver) Unpoint(); }
+    private void Unpoint() { if (_on == null) return; _on = null; _lends?.Stop(); _app.Tracker.ForegroundChanged -= Turned; _app.LendKeys(null); Peek.Shut(); }
     /// <summary>Asked of Windows: after a drag, WPF doesn't know yet where the pointer went.</summary>
     private bool Pointed => In(_shape.Rect); private bool In(Rect r) => r.Height > 0 && Native.GetCursorPos(out var p) && r.Contains(PointFromScreen(new Point(p.X, p.Y)));
     private View Dropping()
