@@ -133,7 +133,7 @@ public sealed class App : Application
         Tracker.FilledChanged += () => { _bars.ForEach(b => b.Fit()); FitIsland(); Visibility(); CarryIsland(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
         Status.Minute += () => { Power.Sample(); Notes.Remind(); }; Power.Sample(); Notes.Remind(); Tracker.Raised += Focus.Follow; Tracker.ForegroundChanged += Focus.Follow; Tracker.Changed += Focus.Follow; Tracker.FilledChanged += Focus.Follow; if (!Posing) Focus.Apply();
         Tracker.Raised += () => Tray?.First(); Tracker.ForegroundChanged += () => Tray?.First(); Tracker.FilledChanged += () => Tray?.First(); Tracker.Changed += () => Tray?.Clean(); Status.Minute += () => Tray?.Join(); // the taskbar comes to the front at such moments
-        Tracker.Raised += Taskbar.Rehide; Tracker.Raised += AboveOnTop; Tracker.Raised += () => _island?.Raise();
+        Tracker.Raised += Taskbar.Rehide; Tracker.Raised += AboveOnTop; Tracker.Raised += () => { if (_island != null && OnTop.Is(Native.GetForegroundWindow())) LiftCorners(); _island?.Raise(); }; Tracker.Reordered += IslandOver;
         Tracker.Raised += () => { CornersOnTop(); CornersAgain(); }; // a taskbar that was clicked, for example
         SystemEvents.DisplaySettingsChanged += OnDisplay; SystemEvents.UserPreferenceChanged += OnPreference;
         Trim(); if (_snapshot == null && _bench == null) StageManager.Prune(this); if (monitorCrash) Osd.Stay("\uE706", L.T("Brightness of external monitors was turned off, because the PC or Pier stopped while it was being tried."));
@@ -369,7 +369,13 @@ public sealed class App : Application
     internal void AboveOnTop()
     {
         if (!OnTop.Has(Settings, Native.GetForegroundWindow())) return;
-        foreach (var w in _docks.Cast<Window>().Concat(_bars)) if (w.IsVisible) Native.SetWindowPos(Ui.Handle(w), Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOACTIVATE | Native.SWP_NOMOVE | Native.SWP_NOSIZE);
+        LiftCorners(); foreach (var w in _docks.Cast<Window>().Concat(_bars)) if (w.IsVisible) Native.SetWindowPos(Ui.Handle(w), Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOACTIVATE | Native.SWP_NOMOVE | Native.SWP_NOSIZE);
+    }
+    private long _overAt; private int _overs;
+    /// <summary>The window in use may have put itself above all others just now, so the island goes above it again. If that window insists, it wins until it is quiet for two seconds: two programs mustn't take turns for ever.</summary>
+    internal void IslandOver()
+    {
+        if (_island == null || !OnTop.Is(Native.GetForegroundWindow())) return; long now = Environment.TickCount64; _overs = now - _overAt < 2000 ? _overs + 1 : 0; _overAt = now; if (_overs < 5) { LiftCorners(); _island.Raise(); }
     }
     /// <summary>Runs something that minimizes many windows at once, without animating each one.</summary>
     public void Quietly(Action a) { _quietUntil = Environment.TickCount64 + 800; a(); }
@@ -505,8 +511,10 @@ public sealed class App : Application
     private void CornersOnTop()
     {
         if (_raising || _extras.Count == 0) return; _raising = true;
-        Dispatcher.BeginInvoke(DispatcherPriority.Render, () => { _raising = false; foreach (var x in _extras) if (Ui.Live(x) is var h && h != IntPtr.Zero) Native.SetWindowPos(h, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOACTIVATE | Native.SWP_NOMOVE | Native.SWP_NOSIZE); });
+        Dispatcher.BeginInvoke(DispatcherPriority.Render, () => { _raising = false; LiftCorners(); });
     }
+    /// <summary>The same at once. Whatever goes to the front stays just below the corners (KeepUnderCorners), so when a window on top covers them, they must go first.</summary>
+    private void LiftCorners() { foreach (var x in _extras) if (Ui.Live(x) is var h && h != IntPtr.Zero) Native.SetWindowPos(h, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOACTIVATE | Native.SWP_NOMOVE | Native.SWP_NOSIZE); }
     private static readonly int[] Again = { 150, 350, 1000, 2500, 6000 }; private DispatcherTimer? _again; private int _step;
     /// <summary>Looks again a few times. Opening Start lifts the taskbar above everything, and it comes down later, in front of the corners, without an event.</summary>
     private void CornersAgain()
@@ -671,7 +679,7 @@ public sealed class App : Application
         {
             Settings.FocusDim = false; Island.Demo(); void Take(string name, bool open = false) { island.Pose(open, true); Save(island, "island-" + name); }
             Take("music"); Take("player", true); Focus.Start(25); Take("two"); Take("timer", true); Osd.Level("\uE994", 0.6); Take("volume"); Osd.Message("\uE702", L.T("{0} connected", "Headphones"), null); Take("message"); Island.Suggest(new Hints.Hint("\uE769", L.T("Pause the music?"), L.T("{0} is using the microphone", "Teams"), new[] { (L.T("Pause"), (Action)(() => { })) }, _ => { })); Take("hint"); Island.DismissHint(); Island.DemoOffer(true); Take("offer"); Island.DemoOffer(false); island.Choose(null); Take("offer-small"); island.Choose("offer"); Take("offer-open", true); island.Choose(null); Island.DemoOffer(null); island.Pose(false, true); Osd.Stay("\uEA8F", "14:00  Call the dentist about the appointment next week, and ask whether the earlier one is still free"); Take("reminder"); Island.DismissStays(); var copies = Pier.Clips.Demo(this); Island.DemoClips(copies, true); Take("copied"); Island.DemoClips(copies); island.Choose("clips"); await System.Threading.Tasks.Task.Delay(50); Take("clips"); island.Pose(true, true); await System.Threading.Tasks.Task.Delay(700); Take("clips-open", true); Island.DemoOffer(false); island.Choose("offer"); island.Pose(true, true); await System.Threading.Tasks.Task.Delay(700); Take("offer-clips", true); Island.DemoOffer(null); island.Choose(null); Island.DemoClips(null); island.Pose(false, true); Focus.Stop();
-            Island.DemoMore(true); Watch.Toggle(); await System.Threading.Tasks.Task.Delay(1300); Watch.Lap(); await System.Threading.Tasks.Task.Delay(700); Watch.Lap(); foreach (var item in new[] { "watch", "job", "bell", "down", "meet", "next", "shelf" }) { island.Choose(item); await System.Threading.Tasks.Task.Delay(50); Take(item); island.Pose(true, true); await System.Threading.Tasks.Task.Delay(500); Take(item + "-open", true); }
+            Island.DemoMore(true); Watch.Toggle(); await System.Threading.Tasks.Task.Delay(1300); Watch.Lap(); await System.Threading.Tasks.Task.Delay(700); Watch.Lap(); Take("many"); foreach (var item in new[] { "watch", "job", "bell", "down", "meet", "next", "shelf" }) { island.Choose(item); await System.Threading.Tasks.Task.Delay(50); Take(item); island.Pose(true, true); await System.Threading.Tasks.Task.Delay(500); Take(item + "-open", true); }
             Island.BeginPrompt("Good morning, and thank you for coming.\n\nToday I would like to show you three things: what we planned, what we learned, and what comes next.\n\nLet us begin with the plan."); Island.Reading!.At = 0.12; Take("prompter"); Island.EndPrompt(); Island.DemoMirror(true); Take("mirror"); Island.DemoMirror(false);
             Island.Offer(true); Take("drop"); Island.Offer(false); Watch.Stop(); Island.DemoMore(false); Well.Rules.FocusTimes = new Schedule { On = true, From = "00:00", To = "23:59" }; Island.Refresh(); island.Choose("calm"); Take("calm"); island.Pose(true, true); Take("calm-open", true); Well.Rules.FocusTimes.On = false; island.Choose(null);
         }

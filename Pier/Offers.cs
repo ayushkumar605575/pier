@@ -190,7 +190,7 @@ internal sealed partial class IslandWindow
 {
     private View OfferSmall()
     {
-        var mark = Mark("offer", 13); mark.Width = _low; mark.VerticalAlignment = VerticalAlignment.Center; return new View { Root = Row(_low, default, mark), Fill = () => { if (mark is TextBlock t && _state.Fitting is { } o) Set(t, o.Glyph); } };
+        var mark = Mark("offer", 13); return new View { Root = new Grid { Width = _low, Height = _low, Children = { mark } }, /* a text block that is given a width puts its symbol at the left */ Fill = () => { if (mark is TextBlock t && _state.Fitting is { } o) Set(t, o.Glyph); } };
     }
     /// <summary>The offer with its buttons. Open, it also has the copies before it.</summary>
     private View OfferCard(bool open)

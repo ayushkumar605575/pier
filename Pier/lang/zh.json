@@ -611,6 +611,7 @@
  "Messages from programs": "来自程序的消息",
  "Messages from your scripts and programs": "来自您的脚本和程序的消息",
  "Any program on this PC can then leave a short message or its progress in a folder, and the island shows it. Pier never runs anything from there. The README has examples, also for Claude Code.": "启用后，此电脑上的任何程序都可以在一个文件夹中留下简短消息或进度，并由灵动岛显示。Pier 绝不会运行其中的任何内容。README 中有示例，也包括 Claude Code 的示例。",
+ "Up to five things side by side, music in the middle": "最多并排显示五项，音乐在中间",
  "With several screens, follow the one in use": "使用多个屏幕时，跟随正在使用的屏幕",
  "After a restart": "重新启动后",
  "Open each app where it was last": "在上次的位置打开每个应用",
@@ -947,5 +948,16 @@
  "Preview": "预览",
  "Show a file large with the space bar": "用空格键放大显示文件",
  "In Launchpad after you chose a file with the arrow keys, in a folder of the dock, and on the file shelf while the pointer is on a file. It shows pictures, texts, PDF pages and what is in a folder. The space bar or Esc closes it.": "在 Launchpad 中用方向键选中文件后、在程序坞的文件夹中，以及指针位于文件暂存架的文件上时可用。可显示图片、文本、PDF 页面和文件夹内容。按空格键或 Esc 关闭。",
- "Space bar: preview": "空格键：预览"
+ "Space bar: preview": "空格键：预览",
+ "Design": "样式",
+ "Circle": "圆形",
+ "U shape": "U 形",
+ "Circle, music too": "圆形，音乐也是",
+ "Flower": "花形",
+ "This is how the symbols beside the music look, and a symbol that is alone. With \"Circle, music too\", the music is free of the screen edge as well. Everything works the same in each design.": "这是音乐旁边的符号以及单独一个符号的外观。选择“圆形，音乐也是”时，音乐也会与屏幕边缘分开。每种样式的操作都相同。",
+ "While nothing is going on": "没有任何活动时",
+ "Small dot": "小圆点",
+ "Small pill": "小药丸",
+ "Thin line": "细线",
+ "With \"Nothing\", the island is gone until something happens. The others only mark its place at the top of the screen.": "选择“无”时，在有事发生之前灵动岛会消失。其他选项只在屏幕顶部标出它的位置。"
 }

@@ -611,6 +611,7 @@
  "Messages from programs": "Messages des programmes",
  "Messages from your scripts and programs": "Messages de vos scripts et programmes",
  "Any program on this PC can then leave a short message or its progress in a folder, and the island shows it. Pier never runs anything from there. The README has examples, also for Claude Code.": "Tout programme de ce PC peut alors déposer un court message ou sa progression dans un dossier, et l'îlot l'affiche. Pier n'exécute jamais rien de ce dossier. Le README contient des exemples, y compris pour Claude Code.",
+ "Up to five things side by side, music in the middle": "Jusqu’à cinq choses côte à côte, la musique au milieu",
  "With several screens, follow the one in use": "Avec plusieurs écrans, suivre celui qui est utilisé",
  "After a restart": "Après un redémarrage",
  "Open each app where it was last": "Ouvrir chaque application à son dernier emplacement",
@@ -947,5 +948,16 @@
  "Preview": "Aperçu",
  "Show a file large with the space bar": "Afficher un fichier en grand avec la barre d'espace",
  "In Launchpad after you chose a file with the arrow keys, in a folder of the dock, and on the file shelf while the pointer is on a file. It shows pictures, texts, PDF pages and what is in a folder. The space bar or Esc closes it.": "Dans Launchpad après avoir choisi un fichier avec les flèches, dans un dossier du dock, et sur l'étagère à fichiers quand le pointeur est sur un fichier. Affiche les images, les textes, les pages PDF et le contenu d'un dossier. La barre d'espace ou Échap le ferme.",
- "Space bar: preview": "Barre d'espace : aperçu"
+ "Space bar: preview": "Barre d'espace : aperçu",
+ "Design": "Forme",
+ "Circle": "Cercle",
+ "U shape": "Forme en U",
+ "Circle, music too": "Cercle, musique aussi",
+ "Flower": "Fleur",
+ "This is how the symbols beside the music look, and a symbol that is alone. With \"Circle, music too\", the music is free of the screen edge as well. Everything works the same in each design.": "Voici l’aspect des symboles à côté de la musique, et d’un symbole seul. Avec « Cercle, musique aussi », la musique est elle aussi détachée du bord de l’écran. Tout fonctionne de la même façon avec chaque forme.",
+ "While nothing is going on": "Quand rien ne se passe",
+ "Small dot": "Petit point",
+ "Small pill": "Petite pilule",
+ "Thin line": "Ligne fine",
+ "With \"Nothing\", the island is gone until something happens. The others only mark its place at the top of the screen.": "Avec « Rien », l’îlot disparaît jusqu’à ce qu’il se passe quelque chose. Les autres choix marquent seulement sa place en haut de l’écran."
 }

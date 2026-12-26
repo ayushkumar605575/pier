@@ -117,9 +117,10 @@ internal sealed partial class IslandWindow
     {
         if (item == "music") return Picture(size + 5, (size + 5) / 2); if (item == "bell" && _state.Unread is > 0 and var many) { var n = Line(size - 1, 40); n.Text = many > 9 ? "9+" : many.ToString(); n.FontWeight = FontWeights.SemiBold; n.Foreground = _state.Quiet ? Violet : Blue; n.HorizontalAlignment = HorizontalAlignment.Center; return n; }
         if (item == "clips" && _state.Clips?.Items.FirstOrDefault() is { } last) return Token(last, size + 4);
-        var (glyph, ink) = item switch { "watch" => ("\uE81C", Green), "down" => ("\uE896", Blue), "job" => _state.Jobs is { Count: > 0 } all ? (Signals.Glyph(all[0]), Tone(all[0])) : ("\uE756", Blue), "next" => ("\uEA8F", Orange), "meet" => ("\uE787", Blue), "bell" => (_state.Quiet ? Hush : Bell, _state.Quiet ? Violet : Blue), "shelf" => ("\uE8B7", Blue), "offer" => (_state.Fitting?.Glyph ?? "\uE77F", Blue), "calm" => (_state.Calm?.Glyph ?? Wellbeing.BedGlyph, Orange), _ => ("\uE916", Orange) };
-        var t = Ui.Glyph(glyph, size); t.Foreground = ink; t.HorizontalAlignment = HorizontalAlignment.Center; return t;
+        var (glyph, ink) = Sign(item); var t = Ui.Glyph(glyph, size); t.Foreground = ink; t.HorizontalAlignment = HorizontalAlignment.Center; return t;
     }
+    /// <summary>The symbol and the colour of one thing that is going on.</summary>
+    private (string Glyph, Brush Ink) Sign(string item) => item switch { "watch" => ("\uE81C", Green), "down" => ("\uE896", Blue), "job" => _state.Jobs is { Count: > 0 } all ? (Signals.Glyph(all[0]), Tone(all[0])) : ("\uE756", Blue), "next" => ("\uEA8F", Orange), "meet" => ("\uE787", Blue), "bell" => (_state.Quiet ? Hush : Bell, _state.Quiet ? Violet : Blue), "shelf" => ("\uE8B7", Blue), "offer" => (_state.Fitting?.Glyph ?? "\uE77F", Blue), "calm" => (_state.Calm?.Glyph ?? Wellbeing.BedGlyph, Orange), _ => ("\uE916", Orange) };
     private string Called(string item) => L.T(item switch { "music" => "Music", "watch" => "Stopwatch", "down" => "Downloads", "job" => "Messages from programs", "next" => "Next reminder", "meet" => "Next appointment", "bell" => "Notifications", "shelf" => "File shelf", "offer" => "Suggestion", "clips" => "Clipboard", "calm" => _state.Calm?.Title ?? "Bedtime mode", _ => "Focus timer" });
 
     /// <summary>With several things going on, small signs below the open one lead to the others. The volume and messages take their place for a moment.</summary>
@@ -166,7 +167,7 @@ internal sealed partial class IslandWindow
     {
         var w = _app.Watch; var text = Line(12, 90); text.FontWeight = FontWeights.SemiBold; text.Margin = new Thickness(6, 0, 0, 1);
         void Tell() { string now = LapTimer.Text(w.Time); bool wider = now.Length != text.Text.Length && text.Text.Length > 0; Set(text, now); if (wider) Decide(); else Pace(); }
-        return new View { Root = Row(_low, new Thickness(10, 0, 11, 0), Mark("watch", 12), text), Second = Tell, Fill = () => { Set(text, LapTimer.Text(w.Time)); text.MinWidth = text.Text.Length * 6.6; text.Opacity = w.Running ? 1 : 0.5; } };
+        return new View { Root = Row(_low, new Thickness(10, 0, 11, 0), Mark("watch", 12), text), Second = Tell, Fill = () => { Set(text, LapTimer.Text(w.Time)); text.MinWidth = text.Text.Sum(c => char.IsDigit(c) ? 6.9 : 2.9); text.Opacity = w.Running ? 1 : 0.5; } };
     }
     private View WatchOpen()
     {

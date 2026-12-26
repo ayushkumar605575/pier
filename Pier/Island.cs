@@ -199,7 +199,7 @@ internal sealed partial class IslandState : IDisposable
 }
 
 /// <summary>
-/// The island: a black pill at the top centre of the main screen, attached to its edge. The pill is a single shape that a spring moves inside the window, so a frame
+/// The island: a black pill at the top centre of the main screen, attached to its edge (or at rest free of it: IslandForm.cs). The pill is a single shape that a spring moves inside the window, so a frame
 /// needs no layout. The window keeps its width and its top edge; only its height is set, once before and once after a movement. Clicks beside the pill pass through.
 /// Frames are drawn only during movement, and with nothing to show the window is hidden.
 /// </summary>
@@ -219,27 +219,38 @@ internal sealed partial class IslandWindow : Window
     }
     private sealed class View { public string Key = ""; public FrameworkElement Root = null!; public Action Fill = () => { }; public Action? Second; public Size Size; public readonly ScaleTransform Zoom = new(); }
 
+    /// <summary>One of the other things that are going on, beside the pill: a sign, or further out only a black dot. Pointing at it opens it.</summary>
+    private sealed class Spot
+    {
+        public Knob Box = null!; public readonly ScaleTransform Zoom = new(); public readonly TranslateTransform At = new(); public Spring Size; public string Item = ""; public object? Look; public bool Dot; public int Side; public double Wide;
+        public Rect Place(double low) => new(At.X, 0, Wide, low);
+    }
+
     private const double Wide = 460, Tall = 270, Radius = 24;
     private readonly App _app; private readonly IslandState _state; private Native.MonitorInfo _mon; private TopBarWindow? _bar; private readonly IntPtr _hwnd;
     private readonly Canvas _root = new() { Width = Wide, Height = Tall, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top }, _inside = new() { Width = Wide, Height = Tall };
-    private readonly RectangleGeometry _shape = new(); private readonly Grid _circle; private readonly ScaleTransform _circleZoom = new(); private readonly TranslateTransform _circleAt = new();
+    private readonly RectangleGeometry _shape = new(); private readonly Spot[] _spots = new Spot[4];
     private readonly DispatcherTimer _enter = new() { Interval = TimeSpan.FromMilliseconds(140) }, _leave = new() { Interval = TimeSpan.FromMilliseconds(320) }, _second = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1) };
     private readonly DispatcherTimer _tidy = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(8) }; private bool _used; private int _moves;
-    private readonly Pacer _pacer; private bool _ticking, _allowed = true, _closed, _over, _open; private string? _pick; private string _other = ""; private List<string> _items = new(); private Point? _press; private bool _down, _sliding; private Rect _was; /* where it was when it became smaller under the pointer; until the pointer leaves that place too, it stays open */ private int _swiped; private long _swipeAt;
-    private Spring _w, _h, _dot, _side; private double _mix = 1; private long _last, _beatUntil; private View? _view, _old; private Beat? _beat; private int _starts;
+    private readonly Pacer _pacer; private bool _ticking, _allowed = true, _closed, _over, _open; private string? _pick; private List<string> _others = new(), _items = new(); private Point? _press; private bool _down, _sliding; private Rect _was; /* where it was when it became smaller under the pointer; until the pointer leaves that place too, it stays open */ private long _wasAt; private int _swiped; private long _swipeAt;
+    private Spring _w, _h, _side; private double _mix = 1; private long _last, _beatUntil; private View? _view, _old; private Beat? _beat; private int _starts;
     private double _low; // height of the resting pill
 
     internal IslandWindow(App app, Native.MonitorInfo mon, TopBarWindow? bar)
     {
-        _app = app; _state = app.Island; _mon = mon; _starts = _state.Starts; _pacer = new Pacer(Tick);
+        _app = app; _state = app.Island; _mon = mon; _form = app.Settings.IslandShape; _idle = app.Settings.IslandIdle; _starts = _state.Starts; _pacer = new Pacer(Tick);
         Title = "Pier Island"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; ShowActivated = false; Topmost = true;
         foreach (var (key, colour) in new[] { ("Text", "#FFFFFFFF"), ("SubText", "#FFA8ABB0"), ("Hover", "#2EFFFFFF"), ("Track", "#FF45484E"), ("Off", "#FF5E626A") }) Resources[key] = Ink(colour); // always black, whatever the theme
         if (!Theme.Dark && app.Settings.Accent.Length == 0) Resources["Accent"] = Ink("#FF4C9BFF");
-        _circle = new Grid { RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new TransformGroup { Children = { _circleZoom, _circleAt } } };
-        _inside.Clip = _shape; _root.Children.Add(new Path { Data = _shape, Fill = Brushes.Black }); _root.Children.Add(_inside); _root.Children.Add(_circle); Content = _root;
+        _inside.Clip = _shape; var rim = new Path { Data = _brim, Fill = Faint }; var body = new Path { Data = _shape, Fill = Brushes.Black }; foreach (var e in new UIElement[] { rim, _petals, body, _inside }) { _root.Children.Add(e); e.MouseEnter += (_, _) => { if (!_open) _pick = null; }; /* the pointer went on from a sign to the pill */ } Content = _root;
+        for (int i = 0; i < _spots.Length; i++) // the first beside the pill on the right, the second on the left, then a dot on each side
+        {
+            var s = _spots[i] = new Spot { Dot = i > 1, Side = i % 2 == 0 ? 1 : -1 }; s.Box = new Knob(() => { _pick = s.Item; _open = true; Decide(); _wasAt = Environment.TickCount64 + 8000; _leave.Start(); /* pressed by Narrator: no pointer will leave it */ }) { Background = Faint, RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new TransformGroup { Children = { s.Zoom, s.At } }, Visibility = Visibility.Collapsed };
+            s.Box.MouseEnter += (_, _) => { if (!_open) _pick = s.Item; }; _root.Children.Add(s.Box);
+        }
         _hwnd = Ui.Handle(this); Native.MakeOverlay(_hwnd); Belong(bar);
         _enter.Tick += (_, _) => { if (Told) return; _enter.Stop(); Unfold(); }; // a message stays where it is while the pointer goes to click it
-        _leave.Tick += (_, _) => { if (IsMouseCaptureWithin || _menu?.IsOpen == true || _open && In(_was)) return; _was = default; _leave.Stop(); Unask(false); _over = _open = false; _pick = null; Decide(); _bar?.LetGo(); };
+        _leave.Tick += (_, _) => { if (IsMouseCaptureWithin || _menu?.IsOpen == true) return; if (_open && In(_was)) { _wasAt = Environment.TickCount64; return; } if (Environment.TickCount64 - _wasAt < 500) return; /* on its way from a sign to what opened */ _was = default; _leave.Stop(); Unask(false); _over = _open = false; _pick = null; Decide(); _bar?.LetGo(); };
         _second.Tick += (_, _) => _view?.Second?.Invoke();
         _tidy.Tick += (_, _) => { _tidy.Stop(); _used = false; _moves = 0; App.Tidy(); }; // what the open island used, or several movements, once it has been still for a while
         Shelf.Accept(this, app); AddHandler(DropEvent, new DragEventHandler((_, _) => { if (Shelf.All.Count == 0) return; _pick = "shelf"; Decide(); _leave.Stop(); _leave.Start(); }), true);
@@ -248,7 +259,6 @@ internal sealed partial class IslandWindow : Window
         MouseLeftButtonDown += (_, e) => _press = _state.HasMusic && _view?.Key is not ("shelf+" or "offer+" or "offer!" or "clips+" or "clip" or "prompt" or "mirror") ? e.GetPosition(this) : null; // beside a file, a drag means the file
         MouseMove += (_, e) => { if (_press is not { } from) return; if (e.LeftButton != MouseButtonState.Pressed) { _press = null; return; } double by = e.GetPosition(this).X - from.X; if (!_sliding && Math.Abs(by) > 8) _sliding = CaptureMouse(); if (_sliding) { _side.At = _side.To = Math.Clamp(by * 0.35, -18, 18); _side.V = 0; Draw(); } };
         LostMouseCapture += (_, e) => { if (e.OriginalSource != this || !_sliding) return; _sliding = false; _side.To = 0; Wake(); };
-        _circle.MouseEnter += (_, _) => { if (_other.Length > 0) _pick = _other; };
         MouseLeftButtonUp += (_, e) => { var from = _press; _press = null; bool slid = _sliding; ReleaseMouseCapture(); if (slid) { double by = from is { } p ? e.GetPosition(this).X - p.X : 0; if (Math.Abs(by) >= 40) _app.Status.Media(by < 0 ? 1 : -1); return; } if (On(e) && !Within<Slider>(e.OriginalSource)) Press(); };
         MouseWheel += (_, e) => { if (_view?.Key == "prompt") { Turn(e.Delta); return; } if (_strip != null) { Scroll(e.Delta * -1.05); return; } var a = _app.Status.Audio; if (!a.Available) return; a.Level += e.Delta > 0 ? 0.02 : -0.02; if (!_app.Settings.Popups) _state.Level(Osd.Speaker(a), a.Level); };
         MouseUp += (_, e) => { if (e.ChangedButton == MouseButton.Middle && _state.HasMusic && On(e)) _app.Status.Media(0); };
@@ -263,7 +273,7 @@ internal sealed partial class IslandWindow : Window
 
     private void Belong(TopBarWindow? bar)
     {
-        _bar = bar; _circle.Width = _circle.Height = _low = bar != null ? 24 : 28; Native.SetWindowLongPtrW(_hwnd, -8, bar != null ? Ui.Handle(bar) : IntPtr.Zero); // an owned window always stays above its owner
+        _bar = bar; _low = bar != null ? 24 : 28; Grow(_low); foreach (var s in _spots) { s.Box.Width = s.Wide = s.Dot ? DotWide : _low; s.Box.Height = _low; s.Box.Child = null; } Native.SetWindowLongPtrW(_hwnd, -8, bar != null ? Ui.Handle(bar) : IntPtr.Zero); // an owned window always stays above its owner
     }
 
     internal IntPtr Monitor => (_next?.Mon ?? _mon).Handle; internal double Scale => _mon.Scale;
@@ -279,7 +289,7 @@ internal sealed partial class IslandWindow : Window
     private bool Quiet => !_app.Settings.IslandTop && (_bar == null || _bar.Away) && Covers;
     /// <summary>Another window came forward, perhaps one that is kept on top as well.</summary>
     internal void Raise() { if (IsVisible && !_closed && (_app.Settings.IslandTop || _state.Holds) && _menu?.IsOpen != true) Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOACTIVATE | Native.SWP_NOMOVE | Native.SWP_NOSIZE | 0x200 /* not its bar */); }
-    private const double Reach = 155; // from the middle to the end of the widest resting pill and its circle. Always the same, or the island would come and go with its own width
+    private double Reach => _app.Settings.IslandSides ? 175 : 155; // from the middle to the end of the widest resting pill and what is beside it. Always the same, or the island would come and go with its own width
     /// <summary>The window in use reaches under the resting island: it is maximized, or placed at the top of the screen.</summary>
     private bool Covers
     {
@@ -295,7 +305,7 @@ internal sealed partial class IslandWindow : Window
     internal void MoveTo(Native.MonitorInfo mon, TopBarWindow? bar) { if (_closed) return; _next = (mon, bar); Leave(); Decide(); if (!IsVisible) Arrive(); }
     private void Arrive()
     {
-        if (_next is not { } to || _closed) return; _next = null; _mon = to.Mon; Belong(to.Bar); _tall = _low + 12; _w.To = _low * 2; _w.Rest(); _h.To = 0; _h.Rest(); _dot.To = 0; _dot.Rest(); Place(); Place(); /* unseen; twice, because of the other scale */ Decide();
+        if (_next is not { } to || _closed) return; _next = null; _mon = to.Mon; Belong(to.Bar); _tall = _low + 12; _w.To = _low * 2; _w.Rest(); _h.To = 0; _h.Rest(); foreach (var s in _spots) { s.Size.To = 0; s.Size.Rest(); } Place(); Place(); /* unseen; twice, because of the other scale */ Decide();
     }
     public void SetVisible(bool on) { if (on == _allowed) return; _allowed = on; if (on) Decide(); else { Stop(); Deaf(); _w.Rest(); _h.At = 0; _h.V = 0; Leave(); Hide(); Later(); Arrive(); } }
     private double _tall;
@@ -307,11 +317,27 @@ internal sealed partial class IslandWindow : Window
 
     private string Choose()
     {
-        _other = ""; if (_next != null) return ""; _items = _state.Items(); if (_state.Reading != null) return "prompt"; if (_state.Mirror != null || _state.Posed) return "mirror"; if (_open && _state.HasClips && (!_state.ClipOffered || _pick == "clips") && _items.Count > 0) { if (_pick == "clips") _items.Remove(_state.ClipOffered ? "offer" : ""); if (!_items.Contains("clips")) _items.Add("clips"); } if (_state.Stays.Count > 0) return "stay"; if (_state.Offered && !_state.Taking && (_state.Hovered || !Quiet)) return "drop"; bool open = _open && _items.Count > 0 && (!Quiet || _state.Taking || _state.Asked); if (_state.Now is { } now && !open) return now.Value != null ? "level" : now.Hint != null ? "hint" : now.From != null ? "news" : now.Clip == null ? "note" : _state.Pops && _state.Fitting?.Clip == now.Clip ? "offer!" /* tells the same, and more */ : "clip"; // an open island tells it in a line of its own, and keeps its shape
-        if (_state.Pops && _state.Fitting != null && !open) return "offer!"; if (Quiet && !_state.Taking && !_state.Asked) return ""; if (_items.Count == 0) return "";
-        if (_open && _pick == "offer" && !_items.Contains("offer") && _items.Contains("clips")) _pick = "clips"; /* it was accepted: the cards stay */ string main = _pick != null && _items.Contains(_pick) ? _pick : _open && _items.Contains("offer") ? "offer" : _open && _state.JustCopied && _items.Contains("clips") ? "clips" : _items[0]; /* who points at the island after copying something wants that */ if (_open) { _pick = main; return main + "+"; } // something new mustn't take its place under the pointer
-        _other = _items.Find(i => i != main) ?? ""; return main;
+        _others.Clear(); if (_next != null) return ""; _items = _state.Items(); if (_state.Reading != null) return "prompt"; if (_state.Mirror != null || _state.Posed) return "mirror"; if (_open && _state.HasClips && (!_state.ClipOffered || _pick == "clips") && _items.Count > 0) { if (_pick == "clips") _items.Remove(_state.ClipOffered ? "offer" : ""); if (!_items.Contains("clips")) _items.Add("clips"); } if (_state.Stays.Count > 0) return "stay"; if (_state.Offered && !_state.Taking && (_state.Hovered || !Quiet)) return "drop"; bool open = _open && _items.Count > 0 && (!Quiet || _state.Taking || _state.Asked); if (_state.Now is { } now && !open) return now.Value != null ? "level" : now.Hint != null ? "hint" : now.From != null ? "news" : now.Clip == null ? "note" : _state.Pops && _state.Fitting?.Clip == now.Clip ? "offer!" /* tells the same, and more */ : "clip"; // an open island tells it in a line of its own, and keeps its shape
+        if (_state.Pops && _state.Fitting != null && !open) return "offer!"; if (Quiet && !_state.Taking && !_state.Asked) return ""; if (_items.Count == 0) return _idle.Length == 0 ? "" : "idle"; /* with or without a top bar, as everything here */
+        bool sides = _app.Settings.IslandSides; string? pick = _open || !_over ? _pick : null; /* what is pointed at changes its place only when it opens */
+        if (_open && _pick == "offer" && !_items.Contains("offer") && _items.Contains("clips")) _pick = "clips"; /* it was accepted: the cards stay */ string main = pick != null && _items.Contains(pick) ? pick : sides ? !_state.Rests && _items.Contains("music") ? "music" : _items[0] : _open && _items.Contains("offer") ? "offer" : _open && _state.JustCopied && _items.Contains("clips") ? "clips" : _items[0]; /* who points at the island after copying something wants that */ if (_open) { _pick = main; return main + "+"; } // something new mustn't take its place under the pointer
+        _others.AddRange(_items.Where(i => i != main).Take(sides ? _spots.Length : 1)); return main;
     }
+
+    private const double DotWide = 12;
+    /// <summary>The signs and dots beside the pill. One is drawn again only when it shows something else.</summary>
+    private void Beside()
+    {
+        for (int i = 0; i < _spots.Length; i++)
+        {
+            var s = _spots[i]; string item = i < _others.Count ? _others[i] : ""; s.Size.To = item.Length > 0 ? 1 : 0; s.Box.IsHitTestVisible = item.Length > 0; if (item.Length == 0) continue;
+            object? look = s.Dot ? null : item switch { "music" => _state.Cover, "clips" => _state.Clips?.Items.FirstOrDefault(), "bell" => (_state.Unread, _state.Quiet), _ => Sign(item) }; if (s.Box.Child != null && s.Item == item && Equals(s.Look, look)) continue;
+            if (!_open && _pick != null && _pick == s.Item && s.Box.IsMouseOver) _pick = item; /* it changed under the pointer, just before it opens */ s.Item = item; s.Look = look; AutomationProperties.SetName(s.Box, Called(item));
+            s.Box.Child = s.Dot ? new Ellipse { Width = 4, Height = 4, Fill = Brushes.Black }
+                : Signed(_form, _low, item == "music" ? Picture(_low - (_form == "u" ? 6 : 7), _low / 2) : Mark(item, _form == "flower" ? 11 : 12));
+        }
+    }
+    private static readonly Brush Faint = Ink("#01000000"); // where nothing at all is drawn, Windows passes the pointer on to the window below. So the whole height beside a dot counts, and a sign that is drawn again doesn't lose the pointer
 
     /// <summary>Looks at the state again. Called whenever something changed; it moves only if there is a difference.</summary>
     internal void Decide()
@@ -319,10 +345,10 @@ internal sealed partial class IslandWindow : Window
         if (_closed || !_allowed) return;
         string key = Choose(); bool plain = Power.Read().Saver || !SystemParameters.ClientAreaAnimation;
         if (key == "prompt" && _app.Settings.PromptHide) Unseen(true); else if (_view?.Key != "prompt" && _old == null || key == "prompt") Unseen(false); // before it is drawn, and until it has faded away
-        if (key.Length == 0) { _second.Stop(); _h.To = 0; _w.To = _low * 2; _dot.To = 0; }
+        if (key.Length == 0) { _second.Stop(); _h.To = 0; _w.To = _low * 2; Beside(); }
         else
         {
-            if (!IsVisible) { _w.At = _low * 2; _h.At = 0; _w.V = _h.V = 0; _tall = _low + 12; Show(); Place(); }
+            bool fresh = !IsVisible; if (fresh) { _w.At = _low * 2; _h.At = 0; _w.V = _h.V = 0; _tall = _low + 12; Show(); Place(); }
             if (_view?.Key != key)
             {
                 if (key.EndsWith('+')) { _used = true; _tidy.Stop(); } if (_view?.Key == "bell+") Dispatcher.BeginInvoke(() => _state.News?.Seen());
@@ -330,16 +356,16 @@ internal sealed partial class IslandWindow : Window
                 _view.Root.RenderTransformOrigin = new Point(0.5, 0); _view.Root.RenderTransform = _view.Zoom; _view.Root.Opacity = 0; _inside.Children.Add(_view.Root); if (_old != null) _old.Root.IsHitTestVisible = false;
             }
             _view.Fill(); _view.Root.InvalidateMeasure(); _view.Root.Measure(new Size(Wide - 20, Tall - 20)); _view.Size = _view.Root.DesiredSize;
-            _w.To = Math.Max(_view.Size.Width, _low); _h.To = Math.Max(_view.Size.Height, _low);
-            if (_open && IsMouseOver && !In(new Rect((Wide - _w.To) / 2, 0, _w.To, _h.To))) { _was = _shape.Rect; if (_dot.At > 0.5) _was.Union(new Rect(_circleAt.X, _circleAt.Y, _low, _low)); }
+            double k = _mon.Scale; _view.Size.Width = (Wide * k - 2 * Math.Round((Wide - _view.Size.Width) * k / 2)) / k; // its edges, and so its signs, stand on whole pixels
+            _w.To = Math.Max(_view.Size.Width, _low); _h.To = Math.Max(_view.Size.Height, _low); _nap.To = key == "idle" ? 1 : 0; _lift.To = key == "idle" ? _idle == "line" ? 0 : 1 : _h.To <= _low && Free(_view.Size.Width <= _low + 1) ? 1 : 0; if (fresh) { _lift.Rest(); _nap.Rest(); }
+            if (_open && IsMouseOver && !In(new Rect((Wide - _w.To) / 2, 0, _w.To, _h.To))) { var all = _shape.Rect; if (_brim.Rect is { IsEmpty: false } edge) all.Union(edge); if (_was.Height > 0) all.Union(_was); /* while it moves this is asked again, and the signs are already going */ foreach (var s in _spots) if (s.Size.At > 0.5) all.Union(s.Place(_low)); _was = all; }
             Fit(false); Pace();
-            if (_other.Length > 0) { _circle.Children.Clear(); _circle.Children.Add(new Border { Background = Brushes.Black, CornerRadius = new CornerRadius(0, 0, _low / 2, _low / 2) }); _circle.Children.Add(_other == "music" ? Picture(_low - 6, (_low - 6) / 2) : Mark(_other, 12)); }
-            _dot.To = _other.Length > 0 ? 1 : 0; _circle.IsHitTestVisible = _other.Length > 0;
+            Beside();
         }
         if (_starts != _state.Starts) { _starts = _state.Starts; if (key == "music" && !plain) _beatUntil = Stopwatch.GetTimestamp() + 4 * Stopwatch.Frequency; }
         Listen(key == "music" && !plain);
-        if (plain) { _w.Rest(); _h.Rest(); _dot.Rest(); _side.Rest(); _belt.Rest(); }
-        if (_w.At != _w.To || _h.At != _h.To || _dot.At != _dot.To || _mix < 1 || _beatUntil != 0 || Rolls || _strip != null && _belt.At != _belt.To) Wake(); else if (IsVisible) { Draw(); if (_h.To == 0) { Clear(); Hide(); } }
+        if (plain) { _w.Rest(); _h.Rest(); _lift.Rest(); _nap.Rest(); foreach (var s in _spots) s.Size.Rest(); _side.Rest(); _belt.Rest(); }
+        if (_w.At != _w.To || _h.At != _h.To || _lift.At != _lift.To || _nap.At != _nap.To || _spots.Any(s => s.Size.At != s.Size.To) || _mix < 1 || _beatUntil != 0 || Rolls || _strip != null && _belt.At != _belt.To) Wake(); else if (IsVisible) { Draw(); if (_h.To == 0) { Clear(); Hide(); } }
     }
 
     private void Press()
@@ -350,15 +376,15 @@ internal sealed partial class IslandWindow : Window
             case "stay": _state.DismissStays(); break;
             case "note": case "news": var click = _state.Now?.Click; _state.Dismiss(); click?.Invoke(); break;
             case "prompt": if (_state.Reading is { Over: false } r) { r.Running = !r.Running; Decide(); } break;
-            case "clip": Unfold(); break; case "mirror": case "level": case "drop": case "hint": case "offer!": break;
+            case "clip": Unfold(); break; case "idle": case "mirror": case "level": case "drop": case "hint": case "offer!": break;
             default: if (!_open) { _open = true; Decide(); } break; // at once, without the short wait. It closes when the pointer leaves
         }
     }
-    private void Unfold() { if (_state.Now?.Clip != null) { _pick = _state.ClipOffered ? "offer" : "clips"; _open = true; _state.Dismiss(); return; } _open = true; Decide(); }
+    private void Unfold() { if (_view?.Key == "idle") return; /* nothing to open */ if (_state.Now?.Clip != null) { _pick = _state.ClipOffered ? "offer" : "clips"; _open = true; _state.Dismiss(); return; } _open = true; Decide(); }
     private ContextMenu? _menu; // the island waits for it: with nothing left to show it would hide, and its menu with it
     private void Menu()
     {
-        var m = _menu = new ContextMenu(); m.Items.Add(Ui.Item("Pier settings…", () => { _app.ShowSettings(); _app.OpenSettings("Top bar"); }));
+        var m = _menu = new ContextMenu(); m.Items.Add(Ui.Item("Pier settings…", () => { _app.ShowSettings(); _app.OpenSettings("Island"); }));
         if (Shelf.All.Count > 0) m.Items.Add(Ui.Item("Clear the shelf", Shelf.Clear)); foreach (var a in new[] { "stopwatch", "prompter", "mirror" }) if (Actions.On(_app.Settings, a)) m.Items.Add(Ui.Item(Actions.Names[a], () => Actions.Run(a))); m.Items.Add(Ui.Item("Hide the island", () => { _app.Settings.Island = false; _app.ApplySettings(); })); Ui.Open(this, m);
     }
     /// <summary>Sideways on a touchpad: the next or the previous song, once for each swipe.</summary>
@@ -367,7 +393,7 @@ internal sealed partial class IslandWindow : Window
         if (_strip != null) { Scroll(by * 1.05); return; } if (!_state.HasMusic || _state.Holds) return; long now = Environment.TickCount64; if (now - _swipeAt > 250) _swiped = 0; _swipeAt = now; if (Math.Abs(_swiped) >= 1000) return; // the rest of a swipe that already counted
         _swiped += by; if (Math.Abs(_swiped) < 120) return; int way = Math.Sign(_swiped); _swiped = way * 1000; _app.Status.Media(way); _side.V = -way * 420; Wake();
     }
-    protected override void OnMouseEnter(MouseEventArgs e) { if (_next != null) return; _over = true; _was = default; _leave.Stop(); if (!_open) _enter.Start(); }
+    protected override void OnMouseEnter(MouseEventArgs e) { if (_next != null) return; _over = true; if (!_open || !In(_was)) { _was = default; _wasAt = 0; } /* the edge of the moving island may pass under a resting pointer */ _leave.Stop(); if (!_open) _enter.Start(); }
     protected override void OnMouseLeave(MouseEventArgs e) { _enter.Stop(); _leave.Stop(); _leave.Start(); }
 
     // ---- the views -----------------------------------------------------------------------------------------
@@ -391,12 +417,12 @@ internal sealed partial class IslandWindow : Window
         else { b.Background = Grey; var note = Ui.Glyph("\uE8D6", b.Width * 0.5); note.HorizontalAlignment = HorizontalAlignment.Center; b.Child = note; }
     }
 
-    private View Make(string key) => key switch { "music" => Song(), "music+" => Switched(Player()), "timer" => Resting(), "timer+" => Switched(Timer()), "calm" => Calm(), "calm+" => Switched(CalmOpen()), "level" => Level(), "stay" => Reminder(), "watch" => Watch(), "watch+" => Switched(WatchOpen()), "down" => Loading(), "down+" => Switched(LoadingOpen()), "job" => Job(), "job+" => Switched(JobOpen()), "news" => Fresh(), "hint" => Suggestion(), "offer!" => OfferCard(false), "prompt" => Prompting(), "mirror" => Mirroring(), "meet" => MeetSmall(), "meet+" => Switched(MeetOpen()), "offer" => OfferSmall(), "offer+" => Switched(OfferCard(true)), "clip" => JustNow(), "clips" => ClipSmall(), "clips+" => Switched(ClipsOpen()), "bell" => Waiting(), "bell+" => Switched(WaitingOpen()), "next" => Soon(), "next+" => Switched(SoonOpen()), "shelf" => Files(), "shelf+" => Switched(ShelfOpen()), "drop" => Dropping(), _ => Note() };
+    private View Make(string key) => key switch { "music" => Song(), "music+" => Switched(Player()), "timer" => Resting(), "timer+" => Switched(Timer()), "calm" => Calm(), "calm+" => Switched(CalmOpen()), "level" => Level(), "stay" => Reminder(), "watch" => Watch(), "watch+" => Switched(WatchOpen()), "down" => Loading(), "down+" => Switched(LoadingOpen()), "job" => Job(), "job+" => Switched(JobOpen()), "news" => Fresh(), "hint" => Suggestion(), "offer!" => OfferCard(false), "prompt" => Prompting(), "mirror" => Mirroring(), "meet" => MeetSmall(), "meet+" => Switched(MeetOpen()), "offer" => OfferSmall(), "offer+" => Switched(OfferCard(true)), "clip" => JustNow(), "clips" => ClipSmall(), "clips+" => Switched(ClipsOpen()), "bell" => Waiting(), "bell+" => Switched(WaitingOpen()), "next" => Soon(), "next+" => Switched(SoonOpen()), "shelf" => Files(), "shelf+" => Switched(ShelfOpen()), "drop" => Dropping(), "idle" => new View { Root = new Grid { Width = _low, Height = _low } }, _ => Note() };
 
     private View Song()
     {
         var pic = Picture(_low - 6, 5); var title = Line(12, 180); title.Margin = new Thickness(8, 0, 9, 1); var beat = _beat = new Beat { VerticalAlignment = VerticalAlignment.Center };
-        var row = Row(_low, new Thickness(5, 0, 10, 0), pic, title, beat); return new View { Root = row, Fill = () => { Paint(pic); Set(title, _state.Title); beat.Playing = _state.Playing; title.Visibility = beat.Visibility = _state.Rests ? Visibility.Collapsed : Visibility.Visible; row.Margin = _state.Rests ? new Thickness(3, 0, 3, 0) : new Thickness(5, 0, 10, 0); } };
+        var row = Row(_low, new Thickness(5, 0, 10, 0), pic, title, beat); return new View { Root = row, Fill = () => { Paint(pic); Set(title, _state.Title); beat.Playing = _state.Playing; title.Visibility = beat.Visibility = _state.Rests ? Visibility.Collapsed : Visibility.Visible; double size = _low - (Free(_state.Rests) ? 7 : 6); pic.Width = pic.Height = size; row.Margin = _state.Rests ? new Thickness((_low - size) / 2, 0, (_low - size) / 2, 0) : new Thickness(5, 0, 10, 0); } };
     }
     private View Player()
     {
@@ -463,28 +489,32 @@ internal sealed partial class IslandWindow : Window
     private void Tick()
     {
         Frames++; long now = Stopwatch.GetTimestamp(); double dt = Math.Min(0.05, (now - _last) / (double)Stopwatch.Frequency); _last = now; bool grows = _h.To >= _h.At && _h.To > 0;
-        bool still = _w.Step(dt, grows ? 0.7 : 0.88, 0.25) & _h.Step(dt, _h.To == 0 ? 1 : grows ? 0.7 : 0.88, 0.25) & _dot.Step(dt, 0.7, 0.01) & _side.Step(dt, 0.6, 0.2) & (_strip == null || _belt.Step(dt, 0.86, 0.25)); _mix = Math.Min(1, _mix + dt / 0.22);
+        bool still = _w.Step(dt, grows ? 0.7 : 0.88, 0.25) & _h.Step(dt, _h.To == 0 ? 1 : grows ? 0.7 : 0.88, 0.25) & _side.Step(dt, 0.6, 0.2) & _lift.Step(dt, 1, 0.01) & _nap.Step(dt, 1, 0.01) & (_strip == null || _belt.Step(dt, 0.86, 0.25)); _mix = Math.Min(1, _mix + dt / 0.22); foreach (var s in _spots) still &= s.Size.Step(dt, 0.7, 0.01);
         if (_beatUntil != 0) { bool on = now < _beatUntil && _view?.Key == "music" && _state.Playing; if (!on) _beatUntil = 0; _beat?.Move(on ? now / (double)Stopwatch.Frequency : 0); }
         if (Rolls) { _roll!.Step(dt); _roll.Move(_mon.Scale); }
         Draw(); if (!still || _mix < 1 || _beatUntil != 0 || Rolls) return;
         Stop(); if (_view?.Key != "prompt") Unseen(false); if (_h.To == 0) { Clear(); Hide(); } else Fit(true); Later(); if (!IsVisible) Arrive();
     }
-    private void Clear() { _inside.Children.Clear(); _circle.Children.Clear(); _view = _old = null; _beat = null; _strip = null; _roll = null; Deaf(); Leave(); }
+    private void Clear() { _inside.Children.Clear(); foreach (var s in _spots) { s.Box.Child = null; s.Look = null; } _view = _old = null; _beat = null; _strip = null; _roll = null; Deaf(); Leave(); }
     /// <summary>A window that goes while the pointer is on it isn't told that the pointer left.</summary>
     private void Leave() { _was = default; _enter.Stop(); _leave.Stop(); _second.Stop(); Unask(false); Unpoint(); bool held = _over; _over = _open = false; _pick = null; if (held) _bar?.LetGo(); }
     private void Draw()
     {
-        double w = Math.Max(0, _w.At), h = Math.Max(0, _h.At), mid = Wide / 2 + _side.At, r = Math.Min(h / 2, Radius); _shape.Rect = new Rect(mid - w / 2, -r, w, h + r); /* the upper corners are above the screen: flat at its edge, so that the pointer meets it there */ _shape.RadiusX = _shape.RadiusY = r;
+        double w = Math.Max(0, _w.At), h = Math.Max(0, _h.At), mid = Wide / 2 + _side.At, free = Math.Clamp(_lift.At, 0, 1); Shape(_shape, mid, w, h, _low, free, _form == "flower" ? 1 : 0, _mon.Scale); if (_nap.At > 0) Nap(_shape, Mark(_idle, mid, _low), Math.Min(1, _nap.At), Math.Min(1, h / _low)); _brim.Rect = free > 0 && _nap.To == 0 ? new Rect(mid - w / 2, 0, w, h) : Rect.Empty; Bloom(mid, w, free);
         double fresh = Math.Clamp((_mix - 0.2) / 0.7, 0, 1);
         if (_view != null) Put(_view, _h.To == 0 ? Math.Clamp(h / _low - 0.2, 0, 1) : fresh);
         if (_old != null) { if (_mix >= 1) { _inside.Children.Remove(_old.Root); _old = null; } else Put(_old, Math.Max(0, 1 - _mix * 2.6)); }
-        _circleZoom.ScaleX = _circleZoom.ScaleY = Math.Max(0, _dot.At); _circle.Visibility = _dot.At > 0.01 ? Visibility.Visible : Visibility.Collapsed; _circleAt.X = mid + w / 2 + 5; _circleAt.Y = 0; _strip?.Move(_belt.At, _mon.Scale);
-        void Put(View v, double seen) { v.Root.Opacity = seen; v.Zoom.ScaleX = v.Zoom.ScaleY = 0.92 + 0.08 * seen; Canvas.SetLeft(v.Root, mid - v.Size.Width / 2); Canvas.SetTop(v.Root, 0); }
+        foreach (var s in _spots)
+        {
+            bool seen = s.Size.At > 0.01; s.Box.Visibility = seen ? Visibility.Visible : Visibility.Collapsed; if (!seen) continue; /* moving what isn't there costs as much */ s.Zoom.ScaleX = s.Zoom.ScaleY = s.Size.At; double from = w / 2 + 5 + (s.Dot ? _low + 4 : 0), k = _mon.Scale; s.At.X = Math.Round((mid + (s.Side > 0 ? from : -from - s.Wide)) * k) / k;
+        }
+        _strip?.Move(_belt.At, _mon.Scale);
+        void Put(View v, double seen) { v.Root.Opacity = seen; v.Zoom.ScaleX = v.Zoom.ScaleY = 0.92 + 0.08 * seen; Canvas.SetLeft(v.Root, mid - v.Size.Width / 2); Canvas.SetTop(v.Root, _lift.To * (Above - Below) / 2); /* in the middle of a free pill; where it is going, so that a frame needs no layout */ }
     }
 
     /// <summary>For pictures and measurements: opens or closes it, and goes straight to the end of the movement.</summary>
     internal void Choose(string? item) => _pick = item;
-    internal void Pose(bool open, bool settle) { _open = open; Decide(); if (!settle) return; Stop(); _w.Rest(); _h.Rest(); _dot.Rest(); _belt.Rest(); _mix = 1; _beatUntil = 0; Draw(); Fit(true); }
+    internal void Pose(bool open, bool settle) { _open = open; Decide(); if (!settle) return; Stop(); _w.Rest(); _h.Rest(); _lift.Rest(); _nap.Rest(); foreach (var s in _spots) s.Size.Rest(); _belt.Rest(); _mix = 1; _beatUntil = 0; Draw(); Fit(true); }
     protected override void OnClosed(EventArgs e) { Unask(false); Unpoint(); _closed = true; Stop(); _enter.Stop(); _leave.Stop(); _second.Stop(); _tidy.Stop(); _state.Changed -= Decide; _app.Status.Audio.Switched -= Deaf; Deaf(); base.OnClosed(e); }
 
     // ---- the bars that follow the sound --------------------------------------------------------------------

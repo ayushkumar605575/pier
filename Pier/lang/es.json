@@ -611,6 +611,7 @@
  "Messages from programs": "Mensajes de programas",
  "Messages from your scripts and programs": "Mensajes de tus scripts y programas",
  "Any program on this PC can then leave a short message or its progress in a folder, and the island shows it. Pier never runs anything from there. The README has examples, also for Claude Code.": "Cualquier programa de este PC puede dejar entonces un mensaje corto o su progreso en una carpeta, y la isla lo muestra. Pier nunca ejecuta nada de ahí. El README tiene ejemplos, también para Claude Code.",
+ "Up to five things side by side, music in the middle": "Hasta cinco cosas a la vez, con la música en el centro",
  "With several screens, follow the one in use": "Con varias pantallas, seguir la que está en uso",
  "After a restart": "Tras reiniciar",
  "Open each app where it was last": "Abrir cada aplicación donde estaba por última vez",
@@ -947,5 +948,16 @@
  "Preview": "Vista previa",
  "Show a file large with the space bar": "Mostrar un archivo en grande con la barra espaciadora",
  "In Launchpad after you chose a file with the arrow keys, in a folder of the dock, and on the file shelf while the pointer is on a file. It shows pictures, texts, PDF pages and what is in a folder. The space bar or Esc closes it.": "En Launchpad tras elegir un archivo con las flechas, en una carpeta del dock y en el estante de archivos con el puntero sobre un archivo. Muestra imágenes, textos, páginas PDF y el contenido de una carpeta. La barra espaciadora o Esc la cierra.",
- "Space bar: preview": "Barra espaciadora: vista previa"
+ "Space bar: preview": "Barra espaciadora: vista previa",
+ "Design": "Diseño",
+ "Circle": "Círculo",
+ "U shape": "Forma de U",
+ "Circle, music too": "Círculo, también la música",
+ "Flower": "Flor",
+ "This is how the symbols beside the music look, and a symbol that is alone. With \"Circle, music too\", the music is free of the screen edge as well. Everything works the same in each design.": "Así se ven los símbolos junto a la música, y un símbolo que está solo. Con «Círculo, también la música», la música también queda separada del borde de la pantalla. Todo funciona igual en cada diseño.",
+ "While nothing is going on": "Mientras no pasa nada",
+ "Small dot": "Punto pequeño",
+ "Small pill": "Píldora pequeña",
+ "Thin line": "Línea fina",
+ "With \"Nothing\", the island is gone until something happens. The others only mark its place at the top of the screen.": "Con «Nada», la isla desaparece hasta que ocurre algo. Las demás opciones solo marcan su sitio en la parte superior de la pantalla."
 }
