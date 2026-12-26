@@ -29,7 +29,7 @@ They are not code-signed yet, so Windows may warn about an unknown publisher; `S
 
 ## Everything it does
 
-Nearly all of this has its own switch or choice in Settings. How the less obvious parts work is under [Good to know](#good-to-know).
+Nearly all of this has its own switch or choice in Settings. [Features.md](Features.md) lists every feature with how to use it, and how the less obvious parts work is under [Good to know](#good-to-know).
 
 - **Dock** (Settings > Dock): at the bottom, left or right; floating over windows, kept clear by them, hidden until you point at the edge or when a window covers it, or only on the desktop. Pinned and running apps, folders shown as grid, list or fan, files, separators, commands and links, a calendar and a clock, the Recycle Bin. Magnification, names, dots under running apps, bouncing icons, progress and badges, recent files, live previews, minimized windows as pictures, icons locked in place. One icon for each app or each window. One dock, or one for each screen. The wheel, double-click and middle-click on its empty part. Works with the keyboard and Narrator. Blur, matching tiles, reflections, background strength, fading when not in use.
 - **Top bar** (Settings > Top bar): the menu of the app in front, clock, calendar with notes, reminders, week numbers and world clocks, battery with time left, volume for each app and choice of sound output, Wi-Fi, network speed, processor and memory, disks, keyboard language, microphone, camera or location in use, tray icons, focus timer, today's screen time, quick settings, and a line saying what you are doing now. It can hide itself and take on the colour of a maximized window.
