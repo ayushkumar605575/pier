@@ -1,0 +1,270 @@
+# Pier: all features
+
+Every feature up to version 0.19.1, with how to use it. The finer details are in the [README](README.md#good-to-know).
+
+- **(off)** means the feature is off at first. Turn it on at the place given.
+- **Settings:** right-click an empty part of the dock > *Settings…*, or click the house in the top bar > *Pier settings…*.
+- **Keys:** no key is set at first. In Settings > Shortcuts, click a box and press the keys you want, or press *Use the suggested keys* for the ones in the [table below](#suggested-keys).
+
+**Contents:** [Dock](#dock) · [Top bar](#top-bar) · [Island](#island) · [Launchpad](#launchpad) · [Stage Manager](#stage-manager) · [Windows](#windows) · [Several screens](#several-screens) · [Clipboard](#clipboard) · [Sound, brightness and power](#sound-brightness-and-power) · [Look](#look) · [Focus and wellbeing](#focus-and-wellbeing) · [Scenes and profiles](#scenes-and-profiles) · [Keys and corners](#keys-and-corners) · [General and privacy](#general-and-privacy) · [Suggested keys](#suggested-keys) · [Typed commands](#typed-commands)
+
+## Dock
+
+Settings > Dock, unless another place is given.
+
+### Opening and arranging
+
+- **Pinned and running apps.** *Use:* click an icon to open the app or bring it forward. Right-click a running app > *Keep in dock* to pin it.
+- **Another window of an app.** *Use:* middle-click or Shift+click its icon.
+- **Go through an app's windows.** *Use:* turn the wheel over its icon.
+- **Move icons.** *Use:* drag them. *Lock icons in place* prevents moving them by accident.
+- **Add things.** *Use:* right-click an empty part of the dock > *Add*: an app or file, a folder, a command or web link, a separator, a calendar or a clock. Or drag files onto the dock.
+- **Folders.** *Use:* click one to see what is in it. Right-click it to choose grid, fan, list or opening it directly.
+- **Downloads, fanned out.** *Use:* *Add > Downloads, fanned out*. Drag a file from the fan into an app to copy it.
+- **Recycle Bin.** *Use:* click to open it, right-click to empty it.
+- **Own icons.** *Use:* right-click an app > *Edit icon…* to change its picture, name or size.
+- **Recent files.** *Use:* right-click an app > *Recent files*.
+- **More in the right-click menu.** *Use:* open a private window, run as administrator, show in Explorer, minimize or close all windows, or never show the app in the dock.
+- **Drop files through the dock.** *Use:* hold a dragged file over an icon, and its window comes forward.
+
+### What it shows
+
+- **Live previews.** *Use:* rest the pointer on an icon. Click a preview to open that window, middle-click it to close it. (Settings > Windows)
+- **Progress and badges**, such as a download or unread messages. *Use:* they appear on the icons while the Windows taskbar is hidden.
+- **Minimized windows as live pictures (off).** *Use:* click a picture to bring the window back.
+- **One icon for each window (off)** instead of one for each app.
+- **Names, dots under running apps, bouncing icons.** *Use:* each has its own switch.
+
+### Behaviour
+
+- **Place and behaviour.** *Use:* choose bottom, left or right, and whether the dock floats over windows, hides when covered, hides until you point at the edge, shows only on the desktop, or keeps windows clear of it.
+- **Out of the way of maximized windows.** *Use:* rest the pointer at the screen edge to bring the dock back.
+- **Size and spacing.** *Use:* sliders for icon size, magnification, space between icons and distance from the edge.
+- **Dock with the keyboard.** *Use:* set a key for *Use the dock with the keyboard*. Then the arrow keys, Enter to open, Shift+Enter for a new window, 1 to 9 for the first nine apps, a letter for the next app that begins with it, Esc to leave.
+- **Empty part of the dock (off).** *Use:* choose the wheel for the volume, and an action for a double-click and a middle-click.
+- **Hides the Windows taskbar.** *Use:* it comes back when you quit Pier. To keep it, turn off *Hide the Windows taskbar while Pier runs*.
+
+## Top bar
+
+Settings > Top bar.
+
+- **Pier menu.** *Use:* click the house for Pier's settings, Task Manager, sleep, restart, shut down, sign out and lock.
+- **Menu of the app in front.** *Use:* click its name to open a new window, minimize, close or keep it on top.
+- **Clock and calendar.** *Use:* click the clock. Turn the wheel to change the month.
+- **Notes and reminders.** *Use:* click a day and write a note. Add a time, and Pier reminds you.
+- **Week numbers (off)** in the calendar.
+- **World clocks.** *Use:* add up to six time zones; they stand under the calendar.
+- **Date and time format, first day of the week.** *Use:* write your own format, such as `ddd d MMM`.
+- **Volume.** *Use:* click the speaker for the volume, one slider for each app that uses sound, and the sound output.
+- **Network.** *Use:* click it to turn Wi-Fi on or off and connect to saved networks.
+- **Battery.** *Use:* click it for the time left, the power in use and a graph. *Battery time left* **(off)** shows the time in the bar itself.
+- **CPU and memory.** *Use:* click the meters for their recent history and the apps that use the most.
+- **Network speed (off).**
+- **Today's screen time.** Shows once Screen time is on.
+- **Focus timer.** *Use:* click the stopwatch symbol, choose the minutes and start.
+- **Drives.** *Use:* click the drive symbol to open a disk or eject a USB stick.
+- **Tray icons of other apps.** *Use:* click the small arrow. Left, right and double click work as on the taskbar. The pin keeps an icon in the bar.
+- **Quick settings.** *Use:* click the sliders symbol for brightness, light and dark, keeping the PC awake, window layouts, a second screen and more.
+- **Keyboard language (off).** *Use:* click it to switch.
+- **Microphone, camera or location in use.** *Use:* an orange symbol shows it; point at it to see which app.
+- **What I'm doing now.** *Use:* type `now Finish the report` in Launchpad. The line stays in the bar until you click the circle beside it.
+- **Symbols only when needed.** *Use:* set battery, network, volume, meters or speed to *always*, *never* or *only when needed*.
+- **Hide the bar (off).** *Use:* always, or only while a window is maximized. Point at the top edge to bring it back.
+- **Takes on the colour of a maximized window.**
+- **Empty part of the bar (off).** *Use:* the wheel for the volume, and an action for a double-click and a middle-click.
+
+## Island
+
+**(off)** A black pill at the top centre. Turn on *Show the island* in Settings > Top bar. Each part has its own switch there.
+
+- **Open it.** *Use:* point at it or click it. Turn the wheel for the volume, middle-click to play or pause.
+- **Music.** *Use:* cover, play, pause, next, previous and position. Swipe sideways to change the song.
+- **Focus timer.** *Use:* pause, add five minutes or stop.
+- **Stopwatch with laps.** *Use:* type `stopwatch` in Launchpad, or set a key. It needs the island.
+- **Downloads.** Shows browser downloads in your Downloads folder, and says when one is done.
+- **News.** Volume, brightness, charger, full battery, Bluetooth devices, disks, Wi-Fi and VPN, and apps that start using the microphone or camera.
+- **Next reminder**, 30 minutes before.
+- **File shelf.** *Use:* drop files on the island or the top bar, and drag them out later. The files themselves stay where they are.
+- **Notifications of all apps (off).** *Use:* click one to go to the app. Windows' own pop-ups stay away meanwhile, and Do Not Disturb is respected.
+- **Suggestions (off).** Asks, for example, whether to pause the music when a call starts. *Use:* *Never again* turns one off.
+- **What fits the app in front (off).** *Use:* copy something, go to an app for writing, and click *Paste*. In a music player it offers to play, in a video player to darken the rest.
+- **Messages from your own programs (off).** *Use:* a script writes a small file into `%LOCALAPPDATA%\Pier\island`, for example `{"text": "Building", "progress": 40}`. See the README for all fields, and for Claude Code.
+- **Follows the screen you are using**, if you have several.
+
+## Launchpad
+
+Settings > Launchpad.
+
+- **Open it.** *Use:* click its dock icon or the magnifier in the top bar, or set a key or a hot corner.
+- **All apps on pages.** *Use:* turn pages with the wheel, a swipe, or by dragging empty space.
+- **Folders.** *Use:* drop one app on another.
+- **Small Launchpad (off).** *Use:* *Open it as > Small search box*. Tab opens the full one.
+- **Search.** *Use:* just type. It finds apps, open windows, Windows' settings, Pier's commands, file names and words inside files. Ctrl+Enter shows a file in its folder.
+- **Sums and conversions.** *Use:* type `15% of 240` or `5 km to miles`.
+- **Typed commands.** *Use:* see [the list below](#typed-commands).
+- **Short names.** *Use:* right-click a result and choose a few letters that always find it first.
+- **Learns what you use most.** *Use:* those results move up. *Forget what I used* clears it.
+- **Suggested apps (off).** Up to five apps that you usually use now. Needs Screen time.
+- **Hide apps.** *Use:* right-click an app. Settings brings hidden ones back.
+- **Do without it.** *Use:* turn off *Use Launchpad*.
+
+## Stage Manager
+
+**(off)** One app in front, all other windows as live pictures on a wheel at the side. Settings > Stage Manager.
+
+- **Turn it on.** *Use:* in Settings, from the house in the top bar, or with a key.
+- **Change windows.** *Use:* click a picture. Turn the wheel over the strip to see more. The X on a picture closes its window.
+- **Open an app beside the current one.** *Use:* Ctrl+click it in the dock or Launchpad.
+- **Groups.** *Use:* drop one picture on another to keep up to four apps together. Right-click to split them.
+- **Named sets.** *Use:* *Save the apps in front as a named set*, then bring them back with a key or from Launchpad.
+- **Keep a window in every stage.** *Use:* right-click its app in the dock > *Keep in every stage*, for example for a call.
+- **Switch with the keyboard.** *Use:* hold the keys for *Switch apps in Stage Manager*, choose with the arrow keys, let go.
+- **A key for each picture (off).** *Use:* choose the keys, then Alt+1 to 9 brings that picture forward; Ctrl+Alt+Shift with the number puts it beside those in front.
+- **For each screen on its own.** *Use:* click the edges in the picture of your screens to choose left, right or none. *Outer edges* chooses for you.
+- **Workspaces.** Windows on another virtual desktop stay as they are.
+- **Leave an app out.** *Use:* right-click its picture.
+- **Click on the desktop puts the front app aside (off)**, and a slider for the picture size.
+
+## Windows
+
+Settings > Windows.
+
+- **Window switcher.** *Use:* set a key for *Switch windows*. Hold it, choose with the arrow keys, let go. *Switch windows on this screen* lists only those of one screen.
+- **Type to find a window.** *Use:* type in the switcher, then Enter.
+- **Close or minimize there.** *Use:* W closes the chosen window, M minimizes it.
+- **Place windows by key.** *Use:* halves, quarters, thirds, the whole screen, centre and back. The same half again gives two thirds, then one third.
+- **Place windows by dragging (off).** *Use:* drag a window to a screen edge.
+- **Side by side, once.** *Use:* its key places the windows of the screen next to each other; press it again to put them back.
+- **Drop-down app (off).** *Use:* choose an app, for example notes. One key slides it over your work and away again.
+- **Window layouts.** *Use:* arrange your windows, save them as a layout, and open it later from the quick settings, Launchpad or with a key.
+- **Keep a window on top.** *Use:* right-click its dock icon > *Keep on top*, or set a key.
+- **Rules for single apps.** *Use:* choose a screen, a place and *Keep on top* for an app. They count from its next window on.
+- **Apps return to their last place** after a restart of Pier or the PC.
+- **Open windows go back (off)** after a screen was connected or after sleep.
+- **Minimize animation.** *Use:* choose genie, scale or Windows' own, and its speed.
+- **Darken everything but the window in use (off).** *Use:* choose how dark, and which screens. Windows 11.
+- **Show the desktop.** *Use:* a key or a hot corner, for all screens or only this one.
+
+## Several screens
+
+- **A dock on every screen (off).** *Use:* Settings > Dock > *Show the dock on every screen*. Each can show only the windows of its own screen.
+- **Top bar, dock and corners on every monitor (off).** *Use:* Settings > General > *Show on every monitor*.
+- **Apps open where you clicked.** *Use:* Settings > Windows also offers the screen you are working on, or leaves it to the app.
+- **Swap the two screens.** *Use:* its key exchanges what is on them; again sends it back.
+- **Bring all windows to this screen.** *Use:* its key gathers them; again sends them back.
+- **Move the pointer to the other screen.** *Use:* its key.
+- **The pointer comes along (off)** when you switch by key to a window on another screen.
+- **Pop-ups where you work.** Volume, brightness and messages appear on the screen in use.
+- **Second screen.** *Use:* type `extend`, `duplicate`, `main only` or `second only` in Launchpad, or use the quick settings.
+
+## Clipboard
+
+**(off)** Settings > Clipboard > *Remember what I copy*.
+
+- **History of texts, links, files and pictures.** *Use:* open the list with a key. Type to search, Enter copies the entry again, then paste as usual.
+- **Pin and name entries.** *Use:* Ctrl+P pins, F2 gives a name. The name also finds it in Launchpad.
+- **Cards in the island.** *Use:* point at the island after copying. Click a card to copy it, or *Paste* to insert it.
+- **Keep it after a restart (off).** Encrypted for your Windows account.
+- **Leave apps out.** *Use:* add them in Settings. What password managers mark as secret is never kept.
+- **Delete everything.** *Use:* the button in Settings, or turn the history off.
+
+## Sound, brightness and power
+
+- **Volume and brightness by key.** *Use:* set keys in Settings > Shortcuts. Pier shows its own pop-up instead of Windows'.
+- **Volume of one app.** *Use:* hold Ctrl and turn the wheel over its dock icon. Right-click it > *Mute*.
+- **Next sound output.** *Use:* a key goes from headphones to speakers. Settings > General chooses which ones take part.
+- **Mute the microphone.** *Use:* a key.
+- **Brightness of external monitors (off).** *Use:* Settings > General, then the sliders in the quick settings. Save your work before the first try: a few monitors react badly.
+- **Keep the PC awake.** *Use:* quick settings, a key, or type `awake 60`.
+- **Power mode with and without the charger.** *Use:* choose both in Settings > General.
+
+## Look
+
+Settings > Look.
+
+- **Light, dark or as in Windows.**
+- **Highlight colour.** *Use:* pick one, or use the colour of Windows.
+- **Themes of your own.** *Use:* put `theme.json` and icons into `%LOCALAPPDATA%\Pier\themes\NAME`.
+- **Rounded screen corners (off).** *Use:* the slider sets how round.
+- **Light and dark at set times (off).**
+- **Warmer colours in the evening (off).** *Use:* choose the times and the strength.
+- **Wallpaper through the day (off).** *Use:* choose a folder of pictures.
+- **Dock look.** *Use:* blur, matching tiles, reflections, background strength and fading, in Settings > Dock.
+
+## Focus and wellbeing
+
+- **Focus timer.** *Use:* click the stopwatch in the top bar, or type `timer 25`. It can darken everything but the window in use.
+- **Screen time (off).** *Use:* Settings > Screen time shows each app by day and week, with a timeline. Never window titles or websites.
+- **Daily limits.** *Use:* Settings > Wellbeing, for one app or all together, or type `limit chrome 45`. Needs Screen time.
+- **Apps paused while you focus.** *Use:* choose the apps. It works with the timer or at set times.
+- **Think first.** *Use:* choose apps that wait ten seconds before they open.
+- **Breaks for eyes and moving (off).** *Use:* choose how often, or type `break`.
+- **Bedtime mode (off).** *Use:* set the times, or type `bedtime`. Dark theme and a black and white screen.
+
+Apps are only minimized, never closed.
+
+## Scenes and profiles
+
+- **Scenes.** *Use:* Settings > Scenes: one name for a layout, sound output, power mode, theme and focus timer. Start it with a key, from Launchpad, or when a screen is connected.
+- **Profiles.** *Use:* Settings > Profiles: save all settings under a name, and switch by key or with the number of screens.
+
+## Keys and corners
+
+Settings > Shortcuts.
+
+- **A key for every action**, also for layouts, scenes and named sets.
+- **App keys.** *Use:* give an app its own key. It opens the app or brings it forward; again goes to its next window.
+- **Hot corners.** *Use:* choose an action for each corner of the screen, then push the pointer into it.
+- **More actions for a key:** lock, screen off, Start menu, next profile, next window of the same app, show or hide the dock, top bar, island, taskbar or desktop icons.
+
+## General and privacy
+
+Settings > General.
+
+- **Start with Windows.**
+- **Seven languages:** English, German, Spanish, French, Hindi, Japanese and Chinese.
+- **Save, load or reset all settings.** *Use:* Pier warns you before it loads a file that could start programs or reach other computers.
+- **First setup again.** *Use:* *Run the first setup again*.
+- **For Narrator.** The dock, the buttons of the top bar, the island and the lists have names and can be pressed.
+- **Fully offline.** No network code, accounts or telemetry. Your data stays in `%LOCALAPPDATA%\Pier`.
+- **Puts Windows back.** *Use:* quitting restores the taskbar, theme and animations. After a forced kill, run `Pier.exe --restore`.
+
+## Suggested keys
+
+Settings > Shortcuts > *Use the suggested keys* sets these at once. Keys you chose yourself stay.
+
+| Keys | What they do |
+|---|---|
+| Ctrl+Alt+Left, Right | Left or right half |
+| Ctrl+Alt+Up, Down | Fill the screen, centre |
+| Ctrl+Alt+Home, PageUp | Top left, top right quarter |
+| Ctrl+Alt+End, PageDown | Bottom left, bottom right quarter |
+| Ctrl+Alt+Backspace | Back to its old place |
+| Ctrl+Alt+Enter | Switch windows |
+| Ctrl+Alt+Space | Switch apps in Stage Manager |
+| Ctrl+Alt+M | Minimize the active window |
+| Ctrl+Alt+F3 | Use the dock with the keyboard |
+| Ctrl+Alt+F7 | Swap the two screens |
+| Ctrl+Alt+F8 | Bring all windows to this screen |
+| Ctrl+Alt+F9 | Side by side |
+| Ctrl+Alt+F10 | Move the pointer to the other screen |
+| Ctrl+Alt+F11 | Drop-down app |
+
+## Typed commands
+
+Type one in Launchpad and press Enter.
+
+| Command | What it does |
+|---|---|
+| `timer 25` | Starts the focus timer for 25 minutes |
+| `stopwatch` | Starts or pauses the stopwatch |
+| `remind 14:30 Call the dentist` | Reminds you at that time |
+| `remind in 20 min Tea` | Reminds you in 20 minutes |
+| `now Finish the report` | Puts the line in the top bar |
+| `awake 60`, `awake 2 h`, `awake off` | Keeps the PC awake, or stops it |
+| `volume 40`, `mute` | Sound |
+| `brightness 60` | Brightness of the screen |
+| `light`, `dark` | Theme of Windows |
+| `extend`, `duplicate`, `main only`, `second only` | Second screen |
+| `break`, `bedtime` | Takes a break, turns bedtime mode on or off |
+| `limit chrome 45`, `limit chrome off` | Daily limit for an app (needs Screen time) |
