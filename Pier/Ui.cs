@@ -4,6 +4,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
 using System.Windows.Media;
+using System.Windows.Threading;
 
 namespace Pier;
 
@@ -88,11 +89,26 @@ internal static class Ui
         if (yes) { _button = null; _isOpen = null; } return yes;
     }
 
+    private static System.IntPtr _used; private static int _turn, _menus; private static readonly System.Collections.Generic.HashSet<System.IntPtr> _lent = new();
+    /// <summary>
+    /// The dock, the bar and the strip take the keyboard only for a menu or pop-up. The function that comes back is called when that closes, and gives the keyboard to the
+    /// window that had it, unless something else has it by then. After a choice it waits: what was chosen may be bringing another window to the front.
+    /// </summary>
+    public static System.Action<System.Func<bool>?> Borrow(System.IntPtr own)
+    {
+        var now = Native.GetForegroundWindow(); if (now != own && !_lent.Contains(now)) _used = now; _lent.Add(own); int turn = ++_turn; _menus++; var used = _used; Native.SetForegroundWindow(own);
+        return async chosen =>
+        {
+            _menus--; await Dispatcher.Yield(DispatcherPriority.Background); if (chosen?.Invoke() == true) await System.Threading.Tasks.Task.Delay(700); // a choice is reported only after the menu has closed
+            if (turn != _turn || _menus > 0 || Native.GetForegroundWindow() != own || !Native.IsWindow(used) || !Native.IsWindowVisible(used) || Native.IsIconic(used) || used == Native.FindWindowW("Progman", null)) return; // the desktop would take it for a click
+            Native.SetForegroundWindow(used);
+        };
+    }
     /// <summary>Opens a menu from a window that never takes focus, so that a click elsewhere still closes it.</summary>
     public static void Open(Window owner, ContextMenu m, UIElement? below = null)
     {
         if (JustShut(below)) return; m.Closed += (_, _) => Shut(below);
-        Native.SetForegroundWindow(Handle(owner));
+        var back = Borrow(Handle(owner)); bool chosen = false; m.AddHandler(MenuItem.ClickEvent, new RoutedEventHandler((_, _) => chosen = true), true); m.Closed += (_, _) => back(() => chosen);
         if (below != null) { m.PlacementTarget = below; m.Placement = PlacementMode.Bottom; } else m.Placement = PlacementMode.MousePoint;
         m.IsOpen = true; Opened(below, () => m.IsOpen);
     }
