@@ -1,5 +1,8 @@
 using System;
 using System.Windows;
+using System.Windows.Automation;
+using System.Windows.Automation.Peers;
+using System.Windows.Automation.Provider;
 using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Interop;
@@ -116,10 +119,32 @@ internal static class Ui
     /// <summary>A flat clickable area with a hover tint.</summary>
     public static Border Button(UIElement child, Action click, Thickness? pad = null, double radius = 5)
     {
-        var b = new Border { Child = child, Padding = pad ?? new Thickness(7, 2, 7, 2), CornerRadius = new CornerRadius(radius), Background = Brushes.Transparent };
+        var b = new Knob(click) { Child = child, Padding = pad ?? new Thickness(7, 2, 7, 2), CornerRadius = new CornerRadius(radius), Background = Brushes.Transparent };
         b.MouseEnter += (_, _) => b.SetResourceReference(Border.BackgroundProperty, "Hover");
         b.MouseLeave += (_, _) => b.Background = Brushes.Transparent;
         b.MouseLeftButtonUp += (_, e) => { e.Handled = true; click(); };
         return b;
+    }
+}
+
+/// <summary>What Ui.Button makes. A plain Border doesn't exist for Narrator; this one is a button there, with a name and a press. It costs nothing until something asks for it.</summary>
+internal sealed class Knob : Border
+{
+    private readonly Action _click;
+    public Knob(Action click) => _click = click;
+    protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);
+    /// <summary>The first words shown inside, without symbols.</summary>
+    private static string Words(DependencyObject at)
+    {
+        if (at is TextBlock { Text.Length: > 0 } t && t.Text[0] is < '\uE000' or > '\uF8FF') return t.Text;
+        for (int i = 0; i < VisualTreeHelper.GetChildrenCount(at); i++) if (Words(VisualTreeHelper.GetChild(at, i)) is { Length: > 0 } s) return s; return "";
+    }
+    private sealed class Peer : FrameworkElementAutomationPeer, IInvokeProvider
+    {
+        public Peer(Knob k) : base(k) { }
+        protected override AutomationControlType GetAutomationControlTypeCore() => AutomationControlType.Button;
+        protected override string GetNameCore() => base.GetNameCore() is { Length: > 0 } s ? s : ((Knob)Owner).ToolTip as string ?? Words(Owner);
+        public override object? GetPattern(PatternInterface p) => p == PatternInterface.Invoke ? this : base.GetPattern(p);
+        public void Invoke() { if (!IsEnabled()) throw new ElementNotEnabledException(); Owner.Dispatcher.BeginInvoke(((Knob)Owner)._click); }
     }
 }

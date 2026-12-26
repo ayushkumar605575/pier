@@ -63,13 +63,13 @@ internal sealed class LaunchpadWindow : Window, ILaunchpad
             using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop");
             if (k?.GetValue("WallPaper") is not string f || !File.Exists(f)) return null;
             string of = f + "|" + File.GetLastWriteTimeUtc(f).Ticks; if (of == _wallOf) return _wall;
-            var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.CreateOptions = BitmapCreateOptions.IgnoreImageCache; b.DecodePixelWidth = 40; b.UriSource = new Uri(f); b.EndInit();
+            using var file = File.OpenRead(f); var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelWidth = 40; b.StreamSource = file; b.EndInit();
             var plain = new FormatConvertedBitmap(b, PixelFormats.Bgr32, null, 0); int w = plain.PixelWidth, h = plain.PixelHeight; var bits = new byte[w * h * 4]; plain.CopyPixels(bits, w * 4, 0);
             for (int i = 0; i < bits.Length; i += 4) { bits[i] = Mix(bits[i], Tint.B); bits[i + 1] = Mix(bits[i + 1], Tint.G); bits[i + 2] = Mix(bits[i + 2], Tint.R); }
             static byte Mix(byte under, byte over) => (byte)((under * (255 - Tint.A) + over * Tint.A) / 255);
             _wall = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgr32, null, bits, w * 4); _wall.Freeze(); _wallOf = of; return _wall;
         }
-        catch (Exception e) when (e is IOException or NotSupportedException or UnauthorizedAccessException or ArgumentException or UriFormatException or System.Runtime.InteropServices.COMException) { return null; }
+        catch (Exception e) when (Board.Odd(e)) { return null; }
     }
 
     public bool Leaving => _closing;

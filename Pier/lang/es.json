@@ -883,5 +883,10 @@
  "One line for the top bar": "Una línea para la barra superior",
  "It stays in the top bar until you tick it off. Leave it empty to take it away.": "Se queda en la barra superior hasta que la marques como hecha. Déjala vacía para quitarla.",
  "Top": "Arriba",
- "{0} d": "{0} d"
+ "{0} d": "{0} d",
+ "This file can start programs or open places on the network:": "Este archivo puede iniciar programas o abrir ubicaciones de red:",
+ "Load it only if it is yours or from someone you trust.": "Cárgalo solo si es tuyo o de alguien de confianza.",
+ "Pier menu": "Menú de Pier",
+ "Quick settings": "Ajustes rápidos",
+ "Drives": "Unidades"
 }

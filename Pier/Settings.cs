@@ -273,6 +273,24 @@ public sealed class Settings
     }
 
     public bool Export(string file) { try { File.WriteAllText(file, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true })); return true; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; } }
+    /// <summary>What this could start or reach that isn't in the settings in use: its own commands, and whatever names a place on the network or the web. Shown before a file is loaded, because it may come from someone else.</summary>
+    internal List<string> Reaches(Settings now)
+    {
+        var all = Commands.Values.Where(c => now.Commands.Values.All(o => o.Target != c.Target || o.Args != c.Args)).Select(c => (c.Target + " " + c.Args).Trim()).ToList(); var known = new HashSet<string>(); Look(JsonSerializer.SerializeToElement(now), known); var here = new HashSet<string>(); Look(JsonSerializer.SerializeToElement(this), here);
+        return all.Concat(here.Except(known)).Where(x => x.Length > 0).Distinct().ToList();
+        static void Look(JsonElement e, HashSet<string> to)
+        {
+            if (e.ValueKind == JsonValueKind.String) { if (Away(e.GetString()!)) to.Add(e.GetString()!); }
+            else if (e.ValueKind == JsonValueKind.Array) foreach (var x in e.EnumerateArray()) Look(x, to);
+            else if (e.ValueKind == JsonValueKind.Object) foreach (var x in e.EnumerateObject()) { if (x.Name is nameof(Commands) || x.Name.StartsWith("Saved")) continue; /* listed above; never taken from a file */ if (Away(x.Name)) to.Add(x.Name); Look(x.Value, to); }
+        }
+    }
+    /// <summary>True for a web address or a path on another computer. Windows' names of monitors begin like such a path but aren't one.</summary>
+    internal static bool Away(string s)
+    {
+        if (s.Contains("://")) return true; foreach (var p in new[] { Actions.AppKey, AppEntry.ExePrefix }) if (s.StartsWith(p)) s = s[p.Length..]; s = s.Replace('/', '\\'); if (!s.StartsWith(@"\\")) return false;
+        return !(s.StartsWith(@"\\?\") || s.StartsWith(@"\\.\")) || s[4..].StartsWith(@"UNC\", StringComparison.OrdinalIgnoreCase);
+    }
     public static Settings? Import(string file)
     {
         try { return JsonSerializer.Deserialize<Settings>(File.ReadAllText(file))?.Clean(); }

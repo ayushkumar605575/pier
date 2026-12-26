@@ -151,7 +151,7 @@ public sealed class Status : IDisposable
             if (p.Thumbnail != null)
             {
                 using var from = (await p.Thumbnail.OpenReadAsync()).AsStreamForRead(); using var copy = new MemoryStream(); await from.CopyToAsync(copy); copy.Position = 0;
-                try { cover = new BitmapImage(); cover.BeginInit(); cover.CacheOption = BitmapCacheOption.OnLoad; cover.DecodePixelWidth = size; cover.StreamSource = copy; cover.EndInit(); cover.Freeze(); } catch (Exception e) when (e is NotSupportedException or IOException or ArgumentException) { cover = null; }
+                try { cover = new BitmapImage(); cover.BeginInit(); cover.CacheOption = BitmapCacheOption.OnLoad; cover.DecodePixelWidth = size; cover.StreamSource = copy; cover.EndInit(); cover.Freeze(); } catch (Exception e) when (Board.Odd(e)) { cover = null; }
             }
             return (p.Title ?? "", p.Artist ?? "", cover);
         }
@@ -222,9 +222,9 @@ public sealed partial class TopBarWindow : Window
         _active.FontWeight = FontWeights.SemiBold; _title.MaxWidth = 260;
 
         var left = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 2, 0, 2) };
-        Border menu = null!; menu = Ui.Button(Ui.Glyph("\uE80F", 13), () => SystemMenu(menu)); left.Children.Add(menu);
+        Border menu = null!; menu = Ui.Button(Ui.Glyph("\uE80F", 13), () => SystemMenu(menu)); Says(menu, "Pier menu"); left.Children.Add(menu);
         Border name = null!; name = Ui.Button(_active, () => AppMenu(name)); left.Children.Add(name);
-        Border drives = null!; drives = Ui.Button(Ui.Glyph("\uEDA2", 13), () => DriveMenu(drives)); left.Children.Add(drives); AddNow(left);
+        Border drives = null!; drives = Ui.Button(Ui.Glyph("\uEDA2", 13), () => DriveMenu(drives)); Says(drives, "Drives"); left.Children.Add(drives); AddNow(left);
 
         var right = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(0, 2, 8, 2) };
         Border song = null!; song = Ui.Button(_title, () => MediaPopup(song)); _mediaBox.Children.Add(song);
@@ -241,13 +241,13 @@ public sealed partial class TopBarWindow : Window
         _eject = Ui.Button(Ui.Glyph("\uF847", 13), () => EjectMenu(_eject!)); right.Children.Add(_eject);
         right.Children.Add(_keyBox = Ui.Button(_keys, () => LayoutMenu(_keyBox!)));
         _use = Ui.Glyph("", 13); _use.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x9A, 0x3C)); right.Children.Add(_useBox = Ui.Button(_use, () => Shell.Open("ms-settings:privacy")));
-        _volBox = Ui.Button(_vol, VolumePopup); right.Children.Add(_volBox);
+        _volBox = Ui.Button(_vol, VolumePopup); Says(_volBox, "Volume"); right.Children.Add(_volBox);
         _volBox.MouseWheel += (_, e) => _app.Status.Audio.Level += e.Delta > 0 ? 0.02 : -0.02;
         right.Children.Add(_netBox = Named(Ui.Button(_net, WifiPopup), L.T("Network")));
         _batBox = Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { _batText, _bat } }, BatteryPopup); Named(_batBox, L.T("Battery")); _bat.Margin = new Thickness(5, 0, 0, 0);
         right.Children.Add(_batBox);
         if (_app.Settings.Launchpad) right.Children.Add(Named(Ui.Button(Ui.Glyph("\uE721", 12), () => _app.ToggleLaunchpad(_mon)), L.T("Search")));
-        Border quick = null!; quick = Ui.Button(Ui.Glyph("\uE9E9", 13), () => QuickPopup(quick)); right.Children.Add(quick);
+        Border quick = null!; quick = Ui.Button(Ui.Glyph("\uE9E9", 13), () => QuickPopup(quick)); Says(quick, "Quick settings"); right.Children.Add(quick);
         Border clock = null!; clock = Ui.Button(_clock, () => Popup(clock, new StackPanel { Children = { new Month(int.TryParse(_app.Settings.WeekStart, out int day) && day is >= 0 and < 7 ? (DayOfWeek)day : System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek, _app.Settings.WeekNumbers), new WorldClocks(_app) } })); right.Children.Add(clock);
 
         var dock = new DockPanel(); DockPanel.SetDock(right, Dock.Right); dock.Children.Add(right); dock.Children.Add(left); Content = dock;
@@ -331,7 +331,7 @@ public sealed partial class TopBarWindow : Window
         _keyBox.Visibility = _app.Settings.ShowKeyboard ? Visibility.Visible : Visibility.Collapsed; if (_app.Settings.ShowKeyboard) Set(_keys, Layout());
         double v = s.Audio.Level; Symbol(_volBox, opt.ShowVolume && s.Audio.Available, "volume", s.Audio.Muted || v == 0);
         Set(_vol, s.Audio.Muted || v == 0 ? "\uE74F" : v < 0.34 ? "\uE993" : v < 0.67 ? "\uE994" : "\uE995");
-        if (_slider != null && !_slider.IsMouseCaptureWithin) _slider.Value = v * 100;
+        if (_slider != null && !_slider.IsMouseCaptureWithin) { _told = true; _slider.Value = v * 100; _told = false; }
         Symbol(_batBox, opt.ShowBattery && p.HasBattery, "battery", p.Percent <= opt.LowBattery);
         int step = Math.Clamp((int)Math.Round(p.Percent / 10.0), 0, 10);
         Set(_batText, p.Percent + "%" + (_app.Settings.ShowBatteryTime && !p.Charging && p.Seconds > 0 ? $"  {p.Seconds / 3600}:{p.Seconds / 60 % 60:00}" : ""));
@@ -357,6 +357,8 @@ public sealed partial class TopBarWindow : Window
         var m = new ContextMenu(); foreach (var d in Disks.Removable()) { string root = d.Name; m.Items.Add(Ui.Item(L.T("Eject {0}", root.TrimEnd('\\')), () => Disks.Eject(root))); }
         Ui.Open(this, m, at);
     }
+    /// <summary>What Narrator says for a button that shows only a symbol.</summary>
+    private static void Says(UIElement b, string text) => System.Windows.Automation.AutomationProperties.SetName(b, L.T(text));
     private void DriveMenu(UIElement at)
     {
         var m = new ContextMenu(); foreach (var (n, p) in new[] { ("Home", Environment.SpecialFolder.UserProfile), ("Desktop", Environment.SpecialFolder.DesktopDirectory), ("Documents", Environment.SpecialFolder.MyDocuments) }) { string path = Environment.GetFolderPath(p); m.Items.Add(Ui.Item(n, () => Shell.Open(path))); }
@@ -420,13 +422,15 @@ public sealed partial class TopBarWindow : Window
         var back = Ui.Borrow(_hwnd);
         var box = new Border { Child = child, Padding = new Thickness(12), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1) }.Themed(Border.BackgroundProperty, "Panel").Themed(Border.BorderBrushProperty, "Hover");
         _open = true; var pop = new Popup { PlacementTarget = at, Placement = PlacementMode.Bottom, StaysOpen = false, AllowsTransparency = true, VerticalOffset = 4, Child = box };
-        pop.Closed += (_, _) => { back(null); _open = false; Ui.Shut(at); Refresh(); if (_hides) _hide.Start(); }; pop.IsOpen = true; Ui.Opened(at, () => pop.IsOpen); return pop;
+        pop.Closed += (_, _) => { back(null); _open = false; Ui.Shut(at); Refresh(); if (_hides) _hide.Start(); }; pop.IsOpen = true; Ui.Opened(at, () => pop.IsOpen);
+        box.Focusable = true; box.FocusVisualStyle = null; box.KeyDown += (_, e) => { if (e.Key != Key.Escape) return; e.Handled = true; if (e.OriginalSource is TextBox { Text.Length: > 0 } t) t.Clear(); else pop.IsOpen = false; };
+        Dispatcher.BeginInvoke(DispatcherPriority.Input, () => { if (pop.IsOpen && !box.IsKeyboardFocusWithin) Keyboard.Focus(box); }); return pop;
     }
     private void VolumePopup()
     {
         var a = _app.Status.Audio;
         var s = _slider = new Slider { Width = 180, Minimum = 0, Maximum = 100, Value = a.Level * 100, IsMoveToPointEnabled = true, VerticalAlignment = VerticalAlignment.Center };
-        s.ValueChanged += (_, _) => { if (s.IsMouseCaptureWithin || s.IsMouseOver) a.Level = s.Value / 100; };
+        s.ValueChanged += (_, _) => { if (!_told) a.Level = s.Value / 100; }; System.Windows.Automation.AutomationProperties.SetName(s, L.T("Volume")); // also by key and with Narrator
         s.Unloaded += (_, _) => { if (_slider == s) _slider = null; };
         var all = new StackPanel { Width = 270 }; all.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, Children = { Ui.Button(Ui.Glyph("\uE74F"), () => a.Muted = !a.Muted), s, Ui.Button(Ui.Glyph("\uE713"), () => Shell.Open("ms-settings:sound")) } });
         if (BrightnessRow(180) is { } light) { light.Margin = new Thickness(0, 6, 0, 4); all.Children.Add(light); }

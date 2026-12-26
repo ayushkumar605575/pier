@@ -883,5 +883,10 @@
  "One line for the top bar": "トップバーの一行",
  "It stays in the top bar until you tick it off. Leave it empty to take it away.": "完了にするまでトップバーに残ります。空にすると消えます。",
  "Top": "上",
- "{0} d": "{0}日"
+ "{0} d": "{0}日",
+ "This file can start programs or open places on the network:": "このファイルは、プログラムを起動したり、ネットワーク上の場所を開いたりできます:",
+ "Load it only if it is yours or from someone you trust.": "自分のファイルか、信頼できる人からのファイルの場合だけ読み込んでください。",
+ "Pier menu": "Pier メニュー",
+ "Quick settings": "クイック設定",
+ "Drives": "ドライブ"
 }

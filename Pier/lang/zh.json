@@ -883,5 +883,10 @@
  "One line for the top bar": "顶栏的一行文字",
  "It stays in the top bar until you tick it off. Leave it empty to take it away.": "它会留在顶栏，直到您勾掉。留空即可移除。",
  "Top": "顶部",
- "{0} d": "{0} 天"
+ "{0} d": "{0} 天",
+ "This file can start programs or open places on the network:": "该文件可以启动程序或打开网络位置：",
+ "Load it only if it is yours or from someone you trust.": "仅当文件属于您自己或来自您信任的人时才加载。",
+ "Pier menu": "Pier 菜单",
+ "Quick settings": "快速设置",
+ "Drives": "驱动器"
 }
