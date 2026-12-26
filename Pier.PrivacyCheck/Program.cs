@@ -69,6 +69,7 @@ var allowedImports = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     "kernel32!GetSystemPowerStatus", "kernel32!GetSystemTimes", "kernel32!GlobalMemoryStatusEx",
     "dwmapi!DwmGetWindowAttribute", "dwmapi!DwmSetWindowAttribute", "dwmapi!DwmRegisterThumbnail",
     "dwmapi!DwmFlush", "dwmapi!DwmUnregisterThumbnail", "dwmapi!DwmUpdateThumbnailProperties", "dwmapi!DwmQueryThumbnailSourceSize",
+    "shlwapi!SHAllocShared", "shlwapi!SHLockShared", "shlwapi!SHUnlockShared", "shlwapi!SHFreeShared", // hands Pier's own request for the room of the bar on to Explorer (Tray.cs): a place on the screen, nothing else
     "shell32!SHAppBarMessage", "shell32!SHCreateItemFromParsingName", "shell32!SHGetPropertyStoreForWindow",
     "shell32!SHQueryRecycleBinW", "shell32!SHEmptyRecycleBinW", "ole32!PropVariantClear",
     "shell32!SHAssocEnumHandlers", // which programs Windows recommends for a file type (Offers.cs): tells a writing app from a music player; opens nothing
