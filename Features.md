@@ -1,6 +1,6 @@
 # Pier: all features
 
-Every feature up to version 0.23.0, with how to use it. The finer details are in the [README](README.md#good-to-know).
+Every feature up to version 0.23.1, with how to use it. The finer details are in the [README](README.md#good-to-know).
 
 - **(off)** means the feature is off at first. Turn it on at the place given.
 - **Settings:** right-click an empty part of the dock > *Settings…*, or click the house in the top bar > *Pier settings…*.
@@ -39,7 +39,7 @@ Settings > Dock, unless another place is given.
 
 - **Place and behaviour.** *Use:* choose bottom, left or right, and whether the dock floats over windows, hides when covered, hides until you point at the edge, shows only on the desktop, or keeps windows clear of it.
 - **Out of the way of maximized windows.** *Use:* rest the pointer at the screen edge to bring the dock back.
-- **Size and spacing.** *Use:* sliders for icon size, magnification, space between icons and distance from the edge.
+- **Size and spacing.** *Use:* sliders for icon size, magnification, space between icons and distance from the edge. In the mode Efficient icons light up instead of growing.
 - **Dock with the keyboard.** *Use:* set a key for *Use the dock with the keyboard*. Then the arrow keys, Enter to open, Shift+Enter for a new window, 1 to 9 for the first nine apps, a letter for the next app that begins with it, Esc to leave.
 - **Empty part of the dock (off).** *Use:* choose the wheel for the volume, and an action for a double-click and a middle-click.
 - **Hides the Windows taskbar.** *Use:* it comes back when you quit Pier. To keep it, turn off *Hide the Windows taskbar while Pier runs*.
@@ -201,7 +201,7 @@ Settings > Look.
 - **Light and dark at set times (off).**
 - **Warmer colours in the evening (off).** *Use:* choose the times and the strength.
 - **Wallpaper through the day (off).** *Use:* choose a folder of pictures.
-- **Dock look.** *Use:* blur, matching tiles, reflections, background strength and fading, in Settings > Dock.
+- **Dock look.** *Use:* blur, matching tiles, reflections, background strength and fading, in Settings > Dock. The mode Efficient leaves out blur and reflections.
 
 ## Focus and wellbeing
 
