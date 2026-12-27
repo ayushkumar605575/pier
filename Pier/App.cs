@@ -60,13 +60,25 @@ public sealed class App : Application
     }
 
     /// <summary>Whether another mode counts now (Motion). What moves asks for the mode itself; only what is drawn differently at rest must hear of it.</summary>
-    private void Moving() { if (!Motion.Look(Settings)) return; DrawWithCard(_launchpad is LaunchpadWindow); Status.Pace(); _docks.ForEach(d => d.Rebuild()); }
-    private static bool _fixedDrawing;
+    /// <param name="build">Everything is built again anyway.</param>
+    private void Moving(bool build = false)
+    {
+        bool blur = Glass.For(Settings); if (!Motion.Look(Settings)) return; DrawWithCard(_launchpad is LaunchpadWindow); Status.Pace(); Icons.Shrink(); if (!Motion.Fine) { Finder.Forget(); LaunchpadWindow.DropLater(); } Ready(); if (build) return;
+        if (blur != Glass.For(Settings)) { Theme.Apply(Settings); Build(); } else _docks.ForEach(d => d.Rebuild());
+    }
+    private static bool _readying;
+    /// <summary>"Performance" may use memory to answer faster: the names of files are read beforehand, a few seconds after the start. Not the icons of all apps as well: Windows needs 25 MB for that.</summary>
+    private async void Ready()
+    {
+        if (!Motion.Fine || _readying || _bench != null || _snapshot != null) return; _readying = true;
+        await System.Threading.Tasks.Task.Delay(5000); if (Motion.Fine) await Finder.Prepare(); _readying = false; Used();
+    }
+    private static bool _fixedDrawing, _cardFull;
     /// <summary>
     /// The graphics card draws Launchpad, which fills the screen; the processor draws the rest. The graphics driver takes about 26 MB and 13 threads as soon as it is used at all,
     /// and the small windows move as smoothly without it, although moving the dock takes about twice the processor time. In the mode "Performance" the card draws everything.
     /// </summary>
-    private static void DrawWithCard(bool on) { if (!_fixedDrawing) RenderOptions.ProcessRenderMode = on || Motion.Fine ? RenderMode.Default : RenderMode.SoftwareOnly; }
+    private static void DrawWithCard(bool on) { if (!_fixedDrawing) RenderOptions.ProcessRenderMode = (on || Motion.Fine) && !_cardFull ? RenderMode.Default : RenderMode.SoftwareOnly; }
 
     [STAThread]
     public static int Main(string[] args)
@@ -98,7 +110,7 @@ public sealed class App : Application
         DropDown.Restore(Settings);
         if (Settings.Minimize == "windows") Genie.TakeOver(Settings, false);
         Resources.MergedDictionaries.Add((ResourceDictionary)LoadComponent(new Uri("/Pier;component/Controls.xaml", UriKind.Relative)));
-        Ui.DragSliders(); L.Load(Settings.Language); Theme.Apply(Settings); Monitors.Folder = Settings.Dir; bool monitorCrash = Monitors.Crashed(); if (monitorCrash) { Settings.MonitorBrightness = false; Settings.Save(); }
+        Motion.Look(Settings); DrawWithCard(false); Ui.DragSliders(); L.Load(Settings.Language); Theme.Apply(Settings); Monitors.Folder = Settings.Dir; bool monitorCrash = Monitors.Crashed(); if (monitorCrash) { Settings.MonitorBrightness = false; Settings.Save(); }
         await Catalog.RefreshAsync(); UseDay.Now = Catalog.Current; if (Settings.Rename(Catalog.Current)) Settings.Save();
         Tracker = new WindowTracker(); Tracker.Rescan();
         Status = new Status(Settings); Focus = new FocusTimer(this); Well = new Wellbeing(this); if (Settings.Appearance == "system" && Theme.Dark != Theme.SystemIsDark()) Theme.Apply(Settings); /* bedtime mode just changed it */ Island = new IslandState(this); Island.Changed += () => _bars.ForEach(b => b.IslandChanged()); Preview = new PreviewWindow(this); Preview.Dismissed += () => _docks.ForEach(d => d.Evaluate()); // a hidden dock waits for its preview to close
@@ -115,14 +127,14 @@ public sealed class App : Application
             else if (m == shell && (long)w == 0x8006 && Tracker.Windows.FirstOrDefault(x => x.Handle == l) is { } win && Tracker.ActiveApp != win.App && Environment.TickCount64 > _calmUntil) _docks.ForEach(d => d.Bounce(win));
             else if (m == 0x219 && (long)w is 0x8000 or 0x8004 && l != IntPtr.Zero && System.Runtime.InteropServices.Marshal.ReadInt32(l, 4) == 2) DiskChanged((long)w == 0x8000, System.Runtime.InteropServices.Marshal.ReadInt32(l, 12)); // a disk came or went
             else if (m == 0x218 && (long)w == 0x8013 && System.Runtime.InteropServices.Marshal.PtrToStructure<Guid>(l) == BrightnessSetting) { int percent = System.Runtime.InteropServices.Marshal.ReadInt32(l, 20); Dispatcher.BeginInvoke(() => BrightnessChanged(percent)); }
-            else if (m == 0x218 && (long)w == 0xA) Dispatcher.BeginInvoke(Moving); // the charger came or went
+            else if (m == 0x218 && (long)w == 0xA) Dispatcher.BeginInvoke(() => Moving()); // the charger came or went
             else if (m == 0x312 && (int)w >= Lent) { uint pressed = (uint)((long)l >> 16) & 0xFFFF; Dispatcher.BeginInvoke(() => _lent?.Invoke(pressed)); }
             else if (m == 0x312 && _keys.TryGetValue((int)w, out var action)) Dispatcher.BeginInvoke(() => PressKey(action));
             return IntPtr.Zero;
         });
         Native.RegisterShellHookWindow(_listener.Handle); var bright = BrightnessSetting; Native.RegisterPowerSettingNotification(_listener.Handle, ref bright, 0);
         _later.UnionWith(Settings.SavedAside.Select(OnTop.Window).Where(h => h != IntPtr.Zero)); if (Settings.SavedAside.Count > 0) { Settings.SavedAside = new(); Settings.Save(); }
-        Moving(); Stay = new Stay(this); Lost(); Build(); DayWallpaper.Update(Settings); Profiles.Follow(this, Native.Monitors().Count); Scenes.Follow(this, Native.Monitors().Count);
+        Status.Pace(); Ready(); Stay = new Stay(this); Lost(); Build(); DayWallpaper.Update(Settings); Profiles.Follow(this, Native.Monitors().Count); Scenes.Follow(this, Native.Monitors().Count);
         Status.Minute += () => { if (Settings.WallpaperFolder.Length > 0) DayWallpaper.Update(Settings); };
         Tracker.Minimizing += h => { if (Settings.Stage) _stages.ForEach(s => s.Left(h)); else if (Animated && Environment.TickCount64 > _quietUntil && Tracker.Windows.FirstOrDefault(w => w.Handle == h) is { } w && !Settings.NoAnimation.Contains(w.App.Id)) Animate(w, false, null); };
         Tracker.Shown += h => { if (Settings.Popups) Osd.HideNative(h); Island.DragSeen(h); }; Tracker.Gone += h => Island.DragGone(h);
@@ -166,12 +178,19 @@ public sealed class App : Application
     /// </summary>
     internal void Used()
     {
-        long now = _lastUse = Environment.TickCount64; if (_rest == null) { _rest = new DispatcherTimer(DispatcherPriority.Background); _rest.Tick += (_, _) => Look(); }
+        CardFull(); long now = _lastUse = Environment.TickCount64; if (_rest == null) { _rest = new DispatcherTimer(DispatcherPriority.Background); _rest.Tick += (_, _) => Look(); }
         if (now - _tidied > 20_000 && Motion.Heavy) Rest(); else if (!_rest.IsEnabled) { _firstUse = now; Wait(Quiet()); }
         static long Quiet() => Motion.Simple ? 3000 : 10_000;
         void Wait(long ms) { _rest!.Interval = TimeSpan.FromMilliseconds(ms); _rest.Start(); }
         void Look() { _rest!.Stop(); long time = Environment.TickCount64, left = Quiet() - (time - _lastUse); if (left > 50 && time - _firstUse < 60_000) Wait(left); else Rest(); }
         void Rest() { _rest!.Stop(); if (_launchpad != null || _settingsWindow != null) return; /* closing them does the same */ _tidied = Environment.TickCount64; Tidy(); }
+    }
+    private long _cardAsked;
+    /// <summary>The graphics card may hold 200 MB for Pier, however many and large the screens are. Above that the processor draws everything until Pier is started again. Asked at most every 20 seconds, after a movement.</summary>
+    private async void CardFull()
+    {
+        if (_cardFull || _fixedDrawing || RenderOptions.ProcessRenderMode == RenderMode.SoftwareOnly || Environment.TickCount64 - _cardAsked < 20_000) return;
+        _cardAsked = Environment.TickCount64; if (await System.Threading.Tasks.Task.Run(Card.Used) > Motion.MostCard) { _cardFull = true; DrawWithCard(false); } // the question takes about 10 ms
     }
     internal static void Tidy() => GC.Collect(2, GCCollectionMode.Aggressive, true, true);
 
@@ -588,7 +607,7 @@ public sealed class App : Application
     /// <summary>Applies settings shortly after the last change, so dragging a slider rebuilds once.</summary>
     public void ApplySettings()
     {
-        if (_apply == null) { _apply = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) }; _apply.Tick += (_, _) => { _apply.Stop(); Settings.Save(); Moving(); Well.Theme(); Theme.Apply(Settings); Status.Configure(Settings); L.Load(Settings.Language); PowerMode.Apply(Settings, true); DayWallpaper.Update(Settings); Notices(); Dropping(); Remembering(); Returning(); Clipping(); Hinting(); Offering(); Build(); Focus.Apply(); }; }
+        if (_apply == null) { _apply = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) }; _apply.Tick += (_, _) => { _apply.Stop(); Settings.Save(); Moving(true); Well.Theme(); Theme.Apply(Settings); Status.Configure(Settings); L.Load(Settings.Language); PowerMode.Apply(Settings, true); DayWallpaper.Update(Settings); Notices(); Dropping(); Remembering(); Returning(); Clipping(); Hinting(); Offering(); Build(); Focus.Apply(); }; }
         _apply.Stop(); _apply.Start();
     }
 

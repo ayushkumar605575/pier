@@ -141,6 +141,14 @@ public static class Catalog
 public static class Icons
 {
     private static readonly Dictionary<(string, int), WeakReference<ImageSource>> _cache = new();
+    // The small ones stay for a while. Asking Windows for them again was the largest part of the cost of a search, and one takes about 16 KB.
+    private static readonly List<ImageSource> _small = new();
+    private static int Room => Motion.Simple ? 40 : Motion.Fine ? 400 : 100;
+    private static ImageSource Stay(ImageSource s, int px) { if (px > 64) return s; int at = _small.LastIndexOf(s); if (at >= 0) _small.RemoveAt(at); _small.Add(s); Shrink(); return s; }
+    /// <summary>Another mode has room for fewer.</summary>
+    public static void Shrink() { if (_small.Count > Room) _small.RemoveRange(0, _small.Count - Room); }
+    // Files of these kinds all have the same icon, so it is asked for once. Not in the list: whatever can have an icon of its own, such as programs and shortcuts.
+    private static readonly HashSet<string> _alike = new(StringComparer.OrdinalIgnoreCase) { ".pdf", ".txt", ".md", ".log", ".csv", ".json", ".xml", ".html", ".htm", ".css", ".js", ".ts", ".tsx", ".jsx", ".py", ".java", ".cs", ".c", ".h", ".cpp", ".go", ".rs", ".sql", ".yml", ".yaml", ".doc", ".docx", ".xls", ".xlsx", ".ppt", ".pptx", ".rtf", ".odt", ".zip", ".7z", ".rar", ".png", ".jpg", ".jpeg", ".gif", ".bmp", ".webp", ".svg", ".heic", ".mp3", ".wav", ".flac", ".m4a", ".mp4", ".mkv", ".mov", ".avi", ".webm", ".ics", ".eml" };
     // A few at a time: a whole page of Launchpad at once costs about a third more processor time, and is hardly faster.
     private static readonly System.Threading.SemaphoreSlim _gate = new(4, 4);
     private static async Task<ImageSource?> Load(Func<ImageSource?> read) { await _gate.WaitAsync(); try { return await Task.Run(read); } finally { _gate.Release(); } }
@@ -148,10 +156,10 @@ public static class Icons
     public static async Task<ImageSource?> GetAsync(string path, string name, int px, string? image = null)
     {
         string? custom = image ?? Theme.IconOverride(name);
-        var key = (custom ?? path, px);
-        if (_cache.TryGetValue(key, out var w) && w.TryGetTarget(out var hit)) return hit;
+        string kind = name.Length == 0 && custom == null ? Path.GetExtension(path) : ""; var key = (_alike.Contains(kind) ? "*" + kind.ToLowerInvariant() : custom ?? path, px); // only a file has no name here
+        if (_cache.TryGetValue(key, out var w) && w.TryGetTarget(out var hit)) return Stay(hit, px);
         var img = await Load(() => custom != null ? FromFile(custom, px) ?? FromShell(path, px) : FromShell(path, px));
-        if (img != null) _cache[key] = new(img);
+        if (img != null) { _cache[key] = new(img); Stay(img, px); }
         if (_cache.Count > 400) foreach (var k in _cache.Where(c => !c.Value.TryGetTarget(out _)).Select(c => c.Key).ToList()) _cache.Remove(k);
         return img;
     }

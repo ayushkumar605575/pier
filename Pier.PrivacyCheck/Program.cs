@@ -77,6 +77,7 @@ var allowedImports = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     "shcore!GetDpiForMonitor",
     "kernel32!OpenProcess", "kernel32!CloseHandle", "kernel32!QueryFullProcessImageNameW", "kernel32!GetApplicationUserModelId",
     "kernel32!GetSystemPowerStatus", "kernel32!GetSystemTimes", "kernel32!GlobalMemoryStatusEx",
+    "dxgi!CreateDXGIFactory1", // how much memory the graphics card holds for Pier (Card.cs, the only file that may use it). The same library can copy the screen: Pier declares none of those functions
     "dwmapi!DwmGetWindowAttribute", "dwmapi!DwmSetWindowAttribute", "dwmapi!DwmRegisterThumbnail",
     "dwmapi!DwmFlush", "dwmapi!DwmUnregisterThumbnail", "dwmapi!DwmUpdateThumbnailProperties", "dwmapi!DwmQueryThumbnailSourceSize",
     "shlwapi!SHAllocShared", "shlwapi!SHLockShared", "shlwapi!SHUnlockShared", "shlwapi!SHFreeShared", // hands Pier's own request for the room of the bar on to Explorer (Tray.cs): a place on the screen, nothing else

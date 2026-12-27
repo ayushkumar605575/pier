@@ -161,6 +161,7 @@ internal static class Native
     [DllImport("dwmapi", ExactSpelling = true)] public static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int size);
     [DllImport("dwmapi", ExactSpelling = true)] public static extern int DwmRegisterThumbnail(IntPtr dest, IntPtr src, out IntPtr id);
     [DllImport("dwmapi", ExactSpelling = true)] public static extern int DwmFlush();
+    [DllImport("dxgi", ExactSpelling = true)] public static extern int CreateDXGIFactory1(ref Guid iid, [MarshalAs(UnmanagedType.IUnknown)] out object? factory); // only for Card.cs
     [DllImport("user32", ExactSpelling = true)] public static extern bool SetWindowDisplayAffinity(IntPtr h, uint how);
     [DllImport("dwmapi", ExactSpelling = true)] public static extern int DwmUnregisterThumbnail(IntPtr id);
     [DllImport("dwmapi", ExactSpelling = true)] public static extern int DwmUpdateThumbnailProperties(IntPtr id, ref THUMBPROPS p);

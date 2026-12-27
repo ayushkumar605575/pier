@@ -18,6 +18,8 @@ internal sealed class Glass : IDisposable
     private interface ICompositorDesktopInterop { [PreserveSig] int CreateDesktopWindowTarget(IntPtr hwnd, [MarshalAs(UnmanagedType.Bool)] bool topmost, out IntPtr target); }
 
     private static IntPtr _queue; private static Compositor? _compositor; private static bool _failed;
+    /// <summary>Whether to blur: the graphics card draws that, again whenever something moves behind it, so "Efficient" does without.</summary>
+    public static bool For(Settings s) => s.Glass && !Motion.Simple && Works;
     public static bool Works => !_failed && Environment.OSVersion.Version.Build >= 22000;
 
     private readonly HwndSource _src; private readonly DesktopWindowTarget _target; private readonly SpriteVisual _pane; private readonly CompositionRoundedRectangleGeometry _shape; private readonly IntPtr _owner;

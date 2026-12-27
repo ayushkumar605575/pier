@@ -983,5 +983,5 @@
  "Efficient": "节能",
  "Performance": "性能",
  "The same mode": "相同模式",
- "Balanced: every animation, with as little memory and processor use as possible. Performance: the graphics card draws everything, always at the full speed of the screen, also on battery; this needs more memory, but less of the processor while something moves. Efficient: short, simple movements and no reflections, with the least use of the processor. While Windows saves battery, nothing moves.": "平衡：保留所有动画，并尽量少用内存和处理器。性能：由显卡绘制一切，始终以屏幕的最高速度运行，使用电池时也一样；占用更多内存，但动画进行时处理器占用更低。节能：动作简短，没有倒影，处理器占用最低。Windows 处于省电状态时，不会有任何动画。"
+ "Balanced: every animation, with as little memory and processor use as possible. Performance: the graphics card draws everything, always at the full speed of the screen, also on battery; this needs more memory, but less of the processor while something moves. Efficient: short, simple movements, icons that light up instead of growing, no blur and no reflections, with the least use of processor, graphics card and memory. While Windows saves battery, nothing moves.": "平衡：保留所有动画，并尽量少用内存和处理器。性能：由显卡绘制一切，始终以屏幕的最高速度运行，使用电池时也一样；占用更多内存，但动画进行时处理器占用更低。节能：动作简短，图标只会亮起而不会放大，没有模糊和倒影，处理器、显卡和内存占用最低。Windows 处于省电状态时，不会有任何动画。"
 }
