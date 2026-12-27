@@ -18,8 +18,8 @@ There is no test project or linter. To check a change, use the built `Pier.exe` 
 
 - `--data DIR`: separate settings folder, so the user's own `%LOCALAPPDATA%\Pier` isn't touched
 - `--snapshot DIR`: renders Pier's own windows (dock, bar, every Settings page, both forms of Launchpad, the window switcher, the clipboard list, the wellbeing cards) to PNG, then exits. What appears follows the settings, so put a partial `settings.json` in the `--data` folder first, e.g. `{"Island": true, "Appearance": "dark", "Language": "de"}`; the island is off by default and then not rendered
-- `--bench FILE`: writes startup time, memory, animation cost and idle CPU (also the island's, if on), then exits. Use it to check the idle rule; leave the PC alone meanwhile. It takes about 25 s, or 65 s with the island on: wait for it instead of killing it
-- `--render gpu|software`: draws every window that way. Without it the graphics card draws only while Launchpad is open (`App.DrawWithCard`)
+- `--bench FILE`: writes startup time, memory, animation cost and idle CPU (also the island's, if on), then exits. Use it to check the idle rule; leave the PC alone meanwhile. It measures the mode of the settings (`"Mode"`) and says which. It takes about 25 s, or 65 s with the island on: wait for it instead of killing it
+- `--render gpu|software`: draws every window that way. Without it the graphics card draws only while the full-screen Launchpad is open, always in the mode Performance and never in Efficient (`App.DrawWithCard`)
 - `--quit`: closes the running Pier properly; `--restore`: puts back Windows settings after a forced kill
 
 Only one instance can run (a mutex, regardless of `--data`): if Pier is already open, a second one exits at once with code 0 and no output. `--data` separates only Pier's files; a test run still changes real Windows state. The taskbar is hidden by default, so put `"HideTaskbar": false` in the test folder's `settings.json` unless that is what you test. The original Windows values are kept in the settings of the run that changed them, so after a forced kill use `--restore` with the same `--data`. Starting or closing a copy beside the user's Pier turns Windows' minimize animation on again (`Genie.TakeOver`), although theirs keeps it off: set it back to 0 afterwards. Close Pier with `--quit`, not by killing it. An unhandled error leaves `crash.txt` in the settings folder (the `--data` one in a test run), so look there when Pier disappears. `--quit` closes whichever copy is running, which may be the one the user works with.
@@ -153,6 +153,12 @@ Each picture is cut into columns, and Windows draws every column separately, so 
 **Darkening** (`Focus.cs`) is one shade per screen just beneath the window in use, for the focus timer (`FocusDim`) and for `Dim`, which is on all the time. `FocusTimer.Dimming` is only about the timer: then the strip of Stage Manager stays away, too.
 
 **Quitting** closes the windows one after another before `OnExit` runs (WPF does that), so code that Windows can call meanwhile, such as window hooks, must get handles with `Ui.Live`, which is zero for a closed window; `Ui.Handle` throws and ends Pier.
+
+**The three modes.** `Motion` (`Motion.cs`) says what movement may cost: `Simple` (Efficient), `Fine` (Performance) or neither (Balanced). `Motion.Look` works out the one that counts from `Settings.Mode`, `ModeBattery` and Windows' battery saver; `App.Moving` calls it at startup, after settings changes, once a minute and when the charger comes or goes, and applies a change without a `Build()`. A new animation gives its `Pacer` the limit `Motion.Rate()`, multiplies its length by `Motion.Length`, or, if WPF draws it, passes through `.Paced()`. `Motion.Watch` keeps Performance below half a core by showing fewer frames; `Heavy` is its limit for memory. More strips in the genie effect or more columns in Stage Manager were tried for Performance and made movement less smooth, because Windows draws each one separately.
+
+**Giving memory back.** Whatever moved or was open calls `App.Used` at its end (`Pacer` and `TopBarWindow.Popup` do). After ten quiet seconds (three in Efficient, a minute at most if something keeps moving) it runs `Tidy`, 5 ms for about 10 MB.
+
+**The mouse over the dock.** A mouse reports several places between two frames, and WPF works through each. While the dock is drawn anyway, `DockWindow.Passes` keeps only the last one, and `Follow` uses it in the next frame. It must stay out of the way while a button is held, or dragging breaks.
 
 ## Conventions
 

@@ -484,7 +484,7 @@ internal sealed partial class IslandWindow : Window
     private void Later() { if ((_used || _moves >= 6) && _view?.Key.EndsWith('+') != true) { _tidy.Stop(); _tidy.Start(); } }
     /// <summary>Set by measurements only; otherwise the charger decides.</summary>
     internal bool? Sparing; internal int Frames;
-    private void Wake() { if (_ticking || _closed) return; _ticking = true; _moves++; var p = Power.Read(); _pacer.Limit = Sparing ?? (p.HasBattery && !p.Charging) ? 60 : 0; _last = Stopwatch.GetTimestamp(); _pacer.Start(); }
+    private void Wake() { if (_ticking || _closed) return; _ticking = true; _moves++; var p = Power.Read(); _pacer.Limit = Motion.Rate(Sparing ?? (p.HasBattery && !p.Charging) ? 60 : 0); _last = Stopwatch.GetTimestamp(); _pacer.Start(); }
     private void Stop() { _ticking = false; _pacer.Stop(); }
     private void Tick()
     {
@@ -524,7 +524,7 @@ internal sealed partial class IslandWindow : Window
     private void Listen(bool can)
     {
         if (!can || !_app.Settings.IslandBeat || !_state.Playing || !IsVisible || _app.Posing || _app.Well.Locked) { Deaf(); return; } if (_sound != null) return;
-        Sound? mine = null; mine = _sound = new Sound(v => Dispatcher.BeginInvoke(DispatcherPriority.Render, () => { if (_sound != mine) return; _beatUntil = 0; _beat?.Hear(v); mine!.Next(); }), 20);
+        Sound? mine = null; mine = _sound = new Sound(v => Dispatcher.BeginInvoke(DispatcherPriority.Render, () => { if (_sound != mine) return; _beatUntil = 0; _beat?.Hear(v); mine!.Next(); }), Motion.Simple ? 10 : 20);
     }
     /// <summary>Also when other speakers are chosen: the next look at the state listens to those.</summary>
     private void Deaf() { if (_sound == null) return; _sound.Dispose(); _sound = null; _beat?.Hear(null); }

@@ -38,7 +38,7 @@ internal sealed class SmallLaunchpad : Window, ILaunchpad
         Loaded += (_, _) =>
         {
             if (app.Posing) return;
-            Native.TakeKeyboard(_hwnd); Activate(); _box.Focus(); if (Moves) _panel.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(120)) { FillBehavior = FillBehavior.Stop });
+            Native.TakeKeyboard(_hwnd); Activate(); _box.Focus(); if (Moves) _panel.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(120)) { FillBehavior = FillBehavior.Stop }.Paced());
             if (app.Settings.Suggested) Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => { _suggests = _find.Suggest(_next); Fit(); });
         };
         Deactivated += (_, _) => { if (!_find.Busy) Finish(); };
@@ -50,7 +50,7 @@ internal sealed class SmallLaunchpad : Window, ILaunchpad
     {
         if (Leaving) return; bool searching = _find.Searching; _next.Visibility = _suggests && !searching ? Visibility.Visible : Visibility.Collapsed; _find.View.Visibility = searching ? Visibility.Visible : Visibility.Collapsed;
         Native.GetWindowRect(_hwnd, out var r); double high = searching ? Math.Min(Head + _find.Height + 14, Math.Min(Head + Most, r.Height / _mon.Scale - 2 * Room)) : _suggests ? Head + Row : Head; if (Math.Abs(high - _high) < 0.5) return; _high = high;
-        if (Moves) _panel.BeginAnimation(HeightProperty, new DoubleAnimation(high, TimeSpan.FromMilliseconds(150)) { EasingFunction = new CubicEase() }); else { _panel.BeginAnimation(HeightProperty, null); _panel.Height = high; }
+        if (Moves) _panel.BeginAnimation(HeightProperty, new DoubleAnimation(high, TimeSpan.FromMilliseconds(150)) { EasingFunction = new CubicEase() }.Paced()); else { _panel.BeginAnimation(HeightProperty, null); _panel.Height = high; }
     }
     /// <summary>On to the full screen with all apps.</summary>
     private void Whole() { Finish(); _app.ToggleLaunchpad(_mon, true); }

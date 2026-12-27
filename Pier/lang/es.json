@@ -977,5 +977,11 @@
  "{0} is already used for \"{1}\".": "{0} ya se usa para «{1}».",
  "Use it for \"{0}\" instead? It then no longer works for \"{1}\".": "¿Usarlo para «{0}» en su lugar? Entonces dejará de funcionar para «{1}».",
  "Some of these keys are already used:": "Algunas de estas teclas ya se usan:",
- "Use them for the pictures instead? They then no longer work for what is listed here.": "¿Usarlas para las imágenes en su lugar? Entonces dejarán de funcionar para lo indicado aquí."
+ "Use them for the pictures instead? They then no longer work for what is listed here.": "¿Usarlas para las imágenes en su lugar? Entonces dejarán de funcionar para lo indicado aquí.",
+ "Animations and resources": "Animaciones y recursos",
+ "Mode": "Modo",
+ "Efficient": "Eficiente",
+ "Performance": "Rendimiento",
+ "The same mode": "El mismo modo",
+ "Balanced: every animation, with as little memory and processor use as possible. Performance: the graphics card draws everything, always at the full speed of the screen, also on battery; this needs more memory, but less of the processor while something moves. Efficient: short, simple movements and no reflections, with the least use of the processor. While Windows saves battery, nothing moves.": "Equilibrado: todas las animaciones, con la menor memoria y uso del procesador posibles. Rendimiento: la tarjeta gráfica lo dibuja todo, siempre a la velocidad completa de la pantalla, también con batería; necesita más memoria, pero menos procesador mientras algo se mueve. Eficiente: movimientos cortos y sencillos y sin reflejos, con el menor uso del procesador. Mientras Windows ahorra batería, nada se mueve."
 }

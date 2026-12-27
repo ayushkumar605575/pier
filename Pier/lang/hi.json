@@ -977,5 +977,11 @@
  "{0} is already used for \"{1}\".": "{0} पहले से \"{1}\" के लिए इस्तेमाल हो रहा है।",
  "Use it for \"{0}\" instead? It then no longer works for \"{1}\".": "इसकी जगह \"{0}\" के लिए इस्तेमाल करें? तब यह \"{1}\" के लिए काम नहीं करेगा।",
  "Some of these keys are already used:": "इनमें से कुछ कुंजियाँ पहले से इस्तेमाल हो रही हैं:",
- "Use them for the pictures instead? They then no longer work for what is listed here.": "इनकी जगह चित्रों के लिए इस्तेमाल करें? तब ये यहाँ बताई गई चीज़ों के लिए काम नहीं करेंगी।"
+ "Use them for the pictures instead? They then no longer work for what is listed here.": "इनकी जगह चित्रों के लिए इस्तेमाल करें? तब ये यहाँ बताई गई चीज़ों के लिए काम नहीं करेंगी।",
+ "Animations and resources": "एनिमेशन और संसाधन",
+ "Mode": "मोड",
+ "Efficient": "किफ़ायती",
+ "Performance": "परफ़ॉर्मेंस",
+ "The same mode": "वही मोड",
+ "Balanced: every animation, with as little memory and processor use as possible. Performance: the graphics card draws everything, always at the full speed of the screen, also on battery; this needs more memory, but less of the processor while something moves. Efficient: short, simple movements and no reflections, with the least use of the processor. While Windows saves battery, nothing moves.": "संतुलित: सभी एनिमेशन, जितनी हो सके उतनी कम मेमोरी और प्रोसेसर के साथ। परफ़ॉर्मेंस: ग्राफ़िक्स कार्ड सब कुछ बनाता है, हमेशा स्क्रीन की पूरी गति से, बैटरी पर भी; इसमें ज़्यादा मेमोरी लगती है, लेकिन हलचल के समय प्रोसेसर कम लगता है। किफ़ायती: छोटी, सरल हलचल और कोई प्रतिबिंब नहीं, सबसे कम प्रोसेसर के साथ। जब Windows बैटरी बचाता है, तब कुछ नहीं हिलता।"
 }

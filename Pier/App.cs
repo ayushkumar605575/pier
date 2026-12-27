@@ -59,12 +59,14 @@ public sealed class App : Application
         _carry.Stop(); _carry.Interval = TimeSpan.FromMilliseconds(400); _carry.Start();
     }
 
+    /// <summary>Whether another mode counts now (Motion). What moves asks for the mode itself; only what is drawn differently at rest must hear of it.</summary>
+    private void Moving() { if (!Motion.Look(Settings)) return; DrawWithCard(_launchpad is LaunchpadWindow); Status.Pace(); _docks.ForEach(d => d.Rebuild()); }
     private static bool _fixedDrawing;
     /// <summary>
     /// The graphics card draws Launchpad, which fills the screen; the processor draws the rest. The graphics driver takes about 26 MB and 13 threads as soon as it is used at all,
-    /// and the small windows move as smoothly without it, although moving the dock takes about twice the processor time.
+    /// and the small windows move as smoothly without it, although moving the dock takes about twice the processor time. In the mode "Performance" the card draws everything.
     /// </summary>
-    private static void DrawWithCard(bool on) { if (!_fixedDrawing) RenderOptions.ProcessRenderMode = on ? RenderMode.Default : RenderMode.SoftwareOnly; }
+    private static void DrawWithCard(bool on) { if (!_fixedDrawing) RenderOptions.ProcessRenderMode = on || Motion.Fine ? RenderMode.Default : RenderMode.SoftwareOnly; }
 
     [STAThread]
     public static int Main(string[] args)
@@ -113,13 +115,14 @@ public sealed class App : Application
             else if (m == shell && (long)w == 0x8006 && Tracker.Windows.FirstOrDefault(x => x.Handle == l) is { } win && Tracker.ActiveApp != win.App && Environment.TickCount64 > _calmUntil) _docks.ForEach(d => d.Bounce(win));
             else if (m == 0x219 && (long)w is 0x8000 or 0x8004 && l != IntPtr.Zero && System.Runtime.InteropServices.Marshal.ReadInt32(l, 4) == 2) DiskChanged((long)w == 0x8000, System.Runtime.InteropServices.Marshal.ReadInt32(l, 12)); // a disk came or went
             else if (m == 0x218 && (long)w == 0x8013 && System.Runtime.InteropServices.Marshal.PtrToStructure<Guid>(l) == BrightnessSetting) { int percent = System.Runtime.InteropServices.Marshal.ReadInt32(l, 20); Dispatcher.BeginInvoke(() => BrightnessChanged(percent)); }
+            else if (m == 0x218 && (long)w == 0xA) Dispatcher.BeginInvoke(Moving); // the charger came or went
             else if (m == 0x312 && (int)w >= Lent) { uint pressed = (uint)((long)l >> 16) & 0xFFFF; Dispatcher.BeginInvoke(() => _lent?.Invoke(pressed)); }
             else if (m == 0x312 && _keys.TryGetValue((int)w, out var action)) Dispatcher.BeginInvoke(() => PressKey(action));
             return IntPtr.Zero;
         });
         Native.RegisterShellHookWindow(_listener.Handle); var bright = BrightnessSetting; Native.RegisterPowerSettingNotification(_listener.Handle, ref bright, 0);
         _later.UnionWith(Settings.SavedAside.Select(OnTop.Window).Where(h => h != IntPtr.Zero)); if (Settings.SavedAside.Count > 0) { Settings.SavedAside = new(); Settings.Save(); }
-        Stay = new Stay(this); Lost(); Build(); DayWallpaper.Update(Settings); Profiles.Follow(this, Native.Monitors().Count); Scenes.Follow(this, Native.Monitors().Count);
+        Moving(); Stay = new Stay(this); Lost(); Build(); DayWallpaper.Update(Settings); Profiles.Follow(this, Native.Monitors().Count); Scenes.Follow(this, Native.Monitors().Count);
         Status.Minute += () => { if (Settings.WallpaperFolder.Length > 0) DayWallpaper.Update(Settings); };
         Tracker.Minimizing += h => { if (Settings.Stage) _stages.ForEach(s => s.Left(h)); else if (Animated && Environment.TickCount64 > _quietUntil && Tracker.Windows.FirstOrDefault(w => w.Handle == h) is { } w && !Settings.NoAnimation.Contains(w.App.Id)) Animate(w, false, null); };
         Tracker.Shown += h => { if (Settings.Popups) Osd.HideNative(h); Island.DragSeen(h); }; Tracker.Gone += h => Island.DragGone(h);
@@ -131,12 +134,12 @@ public sealed class App : Application
         Tracker.ForegroundChanged += () => { Fit(); InSight(); Remember(); _stands = (Tracker.Foreground, Native.MonitorFromWindow(Tracker.Foreground, 2)); _docks.ForEach(d => d.Alert(Tracker.ActiveApp?.Id, false)); if (Settings.Stage && Settings.StageDesktop && Native.Class(Tracker.Foreground) is "Progman" or "WorkerW") DesktopClicked(); Taskbar.Rehide(); _bars.ForEach(b => { b.OnActive(); b.Fit(); }); FitIsland(); Visibility(); CarryIsland(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
         Tracker.Opening = Opening; Dropping(); Remembering(); Returning(); Clipping(); Hinting(); Offering();
         Tracker.FilledChanged += () => { _bars.ForEach(b => b.Fit()); FitIsland(); Visibility(); CarryIsland(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
-        Status.Minute += () => { Power.Sample(); Notes.Remind(); }; Power.Sample(); Notes.Remind(); Tracker.Raised += Focus.Follow; Tracker.ForegroundChanged += Focus.Follow; Tracker.Changed += Focus.Follow; Tracker.FilledChanged += Focus.Follow; if (!Posing) Focus.Apply();
+        Status.Minute += () => { Power.Sample(); Notes.Remind(); Moving(); }; Power.Sample(); Notes.Remind(); Tracker.Raised += Focus.Follow; Tracker.ForegroundChanged += Focus.Follow; Tracker.Changed += Focus.Follow; Tracker.FilledChanged += Focus.Follow; if (!Posing) Focus.Apply();
         Tracker.Raised += () => Tray?.First(); Tracker.ForegroundChanged += () => Tray?.First(); Tracker.FilledChanged += () => Tray?.First(); Tracker.Changed += () => Tray?.Clean(); Status.Minute += () => Tray?.Join(); // the taskbar comes to the front at such moments
         Tracker.Raised += Taskbar.Rehide; Tracker.Raised += AboveOnTop; Tracker.Raised += () => { if (_island != null && OnTop.Is(Native.GetForegroundWindow())) LiftCorners(); _island?.Raise(); }; Tracker.Reordered += IslandOver;
         Tracker.Raised += () => { CornersOnTop(); CornersAgain(); }; // a taskbar that was clicked, for example
         SystemEvents.DisplaySettingsChanged += OnDisplay; SystemEvents.UserPreferenceChanged += OnPreference;
-        Trim(); if (_snapshot == null && _bench == null) StageManager.Prune(this); if (monitorCrash) Osd.Stay("\uE706", L.T("Brightness of external monitors was turned off, because the PC or Pier stopped while it was being tried."));
+        Trim(); Used(); if (_snapshot == null && _bench == null) StageManager.Prune(this); if (monitorCrash) Osd.Stay("\uE706", L.T("Brightness of external monitors was turned off, because the PC or Pier stopped while it was being tried."));
         if (Settings.FirstRun && _snapshot == null && _bench == null) ShowWelcome();
         if (_snapshot != null) await Snapshot(_snapshot);
         if (_bench != null) await Bench(_bench);
@@ -155,6 +158,20 @@ public sealed class App : Application
     {
         await System.Threading.Tasks.Task.Delay(2000);
         if (_launchpad == null && _settingsWindow == null) Tidy();
+    }
+    private DispatcherTimer? _rest; private long _tidied, _lastUse, _firstUse;
+    /// <summary>
+    /// Something moved or was open. Once Pier has been left alone for ten seconds (in "Efficient", three) it gives back what that took, about 10 MB, in 5 ms. Something that
+    /// moves again and again, such as a stopwatch in the island, puts this off for a minute at most. In "Performance", above its limit, it doesn't wait at all.
+    /// </summary>
+    internal void Used()
+    {
+        long now = _lastUse = Environment.TickCount64; if (_rest == null) { _rest = new DispatcherTimer(DispatcherPriority.Background); _rest.Tick += (_, _) => Look(); }
+        if (now - _tidied > 20_000 && Motion.Heavy) Rest(); else if (!_rest.IsEnabled) { _firstUse = now; Wait(Quiet()); }
+        static long Quiet() => Motion.Simple ? 3000 : 10_000;
+        void Wait(long ms) { _rest!.Interval = TimeSpan.FromMilliseconds(ms); _rest.Start(); }
+        void Look() { _rest!.Stop(); long time = Environment.TickCount64, left = Quiet() - (time - _lastUse); if (left > 50 && time - _firstUse < 60_000) Wait(left); else Rest(); }
+        void Rest() { _rest!.Stop(); if (_launchpad != null || _settingsWindow != null) return; /* closing them does the same */ _tidied = Environment.TickCount64; Tidy(); }
     }
     internal static void Tidy() => GC.Collect(2, GCCollectionMode.Aggressive, true, true);
 
@@ -571,7 +588,7 @@ public sealed class App : Application
     /// <summary>Applies settings shortly after the last change, so dragging a slider rebuilds once.</summary>
     public void ApplySettings()
     {
-        if (_apply == null) { _apply = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) }; _apply.Tick += (_, _) => { _apply.Stop(); Settings.Save(); Well.Theme(); Theme.Apply(Settings); Status.Configure(Settings); L.Load(Settings.Language); PowerMode.Apply(Settings, true); DayWallpaper.Update(Settings); Notices(); Dropping(); Remembering(); Returning(); Clipping(); Hinting(); Offering(); Build(); Focus.Apply(); }; }
+        if (_apply == null) { _apply = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) }; _apply.Tick += (_, _) => { _apply.Stop(); Settings.Save(); Moving(); Well.Theme(); Theme.Apply(Settings); Status.Configure(Settings); L.Load(Settings.Language); PowerMode.Apply(Settings, true); DayWallpaper.Update(Settings); Notices(); Dropping(); Remembering(); Returning(); Clipping(); Hinting(); Offering(); Build(); Focus.Apply(); }; }
         _apply.Stop(); _apply.Start();
     }
 
@@ -587,7 +604,7 @@ public sealed class App : Application
         if (_launchpad is { Leaving: false }) { _launchpad.Finish(); return; }
         if (!Settings.Launchpad) { Osd.Message("\uF0E2", L.T("Launchpad is off. Click to turn it on."), () => { Settings.Launchpad = true; ApplySettings(); }); return; } // a shortcut key or a hot corner still asked for it
         Preview.Dismiss();
-        bool small = Settings.LaunchpadSmall && !whole; if (!small) DrawWithCard(true); Window w = small ? new SmallLaunchpad(this, m) : new LaunchpadWindow(this, m); _launchpad = (ILaunchpad)w;
+        bool small = Settings.LaunchpadSmall && !whole; if (!small && !Motion.Simple) DrawWithCard(true); Window w = small ? new SmallLaunchpad(this, m) : new LaunchpadWindow(this, m); _launchpad = (ILaunchpad)w;
         w.Closed += (_, _) => { if (_launchpad == w) { _launchpad = null; DrawWithCard(false); } Trim(); }; // another may have been opened while this one was leaving
         w.Show();
         var before = Catalog.Apps; await Catalog.UpdateAsync(); // pick up newly installed apps
@@ -651,10 +668,10 @@ public sealed class App : Application
         double start = (DateTime.Now - p.StartTime).TotalMilliseconds;
         await System.Threading.Tasks.Task.Delay(3000); p.Refresh(); long ws = p.WorkingSet64, priv = p.PrivateMemorySize64;
         var c0 = p.TotalProcessorTime; var sw = System.Diagnostics.Stopwatch.StartNew(); int frames = 0;
-        void Tick(object? s, EventArgs e) { frames++; _docks[0].Pose(0.5 + 0.45 * Math.Sin(sw.Elapsed.TotalSeconds * 3)); }
-        CompositionTarget.Rendering += Tick; await System.Threading.Tasks.Task.Delay(8000); CompositionTarget.Rendering -= Tick;
+        void Tick() { frames++; _docks[0].Pose(0.5 + 0.45 * Math.Sin(sw.Elapsed.TotalSeconds * 3)); }
+        var pace = new Pacer(Tick) { Limit = Motion.Rate() }; pace.Start(); await System.Threading.Tasks.Task.Delay(8000); pace.Stop();
         p.Refresh(); double sec = sw.Elapsed.TotalSeconds;
-        File.WriteAllText(file, $"start {start:0} ms; memory: working set {ws >> 20} MB, private {priv >> 20} MB; animating: {frames / sec:0} fps, {(p.TotalProcessorTime - c0).TotalSeconds / sec * 100:0.0}% of one core\n");
+        File.WriteAllText(file, $"{Motion.Now}: start {start:0} ms; memory: working set {ws >> 20} MB, private {priv >> 20} MB; animating: {frames / sec:0} fps, {(p.TotalProcessorTime - c0).TotalSeconds / sec * 100:0.0}% of one core\n");
         await BenchIsland(file, p);
         Shutdown();
     }

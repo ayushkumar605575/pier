@@ -23,18 +23,20 @@ internal sealed class Pacer
         if (_run != null) return; var run = _run = new Run();
         new Thread(() =>
         {
-            long due = 0;
+            long due = 0; var watch = new Motion.Watch();
             while (_run == run && !_ui.HasShutdownStarted)
             {
                 if (Native.DwmFlush() != 0) Thread.Sleep(8); // the compositor is restarting
-                if (_limit is var most and > 0)
+                int own = _limit, all = Motion.Most, most = own == 0 ? all : all == 0 ? own : Math.Min(own, all); if (most > 0)
                 {
                     long now = Stopwatch.GetTimestamp(), step = Stopwatch.Frequency / most; if (now < due - step / 8) continue; // skipped before the interface thread is woken
                     due = Math.Max(due, now - step / 2) + step;
                 }
                 try { _ui.InvokeAsync(() => { if (_run == run) _frame(); }, DispatcherPriority.Render).Wait(); } // never more than one frame waiting
                 catch (OperationCanceledException) { return; }
+                watch.Frame();
             }
+            _ui.BeginInvoke(DispatcherPriority.Background, () => (System.Windows.Application.Current as App)?.Used());
         }) { IsBackground = true, Priority = ThreadPriority.AboveNormal, Name = "Pier frames" }.Start();
     }
     public void Stop() => _run = null;

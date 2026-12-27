@@ -56,12 +56,12 @@ internal sealed class Genie
     public void Slide(IntPtr window, Native.RECT place, Native.MonitorInfo mon, string edge, bool comes, double speed, Action done) { Stop(); _slide = true; Play(window, place, mon.Work, mon, edge, comes, true, speed, done); }
     public void Play(IntPtr window, Native.RECT place, Native.RECT icon, Native.MonitorInfo mon, string edge, bool reverse, bool scale, double speed, Action? done)
     {
-        if (!_slide) Stop(); _mon = mon; _from = Local(place); _to = Local(icon); _reverse = reverse; _scale = scale; _edge = edge; _seconds = (scale ? 0.22 : 0.38) / speed; _done = done;
+        if (!_slide) Stop(); _mon = mon; _from = Local(place); _to = Local(icon); _reverse = reverse; scale |= Motion.Simple; _scale = scale; _edge = edge; _seconds = (scale ? 0.22 : 0.38) * Motion.Length / speed; _done = done;
         _src = Layer.Create(mon, "Pier Genie");
         for (int i = 0; i < (scale ? 1 : Strips); i++) if (Native.DwmRegisterThumbnail(_src.Handle, window, out var t) == 0) _thumbs.Add(t);
         if (_thumbs.Count < (scale ? 1 : Strips)) { Stop(); return; }
         Native.DwmQueryThumbnailSourceSize(_thumbs[0], out _size); _used = 0; _clock.Restart(); Draw(0);
-        Native.ShowWindow(_src.Handle, 8 /* show, don't activate */); _pacer ??= new Pacer(Tick); _pacer.Start();
+        Native.ShowWindow(_src.Handle, 8 /* show, don't activate */); _pacer ??= new Pacer(Tick); _pacer.Limit = Motion.Rate(); _pacer.Start();
     }
 
     private Native.RECT Local(Native.RECT r) => new() { Left = r.Left - _mon.Bounds.Left, Right = r.Right - _mon.Bounds.Left, Top = r.Top - _mon.Bounds.Top, Bottom = r.Bottom - _mon.Bounds.Top };

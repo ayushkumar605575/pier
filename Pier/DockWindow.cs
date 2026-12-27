@@ -74,6 +74,14 @@ public sealed partial class DockWindow : Window
         Rebuild(); Place();
     }
 
+    // A mouse can move many times between two frames, and WPF works through every single message. While the dock is drawn anyway, only the last place before a frame counts.
+    private double _passed = double.NaN;
+    private bool Passes(IntPtr w, IntPtr l)
+    {
+        if (!_ticking || !_over || _keys || w != IntPtr.Zero /* a button or key is held */ || _press != null || _drag != null) return false;
+        long at = (long)l; _passed = (Side ? (short)(at >> 16) : (short)at) / _mon.Scale; _due = true; return true;
+    }
+    private void Follow() { if (double.IsNaN(_passed)) return; double at = _passed; _passed = double.NaN; if (!_over || _keys || _drag != null) return; _mouse = at; SetHover(At(at)); }
     private IntPtr Hook(IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled)
     {
         if (msg == AppBar.Message)
@@ -81,6 +89,7 @@ public sealed partial class DockWindow : Window
             if ((int)w == 1) Dispatcher.BeginInvoke(Place);
             else if ((int)w == 2) SetVisible(l == IntPtr.Zero);
         }
+        else if (msg == 0x200) handled = Passes(w, l);
         else if (msg is 0x201 or 0x202 or 0x20A) { _ctrl = ((long)w & 8) != 0; _shift = ((long)w & 4) != 0; } // a click or the wheel; the message itself tells, because the dock doesn't have the keyboard then
         return IntPtr.Zero;
     }
@@ -95,7 +104,7 @@ public sealed partial class DockWindow : Window
     public void Rebuild()
     {
         if (_drag != null) return;
-        var s = _app.Settings; string look = $"{s.IconSize} {s.Magnify} {s.Reflection}"; bool fresh = look != _look;
+        var s = _app.Settings; string look = $"{s.IconSize} {s.Magnify} {Mirrors}"; bool fresh = look != _look;
         _look = look; _size = s.IconSize; _mag = s.Magnify; _gap = s.Spacing; _edgeGap = s.EdgeGap;
         var old = fresh ? new() : _slots.Where(x => x.App != null).ToList(); var small = Small(); var each = Each(small);
         var list = new List<Slot>(); if (s.Launchpad) list.Add(_slots.Find(x => !fresh && x.Kind == Kind.Launchpad) ?? Make(Kind.Launchpad, null));
@@ -140,6 +149,7 @@ public sealed partial class DockWindow : Window
     private List<Win> Reach(Slot x) => Of(x) is { Count: > 0 } here ? here : _app.Tracker.Windows.Where(w => w.App == x.App).ToList();
     private static string Caption(Slot x) => x.One?.Title is { Length: > 0 } title ? title : x.Label;
 
+    private bool Mirrors => _app.Settings.Reflection && !Motion.Simple;
     /// <summary>Drops loaded icons, after a theme or icon change.</summary>
     public void Reset() { if (_drag != null) { _drag = null; ReleaseMouseCapture(); } /* Rebuild does nothing during a drag, and the dock would stay empty */ _slots.Clear(); Rebuild(); }
 
@@ -153,7 +163,7 @@ public sealed partial class DockWindow : Window
         {
             x.Image = new Image { Width = _size, Height = _size, Stretch = Stretch.Uniform, RenderTransformOrigin = new Point(0.5, 0.5) };
             RenderOptions.SetBitmapScalingMode(x.Image, BitmapScalingMode.HighQuality); x.Visual = x.Image;
-            if (_app.Settings.Reflection && !Side)
+            if (Mirrors && !Side)
             {
                 x.Mirror = new Image { Width = _size, Height = _size, Stretch = Stretch.Fill, IsHitTestVisible = false, RenderTransform = new TransformGroup { Children = { x.MirrorScale, x.MirrorMove } } };
             }
@@ -342,12 +352,12 @@ public sealed partial class DockWindow : Window
     private void Wake()
     {
         _due = true; if (_ticking || _closed) return; // closing a dock under the pointer still sends it a "mouse left"
-        _ticking = true; _last = Stopwatch.GetTimestamp(); (_pacer ??= new Pacer(Tick)).Start();
+        _ticking = true; _last = Stopwatch.GetTimestamp(); _pacer ??= new Pacer(Tick); _pacer.Limit = Motion.Rate(); _pacer.Start();
     }
     private void Tick()
     {
         long now = Stopwatch.GetTimestamp(); double dt = (now - _last) / (double)Stopwatch.Frequency;
-        _last = now;
+        _last = now; Follow();
         if (Glide(dt)) _due = true; double goal = (_over || _keys) && _drag == null && _mag > 1 && !_saver ? 1 : 0;
         _amount += (goal - _amount) * (1 - Math.Exp(-dt / 0.055));
         bool settled = Math.Abs(goal - _amount) < 0.004, still = settled && _amount == goal && !_due && !_slots.Exists(x => x.BounceAt != 0);
@@ -381,9 +391,9 @@ public sealed partial class DockWindow : Window
         double far = _unit * _mag + DotRoom + 2 * Pad + _edgeGap + 8;
         var move = new DoubleAnimation(hide ? (_edge == "left" ? -far : far) : 0, TimeSpan.FromMilliseconds(180)) { EasingFunction = new QuadraticEase() };
         if (!hide) move.Completed += (_, _) => { if (!_hidden && IsVisible) { _glass?.Show(true); _shots?.Show(true); } };
-        _slide.BeginAnimation(Side ? TranslateTransform.XProperty : TranslateTransform.YProperty, move);
+        _slide.BeginAnimation(Side ? TranslateTransform.XProperty : TranslateTransform.YProperty, move.Paced());
     }
-    private void Fade(bool active) { if (_app.Settings.IdleFade) _stage.BeginAnimation(OpacityProperty, new DoubleAnimation(active ? 1 : 0.45, TimeSpan.FromMilliseconds(200))); }
+    private void Fade(bool active) { if (_app.Settings.IdleFade) _stage.BeginAnimation(OpacityProperty, new DoubleAnimation(active ? 1 : 0.45, TimeSpan.FromMilliseconds(200)).Paced()); }
 
     // ---- mouse ---------------------------------------------------------------------------------------------
 

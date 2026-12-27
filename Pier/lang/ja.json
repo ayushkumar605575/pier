@@ -977,5 +977,11 @@
  "{0} is already used for \"{1}\".": "{0} はすでに「{1}」に使われています。",
  "Use it for \"{0}\" instead? It then no longer works for \"{1}\".": "代わりに「{0}」に使いますか？「{1}」では使えなくなります。",
  "Some of these keys are already used:": "これらのキーの一部はすでに使われています：",
- "Use them for the pictures instead? They then no longer work for what is listed here.": "代わりに画像に使いますか？ここに挙げたものでは使えなくなります。"
+ "Use them for the pictures instead? They then no longer work for what is listed here.": "代わりに画像に使いますか？ここに挙げたものでは使えなくなります。",
+ "Animations and resources": "アニメーションとリソース",
+ "Mode": "モード",
+ "Efficient": "省電力",
+ "Performance": "パフォーマンス",
+ "The same mode": "同じモード",
+ "Balanced: every animation, with as little memory and processor use as possible. Performance: the graphics card draws everything, always at the full speed of the screen, also on battery; this needs more memory, but less of the processor while something moves. Efficient: short, simple movements and no reflections, with the least use of the processor. While Windows saves battery, nothing moves.": "バランス：すべてのアニメーションを、できるだけ少ないメモリとプロセッサで表示します。パフォーマンス：グラフィックスカードがすべてを描き、バッテリー使用時も常に画面の最高速度で動きます。メモリは多く使いますが、動いている間のプロセッサの使用は減ります。省電力：短く簡単な動きだけで反射はなく、プロセッサの使用は最小です。Windows がバッテリーを節約している間は何も動きません。"
 }
