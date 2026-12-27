@@ -1,6 +1,6 @@
 # Pier: all features
 
-Every feature up to version 0.23.1, with how to use it. The finer details are in the [README](README.md#good-to-know).
+Every feature up to version 0.24.0, with how to use it. The finer details are in the [README](README.md#good-to-know).
 
 - **(off)** means the feature is off at first. Turn it on at the place given.
 - **Settings:** right-click an empty part of the dock > *Settings…*, or click the house in the top bar > *Pier settings…*.
@@ -157,9 +157,11 @@ Settings > Windows.
 
 ## Several screens
 
-- **A dock on every screen (off).** *Use:* Settings > Dock > *Show the dock on every screen*. Each can show only the windows of its own screen.
+- **The dock where you want it.** *Use:* Settings > Dock > *Show the dock on*: the main screen (at first), every screen, or the screen in use. With one on every screen, each can show only the windows of its own screen.
+- **The top bar where you want it.** *Use:* Settings > Top bar > *Show the top bar on*: the same three choices, separately from the dock.
+- **The dock or top bar comes along (off).** *Use:* choose *The screen in use*. It slides to the screen where you work in a window or click the empty desktop, waits while you use it, and stays away from a full-screen app.
 - **The right size on every screen.** Menus, pop-ups and windows follow the scale that Windows uses on each screen. Nothing to set.
-- **Top bar, dock and corners on every monitor (off).** *Use:* Settings > General > *Show on every monitor*.
+- **Hot corners and round corners on every screen (off).** *Use:* Settings > Windows.
 - **Apps open where you clicked.** *Use:* Settings > Windows also offers the screen you are working on, or leaves it to the app.
 - **Swap the two screens.** *Use:* its key exchanges what is on them; again sends it back.
 - **Bring all windows to this screen.** *Use:* its key gathers them; again sends them back.

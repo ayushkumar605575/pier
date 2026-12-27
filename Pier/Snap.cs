@@ -36,6 +36,8 @@ internal sealed class Snapper : IDisposable
     private sealed class Memory { public Native.RECT Before, Placed; public double Scale = 1; public string Place = ""; public int Step; public bool Max; } // Scale: of the screen on which Before was taken
     private readonly App _app; private readonly Dictionary<IntPtr, Memory> _windows;
     private readonly Native.WinEventProc _cb; private IntPtr _hook; private readonly DispatcherTimer _drag = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(20) };
+    /// <summary>A window is being dragged. Pier hears of that only while snapping is on.</summary>
+    internal bool Dragging => _moving != IntPtr.Zero;
     private IntPtr _moving; private Native.RECT _start; private bool _wasMax, _moved; private double _scale = 1; private string? _zone; private Native.MonitorInfo? _zoneMon; private Window? _hint; private List<Native.MonitorInfo> _mons = new();
 
     /// <param name="old">The one before a rebuild: the new one goes on with the old places of the windows.</param>

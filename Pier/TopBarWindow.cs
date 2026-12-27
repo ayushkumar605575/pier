@@ -7,6 +7,7 @@ using System.Windows.Input;
 using System.Windows.Interop;
 using System.IO;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Threading;
 using Windows.Media.Control;
@@ -213,9 +214,10 @@ public sealed partial class TopBarWindow : Window
     private readonly StackPanel _mediaBox = new() { Orientation = Orientation.Horizontal }; private readonly TextBlock _focusText = Ui.Label("", 12); private readonly Border _focusBox, _batBox, _volBox, _keyBox, _netBox, _meterBox; private readonly DispatcherTimer _hide = new() { Interval = TimeSpan.FromMilliseconds(500) };
     private readonly TextBlock _use; private readonly Border _useBox; private Slider? _slider; private readonly Glass? _glass; private readonly Graph _cpu = new("CPU"), _mem = new("MEM"); private readonly TextBlock _speed = Ui.Label("", 8.6); private readonly Border _eject, _awake;
 
-    internal TopBarWindow(App app, Native.MonitorInfo mon)
+    /// <param name="later">Takes its room only with Arrive.</param>
+    internal TopBarWindow(App app, Native.MonitorInfo mon, bool later = false)
     {
-        _app = app; _mon = mon;
+        _app = app; _mon = mon; _leaving = later;
         Title = "Pier Bar"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; ShowActivated = false; Topmost = true; UseLayoutRounding = true;
         AllowsTransparency = Glass.For(app.Settings); SetResourceReference(BackgroundProperty, "BarFill");
         _active.FontWeight = FontWeights.SemiBold; _title.MaxWidth = 260;
@@ -309,14 +311,44 @@ public sealed partial class TopBarWindow : Window
     private byte _shade;
     public void Place()
     {
-        if (Ui.Live(this) == IntPtr.Zero) return; // asked for just before the bar was closed: it would take the room from the new one
+        if (_leaving || Ui.Live(this) == IntPtr.Zero) return; // asked for just before the bar was closed: it would take the room from the new one
+        if (_sliding) { _again = true; return; } // asking Explorer for the room takes up to 0.1 s while it is making room
         int px = (int)Math.Round(BarHeight * _mon.Scale); var r = _mon.Bounds; r.Bottom = r.Top + px;
         _hides = Hides; if (_hides) { _bar.Release(); if (!IsMouseOver && !_open && !_app.IslandNeedsBar) r.Bottom = r.Top + 2; } // hidden: a two-pixel strip that brings it back
         else r = _bar.Reserve(1, _mon.Bounds, px);
         Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, r.Left, r.Top, r.Width, r.Height, Native.SWP_NOACTIVATE);
         if (_glass != null) { _glass.Place(r.Left, r.Top, r.Width, r.Height); _glass.Shape(0, 0, r.Width, r.Height, 0); _glass.Show(IsVisible && r.Height > 2); }
-        Tint(); bool away = _hides && r.Height <= 2; if (away != Away) { Away = away; _app.FitIsland(); }
+        if (_rise.Y < 0) Lift(); else Tint(); bool away = _hides && r.Height <= 2; if (away != Away) { Away = away; _app.FitIsland(); }
     }
+    // ---- from screen to screen ----------------------------------------------------------------------------
+    // The bar that follows the user (Settings.BarWhere) isn't moved: the screens may have other scales. A new one slides in there, while the old one slides out, gives its room back and closes.
+    private bool _leaving; private readonly TranslateTransform _rise = new();
+    /// <summary>In use, so it should stay where it is for now.</summary>
+    internal bool Busy => _open || IsMouseOver;
+    /// <summary>Shows the new bar, coming down from the edge.</summary>
+    internal void Arrive()
+    {
+        _leaving = false; bool slides = Slides && !Hides; if (slides) { _rise.Y = -BarHeight; Hang(); } Show(); Place(); if (slides) Run(false, Tint);
+    }
+    /// <summary>Goes up and away. Afterwards its room is free again.</summary>
+    internal void Depart(Action done)
+    {
+        _leaving = true; IsHitTestVisible = false; _hide.Stop(); _tint?.Hide(); if (!IsVisible || Away || !Slides) { done(); return; } Run(true, done);
+    }
+    /// <summary>Not in Efficient, and only with blur: without it the window can't be transparent.</summary>
+    private bool Slides => !Motion.Simple && AllowsTransparency;
+    private bool _sliding, _again;
+    private void Run(bool up, Action done)
+    {
+        _sliding = true; var move = new DoubleAnimation(up ? -BarHeight : 0, TimeSpan.FromMilliseconds(200)) { EasingFunction = new QuadraticEase { EasingMode = up ? EasingMode.EaseIn : EasingMode.EaseOut } };
+        move.Completed += (_, _) => { CompositionTarget.Rendering -= Follow; _sliding = false; if (Ui.Live(this) == IntPtr.Zero) return; Lift(); if (_again) { _again = false; Place(); } done(); };
+        Hang(); CompositionTarget.Rendering -= Follow; CompositionTarget.Rendering += Follow; /* once: it may still be arriving when it has to go */ _rise.BeginAnimation(TranslateTransform.YProperty, move.Paced());
+    }
+    private void Follow(object? sender, EventArgs e) => Lift();
+    /// <summary>The content moves within the window. If the window itself went over the edge, it could show on a screen above, and WPF would give it the scale of another one.</summary>
+    private void Hang() { if (VisualTreeHelper.GetChildrenCount(this) == 0) ApplyTemplate(); if (VisualTreeHelper.GetChildrenCount(this) > 0 && VisualTreeHelper.GetChild(this, 0) is UIElement all) all.RenderTransform = _rise; } // with the colour of the bar, which belongs to the window
+    /// <summary>Windows draws the blur, so it must be told how much of the bar is there.</summary>
+    private void Lift() => _glass?.Shape(0, 0, _mon.Bounds.Width, Math.Max(0, (int)Math.Round((BarHeight + _rise.Y) * _mon.Scale)), 0);
     private bool _open;
     protected override void OnMouseEnter(MouseEventArgs e) { _hide.Stop(); if (_hides) Place(); }
     protected override void OnMouseLeave(MouseEventArgs e) { if (_hides) _hide.Start(); }
@@ -534,7 +566,7 @@ public sealed partial class TopBarWindow : Window
             Shell.Open(System.IO.Path.Combine(Environment.SystemDirectory, "shutdown.exe"), args);
     }
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e) { base.OnClosing(e); if (!e.Cancel) Ui.CloseOwned(_hwnd); }
-    protected override void OnClosed(EventArgs e) { _app.Status.Changed -= Refresh; _app.Status.Metered -= Meter; _app.Focus.Changed -= ShowFocus; _app.Well.Changed -= ShowTime; _app.Awake.Changed -= ShowAwake; _tint?.Dispose(); _glass?.Dispose(); _bar.Release(); _hide.Stop(); base.OnClosed(e); }
+    protected override void OnClosed(EventArgs e) { _app.Status.Changed -= Refresh; _app.Status.Metered -= Meter; _app.Focus.Changed -= ShowFocus; _app.Well.Changed -= ShowTime; _app.Awake.Changed -= ShowAwake; _tint?.Dispose(); _glass?.Dispose(); _bar.Release(); _hide.Stop(); CompositionTarget.Rendering -= Follow; base.OnClosed(e); }
 }
 
 /// <summary>
