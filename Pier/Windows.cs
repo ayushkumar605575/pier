@@ -23,7 +23,7 @@ public sealed record Win(IntPtr Handle, AppEntry App)
     public void Minimize() => Native.ShowWindowAsync(Handle, 6);
     /// <summary>Minimizes without Windows moving the focus to some other window.</summary>
     public void PutAside() => Native.ShowWindowAsync(Handle, 7);
-    public void Close() => Native.PostMessageW(Handle, 0x10, IntPtr.Zero, IntPtr.Zero);
+    public void Close() => Native.CloseWindow(Handle);
 }
 
 /// <summary>Windows' workspaces (virtual desktops). Only which one is in use, and whether a window belongs to it.</summary>
