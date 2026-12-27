@@ -145,6 +145,9 @@ public sealed class Settings
     public string IslandShape { get; set; } = "circle"; // the design of the resting island: circle, u, float or flower (IslandForm.cs)
     public string IslandIdle { get; set; } = "";       // what is left of it while nothing is going on: nothing, or a dot, pill or line
     public bool IslandShelf { get; set; } = true;      // files dropped on it stay at hand
+    public bool? ShelfCopies { get; set; }             // copied files and pictures go there by themselves. As long as the user hasn't chosen: together with the clipboard history
+    /// <summary>Copied files, folders and pictures go to the shelf, and the clipboard in the island shows only text.</summary>
+    internal bool Shelves => Island && IslandShelf && (ShelfCopies ?? ClipHistory);
     public bool IslandDownloads { get; set; } = true;
     public bool IslandNext { get; set; } = true;       // a note with a time, half an hour before
     public bool IslandNetwork { get; set; } = true;    // Wi-Fi and VPN coming and going

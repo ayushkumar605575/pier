@@ -176,7 +176,7 @@ public sealed class App : Application
         Tracker.Changed += () => { _badges?.Clean(); Homes(); if (_later.Count > 0) BringLater(); _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); };
         Tracker.MinimizedChanged += () => { Homes(); Fit(); InSight(); _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); }; // a window that took a moment to come back
         Tracker.ForegroundChanged += () => { Desk(); Fit(); InSight(); Remember(); _stands = (Tracker.Foreground, Native.MonitorFromWindow(Tracker.Foreground, 2)); _docks.ForEach(d => d.Alert(Tracker.ActiveApp?.Id, false)); if (Settings.Stage && Settings.StageDesktop && Native.Class(Tracker.Foreground) is "Progman" or "WorkerW") DesktopClicked(); Taskbar.Rehide(); _bars.ForEach(b => { b.OnActive(); b.Fit(); }); FitIsland(); Visibility(); Carry(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
-        Tracker.Opening = Opening; Dropping(); Remembering(); Returning(); Clipping(); Hinting(); Offering(); Grabbing();
+        Tracker.Opening = Opening; Dropping(); Remembering(); Returning(); System.Threading.Tasks.Task.Run(Shelf.Sweep); Clipping(); Hinting(); Offering(); Grabbing();
         Tracker.FilledChanged += () => { _bars.ForEach(b => b.Fit()); FitIsland(); Visibility(); Carry(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
         Status.Minute += () => { Power.Sample(); Notes.Remind(); Moving(); }; Power.Sample(); Notes.Remind(); Tracker.Raised += Focus.Follow; Tracker.ForegroundChanged += Focus.Follow; Tracker.Changed += Focus.Follow; Tracker.FilledChanged += Focus.Follow; if (!Posing) Focus.Apply();
         Tracker.Raised += () => Tray?.First(); Tracker.ForegroundChanged += () => Tray?.First(); Tracker.FilledChanged += () => Tray?.First(); Tracker.Changed += () => Tray?.Clean(); Status.Minute += () => Tray?.Join(); // the taskbar comes to the front at such moments
@@ -342,7 +342,7 @@ public sealed class App : Application
     private void Hinting() { if (Posing) return; if (Settings.Hints) Hints ??= new Hints(this); else { Hints?.Dispose(); Hints = null; if (Settings.HintNos.Count > 0) { Settings.HintNos.Clear(); Settings.Save(); } } }
     private void Clipping()
     {
-        if (Posing) return; bool all = Settings.ClipHistory, last = Offers.Copies(Settings); // the island needs only the last copy
+        if (Posing) return; bool all = Settings.ClipHistory, last = Offers.Copies(Settings) || Settings.Shelves; /* the island needs only the last copy */ if (!Settings.Shelves) Shelf.Forget();
         if (!all) ClipWindow.Shut(); if (Clips != null && (Clips.Whole != all || !all && !last)) { Clips.Changed -= Island.Told; Clips.End(); Clips = null; Island.Told(); } if (!all) Clips.Delete(); if (!all && !last) return;
         if (Clips == null) { Clips = new Clips(this, _listener!.Handle, all); if (all) Clips.Changed += Island.Told; } else Clips.Apply();
     }
@@ -700,7 +700,7 @@ public sealed class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         SystemEvents.DisplaySettingsChanged -= OnDisplay; SystemEvents.UserPreferenceChanged -= OnPreference;
-        _grab?.Dispose(); Pinned?.Dispose(); _back?.Dispose(); _drop?.Dispose(); Stay?.Dispose(); _places?.Dispose(); /* before the windows at the side come back */ Offers?.Dispose(); Clips?.Dispose(); Hints?.Dispose(); _bluetooth?.Dispose(); _charge?.Dispose(); _stages.ForEach(s => s.BringBack(_later)); CloseAll(); _press?.Dispose(); Snap?.Dispose(); Genie.TakeOver(Settings, false); Snapper.TakeOver(Settings, false);
+        _grab?.Dispose(); Pinned?.Dispose(); _back?.Dispose(); _drop?.Dispose(); Stay?.Dispose(); _places?.Dispose(); /* before the windows at the side come back */ Offers?.Dispose(); Clips?.Dispose(); if (!Posing) Shelf.Sweep(); Hints?.Dispose(); _bluetooth?.Dispose(); _charge?.Dispose(); _stages.ForEach(s => s.BringBack(_later)); CloseAll(); _press?.Dispose(); Snap?.Dispose(); Genie.TakeOver(Settings, false); Snapper.TakeOver(Settings, false);
         _badges?.Leave(); Tray?.Dispose(); Tray = null; Spaces?.Dispose(); OnTop.Restore(Settings); Monitors.Leave(); Awake.Dispose(); Well?.Dispose(); Island?.Dispose(); Focus?.Dispose(); Preview?.Close(); Tracker?.Dispose(); Status?.Dispose(); _listener?.Dispose();
         Taskbar.Restore(Settings); if (_later.Count > 0) BringAll();
         base.OnExit(e);

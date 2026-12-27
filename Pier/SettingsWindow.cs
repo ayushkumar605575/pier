@@ -281,10 +281,16 @@ public sealed partial class SettingsWindow : Window
         Head("While nothing is going on"); Pictures("idle", IslandWindow.Idles, S.IslandIdle, v => S.IslandIdle = v, IslandWindow.SketchIdle); Note("With \"Nothing\", the island is gone until something happens. The others only mark its place at the top of the screen.");
         Head("Behaviour"); Check("Always in front, except in full screen", S.IslandTop, v => S.IslandTop = v); Check("With several screens, follow the one in use", S.IslandFollows, v => S.IslandFollows = v); Check("Up to five things side by side, music in the middle", S.IslandSides, v => S.IslandSides = v);
         Note("Drop files on the island or the top bar to put them on the shelf. Swipe sideways on it to change the song.");
-        Head("Show"); Check("Music", S.IslandMusic, v => S.IslandMusic = v); Check("Focus timer", S.IslandTimer, v => S.IslandTimer = v); Check("File shelf", S.IslandShelf, v => S.IslandShelf = v); Check("Downloads", S.IslandDownloads, v => S.IslandDownloads = v); Check("Next reminder, 30 minutes before", S.IslandNext, v => S.IslandNext = v);
+        Head("Show"); Check("Music", S.IslandMusic, v => S.IslandMusic = v); Check("Focus timer", S.IslandTimer, v => S.IslandTimer = v); Check("Downloads", S.IslandDownloads, v => S.IslandDownloads = v); Check("Next reminder, 30 minutes before", S.IslandNext, v => S.IslandNext = v);
         Check("Tell me when Wi-Fi or a VPN connects or drops", S.IslandNetwork, v => S.IslandNetwork = v); Check("Focus at set times and bedtime mode", S.IslandCalm, v => S.IslandCalm = v);
         Check("Messages from your scripts and programs", S.IslandSignals, v => S.IslandSignals = v); Note("Any program on this PC can then leave a short message or its progress in a folder, and the island shows it. Pier never runs anything from there. The README has examples, also for Claude Code.");
         Check("Let the bars beside a song follow the sound", S.IslandBeat, v => S.IslandBeat = v); Note("While music plays and the bars are in sight, Pier listens to what the speakers play, never to the microphone. It makes four numbers of it, 20 times a second, and keeps nothing. This uses a little more power; it stops on battery saver.");
+        Head("File shelf"); Check("Files dropped on the island stay at hand", S.IslandShelf, v => S.IslandShelf = v, Redo);
+        if (S.IslandShelf)
+        {
+            Check("Put copied files and pictures on the shelf", S.ShelfCopies ?? S.ClipHistory, v => S.ShelfCopies = v, Redo); if (S.Shelves && !(S.ClipHistory && S.IslandClips)) Check("Show each copy for a moment", S.IslandClipNews, v => S.IslandClipNews = v);
+            Note("The newest six copies are then there by themselves, in memory only, until Pier closes. The pin on one keeps it for good. With the clipboard history on, its cards in the island show only text.");
+        }
         Head("Appointments"); Check("Next appointment in the island", S.IslandMeet, v => S.IslandMeet = v); Push("Import a calendar file…", () => ImportCalendar(page));
         foreach (var (name, count) in Appointments.Files) NamedRow(name, Ui.Label(count == 1 ? L.T("1 appointment") : L.T("{0} appointments", count), 12, "SubText"), () => { if (Appointments.Remove(name)) Again(page, IslandPage); });
         Note("Export your calendar from Outlook, Google Calendar or another program as an .ics file and choose it here. Pier keeps a copy on this PC and asks nobody for changes, so import the file again when your appointments have changed. A file with the same name replaces the old one.");
@@ -311,7 +317,7 @@ public sealed partial class SettingsWindow : Window
         Note("Copy something and go to an app for writing: the island offers to paste it. Open a music player: it offers to play. After five seconds only a small symbol is left; point at it to open it again. In a browser there is only the symbol.");
         if (S.Offers)
         {
-            if (!S.Island) Note("This needs the island, which is off."); foreach (var (kind, name) in Offers.Kinds) Check(name, !S.OffersOff.Contains(kind), v => { S.OffersOff.Remove(kind); if (!v) S.OffersOff.Add(kind); });
+            if (!S.Island) Note("This needs the island, which is off."); foreach (var (kind, name) in Offers.Kinds) if (kind != "shelf" || !S.Shelves) Check(name, !S.OffersOff.Contains(kind), v => { S.OffersOff.Remove(kind); if (!v) S.OffersOff.Add(kind); });
             Check("Show the copied text itself", S.OfferText, v => S.OfferText = v); Note("Pier remembers only the last thing you copied, in memory, for ten minutes. Whatever a password manager marks as secret is never offered. When you click \"Paste\", Pier presses Ctrl+V for you; it sends no other keys.");
             if (S.OfferSkip.Count > 0) { Head("Apps in which pasting isn't offered"); foreach (var id in S.OfferSkip.ToList()) AppRow(id, null, () => { S.OfferSkip.Remove(id); Redo(); }); }
         }
@@ -371,7 +377,7 @@ public sealed partial class SettingsWindow : Window
         if (!S.ClipHistory) return;
         Row("Shortcut key", KeyBox("clipboard")); Push("Open the list", () => ClipWindow.Toggle(_app));
         Head("In the island"); if (!S.Island) Note("This needs the island, which is off."); Check("Show what I copied as cards", S.IslandClips, v => S.IslandClips = v, () => { Changed(); Redo(); });
-        if (S.IslandClips) { Check("Show each copy for a moment", S.IslandClipNews, v => S.IslandClipNews = v); if (S.IslandClipNews) Check("Show the copied text itself", S.OfferText, v => S.OfferText = v); Check("The shortcut key opens the cards", S.IslandClipKey, v => S.IslandClipKey = v); }
+        if (S.IslandClips) { Check("Show each copy for a moment", S.IslandClipNews, v => S.IslandClipNews = v); if (S.IslandClipNews) Check("Show the copied text itself", S.OfferText, v => S.OfferText = v); Check("The shortcut key opens the cards", S.IslandClipKey, v => S.IslandClipKey = v); if (S.Shelves) Note("Copied files and pictures are on the file shelf instead (Settings > Island). The whole list has everything."); }
         Note("Point at the island after copying something: click a card to copy it again, or \"Paste\" on it to put it into the app in use. With the shortcut key, choose with the arrow keys and Enter; press the key again for the whole list.");
         Head("What to keep"); Slide("How many", 10, 200, 10, S.ClipMost, v => S.ClipMost = v); Check("Pictures too", S.ClipPictures, v => S.ClipPictures = v);
         Check("Keep it after a restart", S.ClipKeep, v => S.ClipKeep = v); Note("Then the list is also saved in Pier's folder, encrypted so that only your Windows account can open it. Pictures are saved only if they are pinned.");

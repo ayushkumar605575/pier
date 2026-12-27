@@ -13,7 +13,10 @@ using System.Windows.Threading;
 
 namespace Pier;
 
-/// <summary>Files put aside on the island. Only where they are is kept, in shelf.json; the files themselves stay where they were.</summary>
+/// <summary>
+/// Files put aside on the island. Only where they are is kept, in shelf.json; the files themselves stay where they were. With Settings.Shelves it also has the
+/// newest files and pictures that were copied. Those are in memory only, until the user pins one.
+/// </summary>
 internal static class Shelf
 {
     public const int Most = 12; private static List<string>? _all; private static string FilePath => Path.Combine(Settings.Dir, "shelf.json");
@@ -32,10 +35,12 @@ internal static class Shelf
     public static void Add(IEnumerable<string> files)
     {
         var fresh = files.Where(f => !All.Contains(f, StringComparer.OrdinalIgnoreCase)).ToList(); int room = Most - All.Count;
-        _all!.AddRange(fresh.Take(room)); if (fresh.Count > 0 && room > 0) Save(); if (fresh.Count > room) Osd.Message("\uE783", L.T("The shelf can hold up to {0} files", Most), null);
+        _all!.AddRange(fresh.Take(room)); if (fresh.Count > 0 && room > 0) Save(); Leave(c => c.Files?.All(Has) == true); if (fresh.Count > room) Osd.Message("\uE783", L.T("The shelf can hold up to {0} files", Most), null);
     }
     public static void Remove(string file) { if (All.Contains(file)) { _all!.Remove(file); Save(); Drop(file); } }
-    public static void Clear() { if (All.Count > 0) { var all = All.ToList(); _all!.Clear(); Save(); all.ForEach(Drop); } }
+    public static void Clear() { Forget(); if (All.Count > 0) { var all = All.ToList(); _all!.Clear(); Save(); all.ForEach(Drop); } }
+    private static bool Has(string file) => All.Contains(file, StringComparer.OrdinalIgnoreCase);
+    public static bool Any => All.Count + _copied.Count > 0;
     /// <summary>Copied pictures that the user put here. In Pier's own folder, because Pictures is often sent to OneDrive.</summary>
     private static string Own => Path.Combine(Settings.Dir, "shelf");
     /// <summary>A copied picture becomes a file, since the shelf only knows places. It is deleted when it leaves the shelf. False if it couldn't be saved.</summary>
@@ -48,14 +53,60 @@ internal static class Shelf
         });
         if (made == null) return false; Add(new[] { made }); if (!All.Contains(made)) Drop(made); return true;
     }
-    private static void Drop(string file) { try { if (string.Equals(Path.GetDirectoryName(file), Own, StringComparison.OrdinalIgnoreCase)) File.Delete(file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
+    /// <summary>One that was a copied picture, in Pier's own folder.</summary>
+    public static bool Saved(string file) => string.Equals(Path.GetDirectoryName(file), Own, StringComparison.OrdinalIgnoreCase);
+    private static void Drop(string file) { try { if (Saved(file)) File.Delete(file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
     /// <summary>Forgets files that were deleted or moved. Looked at on another thread, because a drive may take a while to answer.</summary>
     public static async void Prune()
     {
-        var now = All.ToList(); var gone = await Task.Run(() => now.Where(p => Path.GetPathRoot(p) is { } root && Directory.Exists(root) /* an unplugged disk may come back */ && !File.Exists(p) && !Directory.Exists(p)).ToList());
-        if (gone.Count > 0 && _all!.RemoveAll(gone.Contains) > 0) Save();
+        var now = All.Concat(_copied.SelectMany(c => c.Files ?? new())).ToList(); var gone = await Task.Run(() => now.Where(p => Path.GetPathRoot(p) is { } root && Directory.Exists(root) /* an unplugged disk may come back */ && !File.Exists(p) && !Directory.Exists(p)).ToList());
+        if (gone.Count == 0) return; if (_all!.RemoveAll(gone.Contains) > 0) Save(); Leave(c => c.Files?.All(gone.Contains) == true);
     }
-    internal static void Demo(List<string>? files) => _all = files;
+    internal static void Demo(List<string>? files, IEnumerable<Clip>? copied = null) { _all = files; _copied.Clear(); if (copied != null) _copied.AddRange(copied); }
+
+    // ---- what was copied -----------------------------------------------------------------------------------
+
+    public const int MostCopied = 6; private const long MostBytes = 24 << 20; private static readonly List<Clip> _copied = new(); private static readonly Dictionary<Clip, Task<string?>> _lent = new();
+    /// <summary>The newest first. In memory only, and gone when Pier closes.</summary>
+    public static IReadOnlyList<Clip> Copied => _copied;
+    public static void Put(Clip c)
+    {
+        if (c.Files?.All(Has) == true) return; /* kept already */ foreach (var o in _copied.Where(c.Same).ToList()) Release(o); _copied.Insert(0, c);
+        while (_copied.Count > MostCopied || _copied.Count > 1 && _copied.Sum(x => x.Picture?.LongLength ?? 0) > MostBytes) Release(_copied[^1]); Changed?.Invoke();
+    }
+    public static void Leave(Func<Clip, bool> which) { var go = _copied.Where(which).ToList(); if (go.Count == 0) return; go.ForEach(Release); Changed?.Invoke(); }
+    public static void Forget() => Leave(_ => true);
+    /// <summary>The user wants to keep it: from then on it is like a file that was dropped here.</summary>
+    public static async void Pin(Clip c)
+    {
+        if (All.Count + (c.Files?.Count(f => !Has(f)) ?? 1) > Most) { Osd.Message("\uE783", L.T("The shelf can hold up to {0} files", Most), null); return; }
+        if (c.Files is { } files) Add(await Task.Run(() => files.Where(f => File.Exists(f) || Directory.Exists(f)).ToList())); else if (!await Keep(() => c.Picture)) { Osd.Message("\uE783", L.T("The picture couldn't be saved"), null); return; }
+        Leave(x => x == c);
+    }
+    /// <summary>Back to what was just copied. A saved picture is only in memory again.</summary>
+    public static async void Unpin(string file)
+    {
+        var c = new Clip { At = DateTime.Now }; if (!Saved(file)) c.Files = new() { file };
+        else if ((c.Picture = await Task.Run(() => { try { return File.ReadAllBytes(file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; } })) == null) return;
+        if (!All.Contains(file)) return; Remove(file); Put(c);
+    }
+    /// <summary>A copied picture as a file, made only when it is dragged out, opened or looked at. It goes when the picture leaves the shelf, and at the latest when Pier closes.</summary>
+    public static Task<string?> FileOf(Clip c)
+    {
+        if (_lent.TryGetValue(c, out var known) && !(known.IsCompleted && known.Result == null)) return known;
+        return _lent[c] = Task.Run(() =>
+        {
+            string file = Path.Combine(Lent, $"{c.At:yyyy-MM-dd HH.mm.ss}"); try { Directory.CreateDirectory(Lent); for (int i = 2; File.Exists(file + ".png"); i++) file = Path.Combine(Lent, $"{c.At:yyyy-MM-dd HH.mm.ss} ({i})"); File.WriteAllBytes(file + ".png", c.Picture!); return (string?)(file + ".png"); }
+            catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+        });
+    }
+    private static string Lent => Path.Combine(Own, "copied");
+    private static void Release(Clip c)
+    {
+        _copied.Remove(c); if (_lent.Remove(c, out var made)) made.ContinueWith(m => { if (m.Result is { } f) try { File.Delete(f); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } /* in use: Sweep has it later */ }, TaskScheduler.Default);
+    }
+    /// <summary>At the start and at the end: nothing that was only copied stays on the disk.</summary>
+    public static void Sweep() { try { if (Directory.Exists(Lent)) Directory.Delete(Lent, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
     private static void Save()
     {
         try { Directory.CreateDirectory(Settings.Dir); File.WriteAllText(FilePath + ".tmp", JsonSerializer.Serialize(_all, new JsonSerializerOptions { WriteIndented = true })); File.Move(FilePath + ".tmp", FilePath, true); }
@@ -80,45 +131,90 @@ internal sealed partial class IslandWindow
     private View Files()
     {
         var text = Line(12, 120); text.Margin = new Thickness(6, 0, 0, 1);
-        return new View { Root = Row(_low, new Thickness(10, 0, 11, 0), Mark("shelf", 12), text), Fill = () => Set(text, Shelf.All.Count == 1 ? Path.GetFileName(Shelf.All[0].TrimEnd('\\')) : L.T("{0} files", Shelf.All.Count)) };
+        return new View { Root = Row(_low, new Thickness(10, 0, 11, 0), Mark("shelf", 12), text), Fill = () => { int n = Shelf.All.Count + Shelf.Copied.Count; Set(text, n != 1 ? L.T("{0} files", n) : Shelf.All.Count == 1 ? Path.GetFileName(Shelf.All[0].TrimEnd('\\')) : Shelf.Copied[0].Picture != null ? L.T("Picture") : ClipWindow.Called(Shelf.Copied[0])); } };
+    }
+    private const double TileWide = 65, TileGap = 4;
+    /// <summary>With copies: those in a row of their own, above what is kept. Without them it is as it always was.</summary>
+    private View ShelfBoth()
+    {
+        Shelf.Prune(); string had = ""; int wide = 0; var name = Line(13.5, 200); name.FontWeight = FontWeights.SemiBold; name.Text = L.T("Shelf"); var many = Line(12, 60, "SubText"); many.Margin = new Thickness(8, 1, 0, 0); many.HorizontalAlignment = HorizontalAlignment.Left;
+        var clear = Ui.Button(Ui.Label("Clear all", 12), () => { Unpoint(); Shelf.Forget(); }, new Thickness(9, 5, 9, 6), 13); string told = L.T("Take what I copied off the shelf. What is kept stays."); clear.ToolTip = told; AutomationProperties.SetName(clear, told);
+        var top = new DockPanel { Margin = new Thickness(5, 0, TileGap, 1), MinHeight = 28 }; DockPanel.SetDock(clear, Dock.Right); top.Children.Add(clear); top.Children.Add(name); top.Children.Add(many);
+        (TextBlock Head, WrapPanel Row) Part(string t) { var h = Line(11, 300, "SubText"); h.Text = L.T(t); h.Margin = new Thickness(5, 2, 0, 3); h.HorizontalAlignment = HorizontalAlignment.Left; return (h, new WrapPanel { ItemWidth = TileWide + TileGap, HorizontalAlignment = HorizontalAlignment.Left }); }
+        var copied = Part("Just copied"); var kept = Part("Kept");
+        void Fill()
+        {
+            string now = string.Join("|", Shelf.Copied.Select(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode)) + "||" + string.Join("|", Shelf.All); if (now == had) return; had = now; Set(many, (Shelf.Copied.Count + Shelf.All.Count).ToString()); clear.Visibility = Shelf.Copied.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            wide = Math.Max(wide, Math.Clamp(Math.Max(Shelf.Copied.Count, Shelf.All.Count), 4, 6)); /* never narrower while it is open, or "Clear all" would leave the pointer outside */ copied.Row.Width = kept.Row.Width = top.Width = wide * (TileWide + TileGap); top.Width -= 5 + TileGap; Show(copied, Shelf.Copied.Select(c => Tile(null, c))); Show(kept, Shelf.All.Select(f => Tile(f, null)));
+        }
+        void Show((TextBlock Head, WrapPanel Row) part, IEnumerable<Border> tiles) { part.Row.Children.Clear(); foreach (var t in tiles) part.Row.Children.Add(t); part.Head.Visibility = part.Row.Visibility = part.Row.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed; }
+        return new View { Root = new StackPanel { Margin = new Thickness(14, 9, 14 - TileGap, 9), Children = { top, copied.Head, copied.Row, kept.Head, kept.Row } }, Fill = Fill };
     }
     private View ShelfOpen()
     {
+        if (_state.Splits) return ShelfBoth();
         Shelf.Prune(); var tiles = new WrapPanel { ItemWidth = 66, HorizontalAlignment = HorizontalAlignment.Center }; string had = "";
         var hint = Ui.Label("Drag a file out, or right-click to remove it", 11, "SubText"); hint.TextTrimming = TextTrimming.CharacterEllipsis; var clear = Ui.Button(Ui.Label("Clear", 11.5), Shelf.Clear, new Thickness(9, 4, 9, 4)); AutomationProperties.SetName(clear, L.T("Clear the shelf"));
         var foot = new DockPanel { Margin = new Thickness(6, 4, 0, 0) }; DockPanel.SetDock(clear, Dock.Right); foot.Children.Add(clear); foot.Children.Add(hint);
         void Fill()
         {
-            string now = string.Join("|", Shelf.All); if (now == had) return; had = now; tiles.Children.Clear(); tiles.Width = 66 * Math.Clamp(Shelf.All.Count, 4, 6); foreach (var f in Shelf.All) tiles.Children.Add(Tile(f));
+            string now = string.Join("|", Shelf.All); if (now == had) return; had = now; tiles.Children.Clear(); tiles.Width = 66 * Math.Clamp(Shelf.All.Count, 4, 6); foreach (var f in Shelf.All) tiles.Children.Add(Tile(f, null));
         }
         return new View { Root = new StackPanel { Margin = new Thickness(14, 12, 14, 8), Children = { tiles, foot } }, Fill = Fill };
     }
-    private Border Tile(string path)
+    /// <summary>A kept file, or one copy: a picture, or one or more files.</summary>
+    private Border Tile(string? kept, Clip? copy)
     {
-        string name = Path.GetFileName(path.TrimEnd('\\')); if (name.Length == 0) name = path; var pic = new Image { Width = 40, Height = 40, Stretch = Stretch.Uniform }; RenderOptions.SetBitmapScalingMode(pic, BitmapScalingMode.HighQuality); Load();
-        var text = Line(10.5, 58); text.Text = name; text.HorizontalAlignment = HorizontalAlignment.Center; text.Margin = new Thickness(0, 5, 0, 0); Point? press = null;
-        var b = Ui.Button(new StackPanel { Children = { pic, text } }, () => { if (_taking) return; Unpoint(); Shell.Open(path); }, new Thickness(2, 6, 2, 5), 8); b.ToolTip = _app.Settings.Peek ? path + "\n" + L.T("Space bar: preview") : path; AutomationProperties.SetName(b, name); b.MouseEnter += (_, _) => Point(path); b.MouseLeave += (_, _) => { if (!Peek.IsOpen) Unpoint(); };
-        b.MouseLeftButtonDown += (_, e) => { press = e.GetPosition(this); e.Handled = true; b.CaptureMouse(); }; b.PreviewMouseLeftButtonUp += (_, _) => b.ReleaseMouseCapture(); b.MouseRightButtonUp += (_, e) => { e.Handled = true; Shelf.Remove(path); };
-        b.MouseMove += (_, e) =>
+        var files = kept != null ? new List<string> { kept } : copy!.Files; string path = files?[0] ?? $"?{copy!.At.Ticks}", name = files == null || kept != null && Shelf.Saved(kept) ? L.T("Picture") : files.Count > 1 ? L.T("{0} files", files.Count) : Path.GetFileName(path.TrimEnd('\\')); if (name.Length == 0) name = path; bool both = _state.Splits; Task<string?>? made = null; if (both) return Both();
+        var text = Name(5); var b = Ui.Button(new StackPanel { Children = { Face(40), text } }, Open, new Thickness(2, 6, 2, 5), 8); Handle(b); return b;
+
+        FrameworkElement Face(double size)
         {
-            if (e.LeftButton != MouseButtonState.Pressed) { press = null; return; } if (press is not { } from || _taking || (e.GetPosition(this) - from).Length < 8) return;
-            press = null; Unpoint(); _taking = _state.Taking = true; try { Drag.Out(DataFormats.FileDrop, new[] { path }, DragDropEffects.Copy | DragDropEffects.Link); } finally { _taking = _state.Taking = false; if (!_closed && !Pointed) { _leave.Stop(); _leave.Start(); } } // never a move, so a slip can't lose a file
-        };
-        return b; async void Load() => pic.Source = await Icons.PictureAsync(path, (int)Math.Ceiling(40 * _mon.Scale));
+            if (copy?.Picture is { } png) { var p = new Border { Width = 50, Height = size, CornerRadius = new CornerRadius(6), HorizontalAlignment = HorizontalAlignment.Center }; Paint(); return p; async void Paint() { if (await ClipWindow.Small(png, (int)Math.Ceiling(size * _mon.Scale)) is { } img) p.Background = new ImageBrush(img) { Stretch = Stretch.UniformToFill }; } }
+            var i = new Image { Width = both ? 50 : size, Height = size, Stretch = Stretch.Uniform }; RenderOptions.SetBitmapScalingMode(i, BitmapScalingMode.HighQuality); Load(); return i; async void Load() => i.Source = await Icons.PictureAsync(path, (int)Math.Ceiling(size * _mon.Scale));
+        }
+        TextBlock Name(double above) { var t = Line(10.5, 58); t.Text = name; t.HorizontalAlignment = HorizontalAlignment.Center; t.Margin = new Thickness(0, above, 0, 0); return t; }
+        Border Both()
+        {
+            var pin = Ui.Button(new Border { Background = Shade, CornerRadius = new CornerRadius(5), Padding = new Thickness(3, 2, 3, 2), Child = Ui.Glyph(kept != null ? "\uE841" : "\uE718", 10) }, () => { Unpoint(); if (kept != null) Shelf.Unpin(kept); else Shelf.Pin(copy!); }, new Thickness(1), 6); string what = L.T(kept != null ? "Unpin" : "Keep it on the shelf"); pin.ToolTip = what; AutomationProperties.SetName(pin, what + ": " + name);
+            pin.HorizontalAlignment = HorizontalAlignment.Right; pin.VerticalAlignment = VerticalAlignment.Top; pin.Margin = new Thickness(0, 1, 1, 0); pin.MouseLeftButtonDown += (_, e) => e.Handled = true; /* or the tile takes the mouse */ double rest = kept != null ? 0.6 : 0; pin.Opacity = rest; // never gone, so that Narrator finds it
+            var t = new Knob(Open) { Width = TileWide, Margin = new Thickness(0, 0, TileGap, TileGap), CornerRadius = new CornerRadius(10), Background = Card, HorizontalAlignment = HorizontalAlignment.Left, Child = new Grid { Children = { new StackPanel { Margin = new Thickness(2, 6, 2, 5), Children = { Face(34), Name(3) } }, pin } } };
+            t.MouseEnter += (_, _) => { t.Background = CardOver; pin.Opacity = 1; }; t.MouseLeave += (_, _) => { t.Background = Card; pin.Opacity = rest; }; t.MouseLeftButtonUp += (_, e) => { e.Handled = true; Open(); }; Handle(t); return t;
+        }
+        async void Open()
+        {
+            if (_taking) return; Unpoint(); if (files is { Count: > 1 }) Downloads.Show(path); else if (files != null) Shell.Open(path); else if (await Shelf.FileOf(copy!) is { } f) Shell.Open(f); else Osd.Message("\uE783", L.T("The picture couldn't be saved"), null);
+        }
+        void Handle(Border b)
+        {
+            Point? press = null; string tip = files == null ? copy!.At.ToString("t") : string.Join("\n", files.Take(8)); if (_app.Settings.Peek) tip += "\n" + L.T("Space bar: preview"); if (both) tip += "\n" + L.T("Drag a file out, or right-click to remove it"); b.ToolTip = tip; AutomationProperties.SetName(b, name);
+            b.MouseEnter += (_, _) => Point(path, files == null ? copy : null); b.MouseLeave += (_, _) => { if (!Peek.IsOpen) Unpoint(); };
+            b.MouseLeftButtonDown += (_, e) => { press = e.GetPosition(this); e.Handled = true; b.CaptureMouse(); if (files == null) made = Shelf.FileOf(copy!); }; b.PreviewMouseLeftButtonUp += (_, _) => b.ReleaseMouseCapture(); b.MouseRightButtonUp += (_, e) => { e.Handled = true; Unpoint(); if (kept != null) Shelf.Remove(kept); else Shelf.Leave(c => c == copy); };
+            b.MouseMove += (_, e) =>
+            {
+                if (e.LeftButton != MouseButtonState.Pressed) { press = null; return; } if (press is not { } from || _taking || (e.GetPosition(this) - from).Length < 8) return;
+                string[]? give = files?.ToArray() ?? (made is { IsCompletedSuccessfully: true, Result: { } f } ? new[] { f } : null); if (give == null) return; // the picture is still being written; the next movement asks again
+                press = null; Unpoint(); _taking = _state.Taking = true; try { Drag.Out(DataFormats.FileDrop, give, files == null ? DragDropEffects.Copy : DragDropEffects.Copy | DragDropEffects.Link); } finally { _taking = _state.Taking = false; if (!_closed && !Pointed) { _leave.Stop(); _leave.Start(); } } // never a move, so a slip can't lose a file
+            };
+        }
     }
     private bool _taking;
 
     // The island doesn't have the keyboard, so the space bar is borrowed while the pointer rests on a file: for five seconds, or until the preview closes. Every way of leaving goes through Unpoint.
-    private string? _on; private DispatcherTimer? _lends; private IntPtr _onOver;
-    private void Point(string path)
+    private string? _on; private Clip? _onCopy; private DispatcherTimer? _lends; private IntPtr _onOver;
+    private void Point(string path, Clip? copy)
     {
-        if (!_app.Settings.Peek || _state.Asked || _state.Taking || _closed) return; bool had = _on != null; _on = path; if (Peek.IsOpen) { Preview(path); return; }
+        if (!_app.Settings.Peek || _state.Asked || _state.Taking || _closed) return; bool had = _on != null; _on = path; _onCopy = copy; if (Peek.IsOpen) { Preview(path); return; }
         if (_lends == null) { _lends = new DispatcherTimer { Interval = TimeSpan.FromSeconds(5) }; _lends.Tick += (_, _) => { _lends.Stop(); if (!Peek.IsOpen) Unpoint(); }; } _lends.Stop(); _lends.Start(); if (had) return;
         _onOver = _app.Tracker.Foreground; _app.Tracker.ForegroundChanged += Turned; _app.LendKeys(k => { if (_on is not { } file) return; if (Peek.IsOpen) Unpoint(); else if (k == 0x20) { Preview(file); _app.LendMore(0x1B); } }, 0x20);
     }
-    private void Preview(string path) => Peek.Show(path, _mon, _mon.Bounds.Top + (int)((_h.To + 10) * _mon.Scale), Unpoint);
+    private async void Preview(string path)
+    {
+        if (_onCopy is { } c) { string on = path; if (await Shelf.FileOf(c) is not { } f || _on != on || _closed) return; path = f; }
+        Peek.Show(path, _mon, _mon.Bounds.Top + (int)((_h.To + 10) * _mon.Scale), Unpoint);
+    }
     private void Turned() { if (_app.Tracker.Foreground != _onOver) Unpoint(); }
-    private void Unpoint() { if (_on == null) return; _on = null; _lends?.Stop(); _app.Tracker.ForegroundChanged -= Turned; _app.LendKeys(null); Peek.Shut(); }
+    private void Unpoint() { if (_on == null) return; _on = null; _onCopy = null; _lends?.Stop(); _app.Tracker.ForegroundChanged -= Turned; _app.LendKeys(null); Peek.Shut(); }
     /// <summary>Asked of Windows: after a drag, WPF doesn't know yet where the pointer went.</summary>
     private bool Pointed => In(_shape.Rect); private bool In(Rect r) => r.Height > 0 && Native.GetCursorPos(out var p) && r.Contains(PointFromScreen(new Point(p.X, p.Y)));
     private View Dropping()
