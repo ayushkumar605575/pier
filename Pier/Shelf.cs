@@ -48,8 +48,8 @@ internal static class Shelf
     {
         string? made = await Task.Run(() =>
         {
-            if (picture() is not { } png) return null; string file = Path.Combine(Own, $"{DateTime.Now:yyyy-MM-dd HH.mm.ss}.png");
-            try { Directory.CreateDirectory(Own); using var f = new FileStream(file, FileMode.CreateNew); f.Write(png); return file; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
+            if (picture() is not { } png) return null; string name = Path.Combine(Own, $"{DateTime.Now:yyyy-MM-dd HH.mm.ss}"), file = name + ".png";
+            try { Directory.CreateDirectory(Own); for (int i = 2; File.Exists(file); i++) file = $"{name} ({i}).png"; /* two within a second */ using var f = new FileStream(file, FileMode.CreateNew); f.Write(png); return file; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; }
         });
         if (made == null) return false; Add(new[] { made }); if (!All.Contains(made)) Drop(made); return true;
     }
@@ -78,6 +78,11 @@ internal static class Shelf
     public static void Forget() => Leave(_ => true);
     /// <summary>The user wants to keep it: from then on it is like a file that was dropped here.</summary>
     public static async void Pin(Clip c)
+    {
+        if (!_copied.Contains(c) || !_pinning.Add(c)) return; /* clicked twice */ try { await Keep(c); } finally { _pinning.Remove(c); }
+    }
+    private static readonly HashSet<Clip> _pinning = new();
+    private static async Task Keep(Clip c)
     {
         if (All.Count + (c.Files?.Count(f => !Has(f)) ?? 1) > Most) { Osd.Message("\uE783", L.T("The shelf can hold up to {0} files", Most), null); return; }
         if (c.Files is { } files) Add(await Task.Run(() => files.Where(f => File.Exists(f) || Directory.Exists(f)).ToList())); else if (!await Keep(() => c.Picture)) { Osd.Message("\uE783", L.T("The picture couldn't be saved"), null); return; }
@@ -131,7 +136,7 @@ internal sealed partial class IslandWindow
     private View Files()
     {
         var text = Line(12, 120); text.Margin = new Thickness(6, 0, 0, 1);
-        return new View { Root = Row(_low, new Thickness(10, 0, 11, 0), Mark("shelf", 12), text), Fill = () => { int n = Shelf.All.Count + Shelf.Copied.Count; Set(text, n != 1 ? L.T("{0} files", n) : Shelf.All.Count == 1 ? Path.GetFileName(Shelf.All[0].TrimEnd('\\')) : Shelf.Copied[0].Picture != null ? L.T("Picture") : ClipWindow.Called(Shelf.Copied[0])); } };
+        return new View { Root = Row(_low, new Thickness(10, 0, 11, 0), Mark("shelf", 12), text), Fill = () => { int n = Shelf.All.Count + Shelf.Copied.Count; Set(text, n != 1 ? L.T("{0} files", n) : Shelf.All.Count == 1 ? ClipWindow.Named(Shelf.All[0]) : Shelf.Copied[0].Picture != null ? L.T("Picture") : ClipWindow.Called(Shelf.Copied[0])); } };
     }
     private const double TileWide = 65, TileGap = 4;
     /// <summary>With copies: those in a row of their own, above what is kept. Without them it is as it always was.</summary>

@@ -36,13 +36,18 @@ internal sealed partial class IslandState
     public string? JustCopied => DateTime.Now - _copied >= TimeSpan.FromMinutes(1) ? null : _shelved ? "shelf" : HasClips ? "clips" : null;
     /// <summary>Opened by a key: the cards are there whatever else is going on.</summary>
     public bool Asked { get; set; }
-    /// <summary>The offer for the app in front is about the last copy. It then has the cards, too, so they need no place of their own.</summary>
-    public bool ClipOffered => Fitting?.Clip != null;
+    /// <summary>The offer for the app in front is about the last copy. It then has the cards, too, so they need no place of their own. A picture that is on the shelf isn't among them.</summary>
+    public bool ClipOffered => Fitting?.Clip is { } c && !Shelved(c);
+    /// <summary>This copy is on the shelf and not among the cards.</summary>
+    public bool Shelved(Clip c) => Splits && c.Text == null;
 
     public void Copied(Clip c, bool shelved)
     {
-        if (!shelved && !HasClips) return; _copied = DateTime.Now; _shelved = shelved; if (!shelved) Linger(); if (!_app.Settings.IslandClipNews || Now is { Clip: null } /* a message or a suggestion is more important */ || !Show(new Brief("", "", null, null, false, null, null, c), 1900)) Tell();
+        if (!shelved && !HasClips) return; Mark(shelved); if (!_app.Settings.IslandClipNews || Now is { Clip: null } /* a message or a suggestion is more important */ || !Show(new Brief("", "", null, null, false, null, null, c), 1900)) Tell();
     }
+    /// <summary>Pier itself copied it (a code that the mirror read, or an entry of the list), and what did that has told it already. Only the sign is left.</summary>
+    public void Copied() { if (!HasClips) return; Mark(false); Tell(); }
+    private void Mark(bool shelved) { _copied = DateTime.Now; _shelved = shelved; if (!shelved) Linger(); }
     private void Linger()
     {
         if (_recent == null) { _recent = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMinutes(10) }; _recent.Tick += (_, _) => { _recent.Stop(); Tell(); }; }
@@ -89,8 +94,8 @@ internal sealed partial class IslandWindow
     /// <summary>For a moment after a copy.</summary>
     private View JustNow()
     {
-        var face = new Border { Width = 24, VerticalAlignment = VerticalAlignment.Center }; var text = Line(13, 270); text.Margin = new Thickness(10, 0, 0, 1); var where = Line(13, 160, "SubText"); where.Text = "·  " + L.T("on the shelf"); where.Margin = new Thickness(7, 0, 0, 1); var done = Ui.Glyph("\uE73E", 13); done.Foreground = Green; done.Margin = new Thickness(12, 0, 0, 0); Clip? had = null;
-        return new View { Root = Row(38, new Thickness(14, 0, 17, 0), face, text, where, done), Fill = () => { if (_state.Now?.Clip is not { } c || c == had) return; had = c; face.Child = Token(c, 24); Set(text, Told(c)); bool shelved = _state.Splits && c.Text == null; text.MaxWidth = shelved ? 190 : 270; where.Visibility = shelved ? Visibility.Visible : Visibility.Collapsed; } };
+        var face = new Border { Width = 24, VerticalAlignment = VerticalAlignment.Center }; var text = Line(13, 270); text.Margin = new Thickness(10, 0, 0, 1); var where = Line(13, 110, "SubText"); where.Text = "·  " + L.T("on the shelf"); where.Margin = new Thickness(7, 0, 0, 1); var done = Ui.Glyph("\uE73E", 13); done.Foreground = Green; done.Margin = new Thickness(12, 0, 0, 0); Clip? had = null;
+        return new View { Root = Row(38, new Thickness(14, 0, 17, 0), face, text, where, done), Fill = () => { if (_state.Now?.Clip is not { } c || c == had) return; had = c; face.Child = Token(c, 24); Set(text, Told(c)); bool shelved = _state.Shelved(c); text.MaxWidth = shelved ? 160 : 270; /* the signs beside it need room, too */ where.Visibility = shelved ? Visibility.Visible : Visibility.Collapsed; } };
         string Told(Clip c) => _app.Settings.OfferText && c.Picture == null ? ClipWindow.Called(c) : L.T(c.Picture != null ? "Picture" : c.Files != null ? "Files" : c.IsLink ? "Link" : "Text");
     }
     private View ClipSmall()

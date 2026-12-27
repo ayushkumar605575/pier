@@ -109,7 +109,7 @@ internal sealed class Comeback : IDisposable
             if (!open) return; for (int i = 0; i < 30 && Native.IsIconic(h); i++) await Task.Delay(15);
         }
         if (There(h, s, mon)) return; bool other = Native.MonitorFromWindow(h, 2) != mon.Handle;
-        if (!s.Max || other) await _app.Snap.Put(h, s.At, true, other); if (s.Max && !IsMax(h)) Native.ShowWindowAsync(h, 3);
+        if (!s.Max || other) await _app.Snap.Put(h, s.At, !s.Max /* that one is noted with its unseen border */, other); if (s.Max && !IsMax(h)) Native.ShowWindowAsync(h, 3);
     }
 
     public void Dispose()

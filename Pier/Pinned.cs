@@ -151,7 +151,7 @@ internal sealed class PinWindow : Window
     {
         if (_cutting == on || _closed) return; _frame = Rect.Empty; if (on) { _before = At; var m = Screen(_hwnd); var s = Size(); int head = (int)Math.Round(Head * m.Scale); double by = Math.Min(1.0, Math.Min(m.Work.Width * 0.75 / s.W, (m.Work.Height * 0.8 - head) / s.H)); int w = Math.Max((int)(s.W * by), (int)(320 * m.Scale)), h = (int)(s.H * by) + head;
             _cutting = true; Native.DwmRegisterThumbnail(_hwnd, Source.Handle, out _mark); Cursor = Cursors.Cross; Ui.Put(_hwnd, m.Work.Left + (m.Work.Width - w) / 2, m.Work.Top + (m.Work.Height - h) / 2, w, h); }
-        else { _cutting = false; if (_mark != IntPtr.Zero) Native.DwmUnregisterThumbnail(_mark); _mark = IntPtr.Zero; Cursor = null; _down = false; if (IsMouseCaptured) ReleaseMouseCapture(); Ui.Put(_hwnd, _before.Left, _before.Top, _before.Width, _before.Height); _over = Ui.Pointed(_hwnd); }
+        else { _cutting = false; if (_mark != IntPtr.Zero) Native.DwmUnregisterThumbnail(_mark); _mark = IntPtr.Zero; Cursor = null; _down = false; if (IsMouseCaptured) ReleaseMouseCapture(); Ui.Put(_hwnd, _before.Left, _before.Top, _before.Width, _before.Height); Resize(); /* its screen may be gone */ _over = Ui.Pointed(_hwnd); }
         _head.Visibility = _over || _cutting ? Visibility.Visible : Visibility.Hidden; Told(); Draw();
     }
     /// <summary>Where the picture is while it is being cut, in pixels of this window.</summary>

@@ -19,6 +19,7 @@ internal sealed class Codes
     private static readonly List<BarcodeFormat> Lines = new() { BarcodeFormat.EAN_13, BarcodeFormat.EAN_8, BarcodeFormat.UPC_A, BarcodeFormat.UPC_E, BarcodeFormat.CODE_128, BarcodeFormat.CODE_39, BarcodeFormat.ITF }, Squares = new() { BarcodeFormat.QR_CODE, BarcodeFormat.DATA_MATRIX, BarcodeFormat.AZTEC, BarcodeFormat.PDF_417 };
     private readonly MultiFormatReader _all = Reader(Squares.Concat(Lines).ToList(), false), _square = Reader(Squares, false), _lines = Reader(Lines, true);
     private readonly Dictionary<string, long> _seen = new(); private int _turn; private string? _maybe; private long _maybeAt;
+    static Codes() => System.Text.Encoding.RegisterProvider(System.Text.CodePagesEncodingProvider.Instance); // for codes in the older Japanese and Chinese encodings, which .NET leaves out at first
     private static MultiFormatReader Reader(List<BarcodeFormat> formats, bool hard) { var h = new Dictionary<DecodeHintType, object> { [DecodeHintType.POSSIBLE_FORMATS] = formats }; if (hard) h[DecodeHintType.TRY_HARDER] = true; return new MultiFormatReader { Hints = h }; }
 
     /// <summary>The text of a code that has just come into the picture, or null. One that stays there is told only once, so that it doesn't replace what the user copies meanwhile.</summary>

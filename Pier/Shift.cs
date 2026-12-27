@@ -114,6 +114,6 @@ internal sealed class Shift
             if (!to.Open) return; for (int i = 0; i < 30 && Native.IsIconic(h); i++) await Task.Delay(15); if (Native.IsIconic(h)) return;
         }
         bool other = Native.MonitorFromWindow(h, 2) != mon.Handle; if (to.Max ? IsMax(h) && !other : !IsMax(h) && Near(Snapper.Frame(h), to.At, 4)) return;
-        await _app.Snap.Put(h, to.At, true, other); if (to.Max) { Native.ShowWindowAsync(h, 3); await Task.Delay(60); }
+        await _app.Snap.Put(h, to.At, !to.Max /* that one is noted with its unseen border */, other); if (to.Max) { Native.ShowWindowAsync(h, 3); await Task.Delay(60); }
     }
 }
