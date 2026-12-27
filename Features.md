@@ -1,6 +1,6 @@
 # Pier: all features
 
-Every feature up to version 0.20.0, with how to use it. The finer details are in the [README](README.md#good-to-know).
+Every feature up to version 0.22.0, with how to use it. The finer details are in the [README](README.md#good-to-know).
 
 - **(off)** means the feature is off at first. Turn it on at the place given.
 - **Settings:** right-click an empty part of the dock > *Settings…*, or click the house in the top bar > *Pier settings…*.
@@ -236,6 +236,8 @@ Settings > General.
 
 - **Start with Windows.**
 - **Seven languages:** English, German, Spanish, French, Hindi, Japanese and Chinese.
+- **Three modes for animations and resources.** *Use:* *Mode*. Balanced (the standard) has every animation, Efficient has short, simple ones for the least processor use, and Performance lets the graphics card draw everything, for more memory.
+- **Another mode on battery (off).** *Use:* *On battery*. It counts while the charger is away.
 - **Save, load or reset all settings.** *Use:* Pier warns you before it loads a file that could start programs or reach other computers.
 - **First setup again.** *Use:* *Run the first setup again*.
 - **For Narrator.** The dock, the buttons of the top bar, the island and the lists have names and can be pressed.

@@ -114,7 +114,7 @@ internal sealed class FanWindow : Window
             double bend = sign * i * i * 0.85, py = down ? 12 + (i + 0.5) * Step : high - 12 - (i + 0.5) * Step, home = down ? 12 : high - 12; var move = new TranslateTransform(); double pivot = labelsRight ? Pic / 2 : Label + Pic / 2;
             row.RenderTransform = new TransformGroup { Children = { new RotateTransform(sign * (down ? -1 : 1) * i * 0.9, pivot, (Step - 4) / 2), move } }; Canvas.SetLeft(row, centre - pivot + bend); Canvas.SetTop(row, py - (Step - 4) / 2); _canvas.Children.Add(row);
             if (Power.Read().Saver) return; var time = TimeSpan.FromMilliseconds((170 + i * 20) / ((App)Application.Current).Settings.AnimationSpeed); var ease = new BackEase { Amplitude = 0.25, EasingMode = EasingMode.EaseOut };
-            move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(home - py, 0, time) { EasingFunction = ease }); move.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(-bend, 0, time) { EasingFunction = ease }); row.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, time));
+            move.BeginAnimation(TranslateTransform.YProperty, new DoubleAnimation(home - py, 0, time) { EasingFunction = ease }.Paced()); move.BeginAnimation(TranslateTransform.XProperty, new DoubleAnimation(-bend, 0, time) { EasingFunction = ease }.Paced()); row.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, time).Paced());
         }
         for (int i = 0; i < shown.Count; i++) { var f = shown[i]; var im = new Image(); RenderOptions.SetBitmapScalingMode(im, BitmapScalingMode.HighQuality); Load(im, f.FullName, (int)(Pic * k)); Add(i, f.Name, About(f), im, () => Shell.Open(f.FullName), f.FullName); }
         int more = files.Count - shown.Count; string rest = all.Count == 0 ? L.T("This folder is empty or can't be read.") : more > 0 && all.Count < 60 ? L.T("{0} more in Explorer", more) : L.T("Open in Explorer");
@@ -137,7 +137,7 @@ internal sealed class FanWindow : Window
     private void Finish()
     {
         if (_closing || _leaving) return; _leaving = true; Peek.Shut(); IsHitTestVisible = false; if (Power.Read().Saver) { Close(); return; }
-        var a = new DoubleAnimation(0, TimeSpan.FromMilliseconds(110)); a.Completed += (_, _) => { if (!_closing) Close(); }; _canvas.BeginAnimation(OpacityProperty, a);
+        var a = new DoubleAnimation(0, TimeSpan.FromMilliseconds(110)); a.Completed += (_, _) => { if (!_closing) Close(); }; _canvas.BeginAnimation(OpacityProperty, a.Paced());
     }
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e) { _closing = true; base.OnClosing(e); }
 }

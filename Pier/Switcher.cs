@@ -209,10 +209,10 @@ internal sealed class Switcher : KeySwitcher
     protected override void Picked()
     {
         var win = All[At]; _title.Text = win.Title; var old = _big; if (Native.DwmRegisterThumbnail(Hwnd, win.Handle, out _big) != 0) _big = IntPtr.Zero;
-        _clock.Restart(); if (Power.Read().Saver) Draw(1); else { Draw(0); _pacer.Start(); } if (old != IntPtr.Zero) Native.DwmUnregisterThumbnail(old);
+        _clock.Restart(); if (Power.Read().Saver) Draw(1); else { Draw(0); _pacer.Limit = Motion.Rate(); _pacer.Start(); } if (old != IntPtr.Zero) Native.DwmUnregisterThumbnail(old);
     }
     /// <summary>The large picture comes a little towards the viewer.</summary>
-    private void Grow() { double t = Math.Min(1, _clock.Elapsed.TotalSeconds * Pier.Settings.AnimationSpeed / 0.16); if (Done || t >= 1) _pacer.Stop(); if (!Done) Draw(t); }
+    private void Grow() { double t = Math.Min(1, _clock.Elapsed.TotalSeconds * Pier.Settings.AnimationSpeed / (0.16 * Motion.Length)); if (Done || t >= 1) _pacer.Stop(); if (!Done) Draw(t); }
     private void Draw(double t) { double f = 0.93 + 0.07 * (1 - Math.Pow(1 - t, 3)), w = _view.Width * f, h = _view.Height * f; if (_big != IntPtr.Zero) PreviewWindow.Fit(_big, _view.X + (_view.Width - w) / 2, _view.Y + (_view.Height - h) / 2, w, h); }
 
     protected override void Clean() { _pacer.Stop(); if (_big != IntPtr.Zero) Native.DwmUnregisterThumbnail(_big); _big = IntPtr.Zero; }

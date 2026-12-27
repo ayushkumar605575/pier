@@ -30,7 +30,7 @@ internal sealed class Osd : Window
         Content = box; Native.MakeOverlay(Ui.Handle(this)); _timer.Tick += (_, _) => { if (!IsMouseOver) Finish(); };
         Closed += (_, _) => { _timer.Stop(); if (_now == this) _now = null; };
     }
-    private void Finish() { _timer.Stop(); if (_now == this) _now = null; if (_note == this) _note = null; var a = new DoubleAnimation(0, TimeSpan.FromMilliseconds(160)); a.Completed += (_, _) => Close(); BeginAnimation(OpacityProperty, a); }
+    private void Finish() { _timer.Stop(); if (_now == this) _now = null; if (_note == this) _note = null; var a = new DoubleAnimation(0, TimeSpan.FromMilliseconds(160)); a.Completed += (_, _) => Close(); BeginAnimation(OpacityProperty, a.Paced()); }
 
     public static string Speaker(Audio a) => a.Muted || a.Level == 0 ? "\uE74F" : a.Level < 0.34 ? "\uE993" : a.Level < 0.67 ? "\uE994" : "\uE995";
     /// <summary>Where the user is looking (App.PopupOn). The island shows these instead if it is there, too, and has room; over a full-screen app it never is.</summary>

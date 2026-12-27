@@ -977,5 +977,11 @@
  "{0} is already used for \"{1}\".": "{0} 已用于“{1}”。",
  "Use it for \"{0}\" instead? It then no longer works for \"{1}\".": "要改用于“{0}”吗？之后它将不再用于“{1}”。",
  "Some of these keys are already used:": "其中一些按键已被使用：",
- "Use them for the pictures instead? They then no longer work for what is listed here.": "要改用于这些图片吗？之后它们将不再用于此处列出的项目。"
+ "Use them for the pictures instead? They then no longer work for what is listed here.": "要改用于这些图片吗？之后它们将不再用于此处列出的项目。",
+ "Animations and resources": "动画与资源",
+ "Mode": "模式",
+ "Efficient": "节能",
+ "Performance": "性能",
+ "The same mode": "相同模式",
+ "Balanced: every animation, with as little memory and processor use as possible. Performance: the graphics card draws everything, always at the full speed of the screen, also on battery; this needs more memory, but less of the processor while something moves. Efficient: short, simple movements and no reflections, with the least use of the processor. While Windows saves battery, nothing moves.": "平衡：保留所有动画，并尽量少用内存和处理器。性能：由显卡绘制一切，始终以屏幕的最高速度运行，使用电池时也一样；占用更多内存，但动画进行时处理器占用更低。节能：动作简短，没有倒影，处理器占用最低。Windows 处于省电状态时，不会有任何动画。"
 }

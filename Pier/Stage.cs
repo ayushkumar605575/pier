@@ -265,7 +265,7 @@ internal sealed class StageManager : IDisposable
         {
             int n = i == 0 ? first : _cards.Count - first - Shows; var (box, text) = _more[i]; bool on = _shown && n > 0; if (on) { text.Text = L.T("{0} more", n); System.Windows.Automation.AutomationProperties.SetName(box, text.Text); }
             Canvas.SetLeft(box, (Strip / K - box.Width) / 2); Canvas.SetTop(box, i == 0 ? First / K - 38 : (First + Shows * Step) / K - Gap + 30);
-            if (on != box.IsVisible) { box.Visibility = on ? Visibility.Visible : Visibility.Collapsed; if (on) box.BeginAnimation(UIElement.OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180)) { FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop }); }
+            if (on != box.IsVisible) { box.Visibility = on ? Visibility.Visible : Visibility.Collapsed; if (on) box.BeginAnimation(UIElement.OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(180)) { FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop }.Paced()); }
         }
         bool pad = _shown && _inside && _cards.Count > Seats; _pad.Visibility = pad ? Visibility.Visible : Visibility.Collapsed; if (pad) { _pad.Height = (Shows * Step) / K + 60; Canvas.SetTop(_pad, First / K - 50); } // so that the wheel also turns between two pictures
     }
@@ -312,7 +312,7 @@ internal sealed class StageManager : IDisposable
     /// <summary>One step of a card on the turning wheel. Those out of sight hold no pictures.</summary>
     private bool Ride(Card c, double dt)
     {
-        double pull = 210 * _app.Settings.AnimationSpeed, force = pull * (c.Goal - c.At) - 2 * Math.Sqrt(pull) * c.Speed; c.Speed += force * dt; c.At += c.Speed * dt; // comes to rest without swinging past
+        double pull = (Motion.Simple ? 420 : 210) * _app.Settings.AnimationSpeed, force = pull * (c.Goal - c.At) - 2 * Math.Sqrt(pull) * c.Speed; c.Speed += force * dt; c.At += c.Speed * dt; // comes to rest without swinging past
         c.Flat += (c.Speed * c.Speed / (c.Speed * c.Speed + 2) - c.Flat) * (1 - Math.Exp(-dt / 0.04));
         bool there = _saver || Math.Abs(c.Goal - c.At) < 0.003 && Math.Abs(c.Speed) < 0.03 && c.Flat < 0.02; if (there) { c.At = c.Goal; c.Speed = c.Flat = 0; }
         c.Now = there ? c.To : Seat(c, c.At); c.Fade = c.ToFade = Clear(c.At); if (c.Fade > 0) Register(c); else if (c.Thumbs.Length > 0) { Release(c); Hide(c); } return there;
@@ -321,7 +321,7 @@ internal sealed class StageManager : IDisposable
     private Native.SIZE Measure(Win w) { var r = _app.Place(w.Handle); return new Native.SIZE { W = Math.Max(1, r.Width), H = Math.Max(1, r.Height) }; }
     private void Go(Card c, double tilt, double seconds, Action? done)
     {
-        c.FromTilt = c.Tilt; c.ToTilt = tilt; if (!_ticking) _saver = Power.Read().Saver; c.Start = Stopwatch.GetTimestamp(); c.Seconds = _saver ? 0.001 : seconds / _app.Settings.AnimationSpeed; c.Done = done; Wake();
+        c.FromTilt = c.Tilt; c.ToTilt = tilt; if (!_ticking) _saver = Power.Read().Saver; c.Start = Stopwatch.GetTimestamp(); c.Seconds = _saver ? 0.001 : seconds * Motion.Length / _app.Settings.AnimationSpeed; c.Done = done; Wake();
     }
 
     // ---- switching --------------------------------------------------------------------------------------------
@@ -487,7 +487,7 @@ internal sealed class StageManager : IDisposable
 
     // ---- drawing ----------------------------------------------------------------------------------------------
 
-    private void Wake() { if (_ticking || _closed) return; _ticking = true; _saver = Power.Read().Saver; _last = Stopwatch.GetTimestamp(); (_pacer ??= new Pacer(Tick)).Start(); }
+    private void Wake() { if (_ticking || _closed) return; _ticking = true; _saver = Power.Read().Saver; _last = Stopwatch.GetTimestamp(); _pacer ??= new Pacer(Tick); _pacer.Limit = Motion.Rate(); _pacer.Start(); }
     private void Tick()
     {
         long now = Stopwatch.GetTimestamp(); double dt = (now - _last) / (double)Stopwatch.Frequency; _last = now; bool moving = false; var all = _cards.Concat(_flying).ToList();
@@ -499,8 +499,8 @@ internal sealed class StageManager : IDisposable
             if (!c.Rides) c.Flat *= Math.Exp(-dt / 0.04);
             if (c.Rides && c != _drag)
             {
-                bool there = !turning || Ride(c, Math.Min(dt, 0.02)); if (!turning && lifted && !c.Dirty) continue;
-                bool near = Math.Abs(c.Goal - c.At) < 0.04 && Math.Abs(c.Speed) < 0.7; /* the last few pixels: no longer fast enough to need few columns */ Draw(c, near && lifted ? Columns : Some, turning && !there); c.Dirty = false; moving |= !there || !lifted || turning && c.Hover /* now it may rise */; continue;
+                bool there = !turning || Ride(c, Math.Min(dt, Motion.Simple ? 0.034 : 0.02)); if (!turning && lifted && !c.Dirty) continue;
+                bool near = Math.Abs(c.Goal - c.At) < 0.04 && Math.Abs(c.Speed) < 0.7; /* the last few pixels: no longer fast enough to need few columns */ Draw(c, near && lifted ? Columns : Motion.Simple ? Few : Some, turning && !there); c.Dirty = false; moving |= !there || !lifted || turning && c.Hover /* now it may rise */; continue;
             }
             if (c.Dirty || !done || !lifted || c.Done != null || c.Tilt != c.ToTilt || c.Fade != c.ToFade || c.Now != c.To)
             {
@@ -545,7 +545,7 @@ internal sealed class StageManager : IDisposable
         // The strip window is redrawn whole, so nothing in it moves along with a picture: icons go at the start and come back at the end.
         bool usable = !c.Flying && c.ToFade > 0.99;
         if (bare || fine != Columns && c.Lift == 0) { if (!c.Bare) { c.Bare = true; c.Icon.Opacity = c.Label.Opacity = c.Number.Opacity = c.Shut.Opacity = 0; c.Shut.Visibility = Visibility.Collapsed; if (!usable) c.Hit.Visibility = Visibility.Collapsed; } return; }
-        if (c.Bare) { c.Bare = false; foreach (var part in new UIElement[] { c.Icon, c.Number }) part.BeginAnimation(UIElement.OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(140)) { FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop }); }
+        if (c.Bare) { c.Bare = false; foreach (var part in new UIElement[] { c.Icon, c.Number }) part.BeginAnimation(UIElement.OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(140)) { FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop }.Paced()); }
         // Icon, name, close button and click area, in the strip window's own coordinates.
         var m = Rect.Offset(c.Now, c.Pull); double off = Right ? _mon.Bounds.Width - Span : 0, x = (m.X - off) / K, y = m.Y / K, ww = m.Width / K, hh = m.Height / K, seen = c.Flying ? 0 : c.Tilt * c.Fade;
         c.Hit.Visibility = c.Icon.Visibility = c.Label.Visibility = usable ? Visibility.Visible : Visibility.Collapsed; double from = Right ? (last - off) / K : x, to = Right ? x + ww : (last - off) / K; c.Hit.Width = Math.Max(1, to - from) + 8; c.Hit.Height = hh + 20; Canvas.SetLeft(c.Hit, from - 4); Canvas.SetTop(c.Hit, y - 4);

@@ -83,7 +83,7 @@ public sealed partial class TopBarWindow
             bool on = from + i == s.At; var mark = _marks[i].Mark; mark.Opacity = on ? 1 : numbers ? 0.55 : 0.4; string name = s.NameOf(from + i); var b = (Border)_spaces.Children[i]; b.ToolTip = name; AutomationProperties.SetName(b, on ? L.T("{0}, in use", name) : name);
             if (numbers) { if (on) mark.SetResourceReference(Border.BackgroundProperty, "Hover"); else mark.Background = null; ((TextBlock)mark.Child).FontWeight = on ? FontWeights.SemiBold : FontWeights.Normal; continue; }
             double wide = on ? LongDot : Dot; if (mark.Width == wide) continue; // one grows as the other shrinks, so what stands beside them doesn't move
-            double was = mark.Width; mark.Width = wide; if (moves) mark.BeginAnimation(WidthProperty, new DoubleAnimation(was, wide, TimeSpan.FromMilliseconds(170)) { FillBehavior = FillBehavior.Stop }); else mark.BeginAnimation(WidthProperty, null);
+            double was = mark.Width; mark.Width = wide; if (moves) mark.BeginAnimation(WidthProperty, new DoubleAnimation(was, wide, TimeSpan.FromMilliseconds(170)) { FillBehavior = FillBehavior.Stop }.Paced()); else mark.BeginAnimation(WidthProperty, null);
         }
         _spaces.Visibility = Visibility.Visible;
     }

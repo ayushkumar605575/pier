@@ -235,8 +235,8 @@ internal sealed class LaunchpadWindow : Window, ILaunchpad
     }
     private void Slide(double from)
     {
-        var ease = new System.Windows.Media.Animation.CubicEase(); var time = TimeSpan.FromMilliseconds(260); _slide.BeginAnimation(TranslateTransform.XProperty, new System.Windows.Media.Animation.DoubleAnimation(from, 0, time) { EasingFunction = ease, FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop }); _slide.X = 0;
-        if (Math.Abs(from) > 200) _grid.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0.2, 1, time) { FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop });
+        var ease = new System.Windows.Media.Animation.CubicEase(); var time = TimeSpan.FromMilliseconds(260); _slide.BeginAnimation(TranslateTransform.XProperty, new System.Windows.Media.Animation.DoubleAnimation(from, 0, time) { EasingFunction = ease, FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop }.Paced()); _slide.X = 0;
+        if (Math.Abs(from) > 200) _grid.BeginAnimation(OpacityProperty, new System.Windows.Media.Animation.DoubleAnimation(0.2, 1, time) { FillBehavior = System.Windows.Media.Animation.FillBehavior.Stop }.Paced());
     }
     protected override void OnPreviewMouseLeftButtonDown(MouseButtonEventArgs e)
     {

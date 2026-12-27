@@ -67,6 +67,8 @@ public sealed class Status : IDisposable
         else _meterTimer.Stop();
         Raise();
     }
+    /// <summary>How often the meters and the network speed are read.</summary>
+    internal void Pace() => _meterTimer.Interval = TimeSpan.FromSeconds(Motion.Simple ? 10 : 5);
     internal void Retime() { if (_disposed) return; Arm(); Raise(); Minute?.Invoke(); }
     private void Raise() { if (!_disposed) Changed?.Invoke(); }
     private void Arm() { var n = DateTime.Now; bool seconds = _s.TopBar && _s.TimeFormat.Contains('s'); // wake every second only if seconds are shown
@@ -436,7 +438,7 @@ public sealed partial class TopBarWindow : Window
         var back = Ui.Borrow(_hwnd);
         var box = new Border { Child = child, Padding = new Thickness(12), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1) }.Themed(Border.BackgroundProperty, "Panel").Themed(Border.BorderBrushProperty, "Hover");
         _open = true; var pop = new Popup { PlacementTarget = root, PlacementRectangle = spot, Placement = PlacementMode.Bottom, StaysOpen = false, AllowsTransparency = true, VerticalOffset = 4, Child = box };
-        pop.Closed += (_, _) => { done?.Invoke(); done = null; back(null); _open = false; Ui.Shut(at); Refresh(); if (_hides) _hide.Start(); }; pop.IsOpen = true; Ui.Opened(at, () => pop.IsOpen); Ui.Owned(_hwnd, () => pop.IsOpen = false);
+        pop.Closed += (_, _) => { done?.Invoke(); done = null; back(null); _open = false; Ui.Shut(at); Refresh(); _app.Used(); if (_hides) _hide.Start(); }; pop.IsOpen = true; Ui.Opened(at, () => pop.IsOpen); Ui.Owned(_hwnd, () => pop.IsOpen = false);
         box.Focusable = true; box.FocusVisualStyle = null; box.KeyDown += (_, e) => { if (e.Key != Key.Escape) return; e.Handled = true; if (e.OriginalSource is TextBox { Text.Length: > 0 } t) t.Clear(); else pop.IsOpen = false; };
         Dispatcher.BeginInvoke(DispatcherPriority.Input, () => { if (pop.IsOpen && !box.IsKeyboardFocusWithin) Keyboard.Focus(box); }); return pop;
     }
