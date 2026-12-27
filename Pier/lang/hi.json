@@ -1051,5 +1051,12 @@
  "Go to the window": "विंडो पर जाएँ",
  "Larger": "बड़ा",
  "Smaller": "छोटा",
- "Clicks go through now. Turn that off in Settings > Windows.": "अब क्लिक आर-पार जाते हैं। इसे सेटिंग > Windows में बंद करें।"
+ "Clicks go through now. Turn that off in Settings > Windows.": "अब क्लिक आर-पार जाते हैं। इसे सेटिंग > Windows में बंद करें।",
+ "Sign out now?": "अभी साइन आउट करें?",
+ "Restart this PC now?": "इस PC को अभी रीस्टार्ट करें?",
+ "Shut down this PC now?": "इस PC को अभी शट डाउन करें?",
+ "Unsaved work may be lost.": "जो काम सेव नहीं है, वह खो सकता है।",
+ "Removable disk": "रिमूवेबल डिस्क",
+ "Local disk": "लोकल डिस्क",
+ "{0} GB free": "{0} GB खाली"
 }

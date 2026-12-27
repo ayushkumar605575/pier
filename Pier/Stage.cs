@@ -446,7 +446,7 @@ internal sealed class StageManager : IDisposable
                 m.Items.Add(Ui.Item("Save as a named set…", () => StageSets.Ask(_app, Ids(key), null)));
                 m.Items.Add(Ui.Item("Ungroup", () => { _app.Settings.StageGroups.RemoveAll(g => Name(g) == key); _app.Settings.Save(); Update(); }));
             }
-            else m.Items.Add(Ui.Item("Keep out of Stage Manager", () => { _app.Settings.StageExcluded.Add(win.App.Id); _app.Settings.Save(); foreach (var x in _cards) if (x.Win.App == win.App) Native.ShowWindowAsync(x.Win.Handle, 4); Update(); }));
+            else m.Items.Add(Ui.Item("Keep out of Stage Manager", () => { _app.Settings.StageExcluded.Add(win.App.Id); _app.Settings.Save(); foreach (var h in _cards.Where(x => x.Win.App == win.App).Select(x => x.Win.Handle).Concat(_app.Tracker.Windows.Where(w => w.App == win.App && _app.PutAside(w.Handle)).Select(w => w.Handle)).Distinct().ToList()) { Native.ShowWindowAsync(h, 4); _app.HandOver(h, IntPtr.Zero, false, false); /* no stage has it any more, or it would open again when Pier ends */ } _app.UpdateStages(); }));
             _menu = true; m.Closed += (_, _) => { _menu = false; _leave.Start(); }; Ui.Open(_input, m);
         };
         foreach (var part in c.Parts) _canvas.Children.Add(part); return c;

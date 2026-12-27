@@ -215,7 +215,7 @@ public sealed partial class TopBarWindow
             if (s.Island) { var watch = Do(Actions.Names["stopwatch"], () => Actions.Run("stopwatch")); watch.Margin = new Thickness(-3, 6, 0, 0); p.Children.Add(watch); }
         }
         void Tell() { if (left == null) return; if (!f.Running) { Fill(); return; } var t = f.Left; left.Text = $"{(int)t.TotalMinutes}:{t.Seconds:00}"; }
-        timer.Tick += (_, _) => Tell(); timer.Start(); Fill(); Popup(_focusBox, p, () => { timer.Stop(); s.Save(); });
+        timer.Tick += (_, _) => Tell(); timer.Start(); Fill(); Popup(_focusBox, p, () => { timer.Stop(); _app.Settings.Save(); /* not s: the profile may have changed */ });
     }
 
     private void UsagePopup()

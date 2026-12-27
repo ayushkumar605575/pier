@@ -46,7 +46,7 @@ public sealed partial class DockWindow : Window
     private bool Side => _edge != "bottom";
     private bool Hides => _app.Settings.DockMode is "autohide" or "smart" or "desktop";
     private bool Yields => _app.Settings.HideMaximized && _app.Settings.DockMode != "reserve"; private bool Yielding => Yields && _app.Fills(_mon.Handle);
-    private DockShots? _shots; private readonly HashSet<string> _alerts = new(); private readonly DispatcherTimer _showTimer = new(); private int _atX, _atY;
+    private DockShots? _shots; private HashSet<string> _alerts => _app.Alerts; private readonly DispatcherTimer _showTimer = new(); private int _atX, _atY;
 
     internal DockWindow(App app, Native.MonitorInfo mon)
     {
@@ -94,7 +94,7 @@ public sealed partial class DockWindow : Window
         return IntPtr.Zero;
     }
 
-    public void SetVisible(bool on) { if (on && !IsVisible && !_forced) { Show(); Place(); _shots?.Show(!_hidden); UpdateMarks(); } else if (!on && IsVisible) { LeaveKeys(false); _app.Preview.Dismiss(); Hide(); _glass?.Show(false); _shots?.Show(false); } }
+    public void SetVisible(bool on) { if (on && !IsVisible && !_forced) { Show(); Place(); _shots?.Show(!_hidden); UpdateMarks(); CheckTime(); } else if (!on && IsVisible) { LeaveKeys(false); _app.Preview.Dismiss(); Hide(); _glass?.Show(false); _shots?.Show(false); } }
     public void ToggleByUser() { _forced = IsVisible; SetVisible(!_forced); }
     internal IntPtr Monitor => _mon.Handle;
 
@@ -251,7 +251,7 @@ public sealed partial class DockWindow : Window
     /// <summary>A red badge that stays until the app is opened.</summary>
     public void Alert(string? id, bool on)
     {
-        if (id == null || !(on ? _alerts.Add(id) : _alerts.Remove(id))) return;
+        if (id == null) return; if (on) _alerts.Add(id); else if (!_alerts.Remove(id) && !_slots.Any(x => x.App?.Id == id && x.Badge?.Visibility == Visibility.Visible)) return; // another dock may have been first
         foreach (var x in _slots) if (x.App?.Id == id && x.Badge != null) x.Badge.Visibility = on ? Visibility.Visible : Visibility.Collapsed;
     }
 
@@ -418,7 +418,7 @@ public sealed partial class DockWindow : Window
     {
         if (_hidden == hide) return;
         _hidden = hide;
-        if (hide) { SetHover(null); _glass?.Show(false); _shots?.Show(false); } else UpdateMarks();
+        if (hide) { SetHover(null); _glass?.Show(false); _shots?.Show(false); } else { UpdateMarks(); CheckTime(); }
         var move = new DoubleAnimation(hide ? Far : 0, TimeSpan.FromMilliseconds(180)) { EasingFunction = new QuadraticEase() };
         if (!hide) move.Completed += (_, _) => { if (!_hidden && IsVisible) { _glass?.Show(true); _shots?.Show(true); } };
         _slide.BeginAnimation(Side ? TranslateTransform.XProperty : TranslateTransform.YProperty, move.Paced());
@@ -437,9 +437,13 @@ public sealed partial class DockWindow : Window
         if (Rests()) return;
         _over = true; _hideTimer.Stop(); Fade(true);
         var power = Power.Read(); _saver = power.Saver; // battery saver: no magnify animation
-        if (_hidden) { double wait = Yielding ? Math.Max(200, _app.Settings.ShowDelay) : _app.Settings.ShowDelay; /* brushing the edge while working doesn't count */ if (wait < 1) Slide(false); else { _showTimer.Interval = TimeSpan.FromMilliseconds(wait); _showTimer.Start(); } }
+        if (_hidden) Reveal();
         UpdateTrash();
         _mouse = Along(e.GetPosition(_stage)); Wake();
+    }
+    private void Reveal()
+    {
+        double wait = Yielding ? Math.Max(200, _app.Settings.ShowDelay) : _app.Settings.ShowDelay; /* brushing the edge while working doesn't count */ if (wait < 1) Slide(false); else { _showTimer.Interval = TimeSpan.FromMilliseconds(wait); _showTimer.Start(); }
     }
     protected override void OnMouseLeave(MouseEventArgs e)
     {
@@ -492,14 +496,14 @@ public sealed partial class DockWindow : Window
     protected override void OnDragOver(DragEventArgs e)
     {
         bool files = e.Data.GetDataPresent(DataFormats.FileDrop); e.Effects = files ? DragDropEffects.Link : DragDropEffects.None; e.Handled = true;
-        var under = At(Along(e.GetPosition(_stage))); if (under != _hold) { _hold = under; _holdTimer.Stop(); if (under != null) _holdTimer.Start(); } // held over an open app: its window comes up, to drop things there
+        if (_hidden) { _over = true; if (!_showTimer.IsEnabled) Reveal(); return; } /* nobody can see yet what is there */ _hideTimer.Stop(); var under = At(Along(e.GetPosition(_stage))); if (under != _hold) { _hold = under; _holdTimer.Stop(); if (under != null) _holdTimer.Start(); } // held over an open app: its window comes up, to drop things there
         if (files) { _over = true; _mouse = Along(e.GetPosition(_stage)); SetHover(At(_mouse)); _hoverTimer.Stop(); Wake(); }
     }
     private readonly DispatcherTimer _holdTimer = new() { Interval = TimeSpan.FromMilliseconds(700) }; private Slot? _hold;
-    protected override void OnDragLeave(DragEventArgs e) { _holdTimer.Stop(); _hold = null; _over = false; SetHover(null); Wake(); }
+    protected override void OnDragLeave(DragEventArgs e) { _showTimer.Stop(); _holdTimer.Stop(); _hold = null; _over = false; SetHover(null); Wake(); Evaluate(); }
     protected override void OnDrop(DragEventArgs e)
     {
-        _holdTimer.Stop(); _hold = null; _over = false; SetHover(null); Wake();
+        bool unseen = _hidden; _showTimer.Stop(); _holdTimer.Stop(); _hold = null; _over = false; SetHover(null); Wake(); Evaluate(); if (unseen) return;
         if (e.Data.GetData(DataFormats.FileDrop) is string[] files) DropFiles(files, At(Along(e.GetPosition(_stage))));
     }
     private void DropFiles(string[] files, Slot? on)

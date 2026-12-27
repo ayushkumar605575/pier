@@ -110,7 +110,7 @@ internal sealed class Carried
     public Carried(IntPtr h, Native.POINT at, Native.RECT r)
     {
         _h = h; _was = r; _fx = r.Width > 0 ? (double)(at.X - r.Left) / r.Width : 0; _fy = r.Height > 0 ? (double)(at.Y - r.Top) / r.Height : 0;
-        _virtual = Native.GetAwarenessFromDpiAwarenessContext(Native.GetWindowDpiAwarenessContext(h)) is 0 or 1; _own = Native.GetDpiForWindow(h) / 96.0; _on = _screens.Find(m => m.Handle == Native.MonitorFromWindow(h, 2));
+        _virtual = Native.Unaware(h); _own = Native.GetDpiForWindow(h) / 96.0; _on = _screens.Find(m => m.Handle == Native.MonitorFromWindow(h, 2));
     }
     /// <summary>A window of this size with the pointer at the same part of it.</summary>
     public Native.RECT Under(Native.POINT p, Native.RECT size) => Under(p, size.Width, size.Height);

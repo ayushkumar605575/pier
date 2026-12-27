@@ -374,6 +374,8 @@ public sealed class App : Application
     /// <summary>Moving windows from anywhere in them: made only while the user wants it, because Windows then asks Pier about the mouse.</summary>
     internal void Grabbing() { if (Settings.Grab && !Posing) { if (_grab == null) _grab = new Grab(this); else _grab.Look(); } else { _grab?.Dispose(); _grab = null; } }
     /// <summary>Did Stage Manager minimize this window?</summary>
+    /// <summary>Apps that want attention, for the red badge. Here, because docks are made again.</summary>
+    internal HashSet<string> Alerts { get; } = new();
     internal bool PutAside(IntPtr h) => _stages.Any(s => s.PutAside.Contains(h));
     private Shift? _shift; private SideBySide? _beside; private Along? _along; private DropDown? _drop;
     internal Shift Shift => _shift ??= new(this); internal SideBySide SideBySide => _beside ??= new(this); internal Along Along => _along ??= new(this); internal DropDown? Drop => _drop;
@@ -590,7 +592,7 @@ public sealed class App : Application
     public void ToggleDock() => _docks.ForEach(d => d.ToggleByUser());
     public void RebuildDocks() => _docks.ForEach(d => d.Rebuild());
     public void ResetDocks() => _docks.ForEach(d => d.Reset());
-    public void Replace(Settings s, string? profile = null) { bool open = profile != null && _settingsWindow != null; if (open) _settingsWindow!.Close(); s.Profile = profile ?? Settings.Profile; s.SavedDocking = Settings.SavedDocking; s.SavedTaskbarState = Settings.SavedTaskbarState; s.SavedMinAnimate = Settings.SavedMinAnimate; s.SavedWallpaper = Settings.SavedWallpaper; s.SavedLight = Settings.SavedLight; s.SavedTheme = Settings.SavedTheme; s.ThemeSet = Settings.ThemeSet; s.ThemeAt = Settings.ThemeAt; s.SavedOnTop = Settings.SavedOnTop; s.SavedAside = Settings.SavedAside; s.SavedDrop = Settings.SavedDrop; s.SavedBanners = Settings.SavedBanners; s.Rename(Catalog.Current); Settings = s; ApplySettings(); if (open) { ShowSettings(); _settingsWindow!.Open("Profiles"); } }
+    public void Replace(Settings s, string? profile = null) { bool open = profile != null && _settingsWindow != null; if (open) _settingsWindow!.Close(); s.Profile = profile ?? Settings.Profile; s.ProfileScreens = Settings.ProfileScreens; s.SavedDocking = Settings.SavedDocking; s.SavedTaskbarState = Settings.SavedTaskbarState; s.SavedMinAnimate = Settings.SavedMinAnimate; s.SavedWallpaper = Settings.SavedWallpaper; s.SavedLight = Settings.SavedLight; s.SavedTheme = Settings.SavedTheme; s.ThemeSet = Settings.ThemeSet; s.ThemeAt = Settings.ThemeAt; s.SavedOnTop = Settings.SavedOnTop; s.SavedAside = Settings.SavedAside; s.SavedDrop = Settings.SavedDrop; s.SavedBanners = Settings.SavedBanners; s.Rename(Catalog.Current); Settings = s; ApplySettings(); if (open) { ShowSettings(); _settingsWindow!.Open("Profiles"); } }
     private bool _raising;
     /// <summary>Puts the rounded and the hot corners back on top. A window that was clicked or placed since then would cover them.</summary>
     private void CornersOnTop()

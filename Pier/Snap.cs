@@ -132,6 +132,24 @@ internal sealed class Snapper : IDisposable
 
     /// <summary>The visible edge of a window. Windows adds an invisible border around it for resizing.</summary>
     internal static Native.RECT Frame(IntPtr h) { if (Native.DwmGetWindowAttribute(h, 9, out Native.RECT r, 16) == 0) return r; Native.GetWindowRect(h, out r); return r; }
+    /// <summary>
+    /// For a program that Windows scales by itself: the place with nothing of it, not even the unseen border, on a screen with another scale. Windows converts each corner
+    /// with the scale of the screen it is on, so a window whose border reaches over the edge would get a wrong height and hang off the screen.
+    /// </summary>
+    internal static Native.RECT Apart(Native.RECT r, List<Native.MonitorInfo> screens)
+    {
+        long On(Native.MonitorInfo m) => Math.Max(0L, Math.Min(r.Right, m.Bounds.Right) - Math.Max(r.Left, m.Bounds.Left)) * Math.Max(0, Math.Min(r.Bottom, m.Bounds.Bottom) - Math.Max(r.Top, m.Bounds.Top));
+        if (screens.Count < 2 || screens.MaxBy(On) is not { } own || On(own) == 0) return r; var b = own.Bounds; int border = (int)Math.Ceiling(10 * own.Scale);
+        foreach (var m in screens.Where(m => m.Scale != own.Scale && On(m) > 0).ToList())
+        {
+            // a border is cut off; a window that reaches over further keeps its size and moves
+            if (m.Bounds.Left >= b.Right) { int over = r.Right - b.Right; if (over > border) r.Left = Math.Max(b.Left, r.Left - over); r.Right = b.Right; }
+            else if (m.Bounds.Right <= b.Left) { int over = b.Left - r.Left; if (over > border) r.Right = Math.Min(b.Right, r.Right + over); r.Left = b.Left; }
+            else if (m.Bounds.Top >= b.Bottom) { int over = r.Bottom - b.Bottom; if (over > border) r.Top = Math.Max(b.Top, r.Top - over); r.Bottom = b.Bottom; }
+            else if (m.Bounds.Bottom <= b.Top) { int over = b.Top - r.Top; if (over > border) r.Bottom = Math.Min(b.Bottom, r.Bottom + over); r.Top = b.Top; }
+        }
+        return r;
+    }
     internal async Task Put(IntPtr h, Native.RECT to, bool visible, bool otherScreen = false)
     {
         const uint Flags = Native.SWP_NOZORDER | Native.SWP_NOACTIVATE | 0x4000; // asynchronous: a hung app can't hold Pier up
@@ -141,7 +159,7 @@ internal sealed class Snapper : IDisposable
         {
             Native.GetWindowRect(h, out var r); var f = visible ? Frame(h) : r; int l = to.Left - (f.Left - r.Left), t = to.Top - (f.Top - r.Top), w = to.Width + r.Width - f.Width, high = to.Height + r.Height - f.Height;
             if ((style & 0x00040000) == 0) { l = to.Left + (to.Width - r.Width) / 2; t = to.Top + (to.Height - r.Height) / 2; Native.SetWindowPos(h, IntPtr.Zero, l, t, 0, 0, Flags | Native.SWP_NOSIZE); } // can't be resized
-            else Native.SetWindowPos(h, IntPtr.Zero, l, t, w, high, Flags);
+            else { var at = Native.Unaware(h) ? Apart(new Native.RECT { Left = l, Top = t, Right = l + w, Bottom = t + high }, Native.Monitors()) : new Native.RECT { Left = l, Top = t, Right = l + w, Bottom = t + high }; Native.SetWindowPos(h, IntPtr.Zero, at.Left, at.Top, at.Width, at.Height, Flags); }
             await Task.Delay(120);
         }
         if (_windows.TryGetValue(h, out var m)) Native.GetWindowRect(h, out m.Placed);

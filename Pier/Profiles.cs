@@ -10,7 +10,6 @@ internal static class Profiles
 {
     private static string Folder => Path.Combine(Settings.Dir, "profiles");
     private static string FileOf(string name) => Path.Combine(Folder, name + ".json");
-    private static int _screens;
 
     public static List<string> All()
     {
@@ -37,7 +36,7 @@ internal static class Profiles
         var now = app.Settings; if (name.Length == 0 || name.Equals(now.Profile, StringComparison.OrdinalIgnoreCase) || !File.Exists(FileOf(name))) return;
         if (Settings.Import(FileOf(name)) is not { } next) { Osd.Message("\uE783", L.T("That profile can't be read"), null); return; }
         if (now.Profile.Length > 0 && !Keep(now, now.Profile)) return; // never lose the current one
-        next.Language = now.Language; next.Hotkeys = now.Hotkeys; next.Layouts = now.Layouts; next.Scenes = now.Scenes; next.StageSets = now.StageSets; next.OwnPlaces = now.OwnPlaces; next.Aliases = now.Aliases; next.HintsOff = now.HintsOff; next.HintNos = now.HintNos; /* "Never again" is meant for all of them */ next.OffersOff = now.OffersOff; next.OfferSkip = now.OfferSkip; next.ClipHistory = now.ClipHistory; next.ShelfCopies = now.ShelfCopies; next.ClipPictures = now.ClipPictures; next.ClipKeep = now.ClipKeep; next.ClipMost = now.ClipMost; next.ClipSkip = now.ClipSkip; /* otherwise a switch could delete the clipboard history */ next.ProfileOne = now.ProfileOne; next.ProfileMany = now.ProfileMany; // the same in every profile
+        next.Language = now.Language; next.Hotkeys = now.Hotkeys; next.Layouts = now.Layouts; next.Scenes = now.Scenes; next.StageSets = now.StageSets; next.OwnPlaces = now.OwnPlaces; next.Aliases = now.Aliases; next.HintsOff = now.HintsOff; next.HintNos = now.HintNos; /* "Never again" is meant for all of them */ next.OffersOff = now.OffersOff; next.OfferSkip = now.OfferSkip; next.ClipHistory = now.ClipHistory; next.ShelfCopies = now.ShelfCopies; next.ClipPictures = now.ClipPictures; next.ClipKeep = now.ClipKeep; next.ClipMost = now.ClipMost; next.ClipSkip = now.ClipSkip; /* otherwise a switch could delete the clipboard history */ next.MonitorBrightness = now.MonitorBrightness; /* Pier turns it off for good if Windows stops while a monitor is tried */ next.ProfileOne = now.ProfileOne; next.ProfileMany = now.ProfileMany; // the same in every profile
         app.Replace(next, name); Osd.Message("\uE77B", name, null);
     }
     public static void Next(App app) { var all = All(); if (all.Count > 0) Switch(app, all[(all.FindIndex(n => n.Equals(app.Settings.Profile, StringComparison.OrdinalIgnoreCase)) + 1) % all.Count]); }
@@ -49,6 +48,6 @@ internal static class Profiles
     /// <summary>Follows the "one screen" and "more screens" choices, only when that actually changes, so a profile picked by hand stays.</summary>
     public static void Follow(App app, int screens)
     {
-        int kind = Math.Min(screens, 2); if (kind == _screens) return; _screens = kind; Switch(app, kind == 1 ? app.Settings.ProfileOne : app.Settings.ProfileMany);
+        int kind = Math.Min(screens, 2); if (kind == app.Settings.ProfileScreens) return; app.Settings.ProfileScreens = kind; app.Settings.Save(); /* kept, so that a start of Pier isn't a change */ Switch(app, kind == 1 ? app.Settings.ProfileOne : app.Settings.ProfileMany);
     }
 }

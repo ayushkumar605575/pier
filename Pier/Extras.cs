@@ -225,19 +225,23 @@ internal sealed class IconWindow : Window
 /// <summary>Changes the wallpaper through the day using the pictures in a folder, spread evenly over 24 hours.</summary>
 internal static class DayWallpaper
 {
-    private static string _shown = "";
-    public static void Update(Settings s)
+    private static string _shown = "", _looked = ""; private static bool _busy;
+    /// <summary>Asked with every tick of the clock, but it looks into the folder only once a minute, and on another thread: its drive may be asleep or far away.</summary>
+    public static async void Update(Settings s)
     {
         if (s.WallpaperFolder.Length == 0) { Restore(s); return; }
+        string from = s.WallpaperFolder, look = from + DateTime.Now.ToString("|HH:mm"); if (_busy || look == _looked) return; _looked = look; _busy = true;
         try
         {
-            var files = Directory.GetFiles(s.WallpaperFolder).Where(f => System.IO.Path.GetExtension(f).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png" or ".bmp").OrderBy(f => f.Length).ThenBy(f => f, StringComparer.OrdinalIgnoreCase).ToList(); // 2.jpg before 10.jpg
-            if (files.Count == 0) return;
+            var files = await System.Threading.Tasks.Task.Run(() => Directory.GetFiles(s.WallpaperFolder).Where(f => System.IO.Path.GetExtension(f).ToLowerInvariant() is ".jpg" or ".jpeg" or ".png" or ".bmp").OrderBy(f => f.Length).ThenBy(f => f, StringComparer.OrdinalIgnoreCase).ToList()); // 2.jpg before 10.jpg
+            s = ((App)Application.Current).Settings; if (s.WallpaperFolder != from) { _looked = ""; return; } /* chosen anew meanwhile */ if (files.Count == 0) return;
             string f = files[(int)(DateTime.Now.TimeOfDay.TotalDays * files.Count)]; if (f == _shown) return;
             if (s.SavedWallpaper == null) { using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop"); s.SavedWallpaper = k?.GetValue("WallPaper") as string ?? ""; s.Save(); }
             _shown = f; Native.SystemParametersInfoW(20, 0, f, 3);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or ArgumentException) { }
+        finally { _busy = false; }
+        if (_looked.Length == 0 && ((App)Application.Current).Settings is { WallpaperFolder.Length: > 0 } now) Update(now);
     }
-    private static void Restore(Settings s) { if (s.SavedWallpaper == null) return; Native.SystemParametersInfoW(20, 0, s.SavedWallpaper, 3); s.SavedWallpaper = null; _shown = ""; s.Save(); }
+    private static void Restore(Settings s) { if (s.SavedWallpaper == null) return; Native.SystemParametersInfoW(20, 0, s.SavedWallpaper, 3); s.SavedWallpaper = null; _shown = _looked = ""; s.Save(); }
 }
