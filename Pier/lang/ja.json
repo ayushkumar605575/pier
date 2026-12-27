@@ -835,7 +835,7 @@
  "Show the numbers on the pictures": "画像に番号を表示",
  "Pictures keep their numbers": "画像の番号を固定する",
  "The window that goes to the side then takes the place of the one that comes, so the same key brings it back. When this is off, the window used last is number 1.": "脇に移るウィンドウが、手前に来るウィンドウの場所に入るので、同じキーで元に戻せます。オフの場合は、最後に使ったウィンドウが 1 番になります。",
- "Already used by another app: {0}": "別のアプリが使用中: {0}",
+ "Already used by another shortcut or app: {0}": "ほかのショートカットまたはアプリで使用中: {0}",
  "The keys work on the screen you are using. While they are on, other programs don't get them. On some keyboards Ctrl+Alt with a number types a character; choose other keys there.": "キーは使用中の画面で働きます。オンの間、ほかのプログラムはこのキーを受け取れません。キーボードによっては Ctrl+Alt と数字で文字が入力されるため、その場合は別のキーを選んでください。",
  "Ctrl+W closes it, Ctrl+M minimizes it": "Ctrl+W で閉じる、Ctrl+M で最小化",
  "W closes it, M minimizes it": "W で閉じる、M で最小化",
@@ -973,5 +973,9 @@
  "{0}, in use": "{0}、使用中",
  "Dots": "点",
  "Numbers": "数字",
- "Workspaces are Windows' virtual desktops. They show once there is more than one; click one to go there. Pier then presses Windows' own shortcut for it, Ctrl+Win with an arrow key.": "ワークスペースは Windows の仮想デスクトップです。2 つ以上あるときに表示され、クリックするとそこへ移動します。そのとき Pier は Windows 自身のショートカット（Ctrl+Win と矢印キー）を押します。"
+ "Workspaces are Windows' virtual desktops. They show once there is more than one; click one to go there. Pier then presses Windows' own shortcut for it, Ctrl+Win with an arrow key.": "ワークスペースは Windows の仮想デスクトップです。2 つ以上あるときに表示され、クリックするとそこへ移動します。そのとき Pier は Windows 自身のショートカット（Ctrl+Win と矢印キー）を押します。",
+ "{0} is already used for \"{1}\".": "{0} はすでに「{1}」に使われています。",
+ "Use it for \"{0}\" instead? It then no longer works for \"{1}\".": "代わりに「{0}」に使いますか？「{1}」では使えなくなります。",
+ "Some of these keys are already used:": "これらのキーの一部はすでに使われています：",
+ "Use them for the pictures instead? They then no longer work for what is listed here.": "代わりに画像に使いますか？ここに挙げたものでは使えなくなります。"
 }

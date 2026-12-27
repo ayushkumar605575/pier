@@ -835,7 +835,7 @@
  "Show the numbers on the pictures": "Afficher les numéros sur les images",
  "Pictures keep their numbers": "Les images gardent leur numéro",
  "The window that goes to the side then takes the place of the one that comes, so the same key brings it back. When this is off, the window used last is number 1.": "La fenêtre qui part sur le côté prend alors la place de celle qui vient ; la même touche la ramène donc. Si c'est désactivé, la dernière fenêtre utilisée porte le numéro 1.",
- "Already used by another app: {0}": "Déjà utilisées par une autre app : {0}",
+ "Already used by another shortcut or app: {0}": "Déjà utilisé par un autre raccourci ou une autre application : {0}",
  "The keys work on the screen you are using. While they are on, other programs don't get them. On some keyboards Ctrl+Alt with a number types a character; choose other keys there.": "Les touches agissent sur l'écran que vous utilisez. Tant qu'elles sont actives, les autres programmes ne les reçoivent pas. Sur certains claviers, Ctrl+Alt avec un chiffre écrit un caractère ; choisissez-y d'autres touches.",
  "Ctrl+W closes it, Ctrl+M minimizes it": "Ctrl+W la ferme, Ctrl+M la réduit",
  "W closes it, M minimizes it": "W la ferme, M la réduit",
@@ -973,5 +973,9 @@
  "{0}, in use": "{0}, en cours d’utilisation",
  "Dots": "Points",
  "Numbers": "Numéros",
- "Workspaces are Windows' virtual desktops. They show once there is more than one; click one to go there. Pier then presses Windows' own shortcut for it, Ctrl+Win with an arrow key.": "Les espaces de travail sont les bureaux virtuels de Windows. Ils apparaissent dès qu’il y en a plus d’un ; cliquez sur l’un d’eux pour y aller. Pier appuie alors sur le raccourci de Windows, Ctrl+Win avec une touche fléchée."
+ "Workspaces are Windows' virtual desktops. They show once there is more than one; click one to go there. Pier then presses Windows' own shortcut for it, Ctrl+Win with an arrow key.": "Les espaces de travail sont les bureaux virtuels de Windows. Ils apparaissent dès qu’il y en a plus d’un ; cliquez sur l’un d’eux pour y aller. Pier appuie alors sur le raccourci de Windows, Ctrl+Win avec une touche fléchée.",
+ "{0} is already used for \"{1}\".": "{0} est déjà utilisé pour « {1} ».",
+ "Use it for \"{0}\" instead? It then no longer works for \"{1}\".": "L’utiliser plutôt pour « {0} » ? Il ne fonctionnera alors plus pour « {1} ».",
+ "Some of these keys are already used:": "Certaines de ces touches sont déjà utilisées :",
+ "Use them for the pictures instead? They then no longer work for what is listed here.": "Les utiliser plutôt pour les images ? Elles ne fonctionneront alors plus pour ce qui est indiqué ici."
 }

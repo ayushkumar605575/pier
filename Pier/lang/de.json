@@ -835,7 +835,7 @@
  "Show the numbers on the pictures": "Zahlen auf den Bildern anzeigen",
  "Pictures keep their numbers": "Bilder behalten ihre Zahl",
  "The window that goes to the side then takes the place of the one that comes, so the same key brings it back. When this is off, the window used last is number 1.": "Das Fenster, das zur Seite geht, nimmt dann den Platz des kommenden ein; dieselbe Taste holt es also zurück. Ist das aus, hat das zuletzt benutzte Fenster die Nummer 1.",
- "Already used by another app: {0}": "Schon von einer anderen App benutzt: {0}",
+ "Already used by another shortcut or app: {0}": "Schon von einer anderen Tastenkombination oder App benutzt: {0}",
  "The keys work on the screen you are using. While they are on, other programs don't get them. On some keyboards Ctrl+Alt with a number types a character; choose other keys there.": "Die Tasten gelten für den Bildschirm, den du gerade benutzt. Solange sie an sind, bekommen andere Programme sie nicht. Auf manchen Tastaturen schreibt Strg+Alt mit einer Zahl ein Zeichen; wähle dort andere Tasten.",
  "Ctrl+W closes it, Ctrl+M minimizes it": "Strg+W schließt es, Strg+M minimiert es",
  "W closes it, M minimizes it": "W schließt es, M minimiert es",
@@ -973,5 +973,9 @@
  "{0}, in use": "{0}, in Benutzung",
  "Dots": "Punkte",
  "Numbers": "Zahlen",
- "Workspaces are Windows' virtual desktops. They show once there is more than one; click one to go there. Pier then presses Windows' own shortcut for it, Ctrl+Win with an arrow key.": "Arbeitsbereiche sind die virtuellen Desktops von Windows. Sie erscheinen, sobald es mehr als einen gibt; klicke auf einen, um dorthin zu wechseln. Pier drückt dann die Tastenkombination von Windows dafür, Strg+Win mit einer Pfeiltaste."
+ "Workspaces are Windows' virtual desktops. They show once there is more than one; click one to go there. Pier then presses Windows' own shortcut for it, Ctrl+Win with an arrow key.": "Arbeitsbereiche sind die virtuellen Desktops von Windows. Sie erscheinen, sobald es mehr als einen gibt; klicke auf einen, um dorthin zu wechseln. Pier drückt dann die Tastenkombination von Windows dafür, Strg+Win mit einer Pfeiltaste.",
+ "{0} is already used for \"{1}\".": "{0} wird schon für „{1}“ benutzt.",
+ "Use it for \"{0}\" instead? It then no longer works for \"{1}\".": "Stattdessen für „{0}“ benutzen? Für „{1}“ gilt sie dann nicht mehr.",
+ "Some of these keys are already used:": "Einige dieser Tasten werden schon benutzt:",
+ "Use them for the pictures instead? They then no longer work for what is listed here.": "Stattdessen für die Bilder benutzen? Für das hier Genannte gelten sie dann nicht mehr."
 }

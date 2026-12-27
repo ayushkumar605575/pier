@@ -225,6 +225,7 @@ Apps are only minimized, never closed.
 Settings > Shortcuts.
 
 - **A key for every action**, also for layouts, scenes and named sets.
+- **Warning for a key in use.** *Use:* choose a key that Pier already uses for something else. It says for what, and you decide whether to move it.
 - **App keys.** *Use:* give an app its own key. It opens the app or brings it forward; again goes to its next window.
 - **Hot corners.** *Use:* choose an action for each corner of the screen, then push the pointer into it.
 - **More actions for a key:** lock, screen off, Start menu, next profile, next window of the same app, show or hide the dock, top bar, island, taskbar or desktop icons.

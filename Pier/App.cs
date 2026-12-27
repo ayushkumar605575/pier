@@ -114,7 +114,7 @@ public sealed class App : Application
             else if (m == 0x219 && (long)w is 0x8000 or 0x8004 && l != IntPtr.Zero && System.Runtime.InteropServices.Marshal.ReadInt32(l, 4) == 2) DiskChanged((long)w == 0x8000, System.Runtime.InteropServices.Marshal.ReadInt32(l, 12)); // a disk came or went
             else if (m == 0x218 && (long)w == 0x8013 && System.Runtime.InteropServices.Marshal.PtrToStructure<Guid>(l) == BrightnessSetting) { int percent = System.Runtime.InteropServices.Marshal.ReadInt32(l, 20); Dispatcher.BeginInvoke(() => BrightnessChanged(percent)); }
             else if (m == 0x312 && (int)w >= Lent) { uint pressed = (uint)((long)l >> 16) & 0xFFFF; Dispatcher.BeginInvoke(() => _lent?.Invoke(pressed)); }
-            else if (m == 0x312 && _keys.TryGetValue((int)w, out var action)) Dispatcher.BeginInvoke(() => { Along.ByKey(); if (action == "stageswitch") StageSwitch(true); else if (action is "switch" or "switchhere") SwitchWindows(true, action == "switchhere"); else if (!StageKeys.Press(this, action)) Actions.Run(action); });
+            else if (m == 0x312 && _keys.TryGetValue((int)w, out var action)) Dispatcher.BeginInvoke(() => PressKey(action));
             return IntPtr.Zero;
         });
         Native.RegisterShellHookWindow(_listener.Handle); var bright = BrightnessSetting; Native.RegisterPowerSettingNotification(_listener.Handle, ref bright, 0);
@@ -200,15 +200,24 @@ public sealed class App : Application
     }
 
     /// <summary>Registers the user's shortcut keys. Windows tells Pier only about these exact combinations.</summary>
-    internal void BindKeys(string? only = null)
+    /// <param name="only">Only this one, while something is open that needs the others itself.</param>
+    internal void BindKeys(string? only = null) { _only = only; Bind(); }
+    private string? _only; private bool _choosing;
+    /// <summary>While a box in Settings waits for a key, none of Pier's own is registered: Windows would keep a key that is in use from the box, and Pier would do what it is for.</summary>
+    internal void ChooseKeys(bool on) { if (_choosing == on) return; _choosing = on; Bind(); }
+    /// <summary>Does no other program have this key? Ask only while a key is chosen.</summary>
+    internal bool KeyFree(uint mods, uint key) { if (!Native.RegisterHotKey(_listener!.Handle, Trial, mods | 0x4000, key)) return false; Native.UnregisterHotKey(_listener.Handle, Trial); return true; }
+    /// <summary>What a shortcut key does.</summary>
+    internal void PressKey(string action) { Along.ByKey(); if (action == "stageswitch") StageSwitch(true); else if (action is "switch" or "switchhere") SwitchWindows(true, action == "switchhere"); else if (!StageKeys.Press(this, action)) Actions.Run(action); }
+    private void Bind()
     {
-        foreach (var id in _keys.Keys) Native.UnregisterHotKey(_listener!.Handle, id); _keys.Clear(); int n = 1;
+        string? only = _only; foreach (var id in _keys.Keys) Native.UnregisterHotKey(_listener!.Handle, id); _keys.Clear(); if (_choosing) return; int n = 1;
         foreach (var (action, text) in Settings.Hotkeys)
             if ((only == null || action == only) && Actions.Exists(action) && Actions.On(Settings, action) && Actions.Parse(text, out var mods, out var key) && Native.RegisterHotKey(_listener!.Handle, n, mods | 0x4000, key)) _keys[n++] = action;
         if (only != null) return; StageKeys.Clear(); // after the user's own keys, which come first
         foreach (var (action, mods, key) in StageKeys.For(Settings)) if (Native.RegisterHotKey(_listener!.Handle, n, mods | 0x4000, key)) _keys[n++] = action; else StageKeys.Failed(action);
     }
-    private const int Lent = 0x7000; private Action<uint>? _lent; private int _lentMany;
+    private const int Trial = 0x6FFF, Lent = 0x7000; private Action<uint>? _lent; private int _lentMany;
     /// <summary>Borrows single keys from Windows for as long as something is open that must not take the keyboard from the user's app; null gives them back.</summary>
     internal void LendKeys(Action<uint>? act, params uint[] keys)
     {
@@ -218,7 +227,6 @@ public sealed class App : Application
     internal void LendMore(uint key) { if (_lent != null) Native.RegisterHotKey(_listener!.Handle, Lent + _lentMany++, 0, key); }
     /// <summary>The clipboard history: in the island if the user wants that and it can show it, otherwise its own window.</summary>
     internal void ShowClips() { if (Settings.IslandClipKey && !ClipWindow.IsOpen && _island?.Ask() == true) return; ClipWindow.Toggle(this); }
-    public bool KeyWorks(string action) => _keys.ContainsValue(action);
 
     private BluetoothNotice? _bluetooth;
     private void Notices() { if (Settings.BluetoothNotices) _bluetooth ??= new BluetoothNotice(Dispatcher); else { _bluetooth?.Dispose(); _bluetooth = null; } if (Settings.DeviceBattery && !Posing) _charge ??= new Charge(Dispatcher); else { _charge?.Dispose(); _charge = null; } }

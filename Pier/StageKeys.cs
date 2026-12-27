@@ -13,13 +13,15 @@ internal static class StageKeys
     public static readonly string[] All = { "", "Alt", "Ctrl+Alt", "Ctrl+Shift", "Alt+Shift" };
     private const string Front = "stagekey:", Beside = "stagebeside:";
     private static readonly List<int> _taken = new();
-    /// <summary>The numbers whose keys belong to another program.</summary>
+    /// <summary>The numbers whose keys belong to another program, or to one of the user's own shortcuts.</summary>
     public static IReadOnlyList<int> Taken => _taken;
 
     /// <summary>What to register: an action for each key.</summary>
-    public static IEnumerable<(string Action, uint Mods, uint Key)> For(Settings s)
+    public static IEnumerable<(string Action, uint Mods, uint Key)> For(Settings s) => s.Stage ? Chosen(s) : Enumerable.Empty<(string, uint, uint)>();
+    /// <summary>The same, also while Stage Manager is off.</summary>
+    public static IEnumerable<(string Action, uint Mods, uint Key)> Chosen(Settings s)
     {
-        if (!s.Stage || s.StageKeys.Length == 0 || !Actions.Parse(s.StageKeys + "+D1", out uint mods, out _)) yield break;
+        if (s.StageKeys.Length == 0 || !Actions.Parse(s.StageKeys + "+D1", out uint mods, out _)) yield break;
         for (uint i = 1; i <= 9; i++) { yield return (Front + i, mods, 0x30 + i); if (s.StageKeysBeside) yield return (Beside + i, 1 | 2 | 4, 0x30 + i); }
     }
     public static void Clear() => _taken.Clear();

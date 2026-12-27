@@ -28,7 +28,7 @@ public sealed partial class SettingsWindow : Window
             var tab = new RadioButton { Content = L.T(name), Tag = glyph, GroupName = "pages", FontSize = 13, Style = (Style)FindResource("Nav") }; tab.Checked += (_, _) => Open(i); tabs.Children.Add(tab); _pages.Add((name, tab, page, fill));
         }
         Page("Dock", "\uE75B", DockPage); Page("Windows", "\uE737", WindowsPage); Page("Stage Manager", "\uE7C4", StagePage); Page("Top bar", "\uE8FD", BarPage); Page("Island", "\uEC11", IslandPage); Page("Launchpad", "\uF0E2", LaunchpadPage); Page("Clipboard", "\uF0E3", ClipPage); Page("Look", "\uE790", LookPage); Page("Shortcuts", "\uE765", ShortcutsPage); Page("Screen time", "\uE9D9", ScreenTimePage); Page("Wellbeing", Wellbeing.Glyph, WellbeingPage); Page("Scenes", Scenes.Glyph, ScenesPage); Page("Profiles", "\uE77B", ProfilesPage); Page("General", "\uE713", GeneralPage);
-        SourceInitialized += (_, _) => Frame(); Activated += (_, _) => Frame(); Open(0);
+        SourceInitialized += (_, _) => Frame(); Activated += (_, _) => Frame(); Closed += (_, _) => _app.ChooseKeys(false); Open(0);
     }
     /// <summary>Windows draws the title bar; this only tells it dark or light.</summary>
     private void Frame() { int dark = Theme.Dark ? 1 : 0; Native.DwmSetWindowAttribute(Ui.Handle(this), 20, ref dark, 4); }
@@ -184,12 +184,12 @@ public sealed partial class SettingsWindow : Window
         Note("Ctrl+click an app in the dock or in Launchpad to open it beside the current one. They share the screen until you bring in another app.");
         if (S.StageExcluded.Count > 0) { Button b = null!; b = Push(L.T("Include {0} apps again", S.StageExcluded.Count), () => { S.StageExcluded.Clear(); b.IsEnabled = false; Changed(); }); }
         Head("Keys for the pictures"); async void Keys() { Changed(); await System.Threading.Tasks.Task.Delay(700); if (IsLoaded) Again(page, StagePage); } // by then Windows has told which keys are free
-        Pick("Bring a picture to the front with", StageKeys.All.Select(k => (k, k.Length == 0 ? "Off" : k + "+1…9")).ToArray(), S.StageKeys, v => S.StageKeys = v, Keys);
+        Pick("Bring a picture to the front with", StageKeys.All.Select(k => (k, k.Length == 0 ? "Off" : k + "+1…9")).ToArray(), S.StageKeys, v => { string was = S.StageKeys; PictureKeys(() => S.StageKeys = v, () => S.StageKeys = was); }, Keys);
         if (S.StageKeys.Length > 0)
         {
-            Check("Ctrl+Alt+Shift with the number: beside those in front", S.StageKeysBeside, v => S.StageKeysBeside = v, Keys); Check("Show the numbers on the pictures", S.StageNumbers, v => S.StageNumbers = v); Check("Pictures keep their numbers", S.StageSteady, v => S.StageSteady = v);
+            Check("Ctrl+Alt+Shift with the number: beside those in front", S.StageKeysBeside, v => PictureKeys(() => S.StageKeysBeside = v, () => S.StageKeysBeside = !v), Keys); Check("Show the numbers on the pictures", S.StageNumbers, v => S.StageNumbers = v); Check("Pictures keep their numbers", S.StageSteady, v => S.StageSteady = v);
             Note("The window that goes to the side then takes the place of the one that comes, so the same key brings it back. When this is off, the window used last is number 1.");
-            if (S.Stage && StageKeys.Taken.Count > 0) Note(L.T("Already used by another app: {0}", string.Join(", ", StageKeys.Taken)));
+            if (S.Stage && StageKeys.Taken.Count > 0) Note(L.T("Already used by another shortcut or app: {0}", string.Join(", ", StageKeys.Taken)));
         }
         else Note("The keys work on the screen you are using. While they are on, other programs don't get them. On some keyboards Ctrl+Alt with a number types a character; choose other keys there.");
         Head("Windows that stay"); Check("Keep the space of such a window free", S.StayFree, v => S.StayFree = v); Note("Right-click an app in the dock and choose \"Keep in every stage\", for example for a call or notes. The window then stays while the stages change. If it stands at the left or right edge, maximized windows end beside it.");
@@ -379,7 +379,7 @@ public sealed partial class SettingsWindow : Window
     private void ShortcutsPage()
     {
         Note("Click a box and press the keys, for example Ctrl+Alt+Space. Press Delete to clear it. Windows tells Pier only about these combinations.");
-        var boxes = new List<(TextBox, string)>(); Push("Use the suggested keys", () => { Snapper.UseSuggested(S); Changed(); foreach (var (b, a) in boxes) b.Text = S.Hotkeys.GetValueOrDefault(a, ""); });
+        Push("Use the suggested keys", () => { Snapper.UseSuggested(S); Changed(); Retell(); });
         Note("Hold the keys for \"Switch windows\" or \"Switch apps in Stage Manager\", move with the arrow keys, and let go to switch.");
         var page = _page; Head("Apps"); Note("Opens the app, or brings it to the front. Press again for its next window, or to minimize the only one.");
         var apps = S.Hotkeys.Keys.Where(k => k.StartsWith(Actions.AppKey)).Union(_keyApps).OrderBy(k => Wellbeing.NameOf(k[Actions.AppKey.Length..]), StringComparer.CurrentCultureIgnoreCase).ToList();
@@ -389,25 +389,50 @@ public sealed partial class SettingsWindow : Window
         foreach (var (action, name) in Actions.Names.Where(n => n.Key is not ("calendar" or "clock")))
         {
             if (action == "snap:left") { Head("Place the active window"); Note("Press the same half again for two thirds, then one third."); }
-            var box = KeyBox(action); Row(name, box); boxes.Add((box, action));
+            Row(name, KeyBox(action));
         }
     }
     private readonly HashSet<string> _keyApps = new(); // apps just added, which have no keys yet
     /// <summary>A box that takes the next key combination pressed in it.</summary>
     private TextBox KeyBox(string action)
     {
-        var box = new TextBox { Width = 230, IsReadOnly = true, Text = S.Hotkeys.GetValueOrDefault(action, "") };
-        box.PreviewKeyDown += async (_, e) =>
+        string Now() => S.Hotkeys.GetValueOrDefault(action, ""); var box = new TextBox { Width = 230, IsReadOnly = true, Text = Now(), Tag = new KeyOf(action) };
+        box.GotKeyboardFocus += (_, _) => _app.ChooseKeys(true); box.LostKeyboardFocus += (_, _) => { _app.ChooseKeys(false); box.Text = Now(); };
+        box.PreviewKeyDown += (_, e) =>
         {
-            var key = e.Key == Key.System ? e.SystemKey : e.Key; if (key == Key.Tab) return; e.Handled = true;
-            if (key is Key.Delete or Key.Back) { S.Hotkeys.Remove(action); box.Text = ""; Changed(); return; }
+            var key = e.Key == Key.System ? e.SystemKey : e.Key; if (key == Key.Tab) return; e.Handled = true; var m = Ui.Held;
+            if (key is Key.Delete or Key.Back && m == ModifierKeys.None) { if (S.Hotkeys.Remove(action)) Changed(); Retell(); return; }
             if (key is Key.LeftCtrl or Key.RightCtrl or Key.LeftAlt or Key.RightAlt or Key.LeftShift or Key.RightShift or Key.LWin or Key.RWin) return;
-            var m = Ui.Held; string text = (m.HasFlag(ModifierKeys.Control) ? "Ctrl+" : "") + (m.HasFlag(ModifierKeys.Alt) ? "Alt+" : "") + (m.HasFlag(ModifierKeys.Shift) ? "Shift+" : "") + (m.HasFlag(ModifierKeys.Windows) ? "Win+" : "") + key;
-            if (!Actions.Parse(text, out var mods, out uint _k) || mods == 4) { box.Text = L.T("Add Ctrl, Alt or Win"); return; }
-            S.Hotkeys[action] = text; box.Text = text; Changed(); await System.Threading.Tasks.Task.Delay(600);
-            if (S.Hotkeys.GetValueOrDefault(action) == text && Actions.On(S, action) && !_app.KeyWorks(action)) { S.Hotkeys.Remove(action); box.Text = L.T("Already used by another app"); S.Save(); }
+            string text = (m.HasFlag(ModifierKeys.Control) ? "Ctrl+" : "") + (m.HasFlag(ModifierKeys.Alt) ? "Alt+" : "") + (m.HasFlag(ModifierKeys.Shift) ? "Shift+" : "") + (m.HasFlag(ModifierKeys.Windows) ? "Win+" : "") + key;
+            if (!Actions.Parse(text, out var mods, out uint code) || mods == 4) { box.Text = L.T("Add Ctrl, Alt or Win"); return; }
+            if (Now() == text) { box.Text = text; if (!e.IsRepeat && Actions.On(S, action)) _app.PressKey(action); return; } // tried out at once
+            if (!_app.KeyFree(mods, code)) { box.Text = L.T("Already used by another app"); return; }
+            var others = Actions.UsedBy(S, mods, code, action); bool picture = StageKeys.Chosen(S).Any(k => k.Mods == mods && k.Key == code); string mine = Actions.NameOf(S, action);
+            if (others.Count > 0 || picture)
+            {
+                string names = string.Join(", ", others.Select(o => Actions.NameOf(S, o)).Concat(picture ? new[] { L.T("Keys for the pictures") } : Array.Empty<string>()));
+                if (!Sure(string.Format(L.T("{0} is already used for \"{1}\"."), text, names) + "\n\n" + string.Format(L.T("Use it for \"{0}\" instead? It then no longer works for \"{1}\"."), mine, names))) { box.Text = Now(); return; }
+                Release(others);
+            }
+            S.Hotkeys[action] = text; Changed(); Retell();
         };
         return box;
+    }
+    private sealed record KeyOf(string Action);
+    private bool Sure(string text) => MessageBox.Show(this, text, "Pier", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) == MessageBoxResult.OK;
+    /// <summary>Takes their keys away. An app keeps its line on the page, so that it can get another one.</summary>
+    private void Release(IEnumerable<string> actions) { foreach (var a in actions) { S.Hotkeys.Remove(a); if (a.StartsWith(Actions.AppKey)) _keyApps.Add(a); } }
+    /// <summary>The same shortcut can have a box on two pages, and one can lose its key to another.</summary>
+    private void Retell()
+    {
+        void Look(DependencyObject o) { if (o is TextBox { Tag: KeyOf k } b) b.Text = S.Hotkeys.GetValueOrDefault(k.Action, ""); else foreach (var c in LogicalTreeHelper.GetChildren(o).OfType<DependencyObject>()) Look(c); }
+        foreach (var p in _pages) Look(p.Page);
+    }
+    /// <summary>Changes the keys for the pictures of Stage Manager, unless they belong to something else and the user wants to leave it so.</summary>
+    private void PictureKeys(Action set, Action back)
+    {
+        set(); var lost = StageKeys.Chosen(S).SelectMany(k => Actions.UsedBy(S, k.Mods, k.Key)).Distinct().ToList(); if (lost.Count == 0) return; back(); // nothing may be saved while the question is open
+        if (Sure(L.T("Some of these keys are already used:") + "\n\n" + string.Join("\n", lost.Select(a => S.Hotkeys[a] + ": " + Actions.NameOf(S, a))) + "\n\n" + L.T("Use them for the pictures instead? They then no longer work for what is listed here."))) { set(); Release(lost); Retell(); }
     }
     private void ScenesPage()
     {
