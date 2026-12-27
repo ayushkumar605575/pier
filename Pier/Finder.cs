@@ -138,7 +138,7 @@ internal sealed class Finder
     // ---- menus ---------------------------------------------------------------------------------------------
 
     /// <summary>A menu that keeps Launchpad open.</summary>
-    public ContextMenu Open() { var m = new ContextMenu(); Busy = true; m.Closed += (_, _) => Busy = false; return m; }
+    public ContextMenu Open() { var m = new ContextMenu(); Ui.AtPointer(m, (Window)_host); Busy = true; m.Closed += (_, _) => Busy = false; return m; }
     /// <summary>What can be done with an app in either form.</summary>
     public void Fill(ContextMenu m, AppEntry a)
     {

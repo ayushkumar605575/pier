@@ -120,12 +120,14 @@ internal static class Ui
     /// </summary>
     public static (UIElement Root, Rect Spot)? Place(UIElement button) =>
         button.IsVisible && Window.GetWindow(button)?.Content is UIElement root && root.IsAncestorOf(button) ? (root, button.TransformToAncestor(root).TransformBounds(new Rect(button.RenderSize))) : null;
+    /// <summary>For a menu that opens at the pointer. It must belong to a window on that screen: without one WPF draws it with the scale of the main screen, twice as large on a screen with 100% beside one with 200%.</summary>
+    public static void AtPointer(ContextMenu m, Window owner) { m.PlacementTarget = owner.Content as UIElement; m.Placement = PlacementMode.MousePoint; }
     /// <summary>Opens a menu from a window that never takes focus, so that a click elsewhere still closes it.</summary>
     public static void Open(Window owner, ContextMenu m, UIElement? below = null)
     {
         if (JustShut(below)) return; m.Closed += (_, _) => Shut(below);
         var back = Borrow(Handle(owner)); bool chosen = false; m.AddHandler(MenuItem.ClickEvent, new RoutedEventHandler((_, _) => chosen = true), true); m.Closed += (_, _) => back(() => chosen);
-        if (below != null && Place(below) is var (root, spot)) { m.PlacementTarget = root; m.PlacementRectangle = spot; m.Placement = PlacementMode.Bottom; } else m.Placement = PlacementMode.MousePoint;
+        if (below != null && Place(below) is var (root, spot)) { m.PlacementTarget = root; m.PlacementRectangle = spot; m.Placement = PlacementMode.Bottom; } else AtPointer(m, owner);
         m.IsOpen = true; Opened(below, () => m.IsOpen); Owned(Handle(owner), () => m.IsOpen = false);
     }
 
