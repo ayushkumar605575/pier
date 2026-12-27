@@ -835,7 +835,7 @@
  "Show the numbers on the pictures": "Mostrar los números en las imágenes",
  "Pictures keep their numbers": "Las imágenes conservan su número",
  "The window that goes to the side then takes the place of the one that comes, so the same key brings it back. When this is off, the window used last is number 1.": "La ventana que se aparta ocupa entonces el lugar de la que viene, así que la misma tecla la trae de vuelta. Si está desactivado, la última ventana usada es la número 1.",
- "Already used by another app: {0}": "Ya las usa otra app: {0}",
+ "Already used by another shortcut or app: {0}": "Ya lo usa otro atajo u otra aplicación: {0}",
  "The keys work on the screen you are using. While they are on, other programs don't get them. On some keyboards Ctrl+Alt with a number types a character; choose other keys there.": "Las teclas funcionan en la pantalla que estás usando. Mientras estén activadas, otros programas no las reciben. En algunos teclados, Ctrl+Alt con un número escribe un carácter; elige allí otras teclas.",
  "Ctrl+W closes it, Ctrl+M minimizes it": "Ctrl+W la cierra, Ctrl+M la minimiza",
  "W closes it, M minimizes it": "W la cierra, M la minimiza",
@@ -967,5 +967,15 @@
  "Move up": "Subir",
  "Move down": "Bajar",
  "Not in the bar now": "Ahora no está en la barra",
- "Eject a disk": "Expulsar un disco"
+ "Eject a disk": "Expulsar un disco",
+ "Workspaces": "Espacios de trabajo",
+ "Workspace {0}": "Espacio de trabajo {0}",
+ "{0}, in use": "{0}, en uso",
+ "Dots": "Puntos",
+ "Numbers": "Números",
+ "Workspaces are Windows' virtual desktops. They show once there is more than one; click one to go there. Pier then presses Windows' own shortcut for it, Ctrl+Win with an arrow key.": "Los espacios de trabajo son los escritorios virtuales de Windows. Aparecen cuando hay más de uno; haz clic en uno para ir a él. Pier pulsa entonces el atajo del propio Windows, Ctrl+Win con una tecla de flecha.",
+ "{0} is already used for \"{1}\".": "{0} ya se usa para «{1}».",
+ "Use it for \"{0}\" instead? It then no longer works for \"{1}\".": "¿Usarlo para «{0}» en su lugar? Entonces dejará de funcionar para «{1}».",
+ "Some of these keys are already used:": "Algunas de estas teclas ya se usan:",
+ "Use them for the pictures instead? They then no longer work for what is listed here.": "¿Usarlas para las imágenes en su lugar? Entonces dejarán de funcionar para lo indicado aquí."
 }

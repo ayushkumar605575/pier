@@ -835,7 +835,7 @@
  "Show the numbers on the pictures": "चित्रों पर संख्याएँ दिखाएँ",
  "Pictures keep their numbers": "चित्र अपनी संख्या बनाए रखें",
  "The window that goes to the side then takes the place of the one that comes, so the same key brings it back. When this is off, the window used last is number 1.": "किनारे जाने वाली विंडो तब आने वाली विंडो की जगह लेती है, इसलिए वही कुंजी उसे वापस लाती है। यह बंद होने पर पिछली बार इस्तेमाल हुई विंडो नंबर 1 होती है।",
- "Already used by another app: {0}": "पहले से दूसरे ऐप में इस्तेमाल: {0}",
+ "Already used by another shortcut or app: {0}": "पहले से किसी दूसरे शॉर्टकट या ऐप में इस्तेमाल हो रहा है: {0}",
  "The keys work on the screen you are using. While they are on, other programs don't get them. On some keyboards Ctrl+Alt with a number types a character; choose other keys there.": "कुंजियाँ उस स्क्रीन पर काम करती हैं जिसे आप इस्तेमाल कर रहे हैं। जब तक ये चालू हैं, दूसरे प्रोग्रामों को ये नहीं मिलतीं। कुछ कीबोर्ड पर संख्या के साथ Ctrl+Alt कोई अक्षर लिखता है; वहाँ दूसरी कुंजियाँ चुनें।",
  "Ctrl+W closes it, Ctrl+M minimizes it": "Ctrl+W उसे बंद करता है, Ctrl+M मिनिमाइज़ करता है",
  "W closes it, M minimizes it": "W उसे बंद करता है, M मिनिमाइज़ करता है",
@@ -967,5 +967,15 @@
  "Move up": "ऊपर ले जाएँ",
  "Move down": "नीचे ले जाएँ",
  "Not in the bar now": "अभी पट्टी में नहीं",
- "Eject a disk": "डिस्क निकालें"
+ "Eject a disk": "डिस्क निकालें",
+ "Workspaces": "वर्कस्पेस",
+ "Workspace {0}": "वर्कस्पेस {0}",
+ "{0}, in use": "{0}, उपयोग में",
+ "Dots": "बिंदु",
+ "Numbers": "संख्याएँ",
+ "Workspaces are Windows' virtual desktops. They show once there is more than one; click one to go there. Pier then presses Windows' own shortcut for it, Ctrl+Win with an arrow key.": "वर्कस्पेस Windows के वर्चुअल डेस्कटॉप हैं। एक से अधिक होने पर ये दिखते हैं; वहाँ जाने के लिए किसी एक पर क्लिक करें। तब Pier इसके लिए Windows का अपना शॉर्टकट दबाता है: Ctrl+Win और एक तीर कुंजी।",
+ "{0} is already used for \"{1}\".": "{0} पहले से \"{1}\" के लिए इस्तेमाल हो रहा है।",
+ "Use it for \"{0}\" instead? It then no longer works for \"{1}\".": "इसकी जगह \"{0}\" के लिए इस्तेमाल करें? तब यह \"{1}\" के लिए काम नहीं करेगा।",
+ "Some of these keys are already used:": "इनमें से कुछ कुंजियाँ पहले से इस्तेमाल हो रही हैं:",
+ "Use them for the pictures instead? They then no longer work for what is listed here.": "इनकी जगह चित्रों के लिए इस्तेमाल करें? तब ये यहाँ बताई गई चीज़ों के लिए काम नहीं करेंगी।"
 }

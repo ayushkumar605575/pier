@@ -62,6 +62,7 @@ Settings > Top bar.
 - **Network speed (off).**
 - **Today's screen time.** Shows once Screen time is on.
 - **Focus timer.** *Use:* click the stopwatch symbol, choose the minutes and start.
+- **Workspaces.** *Use:* click a dot to go to that virtual desktop. The dots show once there is more than one; point at one for its name. Settings > Top bar > *Workspaces* changes them to numbers or hides them.
 - **Order of the symbols on the right.** *Use:* Settings > Top bar > *Order of the symbols*: drag a line or use its arrows, then click *Apply*. It counts for every screen; *Standard order* brings back the original.
 - **Drives.** *Use:* click the drive symbol to open a disk or eject a USB stick.
 - **Tray icons of other apps.** *Use:* click the small arrow. Left, right and double click work as on the taskbar. The pin keeps an icon in the bar.
@@ -224,6 +225,7 @@ Apps are only minimized, never closed.
 Settings > Shortcuts.
 
 - **A key for every action**, also for layouts, scenes and named sets.
+- **Warning for a key in use.** *Use:* choose a key that Pier already uses for something else. It says for what, and you decide whether to move it.
 - **App keys.** *Use:* give an app its own key. It opens the app or brings it forward; again goes to its next window.
 - **Hot corners.** *Use:* choose an action for each corner of the screen, then push the pointer into it.
 - **More actions for a key:** lock, screen off, Start menu, next profile, next window of the same app, show or hide the dock, top bar, island, taskbar or desktop icons.

@@ -232,7 +232,7 @@ public sealed partial class TopBarWindow : Window
         Put("speed", _speed); Put("meters", _meterBox = Named(Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { _cpu, _mem } }, UsagePopup, new Thickness(2, 2, 2, 2)), L.T("CPU and memory use")));
         _focusText.Margin = new Thickness(5, 0, 0, 0); _focusText.FontWeight = FontWeights.SemiBold; Put("focus", _focusBox = Named(Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { Ui.Glyph("\uE916", 13), _focusText } }, FocusPopup), L.T("Focus timer")));
         _timeText.Margin = new Thickness(5, 0, 0, 0); Put("time", _timeBox = Named(Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { Ui.Glyph(Wellbeing.Glyph, 13), _timeText } }, TimePopup), L.T("Screen time")));
-        AddTray();
+        Put("spaces", _spaces); ShowSpaces(); AddTray();
         _awake = Named(Ui.Button(Ui.Glyph(Awake.Glyph, 13), () => AwakeMenu(_awake!)), L.T("Keep the PC awake")); Put("awake", _awake); ShowAwake();
         _eject = Ui.Button(Ui.Glyph("\uF847", 13), () => EjectMenu(_eject!)); Put("eject", _eject);
         Put("keys", _keyBox = Ui.Button(_keys, () => LayoutMenu(_keyBox!)));

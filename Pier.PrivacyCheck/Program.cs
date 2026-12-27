@@ -65,7 +65,7 @@ var allowedImports = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     "user32!GetKeyboardLayoutList",
     "user32!SetWindowPlacement", // puts a minimized window back on its screen when that is plugged in again; reads nothing
     "user32!GetMessageExtraInfo", // tells whether a click in one of Pier's own windows came from a finger
-    "user32!SendInput", // one empty mouse event (Native.TakeKeyboard), so that Launchpad gets the keyboard when a hot corner opens it; and Ctrl+V (Native.PressPaste), only when the user clicks "Paste" in the island. Pier never sends other keys, clicks or movement
+    "user32!SendInput", // one empty mouse event (Native.TakeKeyboard), so that Launchpad gets the keyboard when a hot corner opens it; Ctrl+V (Native.PressPaste), only when the user clicks "Paste" in the island; and Ctrl+Win with an arrow key (Native.PressWorkspace), only when the user clicks a workspace in the top bar. Pier never sends other keys, clicks or movement
     "user32!GetLastInputInfo", // how long ago the last input was, never what it was: screen time stops counting when nobody is there
     "kernel32!SetThreadExecutionState", // "Keep awake": asks Windows not to go to sleep by itself; reads nothing
     // Brightness of external monitors. CapabilitiesRequestAndCapabilitiesReply and GetMonitorCapabilities are left out on purpose: reading a

@@ -108,7 +108,13 @@ internal static class Native
     }
     [StructLayout(LayoutKind.Explicit, Size = 40)] private struct KEYINPUT { [FieldOffset(0)] public int Type; [FieldOffset(8)] public ushort Key; [FieldOffset(12)] public uint Flags; } // an INPUT for the keyboard
     [DllImport("user32", ExactSpelling = true, EntryPoint = "SendInput")] private static extern uint SendKeys(uint n, KEYINPUT[] keys, int size);
-    /// <summary>Ctrl+V, and never anything else: the only keys Pier sends, and only because the user clicked "Paste" in the island (Offers.Paste).</summary>
+    /// <summary>Ctrl+Win with an arrow key: Windows' shortcut for the next workspace on that side, once for each step. Only because the user clicked a workspace in the top bar (Spaces.Go). Together with Ctrl+V below these are the only keys Pier sends.</summary>
+    public static void PressWorkspace(int by)
+    {
+        KEYINPUT K(ushort key, uint flags) => new() { Type = 1, Key = key, Flags = flags }; ushort arrow = by < 0 ? (ushort)0x25 : (ushort)0x27; var all = new System.Collections.Generic.List<KEYINPUT> { K(0x11, 0), K(0x5B, 1) }; // 1: a key outside the number pad, 2: let go
+        for (int i = 0; i < Math.Abs(by); i++) { all.Add(K(arrow, 1)); all.Add(K(arrow, 3)); } all.Add(K(0x5B, 3)); all.Add(K(0x11, 2)); SendKeys((uint)all.Count, all.ToArray(), Marshal.SizeOf<KEYINPUT>());
+    }
+    /// <summary>Ctrl+V, and never anything else, and only because the user clicked "Paste" in the island (Offers.Paste).</summary>
     public static void PressPaste()
     {
         KEYINPUT K(ushort key, bool up) => new() { Type = 1, Key = key, Flags = up ? 2u : 0 }; var all = new[] { K(0x11, false), K(0x56, false), K(0x56, true), K(0x11, true) }; SendKeys(4, all, Marshal.SizeOf<KEYINPUT>());

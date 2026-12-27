@@ -136,6 +136,10 @@ public static class Actions
     }
 
     /// <summary>Reads "Ctrl+Alt+Space" into the numbers Windows wants.</summary>
+    /// <summary>What else in Pier has this shortcut key, also if it is turned off at the moment.</summary>
+    public static List<string> UsedBy(Settings s, uint mods, uint key, string but = "") => s.Hotkeys.Where(h => h.Key != but && Exists(h.Key) && Parse(h.Value, out var m, out var k) && m == mods && k == key).Select(h => h.Key).ToList();
+    /// <summary>What the user calls it.</summary>
+    public static string NameOf(Settings s, string a) => a.StartsWith(AppKey) ? Wellbeing.NameOf(a[AppKey.Length..]) : a.StartsWith(Layouts.Key) ? s.Layouts.Find(l => l.Id == a)?.Name ?? a : a.StartsWith(Scenes.Key) ? s.Scenes.Find(x => x.Id == a)?.Name ?? a : a.StartsWith(StageSets.Key) ? s.StageSets.Find(x => x.Id == a)?.Name ?? a : L.T(Names.GetValueOrDefault(a, a));
     public static bool Parse(string text, out uint mods, out uint key)
     {
         mods = key = 0;
