@@ -144,7 +144,19 @@ internal static class Native
     /// <summary>Windows lets no program send keys to one that runs as administrator, and doesn't say so. It does say so for a message, so an empty one that no program knows is tried first.</summary>
     public static bool Reachable(IntPtr h) => PostMessageW(h, _hello, IntPtr.Zero, IntPtr.Zero);
     [DllImport("user32", ExactSpelling = true)] public static extern bool ShowWindow(IntPtr h, int cmd);
-    [DllImport("user32", ExactSpelling = true)] public static extern bool ShowWindowAsync(IntPtr h, int cmd);
+    [DllImport("user32", ExactSpelling = true, EntryPoint = "ShowWindowAsync")] private static extern bool AskToShow(IntPtr h, int cmd);
+    /// <summary>
+    /// Minimizes, restores or maximizes a window of any program. Windows refuses that for a program that runs as administrator (Task Manager, for example), but lets
+    /// through what a click on its title bar would send: minimize and restore, not maximize. A window with an open dialog ignores even that.
+    /// </summary>
+    public static bool ShowWindowAsync(IntPtr h, int cmd)
+    {
+        if (AskToShow(h, cmd)) return true;
+        int press = cmd switch { 6 or 7 when !IsIconic(h) => 0xF020, 9 => 0xF120, 3 or 4 when IsIconic(h) => 0xF120 /* one that was maximized comes back maximized */, _ => 0 }; return press != 0 && Press(h, press);
+    }
+    /// <summary>Closes a window as its own close button would.</summary>
+    public static bool CloseWindow(IntPtr h) => PostMessageW(h, 0x10, IntPtr.Zero, IntPtr.Zero) || Press(h, 0xF060);
+    private static bool Press(IntPtr h, int button) => PostMessageW(h, 0x112 /* WM_SYSCOMMAND */, new IntPtr(button), IntPtr.Zero);
     [DllImport("user32", ExactSpelling = true)] public static extern bool PostMessageW(IntPtr h, uint m, IntPtr w, IntPtr l);
     [DllImport("user32", ExactSpelling = true)] public static extern IntPtr GetWindowLongPtrW(IntPtr h, int i);
     [DllImport("user32", ExactSpelling = true)] public static extern IntPtr SetWindowLongPtrW(IntPtr h, int i, IntPtr v);

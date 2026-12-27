@@ -343,7 +343,7 @@ internal sealed class StageManager : IDisposable
     {
         _app.Hush(); _app.Quietly(() => { foreach (var x in _flying) { _put.Remove(x.Win.Handle); Expect(x.Win.Handle); x.Win.Activate(); } });
         var t = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(70) }; // the real window is up before its picture goes
-        t.Tick += (_, _) => { t.Stop(); _flying.ForEach(Remove); _flying.Clear(); _busy = false; Peek(); if (!_closed) { _app.Tracker.UpdateForeground(); Settle(); Catch(); } }; t.Start();
+        t.Tick += (_, _) => { t.Stop(); if (_flying.Count > 1 && _flying.SkipLast(1).Any(x => x.Win.Handle == Native.GetForegroundWindow())) _flying[^1].Win.Activate(); /* one that runs as administrator takes the keyboard when it opens (Native.ShowWindowAsync) */ _flying.ForEach(Remove); _flying.Clear(); _busy = false; Peek(); if (!_closed) { _app.Tracker.UpdateForeground(); Settle(); Catch(); } }; t.Start();
     }
     /// <summary>Puts windows aside, and gives those that were in front their pictures at the top of the strip.</summary>
     /// <param name="come">The pictures whose windows take their place, if any.</param>

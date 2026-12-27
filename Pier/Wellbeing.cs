@@ -144,7 +144,7 @@ internal sealed class Wellbeing : IDisposable
         }
         StillThere(front.Handle);
     }
-    /// <summary>A program running as administrator can't be minimized by Pier. It is told once, and then left alone until another window is used.</summary>
+    /// <summary>A program running as administrator can't be minimized by Pier while a dialog of it is open. It is told once, and then left alone until another window is used.</summary>
     private async void StillThere(IntPtr h) { for (int i = 0; i < 10; i++) { await System.Threading.Tasks.Task.Delay(150); if (_closed || Native.IsIconic(h) || !Native.IsWindow(h)) return; } if (Native.GetForegroundWindow() == h) _stuck = h; }
 
     private void Card(IntPtr monitor, string glyph, string title, string text, int seconds, Action? over, params WellCard.Choice[] choices)
