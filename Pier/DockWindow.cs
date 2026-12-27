@@ -643,7 +643,8 @@ public sealed partial class DockWindow : Window
             else if (wins.Count > 1) { var pin = new MenuItem { Header = L.T("Pin a small picture of it") }; foreach (var w in wins) { string t = w.Title; pin.Items.Add(Ui.Item(t.Length > 60 ? t[..57] + "…" : t, () => _app.Pinned.Toggle(w), true, _app.Pinned.Has(w.Handle))); } Add(pin); }
             if (wins.Count > 0)
             {
-                Add(new Separator()); Add(Ui.Item(wins.Count > 1 ? "Minimize all" : "Minimize", () => wins.ForEach(w => { _app.Going(w.Handle); w.Minimize(); })));
+                Add(new Separator()); if (wins.Count > 1) Add(Ui.Item("Show all windows of this app", () => Overview.Toggle(_app, "tasksapp", _mon, wins)));
+                Add(Ui.Item(wins.Count > 1 ? "Minimize all" : "Minimize", () => wins.ForEach(w => { _app.Going(w.Handle); w.Minimize(); })));
                 Add(Ui.Item(wins.Count > 1 ? L.T("Close {0} windows", wins.Count) : "Close", () => _app.Close(wins)));
             }
         }

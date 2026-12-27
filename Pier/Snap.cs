@@ -37,7 +37,7 @@ internal sealed class Snapper : IDisposable
     {
         ("snap:left", "Ctrl+Alt+Left"), ("snap:right", "Ctrl+Alt+Right"), ("snap:fill", "Ctrl+Alt+Up"), ("snap:center", "Ctrl+Alt+Down"), ("snap:topleft", "Ctrl+Alt+Home"), ("snap:topright", "Ctrl+Alt+PageUp"),
         ("snap:bottomleft", "Ctrl+Alt+End"), ("snap:bottomright", "Ctrl+Alt+PageDown"), ("snap:undo", "Ctrl+Alt+Back"),
-        ("stageswitch", "Ctrl+Alt+Space"), ("switch", "Ctrl+Alt+Return"), ("minimize", "Ctrl+Alt+M"), ("dockkeys", "Ctrl+Alt+F3"),
+        ("stageswitch", "Ctrl+Alt+Space"), ("switch", "Ctrl+Alt+Return"), ("minimize", "Ctrl+Alt+M"), ("dockkeys", "Ctrl+Alt+F3"), ("tasks", "Ctrl+Alt+F6"),
         ("swapscreens", "Ctrl+Alt+F7"), ("gather", "Ctrl+Alt+F8"), ("tidy", "Ctrl+Alt+F9"), ("pointer", "Ctrl+Alt+F10"), ("drop", "Ctrl+Alt+F11")
     };
     public static void UseSuggested(Settings s) { foreach (var (a, k) in Suggested) if (!s.Hotkeys.ContainsKey(a) && !s.Hotkeys.ContainsValue(k)) s.Hotkeys[a] = k; }

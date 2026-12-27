@@ -97,6 +97,8 @@ public sealed class Settings
     public bool StageSteady { get; set; } = true;      // while there are such keys: a window that goes to the side takes the place of the one that comes
     public bool SwitchFind { get; set; } = true;       // window switchers: typing finds a window
     public bool SwitchActs { get; set; } = true;       // and W closes the chosen one, M minimizes it
+    public bool OverviewApart { get; set; } = true;    // the overview shows each window on its own screen; otherwise all on the one in use
+    public bool OverviewSmall { get; set; } = true;    // and minimized windows, too
     public List<List<string>> StageGroups { get; set; } = new(); // apps that share the stage
     public List<StageSet> StageSets { get; set; } = new(); // named sets of apps, brought to the front together
     public bool StayFree { get; set; } = true;         // a window kept in every stage at the edge keeps its space (Stay.cs)

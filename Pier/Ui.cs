@@ -56,6 +56,9 @@ internal static class Ui
         for (int i = 0; i < 2; i++) { Native.SetWindowPos(h, after ?? Native.HWND_TOPMOST, x, y, w, high, flags); if (!Native.GetWindowRect(h, out var r) || r.Left == x && r.Top == y && r.Width == w && r.Height == high) return; }
     }
 
+    /// <summary>Draws a window that was just made as small as one pixel a few times, so that the graphics driver frees its large drawing surface before it is closed (LaunchpadWindow.Finish).</summary>
+    public static async System.Threading.Tasks.Task Drain(Window w) { for (int i = 0; i < 5; i++) { w.Background = new SolidColorBrush(Color.FromRgb(0, 0, (byte)(i % 2 * 8))); await System.Threading.Tasks.Task.Delay(16); } }
+
     /// <summary>The held keys, with the Windows key: Keyboard.Modifiers never tells that one.</summary>
     public static System.Windows.Input.ModifierKeys Held => System.Windows.Input.Keyboard.Modifiers | (System.Windows.Input.Keyboard.IsKeyDown(System.Windows.Input.Key.LWin) || System.Windows.Input.Keyboard.IsKeyDown(System.Windows.Input.Key.RWin) ? System.Windows.Input.ModifierKeys.Windows : 0);
     /// <summary>The window's handle, or zero once it has been closed: Handle would throw then.</summary>
