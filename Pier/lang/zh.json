@@ -418,6 +418,7 @@
  "{0} files": "{0} 个文件",
  "Drag a file out, or right-click to remove it": "拖出文件，或右键移除",
  "Clear": "清空",
+ "Clear all": "全部清除",
  "Clear the shelf": "清空暂存架",
  "Drop files here": "将文件拖放到此处",
  "Downloaded: {0}": "已下载：{0}",

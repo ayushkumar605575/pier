@@ -181,7 +181,7 @@ Settings > Windows.
 
 - **History of texts, links, files and pictures.** *Use:* open the list with a key. Type to search, Enter copies the entry again, then paste as usual.
 - **Pin and name entries.** *Use:* Ctrl+P pins, F2 gives a name. The name also finds it in Launchpad.
-- **Cards in the island.** *Use:* point at the island after copying. Click a card to copy it, or *Paste* to insert it.
+- **Cards in the island.** *Use:* point at the island after copying. Click a card to copy it, or *Paste* to insert it. *Clear all* deletes everything except what you pinned.
 - **Keep it after a restart (off).** Encrypted for your Windows account.
 - **Leave apps out.** *Use:* add them in Settings. What password managers mark as secret is never kept.
 - **Delete everything.** *Use:* the button in Settings, or turn the history off.
