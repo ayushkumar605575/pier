@@ -39,7 +39,7 @@ internal static class Motion
 
     // ---- the limit of "Performance" --------------------------------------------------------------------------
 
-    private const double MostCpu = 0.5; private const long MostMemory = 120L << 20; private const int Least = 45;
+    private const double MostCpu = 0.5; private const long MostMemory = 120L << 20; public const long MostCard = 200L << 20; private const int Least = 45;
     private static volatile int _most;
     /// <summary>The limit that a Pacer must keep besides its own: 0 for none.</summary>
     public static int Most => Fine ? _most : 0;

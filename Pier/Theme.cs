@@ -46,8 +46,8 @@ public static class Theme
             }
             catch (Exception e) when (e is IOException or JsonException or UnauthorizedAccessException) { }
         }
-        if (c["DockFill"].Length == 9 && c["DockFill"][0] == '#') c["DockFill"] = "#" + ((int)((s.Glass && Glass.Works ? s.DockOpacity : Math.Max(0.8, s.DockOpacity)) * 255)).ToString("X2") + c["DockFill"][3..];
-        if (s.Glass && Glass.Works && c["BarFill"].StartsWith("#FF")) c["BarFill"] = "#90" + c["BarFill"][3..];
+        if (c["DockFill"].Length == 9 && c["DockFill"][0] == '#') c["DockFill"] = "#" + ((int)((Glass.For(s) ? s.DockOpacity : Math.Max(0.8, s.DockOpacity)) * 255)).ToString("X2") + c["DockFill"][3..];
+        if (Glass.For(s) && c["BarFill"].StartsWith("#FF")) c["BarFill"] = "#90" + c["BarFill"][3..];
         if (s.Accent == "windows") { using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\DWM"); if (k?.GetValue("AccentColor") is int v) c["Accent"] = $"#FF{v & 0xFF:X2}{v >> 8 & 0xFF:X2}{v >> 16 & 0xFF:X2}"; }
         else if (s.Accent.StartsWith('#')) c["Accent"] = s.Accent;
         c["Tile"] = Dark ? "#FF2B2C2F" : "#FFFFFFFF";

@@ -217,7 +217,7 @@ public sealed partial class TopBarWindow : Window
     {
         _app = app; _mon = mon;
         Title = "Pier Bar"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; ShowActivated = false; Topmost = true; UseLayoutRounding = true;
-        AllowsTransparency = app.Settings.Glass && Glass.Works; SetResourceReference(BackgroundProperty, "BarFill");
+        AllowsTransparency = Glass.For(app.Settings); SetResourceReference(BackgroundProperty, "BarFill");
         _active.FontWeight = FontWeights.SemiBold; _title.MaxWidth = 260;
 
         var left = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 2, 0, 2) };

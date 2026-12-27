@@ -68,7 +68,7 @@ public sealed partial class DockWindow : Window
         _hideTimer = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(400) };
         _hideTimer.Tick += (_, _) => { _hideTimer.Stop(); if (WantsHidden) Slide(true); };
         _showTimer.Tick += (_, _) => { _showTimer.Stop(); if (_over && _hidden) Slide(false); };
-        if (app.Settings.Glass) _glass = Glass.TryCreate(_hwnd);
+        if (Glass.For(app.Settings)) _glass = Glass.TryCreate(_hwnd);
         _holdTimer.Tick += (_, _) => { _holdTimer.Stop(); if (_hold?.Win is { } one) _app.Lift(one); else if (_hold?.App is { } a && Reach(_hold) is { Count: > 0 } wins) _app.Lift(wins.FirstOrDefault(w => !w.Minimized) ?? wins[0]); };
         _app.Status.Minute += CheckTime;
         Rebuild(); Place();
@@ -104,8 +104,8 @@ public sealed partial class DockWindow : Window
     public void Rebuild()
     {
         if (_drag != null) return;
-        var s = _app.Settings; string look = $"{s.IconSize} {s.Magnify} {Mirrors}"; bool fresh = look != _look;
-        _look = look; _size = s.IconSize; _mag = s.Magnify; _gap = s.Spacing; _edgeGap = s.EdgeGap;
+        var s = _app.Settings; string look = $"{s.IconSize} {(Plain ? 1 : s.Magnify)} {Mirrors}"; bool fresh = look != _look;
+        _look = look; _size = s.IconSize; _mag = Plain ? 1 : s.Magnify; _gap = s.Spacing; _edgeGap = s.EdgeGap;
         var old = fresh ? new() : _slots.Where(x => x.App != null).ToList(); var small = Small(); var each = Each(small);
         var list = new List<Slot>(); if (s.Launchpad) list.Add(_slots.Find(x => !fresh && x.Kind == Kind.Launchpad) ?? Make(Kind.Launchpad, null));
         foreach (var id in s.Pins) if (Catalog.Find(id) is { } a) Put(a, true);
@@ -150,6 +150,16 @@ public sealed partial class DockWindow : Window
     private static string Caption(Slot x) => x.One?.Title is { Length: > 0 } title ? title : x.Label;
 
     private bool Mirrors => _app.Settings.Reflection && !Motion.Simple;
+    /// <summary>In "Efficient" the icon under the pointer lights up instead of growing. Then nothing is drawn while the pointer moves within an icon, and the window needs no room for large ones.</summary>
+    private static bool Plain => Motion.Simple;
+    private Border? _light;
+    private void Light(Slot? x)
+    {
+        if (!Plain || x == null || _keys || _drag != null) { if (_light != null) _light.Visibility = Visibility.Collapsed; return; }
+        if (_light == null) _light = new Border { CornerRadius = new CornerRadius(10), IsHitTestVisible = false }.Themed(Border.BackgroundProperty, "Hover");
+        if (_light.Parent == null) _stage.Children.Insert(_stage.Children.IndexOf(_mirrors) + 1, _light);
+        double size = _unit + 6; var p = Map(x.X + _gap / 2 - 3, _edgeGap + Pad + DotRoom - 3, size); _light.Width = _light.Height = size; Canvas.SetLeft(_light, p.X); Canvas.SetTop(_light, p.Y); _light.Visibility = Visibility.Visible;
+    }
     /// <summary>Drops loaded icons, after a theme or icon change.</summary>
     public void Reset() { if (_drag != null) { _drag = null; ReleaseMouseCapture(); } /* Rebuild does nothing during a drag, and the dock would stay empty */ _slots.Clear(); Rebuild(); }
 
@@ -165,7 +175,7 @@ public sealed partial class DockWindow : Window
             RenderOptions.SetBitmapScalingMode(x.Image, BitmapScalingMode.HighQuality); x.Visual = x.Image;
             if (Mirrors && !Side)
             {
-                x.Mirror = new Image { Width = _size, Height = _size, Stretch = Stretch.Fill, IsHitTestVisible = false, RenderTransform = new TransformGroup { Children = { x.MirrorScale, x.MirrorMove } } };
+                x.Mirror = new Image { Width = _size, Height = _size * Drawn.Seen, Stretch = Stretch.Fill, IsHitTestVisible = false, RenderTransform = new TransformGroup { Children = { x.MirrorScale, x.MirrorMove } } };
             }
             LoadIcon(x, edit?.Image);
         }
@@ -314,7 +324,7 @@ public sealed partial class DockWindow : Window
             double full = _unit * x.S, px = full * x.Zoom, inset = (full - px) / 2;
             var p = Map((x == _drag ? _mouse - full / 2 : x.X + _gap / 2) + inset, floor + lift + inset, px);
             x.Scale.ScaleX = x.Scale.ScaleY = x.S * fit * x.Zoom; x.Move.X = p.X; x.Move.Y = p.Y;
-            if (x.Mirror != null) { x.MirrorScale.ScaleX = x.Scale.ScaleX; x.MirrorScale.ScaleY = -x.Scale.ScaleY; x.MirrorMove.X = p.X; x.MirrorMove.Y = p.Y + 2 * px + 2 * lift; }
+            if (x.Mirror != null) { x.MirrorScale.ScaleX = x.Scale.ScaleX; x.MirrorScale.ScaleY = -x.Scale.ScaleY; x.MirrorMove.X = p.X; x.MirrorMove.Y = p.Y + 2 * px + 2 * lift - (1 - Drawn.Seen) * px; }
             if (x.Badge != null) { x.BadgeMove.X = p.X + px - 11; x.BadgeMove.Y = p.Y + 1; }
             var dot = Map(x.X + x.W / 2 - 2, floor - 7, 4); x.DotMove.X = dot.X; x.DotMove.Y = dot.Y;
         }
@@ -323,6 +333,10 @@ public sealed partial class DockWindow : Window
         if (_mirrors.Children.Count > 0) _mirrorClip.Rect = new Rect(o.X, o.Y, length, thick - 1);
         DrawShots();
         if (_glass != null) { double k = _mon.Scale; _glass.Shape(o.X * k, o.Y * k, wide * k, high * k, 18 * k); }
+        PlaceTip(floor);
+    }
+    private void PlaceTip(double floor)
+    {
         if (_hover != null && _tip.Visibility == Visibility.Visible)
         {
             double mid = _hover.X + _hover.W / 2, tw = _tip.ActualWidth, th = _tip.ActualHeight, d = floor + _unit * _hover.S + 8;
@@ -422,9 +436,9 @@ public sealed partial class DockWindow : Window
         if (Rests()) return;
         var p = e.GetPosition(_stage); _mouse = Along(p);
         if (_press != null && _drag == null && e.LeftButton == MouseButtonState.Pressed && (p - _pressAt).Length > 6 && _press.Pinned && !_app.Settings.LockIcons)
-        { _drag = _press; _app.Preview.Dismiss(); CaptureMouse(); }
+        { _drag = _press; Light(null); _app.Preview.Dismiss(); CaptureMouse(); }
         if (_drag != null) DragTo(p); else SetHover(At(_mouse));
-        Wake();
+        if (!Plain || _drag != null) Wake();
     }
     protected override void OnMouseLeftButtonDown(MouseButtonEventArgs e) { _pressAt = e.GetPosition(_stage); _press = At(Along(_pressAt)); if (_press == null && e.ClickCount == 2) Do(_app.Settings.DockDouble); }
     /// <summary>What the user chose for a click on the empty part of the dock.</summary>
@@ -482,9 +496,9 @@ public sealed partial class DockWindow : Window
     private void SetHover(Slot? x)
     {
         if (x == _hover) return;
-        _hover = x; _hoverTimer.Stop();
+        _hover = x; _hoverTimer.Stop(); Light(x);
         if (x == null) { _tip.Visibility = Visibility.Collapsed; return; }
-        _tipText.Text = Caption(x); _tip.Visibility = _app.Settings.Labels ? Visibility.Visible : Visibility.Collapsed; _tip.UpdateLayout();
+        _tipText.Text = Caption(x); _tip.Visibility = _app.Settings.Labels ? Visibility.Visible : Visibility.Collapsed; _tip.UpdateLayout(); if (Plain && !_ticking) PlaceTip(_edgeGap + Pad + DotRoom);
         if (_app.Settings.Previews && Of(x).Count > 0) { if (_app.Preview.IsShown) ShowPreview(); else _hoverTimer.Start(); }
         else _app.Preview.DismissSoon();
     }
@@ -717,13 +731,15 @@ internal static class Drawn
     }
     /// <summary>A very small copy, used for the blurred reflection. It is drawn flipped, so it fades out upwards here. The fade is part of the picture, because an OpacityMask
     /// needs a surface of its own for every icon in every frame; that was most of the work of moving along the dock.</summary>
+    /// <summary>How much of an icon its reflection shows. The rest isn't drawn at all: even without a colour it would cost as much.</summary>
+    public const double Seen = 0.28;
     public static ImageSource Soft(ImageSource s)
     {
-        const int n = 14, rows = n * 6; var v = new DrawingVisual(); RenderOptions.SetBitmapScalingMode(v, BitmapScalingMode.HighQuality); using (var dc = v.RenderOpen()) dc.DrawImage(s, new Rect(0, 0, n, n));
+        const int n = 14, rows = 24; var v = new DrawingVisual(); RenderOptions.SetBitmapScalingMode(v, BitmapScalingMode.HighQuality); using (var dc = v.RenderOpen()) dc.DrawImage(s, new Rect(0, 0, n, n));
         var from = new byte[n * n * 4]; Render(v, n).CopyPixels(from, n * 4, 0); var to = new byte[n * rows * 4];
         for (int y = 0; y < rows; y++)
         {
-            double at = (y + 0.5) / rows, strength = Math.Clamp((at - 0.72) / 0.28, 0, 1) * 0x70 / 255, row = Math.Clamp(at * n - 0.5, 0, n - 1); int up = (int)row, down = Math.Min(up + 1, n - 1); double part = row - up;
+            double at = 1 - Seen * (1 - (y + 0.5) / rows), strength = Math.Clamp((at - 1 + Seen) / Seen, 0, 1) * 0x70 / 255, row = Math.Clamp(at * n - 0.5, 0, n - 1); int up = (int)row, down = Math.Min(up + 1, n - 1); double part = row - up;
             for (int i = 0; i < n * 4; i++) to[y * n * 4 + i] = (byte)Math.Round((from[up * n * 4 + i] * (1 - part) + from[down * n * 4 + i] * part) * strength);
         }
         var o = System.Windows.Media.Imaging.BitmapSource.Create(n, rows, 96, 96, PixelFormats.Pbgra32, null, to, n * 4); o.Freeze(); return o;

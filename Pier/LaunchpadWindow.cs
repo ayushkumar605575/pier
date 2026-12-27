@@ -148,12 +148,12 @@ internal sealed class LaunchpadWindow : Window, ILaunchpad
     }
 
     private async void Load(Image im, AppEntry a, double dip) { var s = await Icons.GetAsync(a.ShellPath, a.Name, (int)Math.Ceiling(dip * _mon.Scale)); if (_closing) return; im.Source = s; if (s != null && dip == IconDip && _kept.Count < 80) _kept.Add(s); }
-    // The icons of the grid (about 3 MB a page) stay for a while after closing, because loading them is most of the work of opening Launchpad.
+    // The icons of the grid (about 3 MB a page) stay for a while after closing (in "Performance" for good), because loading them is most of the work of opening Launchpad.
     private static readonly HashSet<ImageSource> _kept = new(); private static System.Windows.Threading.DispatcherTimer? _drop;
-    private static void DropLater()
+    internal static void DropLater()
     {
-        if (_drop == null) { _drop = new() { Interval = TimeSpan.FromMinutes(10) }; _drop.Tick += (_, _) => { _drop.Stop(); _kept.Clear(); App.Tidy(); }; }
-        _drop.Stop(); _drop.Start();
+        if (_drop == null) { _drop = new(); _drop.Tick += (_, _) => { _drop.Stop(); _kept.Clear(); App.Tidy(); }; }
+        _drop.Stop(); if (Motion.Fine) return; _drop.Interval = TimeSpan.FromMinutes(Motion.Simple ? 1 : 10); _drop.Start();
     }
     /// <summary>Lets the user give something a short name. Each short name belongs to one thing only; an empty one removes it.</summary>
     internal static void AskShortName(App app, string key, string name, Action? done) => new NameWindow("Short name", name, app.Settings.Aliases.GetValueOrDefault(key, ""), "Type this in Launchpad to get it first. Leave it empty to remove it.", n =>

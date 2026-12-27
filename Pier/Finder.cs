@@ -57,15 +57,21 @@ internal sealed class Finder
     /// <summary>Searches once more for what is in the box.</summary>
     public void Again()
     {
-        if (Searching) Results(_box.Text.Trim()); else { _found = new(); _list.Children.Clear(); _rows.Clear(); }
+        if (Searching) Results(_box.Text.Trim()); else { _found = new(); _list.Children.Clear(); _rows.Clear(); _drawn.Clear(); _heads.Clear(); }
         Changed?.Invoke();
     }
     /// <summary>File names are read once, on another thread, when typing first pauses. Someone who types a few letters of an app and presses Enter never needs them.</summary>
     private async void ReadFiles()
     {
-        if (_reading) return; _reading = true; var stop = _stop.Token; var files = await Task.Run(() => FileNames.Read(stop)); if (_ended) return;
+        if (_reading) return; _reading = true; var stop = _stop.Token; if (Motion.Fine && _last != null) { _files = _last; Again(); } // those of last time at once, and the new ones a moment later
+        var files = await Task.Run(() => FileNames.Read(stop)); if (Motion.Fine && !stop.IsCancellationRequested) _last = files; if (_ended) return;
         _files = files; if (Searching) Again();
     }
+    private static FileNames? _last;
+    /// <summary>For "Performance": the names of files are there before anyone asks.</summary>
+    internal static async Task Prepare() { if (_last == null) _last = await Task.Run(() => FileNames.Read(CancellationToken.None)); }
+    /// <summary>The other modes keep nothing.</summary>
+    internal static void Forget() => _last = null;
     /// <summary>Asks Windows' index for the words, once typing pauses. An answer that comes after more was typed is dropped.</summary>
     private async void ReadInside()
     {
@@ -74,24 +80,41 @@ internal sealed class Finder
     }
 
     private TextBlock Line(string t, double size, double strength) { var l = new TextBlock { Text = t, FontSize = size, TextTrimming = TextTrimming.CharacterEllipsis }; _look.Ink(l, strength); return l; }
+    private readonly Dictionary<Found, Border> _drawn = new(); private readonly Dictionary<(string, bool), TextBlock> _heads = new();
+    /// <summary>What a row looks like. Two answers that look the same can share it, whatever they do.</summary>
+    private static Found Face(Found f) => f with { Run = null };
     private void Results(string q)
     {
-        _found = Search.Run(_app, q, _files, _inside); _selected = Math.Clamp(_selected, 0, Math.Max(0, _found.Count - 1)); _list.Children.Clear(); _rows.Clear(); string section = "";
+        _found = Search.Run(_app, q, _files, _inside); _selected = Math.Clamp(_selected, 0, Math.Max(0, _found.Count - 1)); _rows.Clear(); string section = ""; var want = new List<UIElement>(); var seen = new HashSet<Found>();
         foreach (var f in _found)
         {
-            if (f.Section != section) { section = f.Section; var head = Line(L.T(section), 12, 0.65); head.Margin = new Thickness(12, _rows.Count == 0 ? 0 : 12, 0, 4); _list.Children.Add(head); }
-            bool sum = f.Section == "Calculator"; FrameworkElement pic;
-            if (f.App != null || f.Path != null) { var im = new Image { Width = 32, Height = 32 }; if (f.App != null) Load(im, f.App.ShellPath, f.App.Name, 32); else Load(im, f.Path!, "", 32); pic = im; } else { var glyph = Line(f.Glyph, 20, 1); glyph.FontFamily = Ui.Glyphs; glyph.Width = 32; glyph.TextAlignment = TextAlignment.Center; glyph.VerticalAlignment = VerticalAlignment.Center; pic = glyph; }
-            pic.Margin = new Thickness(0, 0, 14, 0); var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { Line((sum ? "= " : "") + f.Title, sum ? 24 : 14.5, 1) } }; if (f.Detail.Length > 0 && !sum) text.Children.Add(Line(f.Detail, 11.5, 0.6));
-            var row = new DockPanel(); DockPanel.SetDock(pic, Dock.Left); row.Children.Add(pic); row.Children.Add(text);
-            var box = new Border { Child = row, Padding = new Thickness(12, 7, 12, 7), CornerRadius = new CornerRadius(10), Background = Brushes.Transparent }; AutomationProperties.SetName(box, f.Title); int i = _rows.Count;
-            box.MouseMove += (_, _) => { if (_moved && _selected != i) { _selected = i; Mark(false); } }; box.MouseLeftButtonUp += (_, e) => { e.Handled = true; Choose(i, false); };
-            if (f.App != null && f.Key != null) box.MouseRightButtonUp += (_, e) => { e.Handled = true; Menu(f.App); };
-            else if (f.Key != null) box.MouseRightButtonUp += (_, e) => { e.Handled = true; var m = Open(); m.Items.Add(Ui.Item("Open", () => Choose(i, false))); m.Items.Add(ShortName(f.Key, f.Title)); m.IsOpen = true; };
-            _rows.Add(box); _list.Children.Add(box);
+            if (f.Section != section)
+            {
+                section = f.Section; bool first = _rows.Count == 0; if (!_heads.TryGetValue((section, first), out var head)) { head = Line(L.T(section), 12, 0.65); head.Margin = new Thickness(12, first ? 0 : 12, 0, 4); _heads[(section, first)] = head; }
+                want.Add(want.Contains(head) ? Head(section) : head);
+            }
+            var face = Face(f); if (!seen.Add(face) || !_drawn.TryGetValue(face, out var box)) { box = Row(f); _drawn.TryAdd(face, box); }
+            _rows.Add(box); want.Add(box);
         }
-        if (_found.Count == 0) { var none = Line(L.T(_wanted && _files == null || _asking ? "Searching…" : "Nothing found"), 14, 0.7); none.TextAlignment = TextAlignment.Center; none.Margin = new Thickness(0, 30, 0, 30); _list.Children.Add(none); }
+        if (_found.Count == 0) { var none = Line(L.T(_wanted && _files == null || _asking ? "Searching…" : "Nothing found"), 14, 0.7); none.TextAlignment = TextAlignment.Center; none.Margin = new Thickness(0, 30, 0, 30); want.Add(none); }
+        // Only what is different is touched: what stays isn't measured, drawn or given its icon again.
+        var now = _list.Children; var keep = want.ToHashSet(); for (int i = now.Count - 1; i >= 0; i--) if (!keep.Contains(now[i])) now.RemoveAt(i);
+        for (int i = 0; i < want.Count; i++) { if (i < now.Count && now[i] == want[i]) continue; if (now.Contains(want[i])) now.Remove(want[i]); now.Insert(i, want[i]); }
+        foreach (var gone in _drawn.Where(x => !keep.Contains(x.Value)).Select(x => x.Key).ToList()) _drawn.Remove(gone);
         Mark(true);
+        TextBlock Head(string name) { var h = Line(L.T(name), 12, 0.65); h.Margin = new Thickness(12, 12, 0, 4); return h; }
+    }
+    private Border Row(Found f)
+    {
+        bool sum = f.Section == "Calculator"; FrameworkElement pic;
+        if (f.App != null || f.Path != null) { var im = new Image { Width = 32, Height = 32 }; if (f.App != null) Load(im, f.App.ShellPath, f.App.Name, 32); else Load(im, f.Path!, "", 32); pic = im; } else { var glyph = Line(f.Glyph, 20, 1); glyph.FontFamily = Ui.Glyphs; glyph.Width = 32; glyph.TextAlignment = TextAlignment.Center; glyph.VerticalAlignment = VerticalAlignment.Center; pic = glyph; }
+        pic.Margin = new Thickness(0, 0, 14, 0); var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { Line((sum ? "= " : "") + f.Title, sum ? 24 : 14.5, 1) } }; if (f.Detail.Length > 0 && !sum) text.Children.Add(Line(f.Detail, 11.5, 0.6));
+        var row = new DockPanel(); DockPanel.SetDock(pic, Dock.Left); row.Children.Add(pic); row.Children.Add(text);
+        var box = new Border { Child = row, Padding = new Thickness(12, 7, 12, 7), CornerRadius = new CornerRadius(10), Background = Brushes.Transparent }; AutomationProperties.SetName(box, f.Title); int At() => _rows.IndexOf(box); // its place changes while the row stays
+        box.MouseMove += (_, _) => { int i = At(); if (_moved && i >= 0 && _selected != i) { _selected = i; Mark(false); } }; box.MouseLeftButtonUp += (_, e) => { e.Handled = true; if (At() is >= 0 and var i) Choose(i, false); };
+        if (f.App != null && f.Key != null) box.MouseRightButtonUp += (_, e) => { e.Handled = true; Menu(f.App); };
+        else if (f.Key != null) box.MouseRightButtonUp += (_, e) => { e.Handled = true; var m = Open(); m.Items.Add(Ui.Item("Open", () => { if (At() is >= 0 and var i) Choose(i, false); })); m.Items.Add(ShortName(f.Key, f.Title)); m.IsOpen = true; };
+        return box;
     }
     private void Mark(bool scroll) { for (int i = 0; i < _rows.Count; i++) _look.Mark(_rows[i], i == _selected); if (scroll && _selected < _rows.Count) { if (_selected == 0) View.ScrollToTop(); else _rows[_selected].BringIntoView(); } }
     private async void Load(Image im, string path, string name, double dip) { var s = await Icons.GetAsync(path, name, (int)Math.Ceiling(dip * _mon.Scale)); if (!_ended) im.Source = s; }
