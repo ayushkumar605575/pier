@@ -418,6 +418,7 @@
  "{0} files": "{0}個のファイル",
  "Drag a file out, or right-click to remove it": "ドラッグで取り出し、右クリックで外す",
  "Clear": "クリア",
+ "Clear all": "すべて消去",
  "Clear the shelf": "シェルフを空にする",
  "Drop files here": "ここにファイルをドロップ",
  "Downloaded: {0}": "ダウンロード完了：{0}",
