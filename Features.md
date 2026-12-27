@@ -157,6 +157,7 @@ Settings > Windows.
 ## Several screens
 
 - **A dock on every screen (off).** *Use:* Settings > Dock > *Show the dock on every screen*. Each can show only the windows of its own screen.
+- **The right size on every screen.** Menus, pop-ups and windows follow the scale that Windows uses on each screen. Nothing to set.
 - **Top bar, dock and corners on every monitor (off).** *Use:* Settings > General > *Show on every monitor*.
 - **Apps open where you clicked.** *Use:* Settings > Windows also offers the screen you are working on, or leaves it to the app.
 - **Swap the two screens.** *Use:* its key exchanges what is on them; again sends it back.
