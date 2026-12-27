@@ -18,13 +18,14 @@ Settings > Dock, unless another place is given.
 - **Another window of an app.** *Use:* middle-click or Shift+click its icon.
 - **Go through an app's windows.** *Use:* turn the wheel over its icon.
 - **Move icons.** *Use:* drag them. *Lock icons in place* prevents moving them by accident.
-- **Add things.** *Use:* right-click an empty part of the dock > *Add*: an app or file, a folder, a command or web link, a separator, a calendar or a clock. Or drag files onto the dock.
+- **Add things.** *Use:* right-click an empty part of the dock > *Add*: an app or file, a folder, a command or web link, a separator, a calendar, a clock, or an icon for the Start menu, all windows, the desktop or the clipboard history. Or drag files onto the dock.
 - **Folders.** *Use:* click one to see what is in it. Right-click it to choose grid, fan, list or opening it directly.
 - **Downloads, fanned out.** *Use:* *Add > Downloads, fanned out*. Drag a file from the fan into an app to copy it.
 - **Recycle Bin.** *Use:* click to open it, right-click to empty it.
 - **Own icons.** *Use:* right-click an app > *Edit icon…* to change its picture, name or size.
 - **Recent files.** *Use:* right-click an app > *Recent files*.
 - **More in the right-click menu.** *Use:* open a private window, run as administrator, show in Explorer, minimize or close all windows, or never show the app in the dock.
+- **Open a file with an app.** *Use:* drop it on the app's icon. Programs and shortcuts are added to the dock instead.
 - **Drop files through the dock.** *Use:* hold a dragged file over an icon, and its window comes forward.
 
 ### What it shows
@@ -33,12 +34,14 @@ Settings > Dock, unless another place is given.
 - **Progress and badges**, such as a download or unread messages. *Use:* they appear on the icons while the Windows taskbar is hidden.
 - **Minimized windows as live pictures (off).** *Use:* click a picture to bring the window back.
 - **One icon for each window (off)** instead of one for each app.
+- **Running apps that aren't pinned.** *Use:* turn off *Show running apps that aren't pinned* to see only your own icons.
 - **Names, dots under running apps, bouncing icons.** *Use:* each has its own switch.
 
 ### Behaviour
 
 - **Place and behaviour.** *Use:* choose bottom, left or right, and whether the dock floats over windows, hides when covered, hides until you point at the edge, shows only on the desktop, or keeps windows clear of it.
 - **Out of the way of maximized windows.** *Use:* rest the pointer at the screen edge to bring the dock back.
+- **A moment's wait before a hidden dock appears (off).** *Use:* its slider, if the dock comes up by accident.
 - **Size and spacing.** *Use:* sliders for icon size, magnification, space between icons and distance from the edge. In the mode Efficient icons light up instead of growing.
 - **Dock with the keyboard.** *Use:* set a key for *Use the dock with the keyboard*. Then the arrow keys, Enter to open, Shift+Enter for a new window, 1 to 9 for the first nine apps, a letter for the next app that begins with it, Esc to leave.
 - **Empty part of the dock (off).** *Use:* choose the wheel for the volume, and an action for a double-click and a middle-click.
@@ -55,6 +58,7 @@ Settings > Top bar.
 - **Week numbers (off)** in the calendar.
 - **World clocks.** *Use:* add up to six time zones; they stand under the calendar.
 - **Date and time format, first day of the week.** *Use:* write your own format, such as `ddd d MMM`.
+- **Music.** *Use:* click the song for its cover, buttons and position. If the island is on, music shows there instead.
 - **Volume.** *Use:* click the speaker for the volume, one slider for each app that uses sound, and the sound output.
 - **Network.** *Use:* click it to turn Wi-Fi on or off and connect to saved networks.
 - **Battery.** *Use:* click it for the time left, the power in use and a graph. *Battery time left* **(off)** shows the time in the bar itself.
@@ -130,7 +134,8 @@ Settings > Launchpad.
 - **Open an app beside the current one.** *Use:* Ctrl+click it in the dock or Launchpad.
 - **Groups.** *Use:* drop one picture on another to keep up to four apps together. Right-click to split them.
 - **Named sets.** *Use:* *Save the apps in front as a named set*, then bring them back with a key or from Launchpad.
-- **Keep a window in every stage.** *Use:* right-click its app in the dock > *Keep in every stage*, for example for a call.
+- **Keep a window in every stage.** *Use:* right-click its app in the dock > *Keep in every stage*, for example for a call. One at a screen edge keeps its space free; a switch turns that off.
+- **The strip steps aside** while all windows are minimized. *Use:* point at the edge to see it, or turn it off.
 - **Switch with the keyboard.** *Use:* hold the keys for *Switch apps in Stage Manager*, choose with the arrow keys, let go.
 - **A key for each picture (off).** *Use:* choose the keys, then Alt+1 to 9 brings that picture forward; Ctrl+Alt+Shift with the number puts it beside those in front.
 - **For each screen on its own.** *Use:* click the edges in the picture of your screens to choose left, right or none. *Outer edges* chooses for you.
@@ -142,14 +147,15 @@ Settings > Launchpad.
 
 Settings > Windows.
 
-- **Overview of all windows.** *Use:* set a key for *Show all windows* (Settings > Windows), or a hot corner. Click a window, or use the arrow keys and Enter. Type to find one. Ctrl+W or a middle-click closes a window, Ctrl+M minimizes it.
+- **Overview of all windows.** *Use:* set a key for *Show all windows* (Settings > Windows), or a hot corner. Click a window, or use the arrow keys and Enter. Type to find one. Ctrl+W or a middle-click closes a window, Ctrl+M minimizes it. Esc, or a click beside the pictures, goes back.
 - **Overview of one screen or one app.** *Use:* set a key for *Show all windows on this screen* or *Show all windows of this app*, or right-click a dock icon with several windows.
 - **Each window on its own screen in the overview, or all on the one in use.** *Use:* Settings > Windows.
 - **Minimized windows in the overview.** *Use:* Settings > Windows, to leave them out.
 - **Window switcher.** *Use:* set a key for *Switch windows*. Hold it, choose with the arrow keys, let go. *Switch windows on this screen* lists only those of one screen.
 - **Type to find a window.** *Use:* type in the switcher, then Enter.
 - **Close or minimize there.** *Use:* W closes the chosen window, M minimizes it.
-- **Place windows by key.** *Use:* halves, quarters, thirds, the whole screen, centre and back. The same half again gives two thirds, then one third.
+- **Place windows by key.** *Use:* halves, quarters, thirds, the whole screen, centre and back. The same half again gives two thirds, then one third. *Space around placed windows* sets the gap.
+- **Move a window to the next screen.** *Use:* set a key for *Move to the next screen* in Settings > Shortcuts.
 - **Your own places.** *Use:* put a window where you like it, click the app's name in the top bar > *Your own places* > *Save this window's place*, and give it a key in Settings > Windows. The key brings any window there. Also in Launchpad and for rules.
 - **Sixths and ninths (off)** for large screens. *Use:* switch them on in Settings > Windows, then choose keys in Shortcuts.
 - **Move a window from anywhere in it (off).** *Use:* hold Alt and drag. Another key can be chosen, and apps can be left out.
@@ -163,7 +169,7 @@ Settings > Windows.
 - **Rules for single apps.** *Use:* choose a screen, a place (also one of your own) and *Keep on top* for an app. They count from its next window on.
 - **Apps return to their last place** after a restart of Pier or the PC.
 - **Open windows go back (off)** after a screen was connected or after sleep.
-- **Minimize animation.** *Use:* choose genie, scale or Windows' own, and its speed.
+- **Minimize animation.** *Use:* choose genie, scale or Windows' own, and its speed. Right-click an app in the dock > *Minimize without animation* to leave it out.
 - **Darken everything but the window in use (off).** *Use:* choose how dark, and which screens. Windows 11.
 - **Show the desktop.** *Use:* a key or a hot corner, for all screens or only this one.
 
@@ -220,7 +226,7 @@ Settings > Look.
 ## Focus and wellbeing
 
 - **Focus timer.** *Use:* click the stopwatch in the top bar, or type `timer 25`. It can darken everything but the window in use.
-- **Screen time (off).** *Use:* Settings > Screen time shows each app by day and week, with a timeline. Never window titles or websites.
+- **Screen time (off).** *Use:* Settings > Screen time shows each app by day and week, with a timeline. Never window titles or websites. *Save my history as a table…* writes it to a file.
 - **Daily limits.** *Use:* Settings > Wellbeing, for one app or all together, or type `limit chrome 45`. Needs Screen time.
 - **Apps paused while you focus.** *Use:* choose the apps. It works with the timer or at set times.
 - **Think first.** *Use:* choose apps that wait ten seconds before they open.
