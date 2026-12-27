@@ -64,7 +64,7 @@ internal sealed class SideBySide
     private async Task Back()
     {
         await _app.StagesIdle(); var front = Native.GetForegroundWindow(); var go = _laid.Where(x => Held(x.Key)).ToList(); var side = _brought.Where(Held).ToList(); _laid.Clear(); _brought = new(); _app.Hush(800);
-        await Task.WhenAll(go.Select(async x => { await _app.Snap.Put(x.Key, x.Value.Was, true); _app.Snap.Forget(x.Key); if (x.Value.Max) { Native.ShowWindowAsync(x.Key, 3); await Task.Delay(60); } }));
+        await Task.WhenAll(go.Select(async x => { await _app.Snap.Put(x.Key, x.Value.Was, !x.Value.Max /* that one is noted with its unseen border */); _app.Snap.Forget(x.Key); if (x.Value.Max) { Native.ShowWindowAsync(x.Key, 3); await Task.Delay(60); } }));
         Front(front); _app.Settled(); if (side.Count > 0) _app.StageOn(_screen)?.Send(side);
     }
 }

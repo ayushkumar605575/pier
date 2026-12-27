@@ -22,12 +22,13 @@ internal sealed class Grab : IDisposable
 
     public Grab(App app)
     {
-        _app = app; _cb = On; _pace = new Pacer(Frame); Look(); app.Tracker.Changed += Look;
+        _app = app; _cb = On; _pace = new Pacer(Frame); Look(); app.Tracker.Changed += Look; Microsoft.Win32.SystemEvents.SessionSwitch += OnSession;
         new Thread(() =>
         {
             _own = Dispatcher.CurrentDispatcher; _hook = Native.HookMouse(_cb); if (_closed) { Free(); return; } Dispatcher.Run(); Free();
         }) { IsBackground = true, Priority = ThreadPriority.Highest, Name = "Pier mouse" }.Start();
     }
+    private void OnSession(object s, Microsoft.Win32.SessionSwitchEventArgs e) => _app.Dispatcher.BeginInvoke(() => { if (!_closed && Moving) { long at = Volatile.Read(ref _at); End(new Native.POINT { X = (int)(at >> 32), Y = (int)at }); } });
     private void Free() { if (_hook != IntPtr.Zero) Native.UnhookWindowsHookEx(_hook); _hook = IntPtr.Zero; }
 
     /// <summary>Which windows may be moved, for the other thread. Asked again when windows come and go, and when the settings change.</summary>
@@ -44,7 +45,7 @@ internal sealed class Grab : IDisposable
         int m = (int)what; if (code != 0 || m == 0x200 && _state == 0 || m is not (0x200 or 0x201 or 0x202)) return Native.CallNextHookEx(IntPtr.Zero, code, what, about);
         if (m == 0x201)
         {
-            _state = 0; if (Native.ModsHeld() == _mods && Marshal.ReadIntPtr(about, 24) != Native.HandedOn) { var p = Spot(about); if (Movable(p) is var h && h != IntPtr.Zero) { _hit = h; _from = p; Native.GetWindowRect(h, out _place); _state = 1; return new IntPtr(1); } }
+            if (_state == 2) { var last = Spot(about); _app.Dispatcher.BeginInvoke(DispatcherPriority.Input, () => End(last)); } /* the button was let go where no hook hears it: on the lock screen, or while Windows asked for permission */ _state = 0; if (Native.ModsHeld() == _mods && Marshal.ReadIntPtr(about, 24) != Native.HandedOn) { var p = Spot(about); if (Movable(p) is var h && h != IntPtr.Zero) { _hit = h; _from = p; Native.GetWindowRect(h, out _place); _state = 1; return new IntPtr(1); } }
         }
         else if (m == 0x200)
         {
@@ -93,7 +94,7 @@ internal sealed class Grab : IDisposable
         int up = mon.Work.Top - Snapper.Frame(h).Top; if (up > 0 && Native.GetWindowRect(h, out var r)) Native.SetWindowPos(h, IntPtr.Zero, r.Left, r.Top + up, 0, 0, Flags);
     }
 
-    public void Dispose() { if (_closed) return; _closed = true; _app.Tracker.Changed -= Look; _pace.Stop(); _own?.InvokeShutdown(); }
+    public void Dispose() { if (_closed) return; _closed = true; _app.Tracker.Changed -= Look; Microsoft.Win32.SystemEvents.SessionSwitch -= OnSession; _pace.Stop(); _own?.InvokeShutdown(); }
 }
 
 /// <summary>

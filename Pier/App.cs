@@ -338,8 +338,8 @@ public sealed class App : Application
     /// <summary>Remembers where apps are, or stops and forgets it.</summary>
     /// <summary>The clipboard history, or null while it is off. Turning it off deletes what it kept.</summary>
     internal Clips? Clips { get; private set; }
-    /// <summary>Puts a text on the clipboard that the user asked for in Pier. It comes into the history like any other copy, if that is on.</summary>
-    internal System.Threading.Tasks.Task<bool> Copy(string text) { var c = new Clip { Text = text, At = DateTime.Now }; var h = _listener!.Handle; return Clips?.Take(c) ?? System.Threading.Tasks.Task.Run(() => Board.Write(h, Board.Shapes(c))); }
+    /// <summary>Puts a text on the clipboard that the mirror read. It comes into the history like any other copy, if that is on.</summary>
+    internal System.Threading.Tasks.Task<bool> Copy(string text) { var c = new Clip { Text = text, At = DateTime.Now, Read = true }; var h = _listener!.Handle; return Clips?.Take(c) ?? System.Threading.Tasks.Task.Run(() => Board.Write(h, Board.Shapes(c))); }
     internal Hints? Hints { get; private set; }
     private void Hinting() { if (Posing) return; if (Settings.Hints) Hints ??= new Hints(this); else { Hints?.Dispose(); Hints = null; if (Settings.HintNos.Count > 0) { Settings.HintNos.Clear(); Settings.Save(); } } }
     private void Clipping()

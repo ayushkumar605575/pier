@@ -25,6 +25,8 @@ public sealed class Clip
     /// <summary>A short name the user gave it, or empty.</summary>
     public string Name { get; set; } = "";
     internal bool Same(Clip o) => Text != null ? Text == o.Text : Files != null ? o.Files != null && Files.SequenceEqual(o.Files, StringComparer.OrdinalIgnoreCase) : o.Picture != null && Picture.AsSpan().SequenceEqual(o.Picture);
+    /// <summary>The mirror read it and had an "Open" button for a link, so nothing asks about that again.</summary>
+    internal bool Read;
     internal bool IsLink => Text is { Length: < 2000 } t && !t.Any(char.IsWhiteSpace) && Uri.TryCreate(t, UriKind.Absolute, out var u) && u.Scheme is "http" or "https";
     internal bool Holds(string s) => Name.Contains(s, StringComparison.CurrentCultureIgnoreCase) || (Text != null ? Text.Contains(s, StringComparison.CurrentCultureIgnoreCase) : Files?.Any(f => f.Contains(s, StringComparison.CurrentCultureIgnoreCase)) == true);
 }
@@ -205,9 +207,9 @@ internal sealed class Clips : IDisposable
         if (_reading) { _again = true; return; } if (Board.GetClipboardSequenceNumber() == _own) return; // put there by Pier
         Native.GetWindowThreadProcessId(Board.GetClipboardOwner(), out var pid); var active = _app.Tracker.ActiveApp; bool shelf = _app.Settings.Shelves, holds = Whole || Offers.Copies(_app.Settings) /* otherwise only the shelf wants to know */, pictures = shelf || _app.Settings.ClipPictures; _reading = true;
         var (clip, exe, id) = await Task.Run(() => { string? x = pid != 0 ? Native.ExePath(pid) : null; if (Vault(x) || Vault(active?.Exe)) return (null, x, null); var c = Board.Read(pictures, !Whole && !shelf, holds); if (c?.Picture != null) App.Tidy(); /* the raw picture may be 30 MB */ return (c, x, pid != 0 ? Native.PackagedId(pid) : null); });
-        _reading = false; if (_closed) return; bool old = _again; if (_again) { _again = false; _soon.Start(); } if (clip == null) return;
+        _reading = false; if (_closed) return; bool own = Board.GetClipboardSequenceNumber() == _own /* Pier copied something meanwhile */, old = _again || own; if (_again) { _again = false; _soon.Start(); } if (clip == null) return;
         var from = exe != null ? Catalog.Match(id, exe) : null; var s = _app.Settings; if (from != null && s.ClipSkip.Contains(from.Id) || active != null && s.ClipSkip.Contains(active.Id)) return;
-        clip.App = (from != null && _app.Tracker.Windows.Any(w => w.App.Id == from.Id) ? from : active ?? from)?.Id ?? ""; clip.At = DateTime.Now; bool shelved = clip.Text == null && s.Shelves; if (shelved) Shelf.Put(clip); if (holds && !(Whole && clip.Picture != null && !s.ClipPictures)) { Add(clip); if (!old) Now(clip); } if (!old && (Whole || shelved)) _app.Island.Copied(clip, shelved); // Store apps copy through a helper of Windows
+        clip.App = (from != null && _app.Tracker.Windows.Any(w => w.App.Id == from.Id) ? from : active ?? from)?.Id ?? ""; clip.At = DateTime.Now; bool shelved = clip.Text == null && s.Shelves; if (shelved) Shelf.Put(clip); if (holds && !(Whole && clip.Picture != null && !s.ClipPictures)) { Add(clip); if (own && Current is { } c && Items.Remove(c)) { Items.Insert(0, c); Note(); } if (!old) Now(clip); } if (!old && (Whole || shelved)) _app.Island.Copied(clip, shelved); // Store apps copy through a helper of Windows
     }
     private static bool Vault(string? exe) => exe != null && Vaults.Contains(Path.GetFileNameWithoutExtension(exe));
     internal void Add(Clip c)
@@ -223,7 +225,7 @@ internal sealed class Clips : IDisposable
     private void Note() { _dirty = true; if (Keeps && _hwnd != IntPtr.Zero) { _save.Stop(); _save.Start(); } Changed?.Invoke(); }
 
     /// <summary>A text that Pier itself puts on the clipboard (a code that the mirror read).</summary>
-    public async Task<bool> Take(Clip c) { bool holds = Whole || Offers.Copies(_app.Settings); if (!await Put(c)) return false; if (holds && !_closed) Add(c); return true; }
+    public async Task<bool> Take(Clip c) { bool holds = Whole || Offers.Copies(_app.Settings); if (!await Put(c)) return false; if (holds && !_closed) Add(c); if (!_closed) _app.Island.Copied(); return true; }
     /// <summary>Puts an entry on the clipboard again.</summary>
     public async Task<bool> Put(Clip c)
     {
@@ -232,7 +234,7 @@ internal sealed class Clips : IDisposable
     }
     public async void Use(Clip c)
     {
-        bool done = await Put(c); if (_closed) return;
+        bool done = await Put(c); if (_closed) return; if (done && !_app.Island.Shelved(c)) _app.Island.Copied();
         Osd.Message(done ? "\uE8C8" : "\uE783", L.T(done ? "Copied. Paste it with Ctrl+V." : "Another program is using the clipboard. Try again."), null);
     }
     /// <summary>Presses Ctrl+V in the app that is in use, because the user clicked "Paste". The island never takes the keyboard, so the text cursor is still where it was.</summary>
@@ -243,7 +245,7 @@ internal sealed class Clips : IDisposable
         if (Native.GetForegroundWindow() != h) return; if (!Native.Reachable(h)) { Osd.Message("\uE8C8", L.T("This app runs as administrator. Paste with Ctrl+V."), null); return; }
         Native.PressPaste();
     }
-    public void Remove(Clip c) { if (Items.Remove(c)) { Shelf.Leave(c.Same); Note(); Wipe(); } }
+    public void Remove(Clip c) { if (Items.Remove(c)) { Shelf.Leave(c.Same); Drop(); Note(); Wipe(); } }
     public void Pin(Clip c) { c.Pinned = !c.Pinned; Note(); }
     /// <summary>Asks for its short name. A name is meant to last, so the entry is pinned with it; each name is there only once.</summary>
     public void AskName(Clip c) => new NameWindow("Name for this entry", "Name", c.Name, "Type it in Launchpad or in this list to find the entry. A named entry is also pinned. Leave it empty to remove the name.", n =>
@@ -251,10 +253,12 @@ internal sealed class Clips : IDisposable
         if (_closed || !Items.Contains(c)) return true; if (n.Length > 0) { foreach (var x in Items) if (x.Name.Equals(n, StringComparison.CurrentCultureIgnoreCase)) x.Name = ""; c.Pinned = true; } c.Name = n; Note(); return true;
     }).Show();
     /// <summary>What was copied to the shelf has its own "Clear all"; only "Delete everything" takes it along.</summary>
-    public void Clear(bool pinned) { if (pinned) Shelf.Forget(); if (Items.RemoveAll(c => pinned || !c.Pinned) > 0) { Note(); Wipe(); } }
+    public void Clear(bool pinned) { if (pinned) Shelf.Forget(); if (Items.RemoveAll(c => pinned || !c.Pinned) > 0) { Drop(); Note(); Wipe(); } }
+    /// <summary>What was deleted isn't offered any more, although Windows still has it.</summary>
+    private void Drop() { if (Current is { } c && !Items.Contains(c) && !Shelf.Copied.Contains(c)) Now(null); }
     /// <summary>What was deleted leaves the disk at once.</summary>
     private void Wipe() { _save.Stop(); Save(false); }
-    public void Skip(string app) { var l = _app.Settings.ClipSkip; if (app.Length > 0 && !l.Contains(app)) { l.Add(app); _app.Settings.Save(); } Apply(); Wipe(); }
+    public void Skip(string app) { var l = _app.Settings.ClipSkip; if (app.Length > 0 && !l.Contains(app)) { l.Add(app); _app.Settings.Save(); } Apply(); Drop(); Wipe(); }
 
     // ---- after a restart -----------------------------------------------------------------------------------
 
@@ -373,7 +377,9 @@ internal sealed class ClipWindow : Window
         return b;
     }
     /// <summary>The names of the files, or the beginning of the text in one line.</summary>
-    internal static string Called(Clip c) => c.Files != null ? c.Files.Count == 1 ? Path.GetFileName(c.Files[0].TrimEnd('\\')) : L.T("{0} files", c.Files.Count) + ": " + string.Join(", ", c.Files.Take(4).Select(f => Path.GetFileName(f.TrimEnd('\\')))) : Short(c.Text!);
+    internal static string Called(Clip c) => c.Files != null ? c.Files.Count == 1 ? Named(c.Files[0]) : L.T("{0} files", c.Files.Count) + ": " + string.Join(", ", c.Files.Take(4).Select(Named)) : Short(c.Text!);
+    /// <summary>A drive has no name of its own, only its letter.</summary>
+    internal static string Named(string path) => Path.GetFileName(path.TrimEnd('\\')) is { Length: > 0 } n ? n : path;
     private static string Short(string t) { var s = new StringBuilder(); foreach (char c in t) { if (s.Length >= 240) break; if (char.IsWhiteSpace(c) || char.IsControl(c)) { if (s.Length > 0 && s[^1] != ' ') s.Append(' '); } else s.Append(c); } return s.ToString(); }
     private static async void Thumb(Image im, byte[] png, int high) => im.Source = await Small(png, high);
     internal static Task<ImageSource?> Small(byte[] png, int high) => Task.Run(() =>

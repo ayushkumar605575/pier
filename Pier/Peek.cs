@@ -28,7 +28,7 @@ internal sealed class Peek : Window
     public static string? Path { get; private set; }
     /// <param name="top">Nothing of it may be above this, in pixels of the screen. 0: anywhere.</param>
     /// <param name="ended">Called once it is closed, however that came about.</param>
-    public static void Show(string path, Native.MonitorInfo mon, int top = 0, Action? ended = null) { if (_now == null || _now._mon.Handle != mon.Handle || _now._top != top) { Shut(); _now = new Peek(mon, top); } Path = path; _now._ended = ended; _now.Fill(path); }
+    public static void Show(string path, Native.MonitorInfo mon, int top = 0, Action? ended = null) { if (_now == null || _now._mon.Handle != mon.Handle || _now._top != top) { if (_now?._ended == ended && _now != null) _now._ended = null; /* it goes on in another window, so its owner keeps the keys */ Shut(); _now = new Peek(mon, top); } Path = path; _now._ended = ended; _now.Fill(path); }
     /// <summary>True if there was one to close.</summary>
     public static bool Shut() { if (_now is not { } p) return false; _now = null; Path = null; p.Close(); return true; }
 

@@ -87,7 +87,8 @@ internal sealed class Snapper : IDisposable
         var h = _app.Tracker.Foreground; if (_app.Tracker.Fullscreen || !_app.Tracker.Windows.Any(w => w.Handle == h && !w.Minimized)) return;
         var mons = Native.Monitors(); var mon = mons.Find(m => m.Handle == Native.MonitorFromWindow(h, 2)); if (mon == null) return;
         Native.GetWindowRect(h, out var now);
-        if (what == "undo") { if (!_windows.Remove(h, out var old)) return; if (old.Max) Native.ShowWindowAsync(h, 3); else _ = Put(h, old.Before, false, old.Scale != mon.Scale); return; }
+        if (what == "undo") { if (!_windows.Remove(h, out var old)) return; if (old.Max) _ = Large(old.Before); else _ = Put(h, old.Before, false, old.Scale != mon.Scale); return; }
+        async Task Large(Native.RECT at) { int x = (at.Left + at.Right) / 2, y = (at.Top + at.Bottom) / 2; if (mons.Find(m => x >= m.Bounds.Left && x < m.Bounds.Right && y >= m.Bounds.Top && y < m.Bounds.Bottom) is { } home && home.Handle != mon.Handle) await Put(h, at, false, true); /* it was maximized on another screen */ Native.ShowWindowAsync(h, 3); }
         if (what == "center")
         {
             var f = Frame(h); int w = Math.Min(f.Width, mon.Work.Width), t = Math.Min(f.Height, mon.Work.Height), l = mon.Work.Left + (mon.Work.Width - w) / 2, y = mon.Work.Top + (mon.Work.Height - t) / 2;

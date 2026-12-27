@@ -175,7 +175,7 @@ internal sealed partial class IslandState : IDisposable
         bool watch = _app.Settings.Island && _app.Settings.IslandDownloads; if (watch) _downloads ??= new Downloads(Tell); else { _downloads?.Dispose(); _downloads = null; }
         if (_app.Settings.Island && _app.Settings.IslandSignals) _signals ??= new Signals(_app, Tell); else { _signals?.Dispose(); _signals = null; }
         if (_app.Settings.Island && _app.Settings.IslandNotify && !_app.Posing) { if (News == null) News = new News(_app, Tell, Arrived); else News.Apply(); } else { News?.Dispose(); News = null; if (!_app.Posing) Banners.Restore(_app.Settings); }
-        if (Reading != null && !Actions.On(_app.Settings, "prompter")) EndPrompt(); if (Mirror != null && !Actions.On(_app.Settings, "mirror")) EndMirror();
+        if (Reading != null && !Actions.On(_app.Settings, "prompter")) EndPrompt(); if (Mirror != null) if (Actions.On(_app.Settings, "mirror")) Mirror.Reads = _app.Settings.MirrorCodes; else EndMirror();
         if (!_app.Settings.Island) _app.Watch.Stop(); if (!_app.Settings.IslandNetwork || !_app.Settings.Island) { _settle.Stop(); } if (!_settle.IsEnabled) { _net = _app.Status.NetText; _vpn = _app.Status.Vpn; }
         Look(); Music(); Tell();
     }
@@ -321,7 +321,7 @@ internal sealed partial class IslandWindow : Window
 
     private string Choose()
     {
-        _others.Clear(); if (_next != null) return ""; _items = _state.Items(); if (_state.Reading != null) return "prompt"; if (_state.Mirror != null || _state.Posed) return "mirror"; if (_open && _state.HasClips && (!_state.ClipOffered || _pick == "clips") && _items.Count > 0) { if (_pick == "clips") _items.Remove(_state.ClipOffered ? "offer" : ""); if (!_items.Contains("clips")) _items.Add("clips"); } if (_state.Stays.Count > 0) return "stay"; if (_state.Offered && !_state.Taking && (_state.Hovered || !Quiet)) return "drop"; bool open = _open && _items.Count > 0 && (!Quiet || _state.Taking || _state.Asked); if (_state.Now is { } now && !open) return now.Value != null ? "level" : now.Hint != null ? "hint" : now.From != null ? "news" : now.Clip == null ? "note" : _state.Pops && _state.Fitting?.Clip == now.Clip ? "offer!" /* tells the same, and more */ : "clip"; // an open island tells it in a line of its own, and keeps its shape
+        _others.Clear(); if (_next != null) return ""; _items = _state.Items(); if (_state.Reading != null) return "prompt"; if (_state.Mirror != null || _state.Posed) return "mirror"; if (_open && _state.HasClips && (!_state.ClipOffered || _pick == "clips") && _items.Count > 0) { if (_pick == "clips") _items.Remove(_state.ClipOffered ? "offer" : ""); if (!_items.Contains("clips")) _items.Add("clips"); } if (_state.Stays.Count > 0) return "stay"; if (_state.Offered && !_state.Taking && (_state.Hovered || !Quiet)) return "drop"; bool open = _open && _items.Count > 0 && (!Quiet || _state.Taking || _state.Asked); if (_state.Now is { } now && !open) { string tells = now.Value != null ? "level" : now.Hint != null ? "hint" : now.From != null ? "news" : now.Clip == null ? "note" : _state.Pops && _state.Fitting?.Clip == now.Clip ? "offer!" /* tells the same, and more */ : "clip"; if (tells == "clip" && !Quiet) { string about = _state.Shelved(now.Clip!) ? "shelf" : "clips"; _others.AddRange(_items.Where(i => i != about && (i != "music" || _state.Rests) && (i != "offer" || _state.Fitting?.Clip != now.Clip)).Take(_app.Settings.IslandSides ? _spots.Length : 1)); } /* what is beside the pill stays there; a song comes back after it */ return tells; } // an open island tells it in a line of its own, and keeps its shape
         if (_state.Pops && _state.Fitting != null && !open) return "offer!"; if (Quiet && !_state.Taking && !_state.Asked) return ""; if (_items.Count == 0) return _idle.Length == 0 ? "" : "idle"; /* with or without a top bar, as everything here */
         bool sides = _app.Settings.IslandSides; string? pick = _open || !_over ? _pick : null; /* what is pointed at changes its place only when it opens */
         if (_open && _pick == "offer" && !_items.Contains("offer") && _items.Contains("clips")) _pick = "clips"; /* it was accepted: the cards stay */ string main = pick != null && _items.Contains(pick) ? pick : sides ? !_state.Rests && _items.Contains("music") ? "music" : _items[0] : _open && _items.Contains("offer") ? "offer" : _open && _state.JustCopied is { } fresh && _items.Contains(fresh) ? fresh : _items[0]; /* who points at the island after copying something wants that */ if (_open) { _pick = main; return main + "+"; } // something new mustn't take its place under the pointer
@@ -347,7 +347,7 @@ internal sealed partial class IslandWindow : Window
     internal void Decide()
     {
         if (_closed || !_allowed) return;
-        string key = Choose(); bool plain = Power.Read().Saver || !SystemParameters.ClientAreaAnimation;
+        string key = Choose(); if (_state.Asked && key != "clips+") { Unask(false); if (!_over) { _open = false; _pick = null; } key = Choose(); } /* a reminder or the mirror took the place of the cards: the keys go back at once */ bool plain = Power.Read().Saver || !SystemParameters.ClientAreaAnimation;
         if (key == "prompt" && _app.Settings.PromptHide) Unseen(true); else if (_view?.Key != "prompt" && _old == null || key == "prompt") Unseen(false); // before it is drawn, and until it has faded away
         if (key.Length == 0) { _second.Stop(); _h.To = 0; _w.To = _low * 2; Beside(); }
         else
@@ -384,7 +384,7 @@ internal sealed partial class IslandWindow : Window
             default: if (!_open) { _open = true; Decide(); } break; // at once, without the short wait. It closes when the pointer leaves
         }
     }
-    private void Unfold() { if (_view?.Key == "idle") return; /* nothing to open */ if (_state.Now?.Clip != null) { _pick = _state.ClipOffered ? "offer" : "clips"; _open = true; _state.Dismiss(); return; } _open = true; Decide(); }
+    private void Unfold() { if (_view?.Key == "idle") return; /* nothing to open */ if (_state.Now?.Clip is { } c) { if (_pick == null || !_others.Contains(_pick)) /* otherwise a sign beside the message was meant */ _pick = _state.Shelved(c) ? "shelf" : _state.ClipOffered ? "offer" : "clips"; _open = true; _state.Dismiss(); return; } _open = true; Decide(); }
     private ContextMenu? _menu; // the island waits for it: with nothing left to show it would hide, and its menu with it
     private void Menu()
     {
