@@ -15,19 +15,19 @@ public static class Actions
     {
         ["launchpad"] = "Launchpad", ["tasks"] = "Show all windows", ["desktop"] = "Show desktop", ["desktophere"] = "Show desktop on this screen", ["start"] = "Start menu", ["lock"] = "Lock screen",
         ["screenoff"] = "Turn screen off", ["taskbar"] = "Show or hide taskbar", ["dock"] = "Show or hide dock", ["dockkeys"] = "Use the dock with the keyboard", ["bar"] = "Show or hide top bar", ["island"] = "Show or hide the island", ["stage"] = "Stage Manager", ["stagenext"] = "Next app in Stage Manager", ["switch"] = "Switch windows", ["switchhere"] = "Switch windows on this screen", ["stageswitch"] = "Switch apps in Stage Manager", ["minimize"] = "Minimize the active window", ["focus"] = "Start or stop the focus timer", ["stopwatch"] = "Start or pause the stopwatch", ["break"] = "Take a break", ["bedtime"] = "Turn bedtime mode on or off", ["calendar"] = "Calendar", ["clock"] = "Clock", ["icons"] = "Show or hide desktop icons",
-        ["ontop"] = "Keep the active window on top", ["everystage"] = "Keep the active window in every stage", ["nextwindow"] = "Next window of the same app", ["swapscreens"] = "Swap the two screens", ["gather"] = "Bring all windows to this screen", ["pointer"] = "Move the pointer to the other screen", ["tidy"] = "Place this screen's windows side by side", ["tidyback"] = "Put the windows placed side by side back", ["drop"] = "Drop-down app", ["now"] = "Write what I'm doing now", ["prompter"] = "Start or pause the teleprompter", ["mirror"] = "Camera mirror", ["awake"] = "Keep the PC awake", ["tray"] = "Show the tray icons", ["clipboard"] = "Clipboard history", ["dim"] = "Darken what I'm not using",
+        ["ontop"] = "Keep the active window on top", ["pin"] = "Pin a small picture of the active window", ["pinsaway"] = "Remove all pinned pictures", ["everystage"] = "Keep the active window in every stage", ["nextwindow"] = "Next window of the same app", ["swapscreens"] = "Swap the two screens", ["gather"] = "Bring all windows to this screen", ["pointer"] = "Move the pointer to the other screen", ["tidy"] = "Place this screen's windows side by side", ["tidyback"] = "Put the windows placed side by side back", ["drop"] = "Drop-down app", ["now"] = "Write what I'm doing now", ["prompter"] = "Start or pause the teleprompter", ["mirror"] = "Camera mirror", ["awake"] = "Keep the PC awake", ["tray"] = "Show the tray icons", ["clipboard"] = "Clipboard history", ["dim"] = "Darken what I'm not using",
         ["volup"] = "Volume up", ["voldown"] = "Volume down", ["mute"] = "Mute", ["output"] = "Next sound output", ["micmute"] = "Mute microphone", ["brightup"] = "Brightness up", ["brightdown"] = "Brightness down", ["profile"] = "Next profile"
     };
     static Actions()
     {
         foreach (var (k, v) in Snapper.Places) Names["snap:" + k] = v.Name;
-        Names["snap:center"] = "Centre the window"; Names["snap:next"] = "Move to the next screen"; Names["snap:undo"] = "Back to its old place";
+        Names["snap:center"] = "Centre the window"; Names["snap:next"] = "Move to the next screen"; Names["snap:undo"] = "Back to its old place"; Names["saveplace"] = "Save this window's place…";
     }
     /// <summary>In front of an app's ID: a shortcut key that opens this app.</summary>
     public const string AppKey = "app:";
-    public static bool Exists(string a) => Names.ContainsKey(a) || a.StartsWith(AppKey) || a.StartsWith(Layouts.Key) || a.StartsWith(Scenes.Key) || a.StartsWith(StageSets.Key);
+    public static bool Exists(string a) => Names.ContainsKey(a) || a.StartsWith(AppKey) || a.StartsWith(Layouts.Key) || a.StartsWith(Scenes.Key) || a.StartsWith(StageSets.Key) || a.StartsWith(OwnPlaces.Key);
     /// <summary>Is what this action belongs to turned on? If not, its key stays free for other programs.</summary>
-    public static bool On(Settings s, string a) => a switch { "swapscreens" or "gather" => s.SwapScreens, "tidy" or "tidyback" => s.Tidy, "drop" => DropDown.Wanted(s), "now" => s.NowLine && s.TopBar, "prompter" => s.Island && s.IslandPrompt, "mirror" => s.Island && s.IslandMirror, _ => true };
+    public static bool On(Settings s, string a) => a switch { "swapscreens" or "gather" => s.SwapScreens, "tidy" or "tidyback" => s.Tidy, "drop" => DropDown.Wanted(s), "now" => s.NowLine && s.TopBar, "prompter" => s.Island && s.IslandPrompt, "mirror" => s.Island && s.IslandMirror, _ => s.SnapFine || !a.StartsWith("snap:") || !Snapper.Fine(a[5..]) };
     private static readonly List<IntPtr> _minimized = new();
     private const string Tasks = "{3080F90E-D7AD-11D9-BD95-0000947B0257}";
     /// <summary>Can Windows' own overview of all windows still be opened? Newer builds of Windows 11 don't have this entry any more; Pier's window switcher stands in for it.</summary>
@@ -36,7 +36,7 @@ public static class Actions
     public static void Run(string a)
     {
         var app = (App)Application.Current; if (!On(app.Settings, a)) { Osd.Message("\uE713", L.T("{0} is turned off in Settings", L.T(Names[a])), app.ShowSettings); return; }
-        if (a.StartsWith("snap:")) { app.Snap.Run(a[5..]); return; }
+        if (a.StartsWith("snap:")) { app.Snap.Run(a[5..]); return; } if (a.StartsWith(OwnPlaces.Key)) { app.Snap.Run(a); return; }
         if (a.StartsWith(Layouts.Key)) { if (Layouts.Find(app.Settings, a) is { } layout) Layouts.Open(app, layout); return; }
         if (a.StartsWith(Scenes.Key)) { if (Scenes.Find(app.Settings, a) is { } scene) Scenes.Run(app, scene); return; }
         if (a.StartsWith(StageSets.Key)) { if (StageSets.Find(app.Settings, a) is { } set) StageSets.Bring(app, set); return; }
@@ -45,6 +45,9 @@ public static class Actions
         {
             case "launchpad": app.ToggleLaunchpad(app.InUse()); break;
             case "dockkeys": app.DockKeys(); break;
+            case "saveplace": OwnPlaces.Ask(app); break;
+            case "pin": app.Pinned.ToggleActive(); break;
+            case "pinsaway": app.Pinned.Clear(); break;
             case "tasks": if (TaskView()) Shell.Open("shell:::" + Tasks); else app.SwitchWindows(false); break;
             case "desktop": Desktop(app); break;
             case "desktophere": Desktop(app, app.Pointed().Handle); break;
@@ -139,7 +142,7 @@ public static class Actions
     /// <summary>What else in Pier has this shortcut key, also if it is turned off at the moment.</summary>
     public static List<string> UsedBy(Settings s, uint mods, uint key, string but = "") => s.Hotkeys.Where(h => h.Key != but && Exists(h.Key) && Parse(h.Value, out var m, out var k) && m == mods && k == key).Select(h => h.Key).ToList();
     /// <summary>What the user calls it.</summary>
-    public static string NameOf(Settings s, string a) => a.StartsWith(AppKey) ? Wellbeing.NameOf(a[AppKey.Length..]) : a.StartsWith(Layouts.Key) ? s.Layouts.Find(l => l.Id == a)?.Name ?? a : a.StartsWith(Scenes.Key) ? s.Scenes.Find(x => x.Id == a)?.Name ?? a : a.StartsWith(StageSets.Key) ? s.StageSets.Find(x => x.Id == a)?.Name ?? a : L.T(Names.GetValueOrDefault(a, a));
+    public static string NameOf(Settings s, string a) => a.StartsWith(AppKey) ? Wellbeing.NameOf(a[AppKey.Length..]) : a.StartsWith(Layouts.Key) ? s.Layouts.Find(l => l.Id == a)?.Name ?? a : a.StartsWith(Scenes.Key) ? s.Scenes.Find(x => x.Id == a)?.Name ?? a : a.StartsWith(StageSets.Key) ? s.StageSets.Find(x => x.Id == a)?.Name ?? a : a.StartsWith(OwnPlaces.Key) ? OwnPlaces.Find(s, a)?.Name ?? a : L.T(Names.GetValueOrDefault(a, a));
     public static bool Parse(string text, out uint mods, out uint key)
     {
         mods = key = 0;

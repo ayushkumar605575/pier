@@ -1,6 +1,6 @@
 # Pier: all features
 
-Every feature up to version 0.24.0, with how to use it. The finer details are in the [README](README.md#good-to-know).
+Every feature up to version 0.25.0, with how to use it. The finer details are in the [README](README.md#good-to-know).
 
 - **(off)** means the feature is off at first. Turn it on at the place given.
 - **Settings:** right-click an empty part of the dock > *Settings…*, or click the house in the top bar > *Pier settings…*.
@@ -143,12 +143,17 @@ Settings > Windows.
 - **Type to find a window.** *Use:* type in the switcher, then Enter.
 - **Close or minimize there.** *Use:* W closes the chosen window, M minimizes it.
 - **Place windows by key.** *Use:* halves, quarters, thirds, the whole screen, centre and back. The same half again gives two thirds, then one third.
+- **Your own places.** *Use:* put a window where you like it, click the app's name in the top bar > *Your own places* > *Save this window's place*, and give it a key in Settings > Windows. The key brings any window there. Also in Launchpad and for rules.
+- **Sixths and ninths (off)** for large screens. *Use:* switch them on in Settings > Windows, then choose keys in Shortcuts.
+- **Move a window from anywhere in it (off).** *Use:* hold Alt and drag. Another key can be chosen, and apps can be left out.
+- **Pinned pictures.** *Use:* right-click a dock icon, or click the app's name in the top bar > *Pin a small picture of it*, or set a key. Drag it, turn the wheel for its size, click it to go to the window, right-click it to cut it to a part or remove it.
+- **Clicks go through pinned pictures (off).** *Use:* Settings > Windows. The same key or menu removes such a picture.
 - **Place windows by dragging (off).** *Use:* drag a window to a screen edge.
 - **Side by side, once.** *Use:* its key places the windows of the screen next to each other; press it again to put them back.
 - **Drop-down app (off).** *Use:* choose an app, for example notes. One key slides it over your work and away again.
 - **Window layouts.** *Use:* arrange your windows, save them as a layout, and open it later from the quick settings, Launchpad or with a key.
 - **Keep a window on top.** *Use:* right-click its dock icon > *Keep on top*, or set a key.
-- **Rules for single apps.** *Use:* choose a screen, a place and *Keep on top* for an app. They count from its next window on.
+- **Rules for single apps.** *Use:* choose a screen, a place (also one of your own) and *Keep on top* for an app. They count from its next window on.
 - **Apps return to their last place** after a restart of Pier or the PC.
 - **Open windows go back (off)** after a screen was connected or after sleep.
 - **Minimize animation.** *Use:* choose genie, scale or Windows' own, and its speed.

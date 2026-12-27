@@ -62,9 +62,9 @@ public sealed class App : Application
     private bool IslandBehind(Native.MonitorInfo to) => Settings.IslandFollows && _island != null && !Island.Holds /* it stays in front of the camera; IslandHolds looks again afterwards */ && _island.Monitor != to.Handle;
 
     /// <summary>Another screen may be in use. The top bar, the dock and the island follow, each if the user wants that, once the user has settled there, and never one that is being used, by the pointer, a menu or a file.</summary>
-    private void Carry()
+    internal void Carry()
     {
-        if (_many < 2 || Posing || Snap?.Dragging == true || ScreenUsed() is not { } next || !Behind(next)) { _carry?.Stop(); return; }
+        if (_many < 2 || Posing || Snap?.Dragging == true || _grab?.Moving == true || ScreenUsed() is not { } next || !Behind(next)) { _carry?.Stop(); return; }
         if (_carry == null)
         {
             _carry = new DispatcherTimer(DispatcherPriority.Background); _carry.Tick += (_, _) =>
@@ -166,7 +166,7 @@ public sealed class App : Application
         });
         Native.RegisterShellHookWindow(_listener.Handle); var bright = BrightnessSetting; Native.RegisterPowerSettingNotification(_listener.Handle, ref bright, 0);
         _later.UnionWith(Settings.SavedAside.Select(OnTop.Window).Where(h => h != IntPtr.Zero)); if (Settings.SavedAside.Count > 0) { Settings.SavedAside = new(); Settings.Save(); }
-        Status.Pace(); Ready(); Stay = new Stay(this); Lost(); Build(); DayWallpaper.Update(Settings); Profiles.Follow(this, Native.Monitors().Count); Scenes.Follow(this, Native.Monitors().Count);
+        Status.Pace(); Ready(); Stay = new Stay(this); Pinned = new Pinned(this); Lost(); Build(); DayWallpaper.Update(Settings); Profiles.Follow(this, Native.Monitors().Count); Scenes.Follow(this, Native.Monitors().Count);
         Status.Minute += () => { if (Settings.WallpaperFolder.Length > 0) DayWallpaper.Update(Settings); };
         Tracker.Minimizing += h => { if (Settings.Stage) _stages.ForEach(s => s.Left(h)); else if (Animated && Environment.TickCount64 > _quietUntil && Tracker.Windows.FirstOrDefault(w => w.Handle == h) is { } w && !Settings.NoAnimation.Contains(w.App.Id)) Animate(w, false, null); };
         Tracker.Shown += h => { if (Settings.Popups) Osd.HideNative(h); Island.DragSeen(h); }; Tracker.Gone += h => Island.DragGone(h);
@@ -176,7 +176,7 @@ public sealed class App : Application
         Tracker.Changed += () => { _badges?.Clean(); Homes(); if (_later.Count > 0) BringLater(); _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); };
         Tracker.MinimizedChanged += () => { Homes(); Fit(); InSight(); _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); }; // a window that took a moment to come back
         Tracker.ForegroundChanged += () => { Desk(); Fit(); InSight(); Remember(); _stands = (Tracker.Foreground, Native.MonitorFromWindow(Tracker.Foreground, 2)); _docks.ForEach(d => d.Alert(Tracker.ActiveApp?.Id, false)); if (Settings.Stage && Settings.StageDesktop && Native.Class(Tracker.Foreground) is "Progman" or "WorkerW") DesktopClicked(); Taskbar.Rehide(); _bars.ForEach(b => { b.OnActive(); b.Fit(); }); FitIsland(); Visibility(); Carry(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
-        Tracker.Opening = Opening; Dropping(); Remembering(); Returning(); Clipping(); Hinting(); Offering();
+        Tracker.Opening = Opening; Dropping(); Remembering(); Returning(); Clipping(); Hinting(); Offering(); Grabbing();
         Tracker.FilledChanged += () => { _bars.ForEach(b => b.Fit()); FitIsland(); Visibility(); Carry(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
         Status.Minute += () => { Power.Sample(); Notes.Remind(); Moving(); }; Power.Sample(); Notes.Remind(); Tracker.Raised += Focus.Follow; Tracker.ForegroundChanged += Focus.Follow; Tracker.Changed += Focus.Follow; Tracker.FilledChanged += Focus.Follow; if (!Posing) Focus.Apply();
         Tracker.Raised += () => Tray?.First(); Tracker.ForegroundChanged += () => Tray?.First(); Tracker.FilledChanged += () => Tray?.First(); Tracker.Changed += () => Tray?.Clean(); Status.Minute += () => Tray?.Join(); // the taskbar comes to the front at such moments
@@ -367,6 +367,10 @@ public sealed class App : Application
     internal void ShowTray() { var at = InUse().Handle; if (Tray != null && _bars.Where(b => b.IsVisible).OrderByDescending(b => b.Monitor == at).FirstOrDefault() is { } bar) bar.TrayList(true); else Taskbar.Peek(); }
     /// <summary>The windows that stay in every stage.</summary>
     internal Stay Stay { get; private set; } = null!;
+    internal Pinned Pinned { get; private set; } = null!;
+    private Grab? _grab;
+    /// <summary>Moving windows from anywhere in them: made only while the user wants it, because Windows then asks Pier about the mouse.</summary>
+    internal void Grabbing() { if (Settings.Grab && !Posing) { if (_grab == null) _grab = new Grab(this); else _grab.Look(); } else { _grab?.Dispose(); _grab = null; } }
     /// <summary>Did Stage Manager minimize this window?</summary>
     internal bool PutAside(IntPtr h) => _stages.Any(s => s.PutAside.Contains(h));
     private Shift? _shift; private SideBySide? _beside; private Along? _along; private DropDown? _drop;
@@ -639,7 +643,7 @@ public sealed class App : Application
     /// <summary>Applies settings shortly after the last change, so dragging a slider rebuilds once.</summary>
     public void ApplySettings()
     {
-        if (_apply == null) { _apply = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) }; _apply.Tick += (_, _) => { _apply.Stop(); Settings.Save(); Moving(true); Well.Theme(); Theme.Apply(Settings); Status.Configure(Settings); L.Load(Settings.Language); PowerMode.Apply(Settings, true); DayWallpaper.Update(Settings); Notices(); Dropping(); Remembering(); Returning(); Clipping(); Hinting(); Offering(); Build(); Focus.Apply(); }; }
+        if (_apply == null) { _apply = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) }; _apply.Tick += (_, _) => { _apply.Stop(); Settings.Save(); Moving(true); Well.Theme(); Theme.Apply(Settings); Status.Configure(Settings); L.Load(Settings.Language); PowerMode.Apply(Settings, true); DayWallpaper.Update(Settings); Notices(); Dropping(); Remembering(); Returning(); Clipping(); Hinting(); Offering(); Grabbing(); Pinned.Apply(); Build(); Focus.Apply(); }; }
         _apply.Stop(); _apply.Start();
     }
 
@@ -671,7 +675,7 @@ public sealed class App : Application
 
     private void OnDisplay(object? s, EventArgs e) => Dispatcher.BeginInvoke(() =>
     {
-        _back?.Hold(); Lost(); Build(); Stay.Renew(); Focus.Rebuild(); if (_screens == null) { _screens = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) }; _screens.Tick += (_, _) => { _screens.Stop(); Home(); int n = Native.Monitors().Count; Profiles.Follow(this, n); _back?.Rest(Scenes.Follow(this, n)); }; } // docking a laptop sends several of these
+        _back?.Hold(); Lost(); Build(); Stay.Renew(); Pinned.Screens(); Focus.Rebuild(); if (_screens == null) { _screens = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) }; _screens.Tick += (_, _) => { _screens.Stop(); Home(); int n = Native.Monitors().Count; Profiles.Follow(this, n); _back?.Rest(Scenes.Follow(this, n)); }; } // docking a laptop sends several of these
         _screens.Stop(); _screens.Start();
     });
     private volatile bool _asked;
@@ -696,7 +700,7 @@ public sealed class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         SystemEvents.DisplaySettingsChanged -= OnDisplay; SystemEvents.UserPreferenceChanged -= OnPreference;
-        _back?.Dispose(); _drop?.Dispose(); Stay?.Dispose(); _places?.Dispose(); /* before the windows at the side come back */ Offers?.Dispose(); Clips?.Dispose(); Hints?.Dispose(); _bluetooth?.Dispose(); _charge?.Dispose(); _stages.ForEach(s => s.BringBack(_later)); CloseAll(); _press?.Dispose(); Snap?.Dispose(); Genie.TakeOver(Settings, false); Snapper.TakeOver(Settings, false);
+        _grab?.Dispose(); Pinned?.Dispose(); _back?.Dispose(); _drop?.Dispose(); Stay?.Dispose(); _places?.Dispose(); /* before the windows at the side come back */ Offers?.Dispose(); Clips?.Dispose(); Hints?.Dispose(); _bluetooth?.Dispose(); _charge?.Dispose(); _stages.ForEach(s => s.BringBack(_later)); CloseAll(); _press?.Dispose(); Snap?.Dispose(); Genie.TakeOver(Settings, false); Snapper.TakeOver(Settings, false);
         _badges?.Leave(); Tray?.Dispose(); Tray = null; Spaces?.Dispose(); OnTop.Restore(Settings); Monitors.Leave(); Awake.Dispose(); Well?.Dispose(); Island?.Dispose(); Focus?.Dispose(); Preview?.Close(); Tracker?.Dispose(); Status?.Dispose(); _listener?.Dispose();
         Taskbar.Restore(Settings); if (_later.Count > 0) BringAll();
         base.OnExit(e);

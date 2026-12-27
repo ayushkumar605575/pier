@@ -324,7 +324,7 @@ public sealed partial class TopBarWindow : Window
     // The bar that follows the user (Settings.BarWhere) isn't moved: the screens may have other scales. A new one slides in there, while the old one slides out, gives its room back and closes.
     private bool _leaving; private readonly TranslateTransform _rise = new();
     /// <summary>In use, so it should stay where it is for now.</summary>
-    internal bool Busy => _open || IsMouseOver;
+    internal bool Busy => _open || IsMouseOver && Ui.Pointed(_hwnd);
     /// <summary>Shows the new bar, coming down from the edge.</summary>
     internal void Arrive()
     {
@@ -543,7 +543,8 @@ public sealed partial class TopBarWindow : Window
     {
         if (_app.Tracker.ActiveApp is not { } app) return;
         var h = _app.Tracker.Foreground; var w = new Win(h, app); var m = new ContextMenu();
-        m.Items.Add(Ui.Item("New window", app.Launch)); m.Items.Add(Ui.Item("Minimize", w.Minimize)); if (_app.Tracker.Windows.Contains(w)) { m.Items.Add(Ui.Item("Keep on top", () => OnTop.Toggle(_app, w), true, OnTop.Is(h))); if (_app.Settings.Stage) m.Items.Add(Ui.Item("Keep in every stage", () => _app.Stay.Toggle(w), true, _app.Stay.Has(h))); } m.Items.Add(Ui.Item("Close", w.Close));
+        m.Items.Add(Ui.Item("New window", app.Launch)); m.Items.Add(Ui.Item("Minimize", w.Minimize)); if (_app.Tracker.Windows.Contains(w)) { m.Items.Add(Ui.Item("Keep on top", () => OnTop.Toggle(_app, w), true, OnTop.Is(h))); if (_app.Settings.Stage) m.Items.Add(Ui.Item("Keep in every stage", () => _app.Stay.Toggle(w), true, _app.Stay.Has(h))); m.Items.Add(Ui.Item("Pin a small picture of it", () => _app.Pinned.Toggle(w), true, _app.Pinned.Has(h)));
+            if (_app.Settings.OwnPlaces.Count == 0) m.Items.Add(Ui.Item("Save this window's place…", () => OwnPlaces.Ask(_app))); else { var own = new MenuItem { Header = L.T("Your own places") }; foreach (var p in _app.Settings.OwnPlaces) own.Items.Add(Ui.Item(p.Name, () => _app.Snap.Run(p.Id))); own.Items.Add(new Separator()); own.Items.Add(Ui.Item("Save this window's place…", () => OwnPlaces.Ask(_app))); m.Items.Add(own); } } m.Items.Add(Ui.Item("Close", w.Close));
         Ui.Open(this, m, at);
     }
     private void SystemMenu(UIElement at)

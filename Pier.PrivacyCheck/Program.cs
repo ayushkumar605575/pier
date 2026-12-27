@@ -1,4 +1,4 @@
-// Runs after every build of Pier and fails the build if the app gains a network, hook, injection,
+// Runs after every build of Pier and fails the build if the app gains a network, keyboard hook, injection,
 // location or notification API, or one for the clipboard beyond what the history needs. Native imports are an allowlist:
 // anything not named here is rejected, so new ones need a deliberate edit to this file.
 using System.Reflection.Metadata;
@@ -54,6 +54,7 @@ var allowedImports = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     "user32!GetPropW", "user32!SetPropW", // the window that programs send their taskbar progress and badges to (Badges.cs)
     "user32!RegisterShellHookWindow", // "window is flashing" messages; despite the name, no hook is installed
     "user32!GetKeyboardLayout", "user32!SystemParametersInfoW", "user32!SendMessageTimeoutW", "user32!GetDpiForWindow",
+    "user32!GetWindowDpiAwarenessContext", "user32!GetAwarenessFromDpiAwarenessContext", // whether Windows scales a program by itself, for a window dragged to another screen (Grab.cs)
     "powrprof!SetSuspendState", "user32!RegisterPowerSettingNotification", "iphlpapi!GetIfTable2", "iphlpapi!GetIfEntry2", "iphlpapi!FreeMibTable", "kernel32!CreateFileW", "kernel32!DeviceIoControl",
     "coremessaging!CreateDispatcherQueueController", "user32!SetLayeredWindowAttributes", // glass effect
     "powrprof!PowerSetActiveOverlayScheme", "powrprof!PowerGetEffectiveOverlayScheme",
@@ -65,7 +66,10 @@ var allowedImports = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     "user32!GetKeyboardLayoutList",
     "user32!SetWindowPlacement", // puts a minimized window back on its screen when that is plugged in again; reads nothing
     "user32!GetMessageExtraInfo", // tells whether a click in one of Pier's own windows came from a finger
-    "user32!SendInput", // one empty mouse event (Native.TakeKeyboard), so that Launchpad gets the keyboard when a hot corner opens it; Ctrl+V (Native.PressPaste), only when the user clicks "Paste" in the island; and Ctrl+Win with an arrow key (Native.PressWorkspace), only when the user clicks a workspace in the top bar. Pier never sends other keys, clicks or movement
+    "user32!SendInput", // one empty mouse event (Native.TakeKeyboard), so that Launchpad gets the keyboard when a hot corner opens it; Ctrl+V (Native.PressPaste), only when the user clicks "Paste" in the island; and Ctrl+Win with an arrow key (Native.PressWorkspace), only when the user clicks a workspace in the top bar. Moving a window from anywhere in it (Grab.cs, off at first) hands on the user's own click if no window was moved, and sends one key that no program knows (0xE8). Pier never sends other keys, clicks or movement
+    // Moving a window from anywhere in it (Grab.cs, which the user has to turn on). The hook runs inside Pier, nothing is injected into other programs.
+    // Below, two more checks make sure that it can only be one for the mouse, and that only Alt, Ctrl, Shift and Win can be asked for.
+    "user32!SetWindowsHookExW", "user32!UnhookWindowsHookEx", "user32!CallNextHookEx", "user32!GetAsyncKeyState", "user32!WindowFromPoint", "user32!GetAncestor",
     "user32!GetLastInputInfo", // how long ago the last input was, never what it was: screen time stops counting when nobody is there
     "kernel32!SetThreadExecutionState", // "Keep awake": asks Windows not to go to sleep by itself; reads nothing
     // Brightness of external monitors. CapabilitiesRequestAndCapabilitiesReply and GetMonitorCapabilities are left out on purpose: reading a
@@ -119,6 +123,23 @@ foreach (var h in md.MethodDefinitions)
     string dll = Path.GetFileNameWithoutExtension(md.GetString(md.GetModuleReference(imp.Module).Name));
     string name = dll + "!" + md.GetString(imp.Name);
     if (!allowedImports.Contains(name)) problems.Add("native import " + name);
+}
+// A hook must be for the mouse (14; 13 would be the keyboard), and only the four modifier keys may be asked for. Both numbers have to stand in the code
+// as they are, directly where the function is called, so that nothing else can get there.
+foreach (var h in md.MethodDefinitions)
+{
+    var m = md.GetMethodDefinition(h); if (m.RelativeVirtualAddress == 0) continue; var code = pe.GetMethodBody(m.RelativeVirtualAddress).GetILBytes(); if (code == null) continue;
+    foreach (var called in new[] { "SetWindowsHookExW", "GetAsyncKeyState" })
+        foreach (var target in md.MethodDefinitions)
+        {
+            var t = md.GetMethodDefinition(target); if (md.GetString(t.Name) != called) continue; var token = BitConverter.GetBytes(MetadataTokens.GetToken(target));
+            for (int i = 1; i + 4 <= code.Length; i++)
+            {
+                if (!code.AsSpan(i, 4).SequenceEqual(token)) continue;
+                bool fine = code[i - 1] == 0x28 && (called == "SetWindowsHookExW" ? code[0] == 0x1F && code[1] == 14 && code.Length < 40 : i >= 3 && code[i - 3] == 0x1F && code[i - 2] is 0x10 or 0x11 or 0x12 or 0x5B or 0x5C);
+                if (!fine) problems.Add($"{called} in {md.GetString(m.Name)}: only for the mouse, and only for Alt, Ctrl, Shift and Win");
+            }
+        }
 }
 // Objects made by name appear in no type list, so their names are checked here. The only database connection allowed is the one to
 // Windows' own search index on this PC ("Search inside files"); any other provider could reach another computer.
