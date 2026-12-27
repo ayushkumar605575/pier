@@ -83,7 +83,7 @@ internal sealed class Offers : IDisposable
     public static readonly (string Kind, string Name)[] Kinds = { ("paste", "Paste what I copied, in apps for writing"), ("play", "Play, when a music player comes to the front"), ("link", "Open a link that I copied"), ("shelf", "Put copied files and pictures on the shelf"), ("video", "Darken the rest and keep the PC awake, in a video player") };
     private static bool On(Settings s, string kind) => s.Offers && s.Island && !s.OffersOff.Contains(kind);
     /// <summary>Do they need to know what was copied?</summary>
-    internal static bool Copies(Settings s) => On(s, "paste") || On(s, "link") || On(s, "shelf");
+    internal static bool Copies(Settings s) => On(s, "paste") || On(s, "link") || On(s, "shelf") && !s.Shelves;
     private static readonly TimeSpan Long = TimeSpan.FromMinutes(10); private const string PlayGlyph = "\uE768", ClipGlyph = "\uE77F";
 
     private readonly App _app; private readonly DispatcherTimer _soon = new() { Interval = TimeSpan.FromMilliseconds(450) }, _brief = new() { Interval = TimeSpan.FromSeconds(5) }, _old = new(DispatcherPriority.Background);
@@ -129,7 +129,7 @@ internal sealed class Offers : IDisposable
     {
         _old.Stop(); var s = _app.Settings; var c = _clip; if (c == null) return default; var left = Long - (DateTime.Now - c.At); if (left <= TimeSpan.Zero) { _clip = _used = _mine = null; _app.Clips?.Expire(); return default; } _old.Interval = left + TimeSpan.FromSeconds(1); _old.Start(); if (c == _used) return default;
         bool browser = (kind & AppKind.Browser) != 0, pastes = On(s, "paste") && app != null && (c.Text != null && (kind & AppKind.Text) != 0 || c.Picture != null && (kind & AppKind.Pictures) != 0) && app.Id != c.App && !s.OfferSkip.Contains(app.Id);
-        bool link = On(s, "link") && c.IsLink, files = On(s, "shelf") && s.IslandShelf && (c.Picture != null || c.Files?.Any(f => !Shelf.All.Contains(f, StringComparer.OrdinalIgnoreCase)) == true); if (!pastes && !link && !files) return default;
+        bool link = On(s, "link") && c.IsLink, files = On(s, "shelf") && s.IslandShelf && !s.Shelves /* there already */ && (c.Picture != null || c.Files?.Any(f => !Shelf.All.Contains(f, StringComparer.OrdinalIgnoreCase)) == true); if (!pastes && !link && !files) return default;
         var yes = new List<(string, Action)>(); if (pastes) yes.Add((L.T("Paste"), () => Paste(c))); if (link) yes.Add((L.T("Open"), () => { Done(); Shell.Open(c.Text!); })); if (files) yes.Add((L.T("Put it on the shelf"), () => Keep(c)));
         string title = pastes ? L.T("Paste into {0}?", app!.Name) : L.T(link ? "Open this link?" : c.Picture != null ? "Put the copied picture on the shelf?" : "Put the copied files on the shelf?");
         return (new Offer("clip", pastes ? ClipGlyph : link ? "\uE71B" : "\uE8B7", title, Show(c), yes.ToArray(), c, pastes, app?.Id ?? ""), pastes && !browser || link && !AppKinds.Browses(c.App), pastes ? app!.Id : "link"); // in a browser Pier can't know whether there is a text field, so there it only leaves the symbol

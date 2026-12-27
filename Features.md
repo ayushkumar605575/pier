@@ -90,6 +90,7 @@ Settings > Top bar.
 - **News.** Volume, brightness, charger, full battery, Bluetooth devices, disks, Wi-Fi and VPN, and apps that start using the microphone or camera.
 - **Next reminder**, 30 minutes before.
 - **File shelf.** *Use:* drop files on the island or the top bar, and drag them out later. The files themselves stay where they are. While Explorer copies a large one, Pier goes on as usual.
+- **Copied files, folders and pictures on the shelf.** On together with the clipboard history; without the history it is off at first. *Use:* copy something, point at the island and drag it out. The newest six stay until Pier closes; the pin keeps one for good. *Clear all* leaves the kept ones. Settings > Island > *Put copied files and pictures on the shelf* turns it on or off.
 - **Notifications of all apps (off).** *Use:* click one to go to the app. Windows' own pop-ups stay away meanwhile, and Do Not Disturb is respected.
 - **Suggestions (off).** Asks, for example, whether to pause the music when a call starts. *Use:* *Never again* turns one off.
 - **What fits the app in front (off).** *Use:* copy something, go to an app for writing, and click *Paste*. In a music player it offers to play, in a video player to darken the rest.
@@ -97,6 +98,7 @@ Settings > Top bar.
 - **Next appointment.** *Use:* export your calendar as an `.ics` file, then *Import a calendar file…*. It appears 30 minutes before it begins, and in the calendar under the clock. *Join* opens the meeting in your browser. Import the file again when something changed.
 - **Teleprompter.** *Use:* *Write the text…*, then start it with a key or from Launchpad. Click to pause, turn the wheel to move it, plus and minus for the pace. It is left out of shared and recorded screens.
 - **Camera mirror (off).** *Use:* turn it on, then open it with a key or from Launchpad to see yourself before a call. Nothing is recorded.
+- **QR codes and barcodes.** On with the camera mirror. *Use:* open the mirror and hold a code in front of the camera; its text is copied at once. For a link, *Open* goes to the site. Settings > Island > *Read QR codes and barcodes* turns it off.
 - **Music bars that follow the sound (off).** *Use:* *Let the bars beside a song follow the sound*. Uses a little more power.
 - **Always in front.** It needs no top bar and stays above other windows, also those kept on top; only a full-screen app hides it. *Use:* *Always in front, except in full screen* turns it off.
 - **Follows the screen you are using**, if you have several.
@@ -181,7 +183,7 @@ Settings > Windows.
 
 - **History of texts, links, files and pictures.** *Use:* open the list with a key. Type to search, Enter copies the entry again, then paste as usual.
 - **Pin and name entries.** *Use:* Ctrl+P pins, F2 gives a name. The name also finds it in Launchpad.
-- **Cards in the island.** *Use:* point at the island after copying. Click a card to copy it, or *Paste* to insert it. *Clear all* deletes everything except what you pinned.
+- **Cards in the island.** *Use:* point at the island after copying. Click a card to copy it, or *Paste* to insert it. *Clear all* deletes everything except what you pinned. While the file shelf takes copied files and pictures, the cards show only texts, links and colours.
 - **Keep it after a restart (off).** Encrypted for your Windows account.
 - **Leave apps out.** *Use:* add them in Settings. What password managers mark as secret is never kept.
 - **Delete everything.** *Use:* the button in Settings, or turn the history off.

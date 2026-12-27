@@ -66,7 +66,9 @@ internal static class Board
 
     /// <summary>What is on the clipboard now. Null if it is empty, too large, of another kind, or marked as secret, as password managers do. It can take long when the other program has to prepare it first, so never on the interface's thread.</summary>
     /// <param name="peek">For a picture it is enough to know that there is one: the clip then holds an empty one.</param>
-    public static Clip? Read(bool pictures, bool peek = false)
+    /// <param name="peek">Only whether there is a picture.</param>
+    /// <param name="texts">Without it a text isn't even read.</param>
+    public static Clip? Read(bool pictures, bool peek = false, bool texts = true)
     {
         byte[]? png = null, raw = null;
         if (!Open(IntPtr.Zero, 8)) return null;
@@ -81,6 +83,7 @@ internal static class Board
             }
             if (IsClipboardFormatAvailable(UnicodeText))
             {
+                if (!texts) return null;
                 if (Bytes(UnicodeText, MostText * 2) is not { } b) return null; string s = Encoding.Unicode.GetString(b); int end = s.IndexOf('\0'); if (end >= 0) s = s[..end]; return string.IsNullOrWhiteSpace(s) ? null : new Clip { Text = s };
             }
             if (peek && (IsClipboardFormatAvailable(Png) || IsClipboardFormatAvailable(Dib))) return new Clip { Picture = Array.Empty<byte>() };
@@ -191,7 +194,7 @@ internal sealed class Clips : IDisposable
     /// <summary>The settings may have changed.</summary>
     public void Apply()
     {
-        var s = _app.Settings; int had = Items.Count; Items.RemoveAll(c => Whole && c.Picture != null && !s.ClipPictures || s.ClipSkip.Contains(c.App)); Fit(); if (Items.Count != had) Note();
+        var s = _app.Settings; int had = Items.Count; Items.RemoveAll(c => Whole && c.Picture != null && !s.ClipPictures || s.ClipSkip.Contains(c.App)); Shelf.Leave(c => s.ClipSkip.Contains(c.App)); Fit(); if (Items.Count != had) Note();
         if (!Keeps) { _save.Stop(); Forget(); } else if (Items.Count > 0 && !File.Exists(FilePath)) Note();
     }
     /// <summary>Windows says that something was copied. Programs often do it in several steps, so it is read a moment later.</summary>
@@ -200,11 +203,11 @@ internal sealed class Clips : IDisposable
     private async void Read()
     {
         if (_reading) { _again = true; return; } if (Board.GetClipboardSequenceNumber() == _own) return; // put there by Pier
-        Native.GetWindowThreadProcessId(Board.GetClipboardOwner(), out var pid); var active = _app.Tracker.ActiveApp; bool pictures = _app.Settings.ClipPictures; _reading = true;
-        var (clip, exe, id) = await Task.Run(() => { string? x = pid != 0 ? Native.ExePath(pid) : null; if (Vault(x) || Vault(active?.Exe)) return (null, x, null); var c = Board.Read(pictures, !Whole); if (c?.Picture != null) App.Tidy(); /* the raw picture may be 30 MB */ return (c, x, pid != 0 ? Native.PackagedId(pid) : null); });
+        Native.GetWindowThreadProcessId(Board.GetClipboardOwner(), out var pid); var active = _app.Tracker.ActiveApp; bool shelf = _app.Settings.Shelves, holds = Whole || Offers.Copies(_app.Settings) /* otherwise only the shelf wants to know */, pictures = shelf || _app.Settings.ClipPictures; _reading = true;
+        var (clip, exe, id) = await Task.Run(() => { string? x = pid != 0 ? Native.ExePath(pid) : null; if (Vault(x) || Vault(active?.Exe)) return (null, x, null); var c = Board.Read(pictures, !Whole && !shelf, holds); if (c?.Picture != null) App.Tidy(); /* the raw picture may be 30 MB */ return (c, x, pid != 0 ? Native.PackagedId(pid) : null); });
         _reading = false; if (_closed) return; bool old = _again; if (_again) { _again = false; _soon.Start(); } if (clip == null) return;
         var from = exe != null ? Catalog.Match(id, exe) : null; var s = _app.Settings; if (from != null && s.ClipSkip.Contains(from.Id) || active != null && s.ClipSkip.Contains(active.Id)) return;
-        clip.App = (from != null && _app.Tracker.Windows.Any(w => w.App.Id == from.Id) ? from : active ?? from)?.Id ?? ""; clip.At = DateTime.Now; Add(clip); if (old) return; Now(clip); if (Whole) _app.Island.Copied(clip); // Store apps copy through a helper of Windows
+        clip.App = (from != null && _app.Tracker.Windows.Any(w => w.App.Id == from.Id) ? from : active ?? from)?.Id ?? ""; clip.At = DateTime.Now; bool shelved = clip.Text == null && s.Shelves; if (shelved) Shelf.Put(clip); if (holds && !(Whole && clip.Picture != null && !s.ClipPictures)) { Add(clip); if (!old) Now(clip); } if (!old && (Whole || shelved)) _app.Island.Copied(clip, shelved); // Store apps copy through a helper of Windows
     }
     private static bool Vault(string? exe) => exe != null && Vaults.Contains(Path.GetFileNameWithoutExtension(exe));
     internal void Add(Clip c)
@@ -219,6 +222,8 @@ internal sealed class Clips : IDisposable
     }
     private void Note() { _dirty = true; if (Keeps && _hwnd != IntPtr.Zero) { _save.Stop(); _save.Start(); } Changed?.Invoke(); }
 
+    /// <summary>A text that Pier itself puts on the clipboard (a code that the mirror read).</summary>
+    public async Task<bool> Take(Clip c) { bool holds = Whole || Offers.Copies(_app.Settings); if (!await Put(c)) return false; if (holds && !_closed) Add(c); return true; }
     /// <summary>Puts an entry on the clipboard again.</summary>
     public async Task<bool> Put(Clip c)
     {
@@ -238,14 +243,15 @@ internal sealed class Clips : IDisposable
         if (Native.GetForegroundWindow() != h) return; if (!Native.Reachable(h)) { Osd.Message("\uE8C8", L.T("This app runs as administrator. Paste with Ctrl+V."), null); return; }
         Native.PressPaste();
     }
-    public void Remove(Clip c) { if (Items.Remove(c)) { Note(); Wipe(); } }
+    public void Remove(Clip c) { if (Items.Remove(c)) { Shelf.Leave(c.Same); Note(); Wipe(); } }
     public void Pin(Clip c) { c.Pinned = !c.Pinned; Note(); }
     /// <summary>Asks for its short name. A name is meant to last, so the entry is pinned with it; each name is there only once.</summary>
     public void AskName(Clip c) => new NameWindow("Name for this entry", "Name", c.Name, "Type it in Launchpad or in this list to find the entry. A named entry is also pinned. Leave it empty to remove the name.", n =>
     {
         if (_closed || !Items.Contains(c)) return true; if (n.Length > 0) { foreach (var x in Items) if (x.Name.Equals(n, StringComparison.CurrentCultureIgnoreCase)) x.Name = ""; c.Pinned = true; } c.Name = n; Note(); return true;
     }).Show();
-    public void Clear(bool pinned) { if (Items.RemoveAll(c => pinned || !c.Pinned) > 0) { Note(); Wipe(); } }
+    /// <summary>What was copied to the shelf has its own "Clear all"; only "Delete everything" takes it along.</summary>
+    public void Clear(bool pinned) { if (pinned) Shelf.Forget(); if (Items.RemoveAll(c => pinned || !c.Pinned) > 0) { Note(); Wipe(); } }
     /// <summary>What was deleted leaves the disk at once.</summary>
     private void Wipe() { _save.Stop(); Save(false); }
     public void Skip(string app) { var l = _app.Settings.ClipSkip; if (app.Length > 0 && !l.Contains(app)) { l.Add(app); _app.Settings.Save(); } Apply(); Wipe(); }

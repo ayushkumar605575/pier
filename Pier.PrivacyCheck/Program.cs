@@ -90,7 +90,7 @@ var allowedImports = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     "ole32!DoDragDrop", // drags a file or text out of Pier while the user holds the button (Drag.cs); WPF's own way of doing it leaves Pier standing still until a large file is copied
     "shell32!SHAssocEnumHandlers", // which programs Windows recommends for a file type (Offers.cs): tells a writing app from a music player; opens nothing
     // The clipboard history, which the user has to turn on (Clips.cs, the only file that uses these). Reading, and putting an entry back when the
-    // user picks it. The ready-made classes of .NET and Windows stay banned, so that nothing else in Pier can touch the clipboard by the way.
+    // user picks it, or the text of a code that the camera mirror read. The ready-made classes of .NET and Windows stay banned, so that nothing else in Pier can touch the clipboard by the way.
     "user32!AddClipboardFormatListener", "user32!RemoveClipboardFormatListener", "user32!GetClipboardSequenceNumber", "user32!GetClipboardOwner",
     "user32!OpenClipboard", "user32!CloseClipboard", "user32!EmptyClipboard", "user32!IsClipboardFormatAvailable", "user32!GetClipboardData",
     "user32!SetClipboardData", "user32!RegisterClipboardFormatW", "shell32!DragQueryFileW",
@@ -154,6 +154,15 @@ for (var h = MetadataTokens_FirstUserString(); !h.IsNil; h = md.GetNextHandle(h)
     if (bannedText.Any(b => s.Contains(b, StringComparison.OrdinalIgnoreCase))) problems.Add("object \"" + s + "\"");
     if (s != LocalSearch && (s.Contains("Provider=", StringComparison.OrdinalIgnoreCase) || s.Contains("Data Source", StringComparison.OrdinalIgnoreCase) || s.Contains("OLEDB", StringComparison.OrdinalIgnoreCase))) problems.Add("database connection \"" + s + "\"");
 }
+// The only library that isn't from Microsoft: ZXing.Net 0.16.11 (Apache 2.0), which reads QR codes and barcodes (Codes.cs). It must be exactly the file that was looked at.
+// For another version look at it again first: no network, no native functions, no files of its own; then change the checksum.
+const string Decoder = "2D9A1A3276FA21F5E20C0E8AFA4EA33CA18FD6F984BD5B32AD457279E2709D73"; string folder = Path.GetDirectoryName(Path.GetFullPath(args[0]))!; string[] known = { "zxing", "WinRT.Runtime" }, microsoft = { "B77A5C561934E089", "B03F5F7F11D50A3A", "31BF3856AD364E35", "CC7B13FFCD2DDD51", "ADB9793829DDAE60" }; // the keys of .NET and Windows
+string zxing = Path.Combine(folder, "zxing.dll"); if (!File.Exists(zxing) || Convert.ToHexString(System.Security.Cryptography.SHA256.HashData(File.ReadAllBytes(zxing))) != Decoder) problems.Add("zxing.dll: not the version that was checked"); else
+{
+    using var other = new PEReader(File.OpenRead(zxing)); var om = other.GetMetadataReader(); foreach (var h in om.TypeReferences) { var t = om.GetTypeReference(h); string ns = om.GetString(t.Namespace); if (bannedNamespaces.Any(b => In(ns, b))) problems.Add($"zxing.dll: type {ns}.{om.GetString(t.Name)}"); }
+    if (om.MethodDefinitions.Any(h => !om.GetMethodDefinition(h).GetImport().Module.IsNil)) problems.Add("zxing.dll: native import");
+}
+foreach (var r in md.AssemblyReferences) { var a = md.GetAssemblyReference(r); string n = md.GetString(a.Name); if (!known.Contains(n) && !microsoft.Contains(Convert.ToHexString(md.GetBlobBytes(a.PublicKeyOrToken)))) problems.Add("library " + n); }
 if (problems.Count > 0)
 {
     foreach (var p in problems.Distinct()) Console.Error.WriteLine("PrivacyCheck : error PIER001: not allowed: " + p);

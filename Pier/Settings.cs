@@ -145,6 +145,9 @@ public sealed class Settings
     public string IslandShape { get; set; } = "circle"; // the design of the resting island: circle, u, float or flower (IslandForm.cs)
     public string IslandIdle { get; set; } = "";       // what is left of it while nothing is going on: nothing, or a dot, pill or line
     public bool IslandShelf { get; set; } = true;      // files dropped on it stay at hand
+    public bool? ShelfCopies { get; set; }             // copied files and pictures go there by themselves. As long as the user hasn't chosen: together with the clipboard history
+    /// <summary>Copied files, folders and pictures go to the shelf, and the clipboard in the island shows only text.</summary>
+    internal bool Shelves => Island && IslandShelf && (ShelfCopies ?? ClipHistory);
     public bool IslandDownloads { get; set; } = true;
     public bool IslandNext { get; set; } = true;       // a note with a time, half an hour before
     public bool IslandNetwork { get; set; } = true;    // Wi-Fi and VPN coming and going
@@ -154,6 +157,7 @@ public sealed class Settings
     public double PromptSize { get; set; } = 24;
     public int PromptPace { get; set; } = 130;         // words a minute
     public bool PromptHide { get; set; } = true;       // the island is left out of shared and recorded screens meanwhile
+    public bool MirrorCodes { get; set; } = true;      // the open mirror reads QR codes and barcodes (Codes.cs)
     public bool IslandMirror { get; set; }             // the picture of the camera, on request (Mirror.cs). Off at first: it uses the camera
     public string MirrorCamera { get; set; } = "";     // which one; empty: the first
     public bool IslandBeat { get; set; }               // the bars beside a song follow the sound (Sound.cs). Off at first: Pier then listens to what the PC plays

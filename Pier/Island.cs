@@ -46,7 +46,7 @@ internal sealed partial class IslandState : IDisposable
     /// <summary>Everything that is going on, the most pressing first.</summary>
     public List<string> Items()
     {
-        var all = new List<string>(); bool job = Jobs is { Count: > 0 }, asks = job && Jobs![0].State != "busy"; if (asks) all.Add("job"); if (HasTimer) all.Add("timer"); if (Calm != null) all.Add("calm"); if (_app.Watch.On) all.Add("watch"); if (job && !asks) all.Add("job"); if (Loads is { Count: > 0 }) all.Add("down"); if (Meet is { } meet) { if (meet.Start - DateTime.Now < TimeSpan.FromMinutes(5)) all.Insert(0, "meet"); else all.Add("meet"); } if (Next != null) all.Add("next"); bool bell = Quiet || Unread > 0, first = Quiet && Unread > 0; if (first) all.Add("bell"); if (HasMusic && !Rests) all.Add("music"); if (bell && !first) all.Add("bell"); if (HasClips && (Asked || Recent && !ClipOffered)) all.Add("clips"); if (_app.Settings.IslandShelf && Shelf.All.Count > 0) all.Add("shelf"); if (HasMusic && Rests) all.Add("music");
+        var all = new List<string>(); bool job = Jobs is { Count: > 0 }, asks = job && Jobs![0].State != "busy"; if (asks) all.Add("job"); if (HasTimer) all.Add("timer"); if (Calm != null) all.Add("calm"); if (_app.Watch.On) all.Add("watch"); if (job && !asks) all.Add("job"); if (Loads is { Count: > 0 }) all.Add("down"); if (Meet is { } meet) { if (meet.Start - DateTime.Now < TimeSpan.FromMinutes(5)) all.Insert(0, "meet"); else all.Add("meet"); } if (Next != null) all.Add("next"); bool bell = Quiet || Unread > 0, first = Quiet && Unread > 0; if (first) all.Add("bell"); if (HasMusic && !Rests) all.Add("music"); if (bell && !first) all.Add("bell"); if (HasClips && (Asked || Recent && !ClipOffered)) all.Add("clips"); if (_app.Settings.IslandShelf && Shelf.Any) all.Add("shelf"); if (HasMusic && Rests) all.Add("music");
         if (Fitting is { } f && (f.Clip != null ? !Asked : !HasMusic)) all.Insert(Math.Min(1, all.Count), "offer"); return all; // a player that is known already has its own place
     }
     /// <summary>A break from focus, focus at set times, or bedtime mode: what the pill says, what it is, and how to end it.</summary>
@@ -193,7 +193,7 @@ internal sealed partial class IslandState : IDisposable
         _demoJobs = on ? new() { new("a", "Claude is waiting for you", null, "wait", "", default), new("b", "Building the installer", 64, "busy", "", default) } : null;
         _demoNews = on ? new() { new(1, "Microsoft.Windows.Explorer", "Mail", "Anna", "Are you coming on Friday? We start at seven.", DateTime.Today.AddHours(9)), new(2, "", "Calendar", "Team meeting", "In 15 minutes, room 4", DateTime.Today.AddHours(8.75)) } : null;
         _demoLoads = on ? new() { new() { Name = "ubuntu-24.04.iso", Size = 1_834_000_000 }, new() { Name = "Holiday photos.zip", Size = 48_300_000 } } : null; Next = on ? (DateTime.Now.AddMinutes(10), new DayNote { Text = "Call the dentist" }) : null; Meet = on ? new Meeting("Weekly planning", DateTime.Now.AddMinutes(12.5), DateTime.Now.AddMinutes(42.5), false, "", Uri.UriSchemeHttps + "://teams.microsoft.com/l/demo") : null;
-        string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows); Shelf.Demo(on ? new() { System.IO.Path.Combine(win, "notepad.exe"), System.IO.Path.Combine(win, "Web"), System.IO.Path.Combine(win, "win.ini"), System.IO.Path.Combine(win, "explorer.exe"), System.IO.Path.Combine(win, "regedit.exe") } : null); Tell();
+        string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows); Shelf.Demo(on ? new() { System.IO.Path.Combine(win, "notepad.exe"), System.IO.Path.Combine(win, "Web"), System.IO.Path.Combine(win, "win.ini"), System.IO.Path.Combine(win, "explorer.exe"), System.IO.Path.Combine(win, "regedit.exe") } : null, on && Splits ? Clips.Demo(_app).Items.Where(c => c.Text == null) : null); Tell();
     }
     public void Dispose() { Mirror?.Dispose(); Mirror = null; Appointments.Changed -= Look; _settle.Stop(); _away.Stop(); _drag.Stop(); _downloads?.Dispose(); _signals?.Dispose(); News?.Dispose(); _app.Watch.Changed -= Tell; _app.Status.Minute -= Look; Notes.Changed -= Look; Shelf.Changed -= Tell; _brief.Stop(); _rest.Stop(); _gap.Stop(); _recent?.Stop(); _load++; _app.Status.Changed -= OnStatus; _app.Status.MediaChanged -= LoadSoon; _app.Focus.Changed -= Tell; _app.Well.Changed -= Tell; }
 }
@@ -226,7 +226,7 @@ internal sealed partial class IslandWindow : Window
         public Rect Place(double low) => new(At.X, 0, Wide, low);
     }
 
-    private const double Wide = 460, Tall = 270, Radius = 24;
+    private const double Wide = 460, Tall = 350, Radius = 24;
     private readonly App _app; private readonly IslandState _state; private Native.MonitorInfo _mon; private TopBarWindow? _bar; private readonly IntPtr _hwnd;
     private readonly Canvas _root = new() { Width = Wide, Height = Tall, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top }, _inside = new() { Width = Wide, Height = Tall };
     private readonly RectangleGeometry _shape = new(); private readonly Spot[] _spots = new Spot[4];
@@ -324,7 +324,7 @@ internal sealed partial class IslandWindow : Window
         _others.Clear(); if (_next != null) return ""; _items = _state.Items(); if (_state.Reading != null) return "prompt"; if (_state.Mirror != null || _state.Posed) return "mirror"; if (_open && _state.HasClips && (!_state.ClipOffered || _pick == "clips") && _items.Count > 0) { if (_pick == "clips") _items.Remove(_state.ClipOffered ? "offer" : ""); if (!_items.Contains("clips")) _items.Add("clips"); } if (_state.Stays.Count > 0) return "stay"; if (_state.Offered && !_state.Taking && (_state.Hovered || !Quiet)) return "drop"; bool open = _open && _items.Count > 0 && (!Quiet || _state.Taking || _state.Asked); if (_state.Now is { } now && !open) return now.Value != null ? "level" : now.Hint != null ? "hint" : now.From != null ? "news" : now.Clip == null ? "note" : _state.Pops && _state.Fitting?.Clip == now.Clip ? "offer!" /* tells the same, and more */ : "clip"; // an open island tells it in a line of its own, and keeps its shape
         if (_state.Pops && _state.Fitting != null && !open) return "offer!"; if (Quiet && !_state.Taking && !_state.Asked) return ""; if (_items.Count == 0) return _idle.Length == 0 ? "" : "idle"; /* with or without a top bar, as everything here */
         bool sides = _app.Settings.IslandSides; string? pick = _open || !_over ? _pick : null; /* what is pointed at changes its place only when it opens */
-        if (_open && _pick == "offer" && !_items.Contains("offer") && _items.Contains("clips")) _pick = "clips"; /* it was accepted: the cards stay */ string main = pick != null && _items.Contains(pick) ? pick : sides ? !_state.Rests && _items.Contains("music") ? "music" : _items[0] : _open && _items.Contains("offer") ? "offer" : _open && _state.JustCopied && _items.Contains("clips") ? "clips" : _items[0]; /* who points at the island after copying something wants that */ if (_open) { _pick = main; return main + "+"; } // something new mustn't take its place under the pointer
+        if (_open && _pick == "offer" && !_items.Contains("offer") && _items.Contains("clips")) _pick = "clips"; /* it was accepted: the cards stay */ string main = pick != null && _items.Contains(pick) ? pick : sides ? !_state.Rests && _items.Contains("music") ? "music" : _items[0] : _open && _items.Contains("offer") ? "offer" : _open && _state.JustCopied is { } fresh && _items.Contains(fresh) ? fresh : _items[0]; /* who points at the island after copying something wants that */ if (_open) { _pick = main; return main + "+"; } // something new mustn't take its place under the pointer
         _others.AddRange(_items.Where(i => i != main).Take(sides ? _spots.Length : 1)); return main;
     }
 
@@ -335,7 +335,7 @@ internal sealed partial class IslandWindow : Window
         for (int i = 0; i < _spots.Length; i++)
         {
             var s = _spots[i]; string item = i < _others.Count ? _others[i] : ""; s.Size.To = item.Length > 0 ? 1 : 0; s.Box.IsHitTestVisible = item.Length > 0; if (item.Length == 0) continue;
-            object? look = s.Dot ? null : item switch { "music" => _state.Cover, "clips" => _state.Clips?.Items.FirstOrDefault(), "bell" => (_state.Unread, _state.Quiet), _ => Sign(item) }; if (s.Box.Child != null && s.Item == item && Equals(s.Look, look)) continue;
+            object? look = s.Dot ? null : item switch { "music" => _state.Cover, "clips" => _state.Newest, "bell" => (_state.Unread, _state.Quiet), _ => Sign(item) }; if (s.Box.Child != null && s.Item == item && Equals(s.Look, look)) continue;
             if (!_open && _pick != null && _pick == s.Item && s.Box.IsMouseOver) _pick = item; /* it changed under the pointer, just before it opens */ s.Item = item; s.Look = look; AutomationProperties.SetName(s.Box, Called(item));
             s.Box.Child = s.Dot ? new Ellipse { Width = 4, Height = 4, Fill = Brushes.Black }
                 : Signed(_form, _low, item == "music" ? Picture(_low - (_form == "u" ? 6 : 7), _low / 2) : Mark(item, _form == "flower" ? 11 : 12));
@@ -389,7 +389,7 @@ internal sealed partial class IslandWindow : Window
     private void Menu()
     {
         var m = _menu = new ContextMenu(); m.Items.Add(Ui.Item("Pier settings…", () => { _app.ShowSettings(); _app.OpenSettings("Island"); }));
-        if (Shelf.All.Count > 0) m.Items.Add(Ui.Item("Clear the shelf", Shelf.Clear)); foreach (var a in new[] { "stopwatch", "prompter", "mirror" }) if (Actions.On(_app.Settings, a)) m.Items.Add(Ui.Item(Actions.Names[a], () => Actions.Run(a))); m.Items.Add(Ui.Item("Hide the island", () => { _app.Settings.Island = false; _app.ApplySettings(); })); Ui.Open(this, m);
+        if (Shelf.Any) m.Items.Add(Ui.Item("Clear the shelf", Shelf.Clear)); foreach (var a in new[] { "stopwatch", "prompter", "mirror" }) if (Actions.On(_app.Settings, a)) m.Items.Add(Ui.Item(Actions.Names[a], () => Actions.Run(a))); m.Items.Add(Ui.Item("Hide the island", () => { _app.Settings.Island = false; _app.ApplySettings(); })); Ui.Open(this, m);
     }
     /// <summary>Sideways on a touchpad: the next or the previous song, once for each swipe.</summary>
     private void Swipe(int by)

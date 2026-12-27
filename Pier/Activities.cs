@@ -124,7 +124,7 @@ internal sealed partial class IslandWindow
     private FrameworkElement Mark(string item, double size)
     {
         if (item == "music") return Picture(size + 5, (size + 5) / 2); if (item == "bell" && _state.Unread is > 0 and var many) { var n = Line(size - 1, 40); n.Text = many > 9 ? "9+" : many.ToString(); n.FontWeight = FontWeights.SemiBold; n.Foreground = _state.Quiet ? Violet : Blue; n.HorizontalAlignment = HorizontalAlignment.Center; return n; }
-        if (item == "clips" && _state.Clips?.Items.FirstOrDefault() is { } last) return Token(last, size + 4);
+        if (item == "clips" && _state.Newest is { } last) return Token(last, size + 4);
         var (glyph, ink) = Sign(item); var t = Ui.Glyph(glyph, size); t.Foreground = ink; t.HorizontalAlignment = HorizontalAlignment.Center; return t;
     }
     /// <summary>The symbol and the colour of one thing that is going on.</summary>

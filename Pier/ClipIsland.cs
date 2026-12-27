@@ -21,23 +21,32 @@ namespace Pier;
 /// </summary>
 internal sealed partial class IslandState
 {
-    private DispatcherTimer? _recent; private DateTime _copied; private Clips? _demoClips;
+    private DispatcherTimer? _recent; private DateTime _copied; private bool _shelved; private Clips? _demoClips;
     public Clips? Clips => _demoClips ?? _app.Clips;
     /// <summary>There is something to show, and the user wants it here.</summary>
-    public bool HasClips => _app.Settings.IslandClips && Clips is { Whole: true, Items.Count: > 0 };
+    public bool HasClips => _app.Settings.IslandClips && Copies.Any();
+    /// <summary>Files and pictures go to the shelf, so that nothing is here twice.</summary>
+    public bool Splits => _app.Settings.Shelves;
+    /// <summary>What the island shows of the history. The list has all of it.</summary>
+    public IEnumerable<Clip> Copies => Clips is not { Whole: true } c ? Enumerable.Empty<Clip>() : Splits ? c.Items.Where(x => x.Text != null) : c.Items;
+    public Clip? Newest => Copies.FirstOrDefault();
     /// <summary>Something was copied not long ago, so its sign stays for a while.</summary>
     public bool Recent => _demoClips != null || _recent?.IsEnabled == true;
     /// <summary>Who points at the island now probably wants what was just copied.</summary>
-    public bool JustCopied => HasClips && DateTime.Now - _copied < TimeSpan.FromMinutes(1);
+    public string? JustCopied => DateTime.Now - _copied >= TimeSpan.FromMinutes(1) ? null : _shelved ? "shelf" : HasClips ? "clips" : null;
     /// <summary>Opened by a key: the cards are there whatever else is going on.</summary>
     public bool Asked { get; set; }
     /// <summary>The offer for the app in front is about the last copy. It then has the cards, too, so they need no place of their own.</summary>
     public bool ClipOffered => Fitting?.Clip != null;
 
-    public void Copied(Clip c)
+    public void Copied(Clip c, bool shelved)
     {
-        if (!HasClips) return; _copied = DateTime.Now; if (_recent == null) { _recent = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMinutes(10) }; _recent.Tick += (_, _) => { _recent.Stop(); Tell(); }; }
-        _recent.Stop(); _recent.Start(); if (!_app.Settings.IslandClipNews || Now is { Clip: null } /* a message or a suggestion is more important */ || !Show(new Brief("", "", null, null, false, null, null, c), 1900)) Tell();
+        if (!shelved && !HasClips) return; _copied = DateTime.Now; _shelved = shelved; if (!shelved) Linger(); if (!_app.Settings.IslandClipNews || Now is { Clip: null } /* a message or a suggestion is more important */ || !Show(new Brief("", "", null, null, false, null, null, c), 1900)) Tell();
+    }
+    private void Linger()
+    {
+        if (_recent == null) { _recent = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMinutes(10) }; _recent.Tick += (_, _) => { _recent.Stop(); Tell(); }; }
+        _recent.Stop(); _recent.Start();
     }
     /// <summary>Made-up copies, for pictures only.</summary>
     internal void DemoClips(Clips? c, bool moment = false) { _demoClips = c; Now = moment && c != null ? new Brief("", "", null, null, false, null, null, c.Items[0]) : null; Tell(); }
@@ -71,7 +80,7 @@ internal sealed partial class IslandWindow
         bool plain = !_app.Settings.OfferText; var b = new Border { Width = size, Height = size, CornerRadius = new CornerRadius(size / 4), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         if (!plain && ColourOf(c.Text) is { } colour) { b.CornerRadius = new CornerRadius(size / 2); b.Background = Solid(colour); b.BorderBrush = Grey; b.BorderThickness = new Thickness(1); return b; }
         if (!plain && c.Picture != null) { Fill(); return b; }
-        var t = Ui.Glyph(Sign(c), size * 0.72); t.Foreground = Blue; t.HorizontalAlignment = HorizontalAlignment.Center; return t;
+        var t = Ui.Glyph(c.Files != null && _app.Settings.IslandShelf && !_state.Splits ? "\uE8C8" /* a folder is the sign of the shelf */ : Sign(c), size * 0.72); t.Foreground = Blue; t.HorizontalAlignment = HorizontalAlignment.Center; return t;
         async void Fill() { if (_face.Of != c) _face = (c, await ClipWindow.Small(c.Picture!, (int)Math.Ceiling(28 * _mon.Scale))); if (_face.Of == c && _face.Img != null) b.Background = new ImageBrush(_face.Img) { Stretch = Stretch.UniformToFill }; }
     }
 
@@ -80,13 +89,13 @@ internal sealed partial class IslandWindow
     /// <summary>For a moment after a copy.</summary>
     private View JustNow()
     {
-        var face = new Border { Width = 24, VerticalAlignment = VerticalAlignment.Center }; var text = Line(13, 270); text.Margin = new Thickness(10, 0, 0, 1); var done = Ui.Glyph("\uE73E", 13); done.Foreground = Green; done.Margin = new Thickness(12, 0, 0, 0); Clip? had = null;
-        return new View { Root = Row(38, new Thickness(14, 0, 17, 0), face, text, done), Fill = () => { if (_state.Now?.Clip is not { } c || c == had) return; had = c; face.Child = Token(c, 24); Set(text, Told(c)); } };
+        var face = new Border { Width = 24, VerticalAlignment = VerticalAlignment.Center }; var text = Line(13, 270); text.Margin = new Thickness(10, 0, 0, 1); var where = Line(13, 160, "SubText"); where.Text = "·  " + L.T("on the shelf"); where.Margin = new Thickness(7, 0, 0, 1); var done = Ui.Glyph("\uE73E", 13); done.Foreground = Green; done.Margin = new Thickness(12, 0, 0, 0); Clip? had = null;
+        return new View { Root = Row(38, new Thickness(14, 0, 17, 0), face, text, where, done), Fill = () => { if (_state.Now?.Clip is not { } c || c == had) return; had = c; face.Child = Token(c, 24); Set(text, Told(c)); bool shelved = _state.Splits && c.Text == null; text.MaxWidth = shelved ? 190 : 270; where.Visibility = shelved ? Visibility.Visible : Visibility.Collapsed; } };
         string Told(Clip c) => _app.Settings.OfferText && c.Picture == null ? ClipWindow.Called(c) : L.T(c.Picture != null ? "Picture" : c.Files != null ? "Files" : c.IsLink ? "Link" : "Text");
     }
     private View ClipSmall()
     {
-        var face = new Border { Width = _low, Height = _low }; Clip? had = null; return new View { Root = Row(_low, default, face), Fill = () => { if (_state.Clips?.Items.FirstOrDefault() is { } c && c != had) { had = c; face.Child = Token(c, _low - 8); } } };
+        var face = new Border { Width = _low, Height = _low }; Clip? had = null; return new View { Root = Row(_low, default, face), Fill = () => { if (_state.Newest is { } c && c != had) { had = c; face.Child = Token(c, _low - 8); } } };
     }
     private View ClipsOpen()
     {
@@ -97,7 +106,7 @@ internal sealed partial class IslandWindow
         var top = new DockPanel { Margin = new Thickness(5, 0, 0, 5) }; DockPanel.SetDock(clear, Dock.Right); top.Children.Add(clear); DockPanel.SetDock(all, Dock.Right); DockPanel.SetDock(pins, Dock.Right); DockPanel.SetDock(name, Dock.Left); top.Children.Add(all); top.Children.Add(pins); top.Children.Add(name); top.Children.Add(many); many.HorizontalAlignment = HorizontalAlignment.Left;
         return new View { Root = new StackPanel { Margin = new Thickness(14, 9, 14, 11), Children = { top, strip.Root } }, Fill = () =>
         {
-            if (_state.Clips is not { } c) return; int n = c.Items.Count(x => x.Pinned); if (n == 0) strip.Pinned = pinned = false; pins.Visibility = n > 0 ? Visibility.Visible : Visibility.Collapsed; clear.Visibility = !pinned && n < c.Items.Count ? Visibility.Visible : Visibility.Collapsed; /* with only the pinned ones in sight it would delete what can't be seen */ Set(mark, pinned ? "\uE841" : "\uE718"); if (pinned) mark.Foreground = Blue; else mark.SetResourceReference(TextBlock.ForegroundProperty, "Text"); Set(many, (pinned ? n : c.Items.Count).ToString()); strip.Fill();
+            if (_state.Clips == null) return; var c = _state.Copies.ToList(); int n = c.Count(x => x.Pinned); if (n == 0) strip.Pinned = pinned = false; pins.Visibility = n > 0 ? Visibility.Visible : Visibility.Collapsed; clear.Visibility = !pinned && n < c.Count ? Visibility.Visible : Visibility.Collapsed; /* with only the pinned ones in sight it would delete what can't be seen */ Set(mark, pinned ? "\uE841" : "\uE718"); if (pinned) mark.Foreground = Blue; else mark.SetResourceReference(TextBlock.ForegroundProperty, "Text"); Set(many, (pinned ? n : c.Count).ToString()); strip.Fill();
         } };
     }
 
@@ -132,7 +141,7 @@ internal sealed partial class IslandWindow
     private void Lay(Strip s, Clip? but)
     {
         if (_state.Clips is not { } clips) return; if (s.Was != s.Pinned) { s.Was = s.Pinned; s.Order.Clear(); s.Filled = false; _belt.At = -46; _belt.To = 0; Wake(); }
-        int left = MostCards; var all = clips.Items.Where(c => c != but && (c.Pinned || !s.Pinned) && (c.Pinned || left-- > 0)).Take(60).ToList();
+        int left = MostCards; var all = _state.Copies.Where(c => c != but && (c.Pinned || !s.Pinned) && (c.Pinned || left-- > 0)).Take(60).ToList();
         s.Order.RemoveAll(c => !all.Contains(c)); var fresh = all.Where(c => !s.Order.Contains(c)).ToList(); var front = s.Filled ? fresh.Where(c => c.At >= s.Since).ToList() : fresh; s.Order.InsertRange(0, front); s.Order.AddRange(fresh.Except(front)); if (s.Filled && front.Count > 0) { if (_belt.To > 1) _belt.To += front.Count * (CardWide + CardGap); /* what is being looked at stays */ _belt.At += front.Count * (CardWide + CardGap); Wake(); } s.Filled = true;
         foreach (var (c, m) in s.Made.ToList()) if (!s.Order.Contains(c) || m.Pinned != c.Pinned || m.Name != c.Name) { s.Row.Children.Remove(m.Card); s.Made.Remove(c); }
         if (s.Picked != null && !s.Order.Contains(s.Picked)) s.Picked = null;
