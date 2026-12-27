@@ -56,7 +56,7 @@ internal sealed class LaunchpadWindow : Window, ILaunchpad
     private static Brush White(double strength) => new SolidColorBrush(Color.FromArgb((byte)(strength * 255), 255, 255, 255));
     private static readonly Color Tint = Color.FromArgb(0x78, 0x10, 0x12, 0x18); private static ImageSource? _wall; private static string _wallOf = "";
     /// <summary>A tiny decode of the wallpaper, darkened and stretched: looks blurred and costs a few KB. It is kept, because Windows has to read the whole picture for it.</summary>
-    private static ImageSource? Wallpaper()
+    internal static ImageSource? Wallpaper()
     {
         try
         {
@@ -80,7 +80,7 @@ internal sealed class LaunchpadWindow : Window, ILaunchpad
         // So it stays for those frames as a single pixel. The window used before gets the keyboard back at once, because commands chosen here act on it. Hiding wouldn't do, because a hidden window isn't drawn.
         var h = Ui.Handle(this); Content = null; Native.SetWindowPos(h, IntPtr.Zero, 0, 0, 1, 1, 0x16);
         if (Native.GetForegroundWindow() == h && Native.IsWindowVisible(_before) && !Native.IsIconic(_before)) Native.SetForegroundWindow(_before); // with nothing to go back to, Windows chooses when it closes
-        for (int i = 0; i < 5; i++) { Background = new SolidColorBrush(Color.FromRgb(0, 0, (byte)(i % 2 * 8))); await System.Threading.Tasks.Task.Delay(16); }
+        await Ui.Drain(this);
         Close();
     }
 

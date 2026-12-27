@@ -1058,5 +1058,11 @@
  "Unsaved work may be lost.": "未保存的内容可能会丢失。",
  "Removable disk": "可移动磁盘",
  "Local disk": "本地磁盘",
- "{0} GB free": "{0} GB 可用"
+ "{0} GB free": "{0} GB 可用",
+ "Show all windows on this screen": "显示此屏幕上的所有窗口",
+ "Show all windows of this app": "显示此应用的所有窗口",
+ "Overview of all windows": "所有窗口概览",
+ "Show each window on its own screen": "在各自的屏幕上显示每个窗口",
+ "Show minimized windows too": "同时显示最小化的窗口",
+ "The key spreads out all open windows as live pictures; press it again to go back. Click a window to go to it, or type a part of its name. A hot corner, Launchpad and the dock can open this too. Settings > Shortcuts has keys for only this screen and for only one app. Windows at the side of Stage Manager are always included.": "此按键会将所有打开的窗口以实时画面展开；再按一次即可返回。点击某个窗口即可前往，或输入其名称的一部分。触发角、Launchpad 和程序坞也可以打开它。设置 > 快捷键中还有仅限此屏幕和仅限一个应用的按键。台前调度 侧边的窗口始终包含在内。"
 }

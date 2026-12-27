@@ -263,7 +263,7 @@ public sealed class App : Application
 
     private void CloseAll()
     {
-        _genie.Stop(); _carry?.Stop(); _island?.Close(); _island = null; /* before the bar that owns it */ foreach (var w in _leaving.ToList()) w.Close(); _leaving.Clear(); foreach (var d in _docks) d.Close(); foreach (var b in _bars) b.Close(); foreach (var s in _stages) s.Dispose(); foreach (var x in _extras) x.Close();
+        Overview.Leave(); _genie.Stop(); _carry?.Stop(); _island?.Close(); _island = null; /* before the bar that owns it */ foreach (var w in _leaving.ToList()) w.Close(); _leaving.Clear(); foreach (var d in _docks) d.Close(); foreach (var b in _bars) b.Close(); foreach (var s in _stages) s.Dispose(); foreach (var x in _extras) x.Close();
         _docks.Clear(); _bars.Clear(); _stages.Clear(); _extras.Clear();
     }
 
@@ -276,7 +276,7 @@ public sealed class App : Application
     /// <summary>Does no other program have this key? Ask only while a key is chosen.</summary>
     internal bool KeyFree(uint mods, uint key) { if (!Native.RegisterHotKey(_listener!.Handle, Trial, mods | 0x4000, key)) return false; Native.UnregisterHotKey(_listener.Handle, Trial); return true; }
     /// <summary>What a shortcut key does.</summary>
-    internal void PressKey(string action) { Along.ByKey(); if (action == "stageswitch") StageSwitch(true); else if (action is "switch" or "switchhere") SwitchWindows(true, action == "switchhere"); else if (!StageKeys.Press(this, action)) Actions.Run(action); }
+    internal void PressKey(string action) { Along.ByKey(); if (action == "stageswitch") StageSwitch(true); else if (action is "switch" or "switchhere") SwitchWindows(true, action == "switchhere"); else if (action is "tasks" or "taskshere" or "tasksapp") ShowWindows(action, true); else if (!StageKeys.Press(this, action)) Actions.Run(action); }
     private void Bind()
     {
         string? only = _only; foreach (var id in _keys.Keys) Native.UnregisterHotKey(_listener!.Handle, id); _keys.Clear(); if (_choosing) return; int n = 1;
@@ -478,6 +478,11 @@ public sealed class App : Application
     public void StageSwitch(bool byKey) { var at = Native.MonitorFromWindow(Tracker.Foreground, 2); if (StageOn(at) is { } stage) Switcher.Open(this, stage, byKey); else WindowSwitcher.Open(this, byKey, "stageswitch"); }
     /// <param name="here">Only those on one screen: the one in use, or, without the keyboard, the one with the pointer.</param>
     public void SwitchWindows(bool byKey, bool here = false) => WindowSwitcher.Open(this, byKey, here ? "switchhere" : "switch", !here ? IntPtr.Zero : byKey ? Native.MonitorFromWindow(Tracker.Foreground, 2) : Pointed().Handle);
+    /// <summary>The overview: of all windows, of those on one screen, or of the app in use. Again closes it.</summary>
+    internal void ShowWindows(string action, bool byKey)
+    {
+        var at = byKey ? InUse() : Pointed(); Overview.Toggle(this, action, at, action == "tasksapp" ? Tracker.Windows.Where(w => w.App == Tracker.ActiveApp).ToList() : null, action == "taskshere" ? at.Handle : IntPtr.Zero);
+    }
     /// <summary>The screen with the pointer.</summary>
     internal Native.MonitorInfo Pointed() { var all = Native.Monitors(); return Native.GetCursorPos(out var p) && all.Find(m => p.X >= m.Bounds.Left && p.X < m.Bounds.Right && p.Y >= m.Bounds.Top && p.Y < m.Bounds.Bottom) is { } at ? at : all.Find(m => m.Primary) ?? all[0]; }
     internal StageManager? StageOn(IntPtr monitor) => _stages.Find(s => s.Monitor == monitor);
@@ -777,7 +782,7 @@ public sealed class App : Application
         var clip = ClipWindow.Demo(this); await System.Threading.Tasks.Task.Delay(100); Save(clip, "clipboard"); clip.Close();
         ToggleLaunchpad(Native.Monitors().First(m => m.Primary), true); var lp = _launchpad as Window; await System.Threading.Tasks.Task.Delay(900); if (lp != null) Save(lp, "launchpad");
         var box = new SmallLaunchpad(this, Native.Monitors().First(m => m.Primary)) { ShowActivated = false }; box.Show(); await System.Threading.Tasks.Task.Delay(300); Save(box, "launchpad-small"); box.Pose("set"); await System.Threading.Tasks.Task.Delay(500); Save(box, "launchpad-small-results"); box.Close();
-        if (Tracker.Windows.Count > 0) { var sw = WindowSwitcher.Demo(this); await System.Threading.Tasks.Task.Delay(500); Save(sw, "switcher"); sw.Close(); }
+        if (Tracker.Windows.Count > 0) { var sw = WindowSwitcher.Demo(this); await System.Threading.Tasks.Task.Delay(500); Save(sw, "switcher"); sw.Close(); var (all, close) = Overview.Demo(this); await System.Threading.Tasks.Task.Delay(500); Save(all, "overview"); close(); }
         Shutdown();
     }
 }

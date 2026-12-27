@@ -142,6 +142,10 @@ Settings > Launchpad.
 
 Settings > Windows.
 
+- **Overview of all windows.** *Use:* set a key for *Show all windows* (Settings > Windows), or a hot corner. Click a window, or use the arrow keys and Enter. Type to find one. Ctrl+W or a middle-click closes a window, Ctrl+M minimizes it.
+- **Overview of one screen or one app.** *Use:* set a key for *Show all windows on this screen* or *Show all windows of this app*, or right-click a dock icon with several windows.
+- **Each window on its own screen in the overview, or all on the one in use.** *Use:* Settings > Windows.
+- **Minimized windows in the overview.** *Use:* Settings > Windows, to leave them out.
 - **Window switcher.** *Use:* set a key for *Switch windows*. Hold it, choose with the arrow keys, let go. *Switch windows on this screen* lists only those of one screen.
 - **Type to find a window.** *Use:* type in the switcher, then Enter.
 - **Close or minimize there.** *Use:* W closes the chosen window, M minimizes it.
@@ -270,6 +274,7 @@ Settings > Shortcuts > *Use the suggested keys* sets these at once. Keys you cho
 | Ctrl+Alt+Space | Switch apps in Stage Manager |
 | Ctrl+Alt+M | Minimize the active window |
 | Ctrl+Alt+F3 | Use the dock with the keyboard |
+| Ctrl+Alt+F6 | Show all windows |
 | Ctrl+Alt+F7 | Swap the two screens |
 | Ctrl+Alt+F8 | Bring all windows to this screen |
 | Ctrl+Alt+F9 | Side by side |

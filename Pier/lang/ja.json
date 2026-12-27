@@ -1058,5 +1058,11 @@
  "Unsaved work may be lost.": "保存していない作業は失われることがあります。",
  "Removable disk": "リムーバブル ディスク",
  "Local disk": "ローカル ディスク",
- "{0} GB free": "空き {0} GB"
+ "{0} GB free": "空き {0} GB",
+ "Show all windows on this screen": "この画面のすべてのウィンドウを表示",
+ "Show all windows of this app": "このアプリのすべてのウィンドウを表示",
+ "Overview of all windows": "すべてのウィンドウの一覧",
+ "Show each window on its own screen": "各ウィンドウをそれぞれの画面に表示する",
+ "Show minimized windows too": "最小化したウィンドウも表示する",
+ "The key spreads out all open windows as live pictures; press it again to go back. Click a window to go to it, or type a part of its name. A hot corner, Launchpad and the dock can open this too. Settings > Shortcuts has keys for only this screen and for only one app. Windows at the side of Stage Manager are always included.": "このキーで、開いているすべてのウィンドウがライブ画像として広がります。もう一度押すと戻ります。ウィンドウをクリックするとそこへ移動し、名前の一部を入力しても探せます。ホットコーナー、Launchpad、ドックからも開けます。設定 > ショートカットには、この画面だけ、1つのアプリだけのキーもあります。ステージマネージャ の横にあるウィンドウは常に含まれます。"
 }

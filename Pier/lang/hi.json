@@ -1058,5 +1058,11 @@
  "Unsaved work may be lost.": "जो काम सेव नहीं है, वह खो सकता है।",
  "Removable disk": "रिमूवेबल डिस्क",
  "Local disk": "लोकल डिस्क",
- "{0} GB free": "{0} GB खाली"
+ "{0} GB free": "{0} GB खाली",
+ "Show all windows on this screen": "इस स्क्रीन की सभी विंडो दिखाएँ",
+ "Show all windows of this app": "इस ऐप की सभी विंडो दिखाएँ",
+ "Overview of all windows": "सभी विंडो का अवलोकन",
+ "Show each window on its own screen": "हर विंडो को उसकी अपनी स्क्रीन पर दिखाएँ",
+ "Show minimized windows too": "छोटी की गई विंडो भी दिखाएँ",
+ "The key spreads out all open windows as live pictures; press it again to go back. Click a window to go to it, or type a part of its name. A hot corner, Launchpad and the dock can open this too. Settings > Shortcuts has keys for only this screen and for only one app. Windows at the side of Stage Manager are always included.": "यह कुंजी सभी खुली विंडो को लाइव चित्रों के रूप में फैलाती है; वापस जाने के लिए इसे फिर दबाएँ। किसी विंडो पर जाने के लिए उस पर क्लिक करें, या उसके नाम का कोई हिस्सा टाइप करें। हॉट कॉर्नर, Launchpad और डॉक भी इसे खोल सकते हैं। सेटिंग > शॉर्टकट में केवल इस स्क्रीन के लिए और केवल एक ऐप के लिए कुंजियाँ हैं। Stage Manager के किनारे की विंडो हमेशा शामिल रहती हैं।"
 }

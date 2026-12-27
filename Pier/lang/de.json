@@ -1058,5 +1058,11 @@
  "Unsaved work may be lost.": "Nicht gespeicherte Arbeit kann verloren gehen.",
  "Removable disk": "Wechseldatenträger",
  "Local disk": "Lokaler Datenträger",
- "{0} GB free": "{0} GB frei"
+ "{0} GB free": "{0} GB frei",
+ "Show all windows on this screen": "Alle Fenster dieses Bildschirms zeigen",
+ "Show all windows of this app": "Alle Fenster dieser App zeigen",
+ "Overview of all windows": "Übersicht aller Fenster",
+ "Show each window on its own screen": "Jedes Fenster auf seinem eigenen Bildschirm zeigen",
+ "Show minimized windows too": "Auch minimierte Fenster zeigen",
+ "The key spreads out all open windows as live pictures; press it again to go back. Click a window to go to it, or type a part of its name. A hot corner, Launchpad and the dock can open this too. Settings > Shortcuts has keys for only this screen and for only one app. Windows at the side of Stage Manager are always included.": "Die Taste breitet alle offenen Fenster als Live-Bilder aus; noch einmal drücken bringt dich zurück. Klicke auf ein Fenster, um dorthin zu gehen, oder tippe einen Teil des Namens. Eine aktive Ecke, Launchpad und das Dock können das auch. Unter Einstellungen > Tastenkürzel gibt es Tasten nur für diesen Bildschirm und nur für eine App. Fenster am Rand von Stage Manager sind immer dabei."
 }
