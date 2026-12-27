@@ -153,6 +153,8 @@ internal static class Native
     [DllImport("user32", ExactSpelling = true)] public static extern uint GetDpiForWindow(IntPtr h);
     [DllImport("user32", ExactSpelling = true)] public static extern IntPtr GetWindowDpiAwarenessContext(IntPtr h);
     [DllImport("user32", ExactSpelling = true)] public static extern int GetAwarenessFromDpiAwarenessContext(IntPtr c);
+    /// <summary>A program that doesn't follow the scale of each screen, so Windows scales it by itself.</summary>
+    public static bool Unaware(IntPtr h) => GetAwarenessFromDpiAwarenessContext(GetWindowDpiAwarenessContext(h)) is 0 or 1;
     [DllImport("user32", ExactSpelling = true)] public static extern bool GetCursorPos(out POINT p);
     [DllImport("user32", ExactSpelling = true)] public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32", ExactSpelling = true, CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string? cls, string? title);

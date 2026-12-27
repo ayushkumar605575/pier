@@ -48,7 +48,7 @@ internal static class Appointments
     public static void Again() => _near = null;
     /// <summary>The one to show now: from half an hour before until a quarter of an hour after its start, unless it is over sooner.</summary>
     public static Meeting? Next(DateTime now, ICollection<Meeting> hidden) => _all.Count == 0 ? null : Pick(Near, now, hidden);
-    internal static Meeting? Pick(IEnumerable<Meeting> all, DateTime now, ICollection<Meeting> hidden) => all.Where(m => m.Start - now <= TimeSpan.FromMinutes(30) && now < Until(m) && !hidden.Contains(m)).OrderBy(m => m.Start > now ? 0 : 1).ThenBy(m => (m.Start - now).Duration()).FirstOrDefault();
+    internal static Meeting? Pick(IEnumerable<Meeting> all, DateTime now, ICollection<Meeting> hidden) => all.Where(m => m.Start - now <= TimeSpan.FromMinutes(30) && now < Until(m) && !hidden.Contains(m)).OrderBy(m => (m.Start - now).Duration()) /* one that has just begun stays, with its button, until the next is nearer */.FirstOrDefault();
     private static DateTime Until(Meeting m) { var late = m.Start.AddMinutes(15); return m.End > m.Start && m.End < late ? m.End : late; }
     public static string When(Meeting m) => m.AllDay ? L.T("All day") : m.End > m.Start ? $"{m.Start:t} – {m.End:t}" : m.Start.ToString("t");
     public static string Name(Meeting m) => m.Title.Length > 0 ? m.Title : L.T("Appointment");

@@ -119,6 +119,7 @@ public sealed class Settings
     public string Profile { get; set; } = "";          // the profile in use; empty until one is made
     public string ProfileOne { get; set; } = "";       // profile to use with one screen, and with more; empty: leave alone
     public string ProfileMany { get; set; } = "";
+    public int ProfileScreens { get; set; }            // 1 or 2: how many screens there were when Pier last chose between those two. 0: never
     public bool SearchFiles { get; set; } = true;      // Launchpad also searches file names
     public List<string> SkipOutputs { get; set; } = new(); // sound outputs the key for the next one leaves out
     public bool MonitorBrightness { get; set; }        // also change the brightness of external monitors
@@ -297,7 +298,7 @@ public sealed class Settings
         SkipOutputs ??= new(); if (Schedule.Time(DarkFrom) == null) DarkFrom = "19:00"; if (Schedule.Time(LightFrom) == null) LightFrom = "07:00";
         Clocks ??= new(); Clocks.RemoveAll(string.IsNullOrWhiteSpace); if (Clocks.Count > 6) Clocks.RemoveRange(6, Clocks.Count - 6); Accent ??= ""; WeekStart ??= ""; Commands ??= new(); FolderView ??= new(); FolderSort ??= new(); NoAnimation ??= new(); ShowDelay = In(ShowDelay, 0, 1000, 0); PowerPlugged ??= ""; PowerBattery ??= ""; Language ??= ""; DockMode ??= "overlay"; DockEdge ??= "bottom"; Minimize ??= "genie";
         TrayInBar ??= new(); AppRules ??= new(); Full(AppRules); foreach (var r in AppRules.Values) { r.Screen ??= ""; if (r.Place is not ("max" or "center") && !Snapper.Places.ContainsKey(r.Place ?? "") && !OwnPlaces.Exists(p => p.Id == r.Place)) r.Place = ""; }
-        if (OpenOn is not ("" or "work")) OpenOn = "click"; LowBattery = In(LowBattery, 10, 80, 30); if (BarSpaces is not ("" or "numbers")) BarSpaces = "dots"; if (!Motion.Modes.Any(m => m.Key == Mode)) Mode = Motion.Balanced; if (!Motion.Modes.Any(m => m.Key == ModeBattery)) ModeBattery = ""; BarNeeded ??= new(); BarOrder = BarSymbols.Kept(BarOrder ?? new()); BarDouble ??= ""; BarMiddle ??= ""; DockDouble ??= ""; DockMiddle ??= ""; DimStrength = In(DimStrength, 0.1, 0.8, 0.55); FocusMinutes = In(FocusMinutes, 1, 180, 25); Profile ??= ""; ProfileOne ??= ""; ProfileMany ??= ""; SnapGap = In(SnapGap, 0, 40, 8); Pins ??= new(); Folders ??= new(); Theme ??= ""; Appearance ??= "system";
+        if (OpenOn is not ("" or "work")) OpenOn = "click"; LowBattery = In(LowBattery, 10, 80, 30); if (BarSpaces is not ("" or "numbers")) BarSpaces = "dots"; if (!Motion.Modes.Any(m => m.Key == Mode)) Mode = Motion.Balanced; if (!Motion.Modes.Any(m => m.Key == ModeBattery)) ModeBattery = ""; BarNeeded ??= new(); BarOrder = BarSymbols.Kept(BarOrder ?? new()); BarDouble ??= ""; BarMiddle ??= ""; DockDouble ??= ""; DockMiddle ??= ""; DimStrength = In(DimStrength, 0.1, 0.8, 0.55); FocusMinutes = In(FocusMinutes, 1, 180, 25); Profile ??= ""; ProfileOne ??= ""; ProfileMany ??= ""; ProfileScreens = Math.Clamp(ProfileScreens, 0, 2); SnapGap = In(SnapGap, 0, 40, 8); Pins ??= new(); Folders ??= new(); Theme ??= ""; Appearance ??= "system";
         static void Full<T>(Dictionary<string, T> d) where T : class { foreach (var k in d.Where(x => x.Value == null).Select(x => x.Key).ToList()) d.Remove(k); } // a file edited by hand may hold empty entries
         foreach (var l in new[] { Pins, NoAnimation, HiddenApps, LaunchpadHidden, NotifySkip, ClipSkip, HintsOff, OffersOff, OfferSkip, GrabSkip, SkipOutputs, StageExcluded, SavedOnTop, SavedAside, BarNeeded, TrayInBar }.Concat(StageGroups)) l.RemoveAll(x => x == null); StageGroups.RemoveAll(g => g.Count < 2);
         Full(Commands); Full(FolderView); Full(FolderSort); Full(Icons); Full(Corners); Full(Hotkeys); Folders.RemoveAll(f => f == null); foreach (var f in Folders) { f.Name ??= ""; (f.Apps ??= new()).RemoveAll(x => x == null); } foreach (var x in Commands.Values) { x.Name ??= ""; x.Target ??= ""; x.Args ??= ""; }
@@ -319,6 +320,7 @@ public sealed class Settings
     internal List<string> Reaches(Settings now)
     {
         var all = Commands.Values.Where(c => now.Commands.Values.All(o => o.Target != c.Target || o.Args != c.Args)).Select(c => (c.Target + " " + c.Args).Trim()).ToList(); var known = new HashSet<string>(); Look(JsonSerializer.SerializeToElement(now), known); var here = new HashSet<string>(); Look(JsonSerializer.SerializeToElement(this), here);
+        string[] Opens(Settings s) => (s.Layouts ?? new()).SelectMany(l => l?.Windows ?? new()).Select(w => w?.App ?? "").Append(s.DropApp ?? "").Where(a => a.StartsWith(AppEntry.ExePrefix, StringComparison.Ordinal)).Select(a => a[AppEntry.ExePrefix.Length..]).ToArray(); all.AddRange(Opens(this).Except(Opens(now), StringComparer.OrdinalIgnoreCase)); // a scene may open a layout by itself, when a screen comes or goes
         return all.Concat(here.Except(known)).Where(x => x.Length > 0).Distinct().ToList();
         static void Look(JsonElement e, HashSet<string> to)
         {
@@ -331,7 +333,7 @@ public sealed class Settings
     internal static bool Away(string s)
     {
         if (s.Contains("://")) return true; foreach (var p in new[] { Actions.AppKey, AppEntry.ExePrefix }) if (s.StartsWith(p)) s = s[p.Length..]; s = s.Replace('/', '\\'); if (!s.StartsWith(@"\\")) return false;
-        return !(s.StartsWith(@"\\?\") || s.StartsWith(@"\\.\")) || s[4..].StartsWith(@"UNC\", StringComparison.OrdinalIgnoreCase);
+        return !(s.StartsWith(@"\\?\") || s.StartsWith(@"\\.\")) || !s[4..].StartsWith("DISPLAY", StringComparison.OrdinalIgnoreCase) || s.Contains(@"\.."); // other names of this kind can lead to another computer, too
     }
     public static Settings? Import(string file)
     {

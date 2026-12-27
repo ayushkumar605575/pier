@@ -26,7 +26,7 @@ internal static class Layouts
     {
         name = name.Trim(); if (name.Length == 0) return false; if (name.Length > 40) name = name[..40].Trim();
         app.Tracker.Rescan(); var mons = Native.Monitors(); var stack = new List<IntPtr>(); Native.EnumWindows((h, _) => { stack.Add(h); return true; }, IntPtr.Zero); var list = new List<LayoutWindow>();
-        foreach (var w in app.Tracker.Windows.Where(w => !w.Minimized && w.App.IsProgram).OrderBy(w => stack.IndexOf(w.Handle)))
+        foreach (var w in app.Tracker.Windows.Where(w => !w.Minimized && w.App.IsProgram && !app.Dropped(w.Handle)).OrderBy(w => stack.IndexOf(w.Handle)))
         {
             if (Read(w.App.Id, w.Handle, mons) is { } at) list.Add(at);
         }
@@ -48,7 +48,7 @@ internal static class Layouts
     public static async void Open(App app, WindowLayout l) { _open++; try { await Begin(app, l); } finally { _open--; } }
     private static async Task Begin(App app, WindowLayout l)
     {
-        if (app.Tracker.Fullscreen) return; int run = ++_run; app.Tracker.Rescan(); var mons = Native.Monitors(); var free = app.Tracker.Windows.ToList(); var known = free.Select(w => w.Handle).ToHashSet(); var have = new Dictionary<LayoutWindow, IntPtr>();
+        if (app.Tracker.Fullscreen) return; int run = ++_run; app.Tracker.Rescan(); var mons = Native.Monitors(); var known = app.Tracker.Windows.Select(w => w.Handle).ToHashSet(); var free = app.Tracker.Windows.Where(w => !app.Dropped(w.Handle)).ToList(); var have = new Dictionary<LayoutWindow, IntPtr>();
         foreach (var x in l.Windows) // the open windows of the same app, the nearest first
         {
             var to = Target(x, mons).Area; if (free.Where(w => w.App.Id.Equals(x.App, StringComparison.OrdinalIgnoreCase)).OrderBy(w => w.Minimized).ThenBy(w => Far(app.Place(w.Handle), to)).FirstOrDefault() is not { } w) continue;
@@ -67,7 +67,7 @@ internal static class Layouts
     /// <summary>Opens an app as often as windows are missing. One start may bring several windows, so each is waited for before the next.</summary>
     private static async Task Fill(App app, string id, List<LayoutWindow> want, Dictionary<LayoutWindow, IntPtr> have, HashSet<IntPtr> known, List<Native.MonitorInfo> mons, List<string> lost, Func<bool> current)
     {
-        if (Catalog.Find(id) is not { } entry) { lost.Add(Wellbeing.NameOf(id)); return; }
+        if (Catalog.Find(id) is not { IsProgram: true } entry) /* a layout only ever holds programs; a file from someone else might say otherwise */ { lost.Add(Wellbeing.NameOf(id)); return; }
         for (int i = 0; i < want.Count; i++)
         {
             var h = i == 0 ? IntPtr.Zero : await Next(app, id, known, 1500); if (!current()) return;

@@ -1051,5 +1051,12 @@
  "Go to the window": "转到窗口",
  "Larger": "放大",
  "Smaller": "缩小",
- "Clicks go through now. Turn that off in Settings > Windows.": "点击现在会穿过。可在 设置 > Windows 中关闭。"
+ "Clicks go through now. Turn that off in Settings > Windows.": "点击现在会穿过。可在 设置 > Windows 中关闭。",
+ "Sign out now?": "现在注销吗？",
+ "Restart this PC now?": "现在重启这台电脑吗？",
+ "Shut down this PC now?": "现在关闭这台电脑吗？",
+ "Unsaved work may be lost.": "未保存的内容可能会丢失。",
+ "Removable disk": "可移动磁盘",
+ "Local disk": "本地磁盘",
+ "{0} GB free": "{0} GB 可用"
 }

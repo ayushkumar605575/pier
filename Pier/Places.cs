@@ -27,21 +27,23 @@ internal sealed class Places : IDisposable
     }
     private static List<Spot> Load()
     {
-        var all = Read(); foreach (var s in all) s.Window.App = Catalog.Current(s.Window.App); return all.OrderByDescending(s => s.Day).DistinctBy(s => (s.Screens, s.Window.App.ToLowerInvariant())).ToList();
+        _unread = false; var all = Read(); foreach (var s in all) s.Window.App = Catalog.Current(s.Window.App); return all.OrderByDescending(s => s.Day).DistinctBy(s => (s.Screens, s.Window.App.ToLowerInvariant())).ToList();
     }
+    private static bool _unread; // the file is there, but another program held it: what it says isn't replaced in this session
     private static List<Spot> Read()
     {
-        try { return File.Exists(FilePath) ? (JsonSerializer.Deserialize<List<Spot>>(File.ReadAllText(FilePath)) ?? new()).Where(s => s is { Screens: not null, Window: { App: not null, Screen: not null } w } && w.W is > 0 and <= 4 && w.H is > 0 and <= 4 && Math.Abs(w.X) <= 4 && Math.Abs(w.Y) <= 4).Take(Most).ToList() : new(); }
-        catch (Exception e) when (e is JsonException or IOException or UnauthorizedAccessException) { return new(); }
+        try { return File.Exists(FilePath) ? (JsonSerializer.Deserialize<List<Spot>>(Settings.ReadAll(FilePath)) ?? new()).Where(s => s is { Screens: not null, Window: { App: not null, Screen: not null } w } && w.W is > 0 and <= 4 && w.H is > 0 and <= 4 && Math.Abs(w.X) <= 4 && Math.Abs(w.Y) <= 4).Take(Most).ToList() : new(); }
+        catch (JsonException) { return new(); }
+        catch (Exception e) when (e is IOException or UnauthorizedAccessException) { _unread = true; return new(); }
     }
     private void Save()
     {
-        if (!_changed) return; _changed = false; foreach (var s in _all.OrderByDescending(s => s.Day).Skip(Most).ToList()) _all.Remove(s);
+        if (!_changed || _unread) return; _changed = false; foreach (var s in _all.OrderByDescending(s => s.Day).Skip(Most).ToList()) _all.Remove(s);
         try { Directory.CreateDirectory(Settings.Dir); File.WriteAllText(FilePath + ".tmp", JsonSerializer.Serialize(_all)); File.Move(FilePath + ".tmp", FilePath, true); }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } // with the next change
     }
     /// <summary>Turned off: nothing stays behind.</summary>
-    public static void Forget() { try { File.Delete(FilePath); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
+    public static void Forget() { try { File.Delete(FilePath); _unread = false; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
 
     internal static string Name(List<Native.MonitorInfo> mons) => string.Join(" ", mons.OrderBy(m => m.Device, StringComparer.Ordinal).Select(m => $"{m.Device[(m.Device.LastIndexOf('\\') + 1)..]}:{m.Bounds.Width}x{m.Bounds.Height}@{m.Bounds.Left},{m.Bounds.Top}"));
     private Spot? Find(string screens, string app) => _all.Find(s => s.Screens == screens && s.Window.App.Equals(app, StringComparison.OrdinalIgnoreCase));

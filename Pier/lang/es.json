@@ -1051,5 +1051,12 @@
  "Go to the window": "Ir a la ventana",
  "Larger": "Más grande",
  "Smaller": "Más pequeña",
- "Clicks go through now. Turn that off in Settings > Windows.": "Ahora los clics la atraviesan. Se desactiva en Ajustes > Windows."
+ "Clicks go through now. Turn that off in Settings > Windows.": "Ahora los clics la atraviesan. Se desactiva en Ajustes > Windows.",
+ "Sign out now?": "¿Cerrar la sesión ahora?",
+ "Restart this PC now?": "¿Reiniciar este PC ahora?",
+ "Shut down this PC now?": "¿Apagar este PC ahora?",
+ "Unsaved work may be lost.": "Se puede perder el trabajo sin guardar.",
+ "Removable disk": "Disco extraíble",
+ "Local disk": "Disco local",
+ "{0} GB free": "{0} GB libres"
 }

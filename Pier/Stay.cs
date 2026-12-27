@@ -24,7 +24,7 @@ internal sealed class Stay : IDisposable
 
     public async void Toggle(Win w)
     {
-        bool on = !_windows.Remove(w.Handle); if (on) { _windows.Add(w.Handle); if (w.Minimized) { _app.Hush(); Native.ShowWindowAsync(w.Handle, 4); for (int i = 0; i < 30 && w.Minimized; i++) await Task.Delay(15); } }
+        bool on = !_windows.Remove(w.Handle); if (on) { _windows.Add(w.Handle); if (w.Minimized) { _app.Hush(); Native.ShowWindowAsync(w.Handle, 4); _app.HandOver(w.Handle, IntPtr.Zero, false, false); for (int i = 0; i < 30 && w.Minimized; i++) await Task.Delay(15); } }
         _app.UpdateStages(); Fit(); Osd.Message(on ? "\uE840" : "\uE77A", L.T(on ? "{0} stays in every stage" : "{0} changes with the stages again", w.App.Name), null);
     }
 

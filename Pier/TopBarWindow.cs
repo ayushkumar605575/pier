@@ -414,7 +414,7 @@ public sealed partial class TopBarWindow : Window
         static async void Later(MenuItem item, System.Threading.Tasks.Task<string> text) => item.Header = (await text).Replace("_", "__");
         static string Told(System.IO.DriveInfo d)
         {
-            string text = d.Name; try { if (d.IsReady) text = $"{(d.VolumeLabel.Length > 0 ? d.VolumeLabel : d.DriveType == System.IO.DriveType.Removable ? "Removable disk" : "Local disk")} ({d.Name.TrimEnd('\\')})   {d.AvailableFreeSpace / 1e9:0} GB free"; } catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { } return text;
+            string text = d.Name; try { if (d.IsReady) text = $"{(d.VolumeLabel.Length > 0 ? d.VolumeLabel : d.DriveType == System.IO.DriveType.Removable ? L.T("Removable disk") : L.T("Local disk"))} ({d.Name.TrimEnd('\\')})   " + L.T("{0} GB free", (d.AvailableFreeSpace / 1e9).ToString("0")); } catch (Exception e) when (e is System.IO.IOException or UnauthorizedAccessException) { } return text;
         }
     }
     private void ShowAwake() { _awake.Visibility = _app.Awake.On ? Visibility.Visible : Visibility.Collapsed; _awake.ToolTip = L.T("Keep the PC awake") + ": " + _app.Awake.Text; }
@@ -452,7 +452,7 @@ public sealed partial class TopBarWindow : Window
         if (BrightnessRow(205) is { } light) { light.Margin = new Thickness(0, 0, 0, 8); p.Children.Add(light); }
         if (_app.Settings.MonitorBrightness) foreach (var d in Monitors.External) p.Children.Add(MonitorRow(d, 205));
         void Row(string g, string t, Action a) { var icon = Ui.Glyph(g); icon.Width = 26; p.Children.Add(Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { icon, Ui.Label(t) } }, a, new Thickness(7, 6, 7, 6))); }
-        Row("\uE793", Theme.Dark ? "Switch Windows to light" : "Switch Windows to dark", Actions.ToggleDark);
+        Row("\uE793", Theme.SystemIsDark() ? "Switch Windows to light" : "Switch Windows to dark", Actions.ToggleDark);
         Row("\uE7C4", _app.Settings.Stage ? "Turn off Stage Manager" : "Turn on Stage Manager", () => Actions.Run("stage"));
         Row(Awake.Glyph, _app.Awake.On ? L.T("Keep the PC awake") + ": " + _app.Awake.Text : "Keep the PC awake", () => AwakeMenu(null));
         Row(Layouts.Glyph, "Window layouts", () => { var m = new ContextMenu(); Layouts.Fill(m, _app); Ui.Open(this, m, null); });
@@ -527,23 +527,24 @@ public sealed partial class TopBarWindow : Window
     {
         var s = _app.Status; var (title, artist, cover) = await s.MediaDetails(); if (title.Length == 0 || _open) return;
         TextBlock Line(string t, double size, string color) => new TextBlock { Text = t, FontSize = size, TextTrimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Center }.Themed(TextBlock.ForegroundProperty, color);
-        var p = new StackPanel { Width = 220 }; if (cover != null) p.Children.Add(new Border { Width = 220, Height = 220, CornerRadius = new CornerRadius(10), Margin = new Thickness(0, 0, 0, 10), Background = new ImageBrush(cover) { Stretch = Stretch.UniformToFill } });
-        var name = Line(title, 14, "Text"); name.FontWeight = FontWeights.SemiBold; p.Children.Add(name); p.Children.Add(Line(artist, 12, "SubText"));
-        DispatcherTimer? timer = null;
+        var p = new StackPanel { Width = 220 }; var art = new Border { Width = 220, Height = 220, CornerRadius = new CornerRadius(10), Margin = new Thickness(0, 0, 0, 10) }; p.Children.Add(art); void Paint(ImageSource? c) { art.Visibility = c != null ? Visibility.Visible : Visibility.Collapsed; art.Background = c != null ? new ImageBrush(c) { Stretch = Stretch.UniformToFill } : null; } Paint(cover);
+        var name = Line(title, 14, "Text"); name.FontWeight = FontWeights.SemiBold; p.Children.Add(name); var by = Line(artist, 12, "SubText"); p.Children.Add(by);
+        DispatcherTimer? timer = null; Slider? slide = null; bool told = false, shut = false; int asked = 0;
         if (s.MediaPosition() is { } pos)
         {
-            var bar = new Slider { Minimum = 0, Maximum = pos.Length, Value = pos.At, IsMoveToPointEnabled = true, Margin = new Thickness(0, 8, 0, 0) }; System.Windows.Automation.AutomationProperties.SetName(bar, title); bar.PreviewMouseLeftButtonUp += (_, _) => s.MediaSeek(bar.Value); p.Children.Add(bar);
-            timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) }; timer.Tick += (_, _) => { if (!bar.IsMouseCaptureWithin && s.MediaPosition() is { } x) bar.Value = x.At; }; timer.Start(); // only while the pop-up is open
+            var bar = new Slider { Minimum = 0, Maximum = pos.Length, Value = pos.At, IsMoveToPointEnabled = true, Margin = new Thickness(0, 8, 0, 0) }; System.Windows.Automation.AutomationProperties.SetName(bar, title); slide = bar; bar.PreviewMouseLeftButtonUp += (_, _) => s.MediaSeek(bar.Value); bar.ValueChanged += (_, _) => { if (!told && !bar.IsMouseCaptureWithin && Mouse.LeftButton != MouseButtonState.Pressed) s.MediaSeek(bar.Value); /* with the keyboard */ }; p.Children.Add(bar);
+            timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) }; timer.Tick += (_, _) => { if (!bar.IsMouseCaptureWithin && s.MediaPosition() is { } x) { told = true; bar.Maximum = x.Length; bar.Value = x.At; told = false; } }; timer.Start(); // only while the pop-up is open
         }
-        var play = Ui.Glyph(s.Playing ? "\uE769" : "\uE768", 18); void Mark() => Set(play, s.Playing ? "\uE769" : "\uE768"); s.Changed += Mark;
+        var play = Ui.Glyph(s.Playing ? "\uE769" : "\uE768", 18); void Mark() => Set(play, s.Playing ? "\uE769" : "\uE768"); s.Changed += Mark; s.MediaChanged += Again;
+        async void Again() { int turn = ++asked; var (t, a, c) = await s.MediaDetails(); if (shut || turn != asked || t.Length == 0) return; Set(name, t); Set(by, a); Paint(c); if (slide != null) System.Windows.Automation.AutomationProperties.SetName(slide, t); } // the next song
         p.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 0), Children = { Ui.Button(Ui.Glyph("\uE892", 16), () => s.Media(-1), new Thickness(12, 6, 12, 6)), Ui.Button(play, () => s.Media(0), new Thickness(12, 6, 12, 6)), Ui.Button(Ui.Glyph("\uE893", 16), () => s.Media(1), new Thickness(12, 6, 12, 6)) } });
-        Popup(at, p, () => { timer?.Stop(); s.Changed -= Mark; });
+        Popup(at, p, () => { shut = true; timer?.Stop(); s.Changed -= Mark; s.MediaChanged -= Again; });
     }
     private void AppMenu(UIElement at)
     {
         if (_app.Tracker.ActiveApp is not { } app) return;
         var h = _app.Tracker.Foreground; var w = new Win(h, app); var m = new ContextMenu();
-        m.Items.Add(Ui.Item("New window", app.Launch)); m.Items.Add(Ui.Item("Minimize", w.Minimize)); if (_app.Tracker.Windows.Contains(w)) { m.Items.Add(Ui.Item("Keep on top", () => OnTop.Toggle(_app, w), true, OnTop.Is(h))); if (_app.Settings.Stage) m.Items.Add(Ui.Item("Keep in every stage", () => _app.Stay.Toggle(w), true, _app.Stay.Has(h))); m.Items.Add(Ui.Item("Pin a small picture of it", () => _app.Pinned.Toggle(w), true, _app.Pinned.Has(h)));
+        m.Items.Add(Ui.Item("New window", () => { _app.Starting(app, _mon.Handle); app.Launch(); })); m.Items.Add(Ui.Item("Minimize", w.Minimize)); if (_app.Tracker.Windows.Contains(w)) { m.Items.Add(Ui.Item("Keep on top", () => OnTop.Toggle(_app, w), true, OnTop.Is(h))); if (_app.Settings.Stage) m.Items.Add(Ui.Item("Keep in every stage", () => _app.Stay.Toggle(w), true, _app.Stay.Has(h))); m.Items.Add(Ui.Item("Pin a small picture of it", () => _app.Pinned.Toggle(w), true, _app.Pinned.Has(h)));
             if (_app.Settings.OwnPlaces.Count == 0) m.Items.Add(Ui.Item("Save this window's place…", () => OwnPlaces.Ask(_app))); else { var own = new MenuItem { Header = L.T("Your own places") }; foreach (var p in _app.Settings.OwnPlaces) own.Items.Add(Ui.Item(p.Name, () => _app.Snap.Run(p.Id))); own.Items.Add(new Separator()); own.Items.Add(Ui.Item("Save this window's place…", () => OwnPlaces.Ask(_app))); m.Items.Add(own); } } m.Items.Add(Ui.Item("Close", w.Close));
         Ui.Open(this, m, at);
     }
@@ -563,7 +564,7 @@ public sealed partial class TopBarWindow : Window
     }
     private static void Ask(string q, string args)
     {
-        if (MessageBox.Show(q + " Unsaved work may be lost.", "Pier", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) == MessageBoxResult.OK)
+        if (MessageBox.Show(L.T(q) + " " + L.T("Unsaved work may be lost."), "Pier", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) == MessageBoxResult.OK)
             Shell.Open(System.IO.Path.Combine(Environment.SystemDirectory, "shutdown.exe"), args);
     }
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e) { base.OnClosing(e); if (!e.Cancel) Ui.CloseOwned(_hwnd); }
