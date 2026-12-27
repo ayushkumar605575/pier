@@ -157,6 +157,7 @@ public sealed class Settings
     public double PromptSize { get; set; } = 24;
     public int PromptPace { get; set; } = 130;         // words a minute
     public bool PromptHide { get; set; } = true;       // the island is left out of shared and recorded screens meanwhile
+    public bool MirrorCodes { get; set; } = true;      // the open mirror reads QR codes and barcodes (Codes.cs)
     public bool IslandMirror { get; set; }             // the picture of the camera, on request (Mirror.cs). Off at first: it uses the camera
     public string MirrorCamera { get; set; } = "";     // which one; empty: the first
     public bool IslandBeat { get; set; }               // the bars beside a song follow the sound (Sound.cs). Off at first: Pier then listens to what the PC plays

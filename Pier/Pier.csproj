@@ -41,6 +41,8 @@
   </Target>
   <!-- Compiled ahead of time, this list of all Windows functions is twice as large; Pier uses only a few of them. -->
   <ItemGroup><PublishReadyToRunExclude Include="Microsoft.Windows.SDK.NET.dll" /></ItemGroup>
+  <!-- Reads QR codes and barcodes (Codes.cs). The only library that isn't from Microsoft. Exactly this version: the privacy check compares the file with its checksum. -->
+  <ItemGroup><PackageReference Include="ZXing.Net" Version="[0.16.11]" /><None Include="ZXing.Net-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
   <!-- The build fails if the app references anything outside its privacy rules. -->
   <Target Name="PrivacyCheck" AfterTargets="Build">
     <Exec Command="&quot;$(NetCoreRoot)dotnet&quot; &quot;$(MSBuildProjectDirectory)\..\Pier.PrivacyCheck\bin\$(Configuration)\net10.0\Pier.PrivacyCheck.dll&quot; &quot;$(TargetPath)&quot;" />

@@ -300,6 +300,7 @@ public sealed partial class SettingsWindow : Window
         Note("Your own text scrolls slowly at the top of the screen, near the camera. Click it to pause, and turn the mouse wheel to move it. The text is kept in a file of its own on this PC, never in a profile or a backup.");
         Head("Camera mirror"); Check("Camera mirror in the island", S.IslandMirror, v => S.IslandMirror = v, Redo);
         if (S.IslandMirror) { Row("Shortcut key", KeyBox("mirror")); if (S.Island) Push("Open the mirror", () => Actions.Run("mirror")); else Note("This needs the island, which is off."); }
+        if (S.IslandMirror) { Check("Read QR codes and barcodes", S.MirrorCodes, v => S.MirrorCodes = v); Note("Hold a code in front of the camera while the mirror is open: its text is copied at once. A link is never opened by itself; look at its address before you click \"Open\". Hold barcodes with many stripes closer."); }
         Note("For a look at yourself before a call. The camera runs only while the mirror is open, for three minutes at most. Nothing is recorded, saved or sent, and the microphone stays off.");
         Head("Notifications in the island"); Check("Show notifications from all apps", S.IslandNotify, v => S.IslandNotify = v, Redo);
         Note("Pier then reads the notifications that apps give Windows. They stay on this PC: they are kept in memory until you have seen them, never saved, and never sent anywhere.");

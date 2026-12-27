@@ -222,6 +222,8 @@ internal sealed class Clips : IDisposable
     }
     private void Note() { _dirty = true; if (Keeps && _hwnd != IntPtr.Zero) { _save.Stop(); _save.Start(); } Changed?.Invoke(); }
 
+    /// <summary>A text that Pier itself puts on the clipboard (a code that the mirror read).</summary>
+    public async Task<bool> Take(Clip c) { bool holds = Whole || Offers.Copies(_app.Settings); if (!await Put(c)) return false; if (holds && !_closed) Add(c); return true; }
     /// <summary>Puts an entry on the clipboard again.</summary>
     public async Task<bool> Put(Clip c)
     {

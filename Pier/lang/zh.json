@@ -946,6 +946,8 @@
  "Words a minute": "每分钟词数",
  "Leave it out of shared and recorded screens": "在共享和录制的屏幕中隐藏",
  "Your own text scrolls slowly at the top of the screen, near the camera. Click it to pause, and turn the mouse wheel to move it. The text is kept in a file of its own on this PC, never in a profile or a backup.": "您自己的文本会在屏幕顶部靠近摄像头处缓慢滚动。点击可暂停，滚动鼠标滚轮可移动。文本保存在本机的单独文件中，绝不会进入配置文件或备份。",
+ "Read QR codes and barcodes": "读取二维码和条形码",
+ "Hold a code in front of the camera while the mirror is open: its text is copied at once. A link is never opened by itself; look at its address before you click \"Open\". Hold barcodes with many stripes closer.": "镜子打开时，将码放在摄像头前，其内容会立即复制。链接绝不会自动打开；点击“打开”前请先查看地址。线条较多的条形码请靠近一些。",
  "Camera mirror in the island": "灵动岛中的摄像头镜子",
  "Open the mirror": "打开镜子",
  "For a look at yourself before a call. The camera runs only while the mirror is open, for three minutes at most. Nothing is recorded, saved or sent, and the microphone stays off.": "用于通话前看看自己。摄像头仅在镜子打开时运行，最长三分钟。不会录制、保存或发送任何内容，麦克风保持关闭。",

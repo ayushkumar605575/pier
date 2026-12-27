@@ -946,6 +946,8 @@
  "Words a minute": "Wörter pro Minute",
  "Leave it out of shared and recorded screens": "Auf geteilten und aufgezeichneten Bildschirmen weglassen",
  "Your own text scrolls slowly at the top of the screen, near the camera. Click it to pause, and turn the mouse wheel to move it. The text is kept in a file of its own on this PC, never in a profile or a backup.": "Dein eigener Text läuft langsam oben am Bildschirm, nahe der Kamera. Klicken hält ihn an, das Mausrad bewegt ihn. Der Text liegt in einer eigenen Datei auf diesem PC, nie in einem Profil oder einer Sicherung.",
+ "Read QR codes and barcodes": "QR-Codes und Strichcodes lesen",
+ "Hold a code in front of the camera while the mirror is open: its text is copied at once. A link is never opened by itself; look at its address before you click \"Open\". Hold barcodes with many stripes closer.": "Halte einen Code vor die Kamera, während der Spiegel offen ist: Sein Text wird sofort kopiert. Ein Link wird nie von selbst geöffnet; sieh dir die Adresse an, bevor du auf \"Öffnen\" klickst. Halte Strichcodes mit vielen Strichen näher heran.",
  "Camera mirror in the island": "Kameraspiegel in der Insel",
  "Open the mirror": "Spiegel öffnen",
  "For a look at yourself before a call. The camera runs only while the mirror is open, for three minutes at most. Nothing is recorded, saved or sent, and the microphone stays off.": "Für einen Blick auf dich selbst vor einem Anruf. Die Kamera läuft nur, solange der Spiegel offen ist, höchstens drei Minuten. Nichts wird aufgenommen, gespeichert oder gesendet, und das Mikrofon bleibt aus.",

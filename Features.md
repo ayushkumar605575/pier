@@ -98,6 +98,7 @@ Settings > Top bar.
 - **Next appointment.** *Use:* export your calendar as an `.ics` file, then *Import a calendar file…*. It appears 30 minutes before it begins, and in the calendar under the clock. *Join* opens the meeting in your browser. Import the file again when something changed.
 - **Teleprompter.** *Use:* *Write the text…*, then start it with a key or from Launchpad. Click to pause, turn the wheel to move it, plus and minus for the pace. It is left out of shared and recorded screens.
 - **Camera mirror (off).** *Use:* turn it on, then open it with a key or from Launchpad to see yourself before a call. Nothing is recorded.
+- **QR codes and barcodes.** On with the camera mirror. *Use:* open the mirror and hold a code in front of the camera; its text is copied at once. For a link, *Open* goes to the site. Settings > Island > *Read QR codes and barcodes* turns it off.
 - **Music bars that follow the sound (off).** *Use:* *Let the bars beside a song follow the sound*. Uses a little more power.
 - **Always in front.** It needs no top bar and stays above other windows, also those kept on top; only a full-screen app hides it. *Use:* *Always in front, except in full screen* turns it off.
 - **Follows the screen you are using**, if you have several.
