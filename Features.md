@@ -126,6 +126,7 @@ Settings > Launchpad.
 
 - **Turn it on.** *Use:* in Settings, from the house in the top bar, or with a key.
 - **Change windows.** *Use:* click a picture. Turn the wheel over the strip to see more. The X on a picture closes its window.
+- **Apps that run as administrator**, such as Task Manager, come and go like all others. Nothing to set. While one has a dialog open, Windows doesn't let Pier move it to the side or back.
 - **Open an app beside the current one.** *Use:* Ctrl+click it in the dock or Launchpad.
 - **Groups.** *Use:* drop one picture on another to keep up to four apps together. Right-click to split them.
 - **Named sets.** *Use:* *Save the apps in front as a named set*, then bring them back with a key or from Launchpad.
@@ -222,7 +223,7 @@ Settings > Look.
 - **Breaks for eyes and moving (off).** *Use:* choose how often, or type `break`.
 - **Bedtime mode (off).** *Use:* set the times, or type `bedtime`. Dark theme and a black and white screen.
 
-Apps are only minimized, never closed.
+Apps are only minimized, never closed. File Explorer, Windows' settings and Task Manager are never held back.
 
 ## Scenes and profiles
 
