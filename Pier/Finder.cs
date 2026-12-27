@@ -63,15 +63,17 @@ internal sealed class Finder
     /// <summary>File names are read once, on another thread, when typing first pauses. Someone who types a few letters of an app and presses Enter never needs them.</summary>
     private async void ReadFiles()
     {
-        if (_reading) return; _reading = true; var stop = _stop.Token; if (Motion.Fine && _last != null) { _files = _last; Again(); } // those of last time at once, and the new ones a moment later
-        var files = await Task.Run(() => FileNames.Read(stop)); if (Motion.Fine && !stop.IsCancellationRequested) _last = files; if (_ended) return;
+        if (_reading) return; _reading = true; var stop = _stop.Token; if (Keeps(_app.Settings) && _last != null) { _files = _last; Again(); } // those of last time at once, and the new ones a moment later
+        var files = await Task.Run(() => FileNames.Read(stop)); if (Keeps(_app.Settings) && !stop.IsCancellationRequested) _last = files; if (_ended) return;
         _files = files; if (Searching) Again();
     }
-    private static FileNames? _last;
+    private static FileNames? _last; private static CancellationTokenSource _early = new(); internal static bool Prepared => _last != null;
+    /// <summary>Whether the names may stay in memory: only in "Performance", and only if the user lets Launchpad search them.</summary>
+    internal static bool Keeps(Settings s) => Motion.Fine && s.SearchFiles;
     /// <summary>For "Performance": the names of files are there before anyone asks.</summary>
-    internal static async Task Prepare() { if (_last == null) _last = await Task.Run(() => FileNames.Read(CancellationToken.None)); }
-    /// <summary>The other modes keep nothing.</summary>
-    internal static void Forget() => _last = null;
+    internal static async Task Prepare() { if (_last != null) return; var stop = _early.Token; var files = await Task.Run(() => FileNames.Read(stop)); if (!stop.IsCancellationRequested) _last = files; }
+    /// <summary>Drops the names, and ends a reading that is still going on.</summary>
+    internal static void Forget() { _last = null; _early.Cancel(); _early = new(); }
     /// <summary>Asks Windows' index for the words, once typing pauses. An answer that comes after more was typed is dropped.</summary>
     private async void ReadInside()
     {

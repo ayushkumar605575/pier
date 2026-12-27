@@ -63,15 +63,15 @@ public sealed class App : Application
     /// <param name="build">Everything is built again anyway.</param>
     private void Moving(bool build = false)
     {
-        bool blur = Glass.For(Settings); if (!Motion.Look(Settings)) return; DrawWithCard(_launchpad is LaunchpadWindow); Status.Pace(); Icons.Shrink(); if (!Motion.Fine) { Finder.Forget(); LaunchpadWindow.DropLater(); } Ready(); if (build) return;
+        bool blur = Glass.For(Settings); if (!Motion.Look(Settings)) { if (build) Ready(); return; } DrawWithCard(_launchpad is LaunchpadWindow); Status.Pace(); Icons.Shrink(); if (!Motion.Fine) LaunchpadWindow.DropLater(); Ready(); if (build) return;
         if (blur != Glass.For(Settings)) { Theme.Apply(Settings); Build(); } else _docks.ForEach(d => d.Rebuild());
     }
     private static bool _readying;
-    /// <summary>"Performance" may use memory to answer faster: the names of files are read beforehand, a few seconds after the start. Not the icons of all apps as well: Windows needs 25 MB for that.</summary>
+    /// <summary>"Performance" may use memory to answer faster: the names of files are read beforehand, a few seconds after the start. Not the icons of all apps as well: Windows needs 25 MB for that. Any other mode, or with the search for file names off, nothing is read, and what was read is dropped at once.</summary>
     private async void Ready()
     {
-        if (!Motion.Fine || _readying || _bench != null || _snapshot != null) return; _readying = true;
-        await System.Threading.Tasks.Task.Delay(5000); if (Motion.Fine) await Finder.Prepare(); _readying = false; Used();
+        if (!Finder.Keeps(Settings)) { Finder.Forget(); return; } if (_readying || Finder.Prepared || _bench != null || _snapshot != null) return; _readying = true;
+        await System.Threading.Tasks.Task.Delay(5000); if (Finder.Keeps(Settings)) await Finder.Prepare(); _readying = false; Used();
     }
     private static bool _fixedDrawing, _cardFull;
     /// <summary>
