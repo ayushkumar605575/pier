@@ -276,7 +276,7 @@ public sealed partial class DockWindow : Window
 
     public void Place()
     {
-        if (_closed) return; // asked for just before the dock was closed: it would take the room from the new one
+        if (_closed || _leaving) return; // asked for just before the dock was closed: it would take the room from the new one
         var fresh = Native.Monitors().FirstOrDefault(m => m.Handle == _mon.Handle); if (fresh == null) return; // unplugged; a rebuild follows
         _mon = fresh; double k = _mon.Scale; uint side = _edge switch { "left" => 0u, "right" => 2u, _ => 3u };
         Native.RECT area;
@@ -390,20 +390,36 @@ public sealed partial class DockWindow : Window
         return _app.Tracker.Windows.Any(w => !w.Minimized && Native.GetWindowRect(w.Handle, out var x) && x.Left < r.Right && x.Right > r.Left && x.Top < r.Bottom && x.Bottom > r.Top);
     }
 
+    // The dock that follows the user (Settings.DockWhere) isn't moved, as the screens may have other scales: a new one slides in there, while the old one slides out and closes.
+    private bool _leaving;
+    /// <summary>In use, so it should stay where it is for now.</summary>
+    internal bool Busy => _over || _keys || _menuOpen || _drag != null || _app.Preview.IsShown || IsMouseOver;
+    internal void Arrive(DockWindow old)
+    {
+        if (!Motion.Simple) { _hidden = true; _slide.BeginAnimation(Side ? TranslateTransform.XProperty : TranslateTransform.YProperty, null); if (Side) _slide.X = Far; else _slide.Y = Far; }
+        if (old._forced) { _forced = true; return; } Show(); Place(); // which slides it in, unless it hides by itself
+    }
+    internal void Depart(Action done)
+    {
+        _leaving = true; IsHitTestVisible = false; _hideTimer.Stop(); _showTimer.Stop(); _hoverTimer.Stop(); if (!IsVisible || _hidden || Motion.Simple) { done(); return; }
+        Slide(true); var end = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(220) }; end.Tick += (_, _) => { end.Stop(); done(); }; end.Start();
+    }
+
     /// <summary>Decides again whether to hide. Called when windows move, open, close or change focus.</summary>
     public void Evaluate()
     {
+        if (_leaving) return;
         if (!Hides && !Yielding) { _hideTimer.Stop(); if (_hidden) Slide(false); return; }
         if (WantsHidden) { if (!_hidden) _hideTimer.Start(); } else { _hideTimer.Stop(); Slide(false); }
     }
 
+    private double Far => (_unit * _mag + DotRoom + 2 * Pad + _edgeGap + 8) * (_edge == "left" ? -1 : 1);
     private void Slide(bool hide)
     {
         if (_hidden == hide) return;
         _hidden = hide;
         if (hide) { SetHover(null); _glass?.Show(false); _shots?.Show(false); } else UpdateMarks();
-        double far = _unit * _mag + DotRoom + 2 * Pad + _edgeGap + 8;
-        var move = new DoubleAnimation(hide ? (_edge == "left" ? -far : far) : 0, TimeSpan.FromMilliseconds(180)) { EasingFunction = new QuadraticEase() };
+        var move = new DoubleAnimation(hide ? Far : 0, TimeSpan.FromMilliseconds(180)) { EasingFunction = new QuadraticEase() };
         if (!hide) move.Completed += (_, _) => { if (!_hidden && IsVisible) { _glass?.Show(true); _shots?.Show(true); } };
         _slide.BeginAnimation(Side ? TranslateTransform.XProperty : TranslateTransform.YProperty, move.Paced());
     }

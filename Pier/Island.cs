@@ -276,6 +276,10 @@ internal sealed partial class IslandWindow : Window
         _bar = bar; _low = bar != null ? 24 : 28; Grow(_low); foreach (var s in _spots) { s.Box.Width = s.Wide = s.Dot ? DotWide : _low; s.Box.Height = _low; s.Box.Child = null; } Native.SetWindowLongPtrW(_hwnd, -8, bar != null ? Ui.Handle(bar) : IntPtr.Zero); // an owned window always stays above its owner
     }
 
+    /// <summary>The bar that goes along with the user leaves this screen or comes to it, while the island stays. It needn't move for that, unless it was made for no bar and is too high for one.</summary>
+    internal void Lose(TopBarWindow bar) { if (_next is { } n && n.Bar == bar) _next = (n.Mon, null); if (_bar != bar) return; _bar = null; Native.SetWindowLongPtrW(_hwnd, -8, IntPtr.Zero); /* Windows would close it together with its owner */ }
+    internal void Join(TopBarWindow bar) { if (_next != null || _low > 24) { MoveTo(_next?.Mon ?? _mon, bar); return; } _bar = bar; Native.SetWindowLongPtrW(_hwnd, -8, Ui.Handle(bar)); Decide(); }
+
     internal IntPtr Monitor => (_next?.Mon ?? _mon).Handle; internal double Scale => _mon.Scale;
     /// <summary>In use by the pointer.</summary>
     internal bool Held => IsVisible && _over;

@@ -34,30 +34,62 @@ public sealed class App : Application
     /// <summary>There is an island, even if a full-screen app hides it now.</summary>
     internal bool HasIsland => _island != null; internal double IslandScale => _island?.Scale ?? 1;
     /// <summary>The teleprompter or the mirror opened or closed: they also stay over a full-screen app, such as a call.</summary>
-    internal void IslandHolds() { if (_island == null) return; Visibility(); CarryIsland(); }
+    internal void IslandHolds() { if (_island == null) return; Visibility(); Carry(); }
     private DispatcherTimer? _carry;
-    /// <summary>The screen for the island: the main one, or the one in use. It doesn't come to a screen that a full-screen app fills, and stays where it is while only the desktop is in front.</summary>
+    /// <summary>The screen for the island: the main one, or the one in use.</summary>
     private Native.MonitorInfo? IslandScreen()
     {
-        var all = Native.Monitors(); var main = all.Find(m => m.Primary); if (!Settings.IslandFollows || all.Count < 2 || _snapshot != null || _bench != null) return main;
-        var stay = all.Find(m => m.Handle == _island?.Monitor) ?? main; var h = Tracker.Foreground; if (Tracker.ActiveApp == null || !Native.IsWindow(h) || Native.IsIconic(h)) return stay;
-        var at = Native.MonitorFromWindow(h, 2); return Tracker.FilledOn(at) ? stay : all.Find(m => m.Handle == at) ?? main;
+        return Settings.IslandFollows ? ScreenUsed() : Native.Monitors().Find(m => m.Primary);
     }
-
-    /// <summary>Another screen may be in use. The island follows once the user has settled there, and never while the pointer or a file is on it.</summary>
-    private void CarryIsland()
+    private IntPtr _at, _desk; private int _many = 1; private readonly List<Window> _leaving = new();
+    /// <summary>
+    /// The screen in use, for whatever goes along with the user: the one with the window in use, or, when the desktop comes to the front, the one that was clicked. It is never one that a full-screen app fills.
+    /// Windows tells nothing of a click on the desktop while that is in front already.
+    /// </summary>
+    private Native.MonitorInfo? ScreenUsed()
     {
-        if (_island == null || !Settings.IslandFollows || Island.Holds /* it stays in front of the camera; IslandHolds looks again afterwards */ || Native.MonitorFromWindow(Tracker.Foreground, 2) == _island.Monitor) { _carry?.Stop(); return; }
+        var all = Native.Monitors(); var main = all.Find(m => m.Primary); if (all.Count < 2 || Posing) return main; var stay = all.Find(m => m.Handle == _at) ?? main; var h = Tracker.Foreground;
+        var at = Tracker.ActiveApp != null ? Native.IsWindow(h) && !Native.IsIconic(h) ? Native.MonitorFromWindow(h, 2) : IntPtr.Zero : _desk;
+        return at == IntPtr.Zero || Tracker.FilledOn(at) ? stay : all.Find(m => m.Handle == at) ?? stay;
+    }
+    /// <summary>Notes which screen was clicked, when that brought the desktop to the front. On the way to another workspace Windows brings it there by itself.</summary>
+    private void Desk() => _desk = Tracker.ActiveApp == null && !Tracker.Switching && Native.Class(Tracker.Foreground) is "Progman" or "WorkerW" ? Pointed().Handle : IntPtr.Zero;
+    /// <summary>Has this screen a bar, or a dock? "used" is the one in use, as of the last Build or Carry.</summary>
+    private bool On(string where, Native.MonitorInfo m) => where switch { "all" => true, "used" => m.Handle == _at, _ => m.Primary };
+    private bool Behind(Native.MonitorInfo to) => BarBehind(to) || DockBehind(to) || IslandBehind(to);
+    private bool BarBehind(Native.MonitorInfo to) => Settings.BarWhere == "used" && _bars.Count == 1 && _bars[0].Monitor != to.Handle;
+    private bool DockBehind(Native.MonitorInfo to) => Settings.DockWhere == "used" && _docks.Count == 1 && _docks[0].Monitor != to.Handle;
+    private bool IslandBehind(Native.MonitorInfo to) => Settings.IslandFollows && _island != null && !Island.Holds /* it stays in front of the camera; IslandHolds looks again afterwards */ && _island.Monitor != to.Handle;
+
+    /// <summary>Another screen may be in use. The top bar, the dock and the island follow, each if the user wants that, once the user has settled there, and never one that is being used, by the pointer, a menu or a file.</summary>
+    private void Carry()
+    {
+        if (_many < 2 || Posing || Snap?.Dragging == true || ScreenUsed() is not { } next || !Behind(next)) { _carry?.Stop(); return; }
         if (_carry == null)
         {
             _carry = new DispatcherTimer(DispatcherPriority.Background); _carry.Tick += (_, _) =>
             {
-                _carry.Stop(); if (_island == null || IslandScreen() is not { } to || to.Handle == _island.Monitor) return; if (IslandHeld || Island.Offered || Island.Taking || Island.Holds) { _carry.Interval = TimeSpan.FromSeconds(1); _carry.Start(); return; }
-                _island.MoveTo(to, _bars.Find(b => b.Monitor == to.Handle)); _island.SetVisible(true); _bars.ForEach(b => b.IslandChanged());
+                _carry.Stop(); if (_many < 2 || ScreenUsed() is not { } to || !Behind(to)) return; _at = to.Handle; bool free = !Ui.MenuOpen && !Island.Taking;
+                Action? go = null; if (DockBehind(to) && free && !_docks[0].Busy) go += CarryDock(to); if (BarBehind(to) && free && !_bars[0].Busy && !IslandHeld) go += CarryBar(to);
+                if (IslandBehind(to) && !IslandHeld && !Island.Offered && !Island.Taking) { _island!.MoveTo(to, _bars.Find(b => b.Monitor == to.Handle)); _island.SetVisible(true); _bars.ForEach(b => b.IslandChanged()); }
+                if (go != null) { go(); Visibility(); } if (Behind(to)) { _carry.Interval = TimeSpan.FromSeconds(1); _carry.Start(); } // something is still in use
             };
         }
         _carry.Stop(); _carry.Interval = TimeSpan.FromMilliseconds(400); _carry.Start();
     }
+    // Both make the new window, which takes a while, and return what sets it and the old one in motion, so that nothing stops halfway.
+    private Action CarryBar(Native.MonitorInfo to)
+    {
+        var old = _bars[0]; var b = new TopBarWindow(this, to, true); _bars[0] = b; KeepUnderCorners(b); _leaving.Add(old); _island?.Lose(old);
+        return () => { b.Arrive(); if (_island?.Monitor == to.Handle) _island.Join(b); old.Depart(() => Gone(old)); };
+    }
+    private Action CarryDock(Native.MonitorInfo to)
+    {
+        var old = _docks[0]; _dockAt = new() { to.Handle }; var d = new DockWindow(this, to); _docks[0] = d; KeepUnderCorners(d); _leaving.Add(old);
+        return () => { d.Arrive(old); old.Depart(() => Gone(old)); };
+    }
+    /// <summary>Closing gives the room back, for which Explorer keeps Pier waiting. So the new one arrives first.</summary>
+    private async void Gone(Window w) { if (!Motion.Simple) await System.Threading.Tasks.Task.Delay(120); if (_leaving.Remove(w)) w.Close(); Used(); }
 
     /// <summary>Whether another mode counts now (Motion). What moves asks for the mode itself; only what is drawn differently at rest must hear of it.</summary>
     /// <param name="build">Everything is built again anyway.</param>
@@ -140,12 +172,12 @@ public sealed class App : Application
         Tracker.Shown += h => { if (Settings.Popups) Osd.HideNative(h); Island.DragSeen(h); }; Tracker.Gone += h => Island.DragGone(h);
         Status.VolumeChanged += () => { var a = Status.Audio; if (Settings.Popups && Environment.TickCount64 > Actions.OutputNamed && !_bars.Any(b => b.PopupOpen)) Osd.Level(Osd.Speaker(a), a.Muted ? 0 : a.Level, true); };
         PowerMode.Apply(Settings, true); Notices(); if (!Posing) Appointments.Load();
-        Tracker.Moved += () => { _bars.ForEach(b => b.Fit()); FitIsland(); CarryIsland(); Remember(); if (DocksApart) _docks.ForEach(d => d.OnWindowsChanged()); else _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Reveal()); OtherScreen(); };
+        Tracker.Moved += () => { _bars.ForEach(b => b.Fit()); FitIsland(); Carry(); Remember(); if (DocksApart) _docks.ForEach(d => d.OnWindowsChanged()); else _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Reveal()); OtherScreen(); };
         Tracker.Changed += () => { _badges?.Clean(); Homes(); if (_later.Count > 0) BringLater(); _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); };
         Tracker.MinimizedChanged += () => { Homes(); Fit(); InSight(); _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); }; // a window that took a moment to come back
-        Tracker.ForegroundChanged += () => { Fit(); InSight(); Remember(); _stands = (Tracker.Foreground, Native.MonitorFromWindow(Tracker.Foreground, 2)); _docks.ForEach(d => d.Alert(Tracker.ActiveApp?.Id, false)); if (Settings.Stage && Settings.StageDesktop && Native.Class(Tracker.Foreground) is "Progman" or "WorkerW") DesktopClicked(); Taskbar.Rehide(); _bars.ForEach(b => { b.OnActive(); b.Fit(); }); FitIsland(); Visibility(); CarryIsland(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
+        Tracker.ForegroundChanged += () => { Desk(); Fit(); InSight(); Remember(); _stands = (Tracker.Foreground, Native.MonitorFromWindow(Tracker.Foreground, 2)); _docks.ForEach(d => d.Alert(Tracker.ActiveApp?.Id, false)); if (Settings.Stage && Settings.StageDesktop && Native.Class(Tracker.Foreground) is "Progman" or "WorkerW") DesktopClicked(); Taskbar.Rehide(); _bars.ForEach(b => { b.OnActive(); b.Fit(); }); FitIsland(); Visibility(); Carry(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
         Tracker.Opening = Opening; Dropping(); Remembering(); Returning(); Clipping(); Hinting(); Offering();
-        Tracker.FilledChanged += () => { _bars.ForEach(b => b.Fit()); FitIsland(); Visibility(); CarryIsland(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
+        Tracker.FilledChanged += () => { _bars.ForEach(b => b.Fit()); FitIsland(); Visibility(); Carry(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
         Status.Minute += () => { Power.Sample(); Notes.Remind(); Moving(); }; Power.Sample(); Notes.Remind(); Tracker.Raised += Focus.Follow; Tracker.ForegroundChanged += Focus.Follow; Tracker.Changed += Focus.Follow; Tracker.FilledChanged += Focus.Follow; if (!Posing) Focus.Apply();
         Tracker.Raised += () => Tray?.First(); Tracker.ForegroundChanged += () => Tray?.First(); Tracker.FilledChanged += () => Tray?.First(); Tracker.Changed += () => Tray?.Clean(); Status.Minute += () => Tray?.Join(); // the taskbar comes to the front at such moments
         Tracker.Raised += Taskbar.Rehide; Tracker.Raised += AboveOnTop; Tracker.Raised += () => { if (_island != null && OnTop.Is(Native.GetForegroundWindow())) LiftCorners(); _island?.Raise(); }; Tracker.Reordered += IslandOver;
@@ -199,7 +231,7 @@ public sealed class App : Application
     {
         if (_stages.Count == 0) Tracker.Kept.Clear(); // Stage Manager was just turned on: that is a choice for one app at a time
         Monitors.Forget(); var aside = _stages.SelectMany(s => s.PutAside).ToList(); bool own = _settingsWindow?.IsActive == true; if (!Settings.Stage) _stages.ForEach(s => s.BringBack(_later, !own)); else { aside.AddRange(_later); _later.Clear(); }
-        var screens = Native.Monitors().Where(m => m.Primary || Settings.AllMonitors).Select(m => m.Device).ToHashSet(); _dockAt = Native.Monitors().Where(m => m.Primary || Settings.AllMonitors || Settings.DockScreens).Select(m => m.Handle).ToHashSet(); var docks = Native.Monitors().Where(m => DockOn(m.Handle)).Select(m => m.Device).ToHashSet(); uint side = Settings.DockEdge switch { "left" => 0u, "right" => 2u, _ => 3u };
+        _many = Native.Monitors().Count; _at = ScreenUsed()?.Handle ?? IntPtr.Zero; var screens = Native.Monitors().Where(m => On(Settings.BarWhere, m)).Select(m => m.Device).ToHashSet(); _dockAt = Native.Monitors().Where(m => On(Settings.DockWhere, m)).Select(m => m.Handle).ToHashSet(); var docks = Native.Monitors().Where(m => DockOn(m.Handle)).Select(m => m.Device).ToHashSet(); uint side = Settings.DockEdge switch { "left" => 0u, "right" => 2u, _ => 3u };
         AppBar.Rebuild(CloseAll, (screen, edge) => (edge == 1 ? screens : docks).Contains(screen) && (edge == 1 ? Settings.TopBar && !Settings.TopBarAutoHide && !(Settings.TopBarHideMaximized && Native.Monitors().Find(m => m.Device == screen) is { } on && Tracker.MaximizedOn(on.Handle)) : edge == side && Settings.DockMode == "reserve"));
         Genie.TakeOver(Settings, Settings.Minimize != "windows" && !Settings.Stage); Snapper.TakeOver(Settings, Settings.SnapDrag); Snap?.Dispose(); Snap = new Snapper(this, Snap); BindKeys(); _press?.Dispose(); _press = Settings.Stage ? new MinimizePress(Going, () => Genie.Hush(Settings, 1200)) : null;
         if (Settings.HideTaskbar) Taskbar.Hide(Settings); else Taskbar.Restore(Settings);
@@ -207,11 +239,11 @@ public sealed class App : Application
         Traying(); Spacing();
         var mons = Native.Monitors(); foreach (var m in mons)
         {
-            bool whole = m.Primary || Settings.AllMonitors; // Stage Manager works on every screen, each for itself; the bar, the dock and the corners where the user wants them
-            if (whole && Settings.TopBar) { var b = new TopBarWindow(this, m); _bars.Add(b); b.Show(); b.Place(); KeepUnderCorners(b); }
+            // Stage Manager works on every screen, each for itself; the bar, the dock and the corners where the user wants them
+            if (Settings.TopBar && On(Settings.BarWhere, m)) { var b = new TopBarWindow(this, m); _bars.Add(b); b.Show(); b.Place(); KeepUnderCorners(b); }
             if (Settings.Stage && StageSide(m, mons) is var edge and not StageSides.Off) { var s = new StageManager(this, m, edge == StageSides.Right); s.Adopt(aside); _stages.Add(s); }
             if (DockOn(m.Handle)) { var d = new DockWindow(this, m); _docks.Add(d); d.Show(); d.Place(); KeepUnderCorners(d); }
-            if (!whole) continue;
+            if (!m.Primary && !Settings.AllMonitors) continue;
             foreach (var (corner, action) in Settings.Corners) if (Actions.Names.ContainsKey(action)) { var c = new HotCorner(m, corner, action) { Tag = m.Handle }; _extras.Add(c); c.Show(); }
             if (Settings.ScreenRadius >= 2) for (int i = 0; i < 4; i++) { var c = new RoundCorner(m, i % 2 == 0, i < 2, Settings.ScreenRadius) { Tag = m.Handle }; _extras.Add(c); c.Show(); }
         }
@@ -231,7 +263,7 @@ public sealed class App : Application
 
     private void CloseAll()
     {
-        _genie.Stop(); _carry?.Stop(); _island?.Close(); _island = null; /* before the bar that owns it */ foreach (var d in _docks) d.Close(); foreach (var b in _bars) b.Close(); foreach (var s in _stages) s.Dispose(); foreach (var x in _extras) x.Close();
+        _genie.Stop(); _carry?.Stop(); _island?.Close(); _island = null; /* before the bar that owns it */ foreach (var w in _leaving.ToList()) w.Close(); _leaving.Clear(); foreach (var d in _docks) d.Close(); foreach (var b in _bars) b.Close(); foreach (var s in _stages) s.Dispose(); foreach (var x in _extras) x.Close();
         _docks.Clear(); _bars.Clear(); _stages.Clear(); _extras.Clear();
     }
 
@@ -357,7 +389,7 @@ public sealed class App : Application
     /// <summary>Windows went to other places or screens all at once, which Windows reports only for the one in use.</summary>
     internal void Settled()
     {
-        _stands = (Tracker.Foreground, Native.MonitorFromWindow(Tracker.Foreground, 2)); Homes(); Remember(); _bars.ForEach(b => b.Fit()); FitIsland(); CarryIsland(); if (DocksApart) _docks.ForEach(d => d.OnWindowsChanged()); else _docks.ForEach(d => d.Evaluate()); UpdateStages(); _stages.ForEach(s => s.Reveal()); Stay.Fit();
+        _stands = (Tracker.Foreground, Native.MonitorFromWindow(Tracker.Foreground, 2)); Homes(); Remember(); _bars.ForEach(b => b.Fit()); FitIsland(); Carry(); if (DocksApart) _docks.ForEach(d => d.OnWindowsChanged()); else _docks.ForEach(d => d.Evaluate()); UpdateStages(); _stages.ForEach(s => s.Reveal()); Stay.Fit();
     }
     internal IntPtr ScreenOf(IntPtr h) => _shift?.Target(h) ?? _drop?.Target(h) ?? (_aims.Count > 0 && _aims.TryGetValue(h, out var aim) ? aim : null as IntPtr?) ?? _arrivals?.Target(h) ?? _back?.Target(h) ?? _places?.ScreenOf(h) ?? Native.MonitorFromWindow(h, 2);
     private Arrivals? _arrivals;

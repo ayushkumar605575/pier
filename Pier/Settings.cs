@@ -62,7 +62,9 @@ public sealed class Settings
     public bool Bounce { get; set; } = true;
     public bool ShowRunning { get; set; } = true;
     public bool LockIcons { get; set; }
-    public bool DockScreens { get; set; }              // a dock on every screen, also while the top bar and the corners are only on the main one
+    public string BarWhere { get; set; } = "";         // the screens with a top bar: main, all, or used (one that goes along to the screen in use)
+    public string DockWhere { get; set; } = "";        // the same for the dock
+    public bool DockScreens { get; set; }              // only read, from a file older than DockWhere: a dock on every screen
     public bool DockOwn { get; set; }                  // each dock shows only the windows of its own screen
     public string DockElsewhere { get; set; } = "go";  // with that, a click on an app that is open only on another screen: go there, or new: a new window here
     public bool DockEach { get; set; }                 // one icon for each window instead of one for each app
@@ -213,7 +215,7 @@ public sealed class Settings
     public string DateFormat { get; set; } = "ddd MMM d";
     public string TimeFormat { get; set; } = "";       // empty: the Windows format
     public bool HideTaskbar { get; set; } = true;      // back when Pier quits
-    public bool AllMonitors { get; set; }
+    public bool AllMonitors { get; set; }              // hot corners and round corners on every screen; before BarWhere and DockWhere, the bar and the dock too
     public bool TopBar { get; set; } = true;
     public bool ShowMeters { get; set; } = true;
     public string Appearance { get; set; } = "system"; // system, light, dark
@@ -266,6 +268,7 @@ public sealed class Settings
 
     private Settings Clean()
     {
+        if (BarWhere is not ("main" or "all" or "used")) BarWhere = AllMonitors ? "all" : "main"; if (DockWhere is not ("main" or "all" or "used")) DockWhere = AllMonitors || DockScreens ? "all" : "main"; // from an older file
         IconSize = double.IsFinite(IconSize) ? Math.Clamp(IconSize, 24, 96) : 48;
         Magnify = double.IsFinite(Magnify) ? Math.Clamp(Magnify, 1, 2.2) : 1.6;
         static double In(double v, double lo, double hi, double or) => double.IsFinite(v) ? Math.Clamp(v, lo, hi) : or;

@@ -109,6 +109,8 @@ internal static class Ui
             Native.SetForegroundWindow(used);
         };
     }
+    /// <summary>A menu or pop-up of the dock, the bar or the strip is open.</summary>
+    internal static bool MenuOpen => _menus > 0;
     private static readonly System.Collections.Generic.Dictionary<System.IntPtr, System.Action> _owned = new();
     /// <summary>Notes how to close what is open on a window of Pier. WPF doesn't report a menu or pop-up as closed if its window is closed first; its timers would go on, and the keyboard would never be given back again.</summary>
     public static void Owned(System.IntPtr own, System.Action close) => _owned[own] = close;

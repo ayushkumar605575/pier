@@ -30,7 +30,7 @@ public sealed class AppBar
             made.Host.AddHook((IntPtr h, int msg, IntPtr w, IntPtr l, ref bool handled) => { if (msg == Message && made.User is { } u) Native.PostMessageW(u._hwnd, Message, w, l); return IntPtr.Zero; });
         }
         s.User = this; var d = Data(s); bool added = !s.On;
-        if (added) { Native.SHAppBarMessage(0, ref d); s.On = true; }
+        if (added) { Taskbar.Guard(); Native.SHAppBarMessage(0, ref d); s.On = true; }
         d.Edge = edge; d.Rect = screen; Trim(ref d.Rect);
         Native.SHAppBarMessage(2, ref d); Trim(ref d.Rect);
         void Trim(ref Native.RECT r) { switch (edge) { case 0: r.Right = r.Left + px; break; case 1: r.Bottom = r.Top + px; break; case 2: r.Left = r.Right - px; break; default: r.Top = r.Bottom - px; break; } }
@@ -44,7 +44,7 @@ public sealed class AppBar
         if (!Strips.TryGetValue(key, out var s) || s.User != this) return;
         s.User = null; if (!_rebuilding) Drop(key, s);
     }
-    private static void Drop((string, uint) key, Strip s) { if (s.On) { var d = Data(s); Native.SHAppBarMessage(1, ref d); } s.Host.Dispose(); Strips.Remove(key); }
+    private static void Drop((string, uint) key, Strip s) { if (s.On) { Taskbar.Guard(); var d = Data(s); Native.SHAppBarMessage(1, ref d); } s.Host.Dispose(); Strips.Remove(key); }
 
     /// <summary>Closes the old bars and docks, keeping the strips the new ones will use.</summary>
     internal static void Rebuild(Action close, Func<string, uint, bool> wanted)
@@ -78,16 +78,34 @@ public static class Taskbar
     public static void Hide(Settings s)
     {
         if (s.SavedTaskbarState == null) { s.SavedTaskbarState = State(null); s.Save(); } // written first, so a crash can be undone
-        _hidden = true; if (State(null) != 1) State(1); Rehide();
+        if (!_hidden) Solid(true); _hidden = true; if (State(null) != 1) State(1); Rehide();
     }
     /// <summary>Explorer often shows the taskbar again by itself; the window tracker calls this when it does.</summary>
     public static void OnShown(IntPtr h) { if (_hidden && Native.Class(h) is ("Shell_TrayWnd" or "Shell_SecondaryTrayWnd")) { Rehides++; Rehide(); TrayIcons.Ahead(); } }
     public static int Rehides { get; private set; }
+    private static readonly List<IntPtr> _clear = new(); private static System.Windows.Threading.DispatcherTimer? _guard;
+    /// <summary>
+    /// Whenever the room at an edge changes, Explorer shows the taskbars of the other screens for some frames, however quickly they are hidden again, because that has to wait for Explorer.
+    /// So they are see-through for a second. If Pier is killed just then, the next start or --restore makes them visible (Solid).
+    /// </summary>
+    internal static void Guard()
+    {
+        if (!_hidden || _peek) return;
+        if (_guard == null) { _guard = new() { Interval = TimeSpan.FromSeconds(1) }; _guard.Tick += (_, _) => Solid(); }
+        foreach (var h in Bars()) { long style = (long)Native.GetWindowLongPtrW(h, Native.GWL_EXSTYLE); if ((style & Layered) != 0) continue; Native.SetWindowLongPtrW(h, Native.GWL_EXSTYLE, (IntPtr)(style | Layered)); Native.SetLayeredWindowAttributes(h, 0, 0, 2); _clear.Add(h); }
+        _guard.Stop(); _guard.Start();
+    }
+    private const long Layered = 0x80000;
+    private static void Solid(bool left = false)
+    {
+        _guard?.Stop(); foreach (var h in left ? Bars().ToList() : _clear) { long style = (long)Native.GetWindowLongPtrW(h, Native.GWL_EXSTYLE); if ((style & Layered) == 0) continue; Native.SetLayeredWindowAttributes(h, 0, 255, 2); Native.SetWindowLongPtrW(h, Native.GWL_EXSTYLE, (IntPtr)(style & ~Layered)); }
+        _clear.Clear();
+    }
     public static void Rehide()
     {
         if (!_hidden) return;
         if (_peek) { if (Environment.TickCount64 - _peekAt < 400 || InUse()) return; _peek = false; }
-        foreach (var h in Bars()) if (Native.IsWindowVisible(h)) Native.ShowWindow(h, 0);
+        foreach (var h in Bars()) if (Native.IsWindowVisible(h)) if (_clear.Contains(h)) Native.ShowWindowAsync(h, 0); /* nobody sees it, and Explorer is busy */ else Native.ShowWindow(h, 0);
     }
 
     /// <summary>Shows the hidden taskbar for as long as it is in use, to reach the icons beside its clock. A second call hides it again.</summary>
@@ -95,7 +113,7 @@ public static class Taskbar
     {
         var bar = Real(); if (!_hidden || bar == IntPtr.Zero) return;
         if (_peek) { _peek = false; bool had = InUse(); Rehide(); if (had && Native.IsWindow(_before)) Native.SetForegroundWindow(_before); return; } // or the keyboard would stay with a hidden taskbar
-        _before = Native.GetForegroundWindow(); _peek = true; _peekAt = Environment.TickCount64; Native.ShowWindow(bar, 5); Native.SetForegroundWindow(bar); TrayIcons.Ahead();
+        Solid(); _before = Native.GetForegroundWindow(); _peek = true; _peekAt = Environment.TickCount64; Native.ShowWindow(bar, 5); Native.SetForegroundWindow(bar); TrayIcons.Ahead();
         await System.Threading.Tasks.Task.Delay(500); Rehide(); // in case something else came to the front meanwhile
     }
     /// <summary>Is the taskbar, or something it opened such as the list of hidden icons, in front?</summary>
@@ -108,7 +126,7 @@ public static class Taskbar
     public static void Restore(Settings s)
     {
         if (s.SavedTaskbarState is not int old) return;
-        _hidden = _peek = false;
+        _hidden = _peek = false; Solid(true);
         foreach (var h in Bars()) Native.ShowWindow(h, 5);
         State(old); s.SavedTaskbarState = null; s.Save();
     }

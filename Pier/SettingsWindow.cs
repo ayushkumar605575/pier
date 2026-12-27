@@ -86,6 +86,8 @@ public sealed partial class SettingsWindow : Window
 
     // ---- pages ---------------------------------------------------------------------------------------------
 
+    private static readonly (string, string)[] Where = { ("main", "The main screen"), ("all", "Every screen"), ("used", "The screen in use") };
+    private const string Along = "With \"The screen in use\" it goes along with you: to the screen of the window you work in, or where you click the empty desktop. It waits while you use it, and never covers a full-screen app. Windows says nothing of a click on the desktop if that was in front already.";
     private void DockPage()
     {
         Pick("Behaviour", DockModes, S.DockMode, v => S.DockMode = v); Check("Hide the dock and Stage Manager while the active window is maximized", S.HideMaximized, v => S.HideMaximized = v);
@@ -99,15 +101,15 @@ public sealed partial class SettingsWindow : Window
         Check("Bounce icons when apps open or need attention", S.Bounce, v => S.Bounce = v); Check("List recent files in right-click menus", S.RecentFiles, v => S.RecentFiles = v);
         if (S.HiddenApps.Count > 0) { Button b = null!; b = Push(L.T("Show {0} hidden apps again", S.HiddenApps.Count), () => { S.HiddenApps.Clear(); b.IsEnabled = false; Changed(); }); }
         Check("One icon for each window instead of one for each app", S.DockEach, v => S.DockEach = v);
-        if (Native.Monitors().Count > 1 || S.DockScreens || S.DockOwn)
+        if (Native.Monitors().Count > 1 || S.DockWhere != "main" || S.DockOwn)
         {
-            var page = _page; void Then() { Changed(); Again(page, DockPage); } Head("Several screens"); if (!S.AllMonitors) Check("Show the dock on every screen", S.DockScreens, v => S.DockScreens = v, Then);
-            if (S.AllMonitors || S.DockScreens)
+            var page = _page; void Then() { Changed(); Again(page, DockPage); } Head("Several screens"); Pick("Show the dock on", Where, S.DockWhere, v => S.DockWhere = v, Then);
+            if (S.DockWhere == "all")
             {
                 Check("Each dock shows only the windows of its own screen", S.DockOwn, v => S.DockOwn = v, Then);
                 if (S.DockOwn) { Pick("An app that is open only on another screen", new[] { ("go", "Go to its window"), ("new", "Open a new window here") }, S.DockElsewhere, v => S.DockElsewhere = v); Note("This is about a click on its icon. Shift+click always opens a new window."); }
             }
-            else Note("The top bar stays on the main screen. \"Show on every monitor\" in General puts both on every screen.");
+            else if (S.DockWhere == "used") Note(Along);
         }
         Head("Empty part of the dock"); Check("Turn the mouse wheel there for the volume", S.DockWheel, v => S.DockWheel = v); Pick("Double-click", Acts(), S.DockDouble, v => S.DockDouble = v); Pick("Middle-click", Acts(), S.DockMiddle, v => S.DockMiddle = v); Note("The empty part is both ends of the dock and the space around separators.");
         Head("Appearance");
@@ -175,6 +177,7 @@ public sealed partial class SettingsWindow : Window
         }
         Head("Hot corners"); var all = new[] { ("", "Nothing") }.Concat(Actions.CornerActions.Select(n => (n, Actions.Names[n]))).ToArray();
         foreach (var (key, name) in new[] { ("top-left", "Top left"), ("top-right", "Top right"), ("bottom-left", "Bottom left"), ("bottom-right", "Bottom right") }) Pick(name, all, S.Corners.GetValueOrDefault(key, ""), v => { if (v.Length == 0) S.Corners.Remove(key); else S.Corners[key] = v; });
+        if (Native.Monitors().Count > 1 || S.AllMonitors) Check("Hot corners and round corners on every screen", S.AllMonitors, v => S.AllMonitors = v);
     }
     private void StagePage()
     {
@@ -236,6 +239,7 @@ public sealed partial class SettingsWindow : Window
     private void BarPage()
     {
         Check("Show the top bar", S.TopBar, v => S.TopBar = v); Check("Hide it until I point at the top edge", S.TopBarAutoHide, v => S.TopBarAutoHide = v); Check("Hide it while a window is maximized", S.TopBarHideMaximized, v => S.TopBarHideMaximized = v); Check("Match the colour of a maximized window", S.TopBarTint, v => S.TopBarTint = v);
+        if (Native.Monitors().Count > 1 || S.BarWhere != "main") { var page = _page; Head("Several screens"); Pick("Show the top bar on", Where, S.BarWhere, v => S.BarWhere = v, () => { Changed(); Again(page, BarPage); }); if (S.BarWhere == "used") { Note(Along); Note("The top bar gives its room back on the screen it leaves, so maximized windows there grow, and those on the other one shrink."); } }
         Head("Empty part of the bar"); Check("Turn the mouse wheel there for the volume", S.BarWheel, v => S.BarWheel = v); Pick("Double-click", Acts(), S.BarDouble, v => S.BarDouble = v); Pick("Middle-click", Acts(), S.BarMiddle, v => S.BarMiddle = v);
         var here = _page;
         Head("What I'm doing now"); Check("One line of my own in the top bar", S.NowLine, v => S.NowLine = v, () => { Changed(); Again(here, BarPage); });
@@ -474,7 +478,7 @@ public sealed partial class SettingsWindow : Window
     }
     private void GeneralPage()
     {
-        Check("Show on every monitor", S.AllMonitors, v => S.AllMonitors = v); Check("Start when I sign in", Startup.Enabled, v => Startup.Enabled = v);
+        Check("Start when I sign in", Startup.Enabled, v => Startup.Enabled = v);
         Pick("Language", L.Choices(), S.Language, v => S.Language = v); Note("Reopen this window after changing the language.");
         Head("Animations and resources"); Pick("Mode", Motion.Modes, S.Mode, v => S.Mode = v); Pick("On battery", new[] { ("", "The same mode") }.Concat(Motion.Modes).ToArray(), S.ModeBattery, v => S.ModeBattery = v);
         Note("Balanced: every animation, with as little memory and processor use as possible. Performance: the graphics card draws everything, always at the full speed of the screen, also on battery; this needs more memory, but less of the processor while something moves. Efficient: short, simple movements, icons that light up instead of growing, no blur and no reflections, with the least use of processor, graphics card and memory. While Windows saves battery, nothing moves.");
