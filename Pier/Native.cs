@@ -108,7 +108,7 @@ internal static class Native
     }
     [StructLayout(LayoutKind.Explicit, Size = 40)] private struct KEYINPUT { [FieldOffset(0)] public int Type; [FieldOffset(8)] public ushort Key; [FieldOffset(12)] public uint Flags; } // an INPUT for the keyboard
     [DllImport("user32", ExactSpelling = true, EntryPoint = "SendInput")] private static extern uint SendKeys(uint n, KEYINPUT[] keys, int size);
-    /// <summary>Ctrl+Win with an arrow key: Windows' shortcut for the next workspace on that side, once for each step. Only because the user clicked a workspace in the top bar (Spaces.Go). Together with Ctrl+V below these are the only keys Pier sends.</summary>
+    /// <summary>Ctrl+Win with an arrow key: Windows' shortcut for the next workspace on that side, once for each step. Only because the user clicked a workspace in the top bar (Spaces.Go). Together with Ctrl+V and the empty key below these are the only keys Pier sends.</summary>
     public static void PressWorkspace(int by)
     {
         KEYINPUT K(ushort key, uint flags) => new() { Type = 1, Key = key, Flags = flags }; ushort arrow = by < 0 ? (ushort)0x25 : (ushort)0x27; var all = new System.Collections.Generic.List<KEYINPUT> { K(0x11, 0), K(0x5B, 1) }; // 1: a key outside the number pad, 2: let go
@@ -119,6 +119,27 @@ internal static class Native
     {
         KEYINPUT K(ushort key, bool up) => new() { Type = 1, Key = key, Flags = up ? 2u : 0 }; var all = new[] { K(0x11, false), K(0x56, false), K(0x56, true), K(0x11, true) }; SendKeys(4, all, Marshal.SizeOf<KEYINPUT>());
     }
+    // ---- moving a window from anywhere in it (Grab.cs) --------------------------------------------------------------
+    public delegate IntPtr MouseProc(int code, IntPtr what, IntPtr about);
+    [DllImport("user32", ExactSpelling = true, SetLastError = true)] private static extern IntPtr SetWindowsHookExW(int kind, MouseProc cb, IntPtr module, uint thread);
+    [DllImport("user32", ExactSpelling = true)] public static extern bool UnhookWindowsHookEx(IntPtr hook);
+    [DllImport("user32", ExactSpelling = true)] public static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr what, IntPtr about);
+    [DllImport("user32", ExactSpelling = true)] public static extern IntPtr WindowFromPoint(POINT p);
+    [DllImport("user32", ExactSpelling = true)] public static extern IntPtr GetAncestor(IntPtr h, uint which);
+    [DllImport("user32", ExactSpelling = true)] private static extern short GetAsyncKeyState(int key);
+    /// <summary>Windows asks this function about each event of the mouse before it goes on. Only of the mouse: 14 is its number, and the privacy check fails the build for any other, such as the keyboard's.</summary>
+    public static IntPtr HookMouse(MouseProc cb) => SetWindowsHookExW(14, cb, Marshal.GetHINSTANCE(typeof(Native).Module), 0);
+    /// <summary>Which of Alt (1), Ctrl (2), Shift (4) and Win (8) are held now. The privacy check fails the build if any other key is asked for.</summary>
+    public static int ModsHeld() => (GetAsyncKeyState(0x12) < 0 ? 1 : 0) | (GetAsyncKeyState(0x11) < 0 ? 2 : 0) | (GetAsyncKeyState(0x10) < 0 ? 4 : 0) | (GetAsyncKeyState(0x5B) < 0 || GetAsyncKeyState(0x5C) < 0 ? 8 : 0);
+    /// <summary>A key that no keyboard has and no program knows. Without it, letting go of Alt or Win after moving a window would open a menu or Start, as if that key had been pressed alone.</summary>
+    public static void PressNothing() { KEYINPUT K(uint flags) => new() { Type = 1, Key = 0xE8, Flags = flags }; SendKeys(2, new[] { K(0), K(2) }, Marshal.SizeOf<KEYINPUT>()); }
+    [DllImport("user32", ExactSpelling = true, EntryPoint = "SendInput")] private static extern uint SendClick(uint n, MOUSEINPUT[] i, int size);
+    [StructLayout(LayoutKind.Explicit, Size = 40)] private struct MOUSEINPUT { [FieldOffset(0)] public int Type; [FieldOffset(20)] public uint Flags; [FieldOffset(32)] public IntPtr Extra; } // an INPUT for the mouse
+    /// <summary>Marks a click that Pier only hands on.</summary>
+    public static readonly IntPtr HandedOn = new(0x50494552);
+    /// <summary>The user's own click, which was held back to see whether a window would be moved, and wasn't.</summary>
+    public static void HandOnClick() => SendClick(2, new[] { new MOUSEINPUT { Flags = 2, Extra = HandedOn }, new MOUSEINPUT { Flags = 4, Extra = HandedOn } }, Marshal.SizeOf<MOUSEINPUT>());
+
     private static readonly uint _hello = RegisterWindowMessageW("Pier Reaches You");
     /// <summary>Windows lets no program send keys to one that runs as administrator, and doesn't say so. It does say so for a message, so an empty one that no program knows is tried first.</summary>
     public static bool Reachable(IntPtr h) => PostMessageW(h, _hello, IntPtr.Zero, IntPtr.Zero);
@@ -130,6 +151,8 @@ internal static class Native
     [DllImport("user32", ExactSpelling = true)] public static extern bool SetWindowPos(IntPtr h, IntPtr after, int x, int y, int w, int hh, uint flags);
     [DllImport("user32", ExactSpelling = true)] public static extern bool GetWindowRect(IntPtr h, out RECT r);
     [DllImport("user32", ExactSpelling = true)] public static extern uint GetDpiForWindow(IntPtr h);
+    [DllImport("user32", ExactSpelling = true)] public static extern IntPtr GetWindowDpiAwarenessContext(IntPtr h);
+    [DllImport("user32", ExactSpelling = true)] public static extern int GetAwarenessFromDpiAwarenessContext(IntPtr c);
     [DllImport("user32", ExactSpelling = true)] public static extern bool GetCursorPos(out POINT p);
     [DllImport("user32", ExactSpelling = true)] public static extern bool SetCursorPos(int x, int y);
     [DllImport("user32", ExactSpelling = true, CharSet = CharSet.Unicode)] public static extern IntPtr FindWindowW(string? cls, string? title);

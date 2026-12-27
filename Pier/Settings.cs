@@ -109,6 +109,13 @@ public sealed class Settings
     public bool Suggested { get; set; }                // Launchpad shows apps that often come next, from Screen time
     public bool SnapDrag { get; set; }                 // Pier places windows dragged to a screen edge, instead of Windows
     public double SnapGap { get; set; } = 8;           // space around placed windows
+    public bool SnapFine { get; set; }                 // also offer sixths and ninths of the screen
+    public List<OwnPlace> OwnPlaces { get; set; } = new(); // places for windows that the user saved under a name
+    public bool Grab { get; set; }                     // move a window from anywhere in it while GrabKey is held (Grab.cs)
+    public string GrabKey { get; set; } = "Alt";       // "Alt", "Ctrl+Alt", "Alt+Shift" or "Win"
+    public List<string> GrabSkip { get; set; } = new(); // apps that need such a drag themselves
+    public double PinSize { get; set; } = 340;         // the longer side of a new pinned picture (Pinned.cs)
+    public bool PinThrough { get; set; }               // clicks go through pinned pictures
     public string Profile { get; set; } = "";          // the profile in use; empty until one is made
     public string ProfileOne { get; set; } = "";       // profile to use with one screen, and with more; empty: leave alone
     public string ProfileMany { get; set; } = "";
@@ -279,14 +286,16 @@ public sealed class Settings
         if (DropEdge is not ("bottom" or "left" or "right")) DropEdge = "top"; DropApp ??= ""; DropSize = In(DropSize, 20, 100, 50); DropLong = In(DropLong, 30, 100, 100); TidyMost = In(TidyMost, 2, 9, 4); PromptSize = In(PromptSize, 14, 48, 24); PromptPace = Math.Clamp(PromptPace, 60, 260); MirrorCamera ??= ""; if (SavedDrop is { Window: null }) SavedDrop = null;
         if (DockElsewhere != "new") DockElsewhere = "go"; if (!Pier.StageKeys.All.Contains(StageKeys)) StageKeys = "";
         StageSets ??= new(); StageSets.RemoveAll(x => x?.Apps == null || x.Id == null || !x.Id.StartsWith(Pier.StageSets.Key)); foreach (var x in StageSets) { x.Name ??= ""; x.Apps.RemoveAll(a => a == null); }
+        OwnPlaces ??= new(); OwnPlaces.RemoveAll(p => p?.Id == null || !p.Id.StartsWith(Pier.OwnPlaces.Key)); foreach (var p in OwnPlaces) { p.Name ??= ""; p.X = In(p.X, -1, 1, 0); p.Y = In(p.Y, -1, 1, 0); p.W = In(p.W, 0.02, 2, 1); p.H = In(p.H, 0.02, 2, 1); }
+        if (!Pier.Grab.Keys.Any(k => k.Key == GrabKey)) GrabKey = "Alt"; GrabSkip ??= new(); PinSize = In(PinSize, 160, 900, 340);
         Scenes ??= new(); Scenes.RemoveAll(x => x?.Id == null || !x.Id.StartsWith(Pier.Scenes.Key)); foreach (var x in Scenes) { x.Name ??= ""; x.Layout ??= ""; x.Output ??= ""; x.OutputName ??= ""; x.Power ??= ""; x.Theme ??= ""; x.When ??= ""; x.Focus = In(x.Focus, 0, 180, 0); }
         if (Schedule.Time(WarmFrom) == null) WarmFrom = "21:00"; if (Schedule.Time(WarmTo) == null) WarmTo = "07:00"; WarmStrength = In(WarmStrength, 0.1, 1, 0.5);
         SkipOutputs ??= new(); if (Schedule.Time(DarkFrom) == null) DarkFrom = "19:00"; if (Schedule.Time(LightFrom) == null) LightFrom = "07:00";
         Clocks ??= new(); Clocks.RemoveAll(string.IsNullOrWhiteSpace); if (Clocks.Count > 6) Clocks.RemoveRange(6, Clocks.Count - 6); Accent ??= ""; WeekStart ??= ""; Commands ??= new(); FolderView ??= new(); FolderSort ??= new(); NoAnimation ??= new(); ShowDelay = In(ShowDelay, 0, 1000, 0); PowerPlugged ??= ""; PowerBattery ??= ""; Language ??= ""; DockMode ??= "overlay"; DockEdge ??= "bottom"; Minimize ??= "genie";
-        TrayInBar ??= new(); AppRules ??= new(); Full(AppRules); foreach (var r in AppRules.Values) { r.Screen ??= ""; if (r.Place is not ("max" or "center") && !Snapper.Places.ContainsKey(r.Place ?? "")) r.Place = ""; }
+        TrayInBar ??= new(); AppRules ??= new(); Full(AppRules); foreach (var r in AppRules.Values) { r.Screen ??= ""; if (r.Place is not ("max" or "center") && !Snapper.Places.ContainsKey(r.Place ?? "") && !OwnPlaces.Exists(p => p.Id == r.Place)) r.Place = ""; }
         if (OpenOn is not ("" or "work")) OpenOn = "click"; LowBattery = In(LowBattery, 10, 80, 30); if (BarSpaces is not ("" or "numbers")) BarSpaces = "dots"; if (!Motion.Modes.Any(m => m.Key == Mode)) Mode = Motion.Balanced; if (!Motion.Modes.Any(m => m.Key == ModeBattery)) ModeBattery = ""; BarNeeded ??= new(); BarOrder = BarSymbols.Kept(BarOrder ?? new()); BarDouble ??= ""; BarMiddle ??= ""; DockDouble ??= ""; DockMiddle ??= ""; DimStrength = In(DimStrength, 0.1, 0.8, 0.55); FocusMinutes = In(FocusMinutes, 1, 180, 25); Profile ??= ""; ProfileOne ??= ""; ProfileMany ??= ""; SnapGap = In(SnapGap, 0, 40, 8); Pins ??= new(); Folders ??= new(); Theme ??= ""; Appearance ??= "system";
         static void Full<T>(Dictionary<string, T> d) where T : class { foreach (var k in d.Where(x => x.Value == null).Select(x => x.Key).ToList()) d.Remove(k); } // a file edited by hand may hold empty entries
-        foreach (var l in new[] { Pins, NoAnimation, HiddenApps, LaunchpadHidden, NotifySkip, ClipSkip, HintsOff, OffersOff, OfferSkip, SkipOutputs, StageExcluded, SavedOnTop, SavedAside, BarNeeded, TrayInBar }.Concat(StageGroups)) l.RemoveAll(x => x == null); StageGroups.RemoveAll(g => g.Count < 2);
+        foreach (var l in new[] { Pins, NoAnimation, HiddenApps, LaunchpadHidden, NotifySkip, ClipSkip, HintsOff, OffersOff, OfferSkip, GrabSkip, SkipOutputs, StageExcluded, SavedOnTop, SavedAside, BarNeeded, TrayInBar }.Concat(StageGroups)) l.RemoveAll(x => x == null); StageGroups.RemoveAll(g => g.Count < 2);
         Full(Commands); Full(FolderView); Full(FolderSort); Full(Icons); Full(Corners); Full(Hotkeys); Folders.RemoveAll(f => f == null); foreach (var f in Folders) { f.Name ??= ""; (f.Apps ??= new()).RemoveAll(x => x == null); } foreach (var x in Commands.Values) { x.Name ??= ""; x.Target ??= ""; x.Args ??= ""; }
         return this;
     }
@@ -297,7 +306,7 @@ public sealed class Settings
         bool any = false; string To(string id) { string n = now(id); any |= n != id; return n; }
         void All(List<string> l) { var n = l.Select(To).ToList(); if (n.SequenceEqual(l)) return; l.Clear(); l.AddRange(n.Distinct()); }
         void Keys<T>(Dictionary<string, T> d, string before = "") { foreach (var k in d.Keys.Where(k => k.StartsWith(before, StringComparison.Ordinal)).ToList()) { string n = before + To(k[before.Length..]); if (n == k) continue; d.TryAdd(n, d[k]); d.Remove(k); } }
-        foreach (var l in new[] { Pins, NoAnimation, HiddenApps, LaunchpadHidden, StageExcluded, ClipSkip, TrayInBar }.Concat(StageGroups).Concat(StageSets.Select(x => x.Apps)).Concat(Folders.Select(f => f.Apps))) All(l); StageGroups.RemoveAll(g => g.Count < 2);
+        foreach (var l in new[] { Pins, NoAnimation, HiddenApps, LaunchpadHidden, StageExcluded, ClipSkip, GrabSkip, TrayInBar }.Concat(StageGroups).Concat(StageSets.Select(x => x.Apps)).Concat(Folders.Select(f => f.Apps))) All(l); StageGroups.RemoveAll(g => g.Count < 2);
         Keys(Icons); Keys(AppRules); Keys(Aliases); Keys(Hotkeys, "app:"); foreach (var w in Layouts.SelectMany(l => l.Windows)) w.App = To(w.App); DropApp = To(DropApp); return any;
     }
 

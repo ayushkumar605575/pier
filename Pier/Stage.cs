@@ -137,7 +137,7 @@ internal sealed class StageManager : IDisposable
 
     private List<Win> Here() => _app.Tracker.Windows.Where(w => Native.IsWindowVisible(w.Handle) && !WindowTracker.Cloaked(w.Handle) /* the list is a moment behind: one just closed, or left behind on another workspace, must not get a picture */ && Takes(w) && _app.ScreenOf(w.Handle) == _mon.Handle).ToList();
     /// <summary>Does Stage Manager look after this window at all?</summary>
-    internal bool Takes(Win w) => !_app.Settings.StageExcluded.Contains(w.App.Id) && !OnTop.Has(_app.Settings, w.Handle) && !_app.Stay.Has(w.Handle) && !_app.Dropped(w.Handle);
+    internal bool Takes(Win w) => !_app.Settings.StageExcluded.Contains(w.App.Id) && !OnTop.Has(_app.Settings, w.Handle) && !_app.Stay.Has(w.Handle) && !_app.Pinned.Has(w.Handle) && !_app.Dropped(w.Handle);
     /// <summary>
     /// Does this window belong to those in front? Besides the app in front these are the windows that were open when the user came to this
     /// workspace: they stay together until one is minimized, or another app is brought in.

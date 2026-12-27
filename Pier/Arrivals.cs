@@ -60,7 +60,7 @@ internal sealed class Arrivals
         _travel[h] = to.Handle;
         try
         {
-            if (Snapper.Places.ContainsKey(place)) await _app.Snap.Place(h, place, to); // with its old size noted, for "Back to its old place"
+            if (_app.Snap.Spot(place) != null) await _app.Snap.Place(h, place, to); // with its old size noted, for "Back to its old place"
             else
             {
                 bool max = IsMax(h), other = from.Handle != to.Handle; var r = max ? Native.NormalRect(h) : Snapper.Frame(h); if (other) r = Fit(r, from.Work, from.Scale, to.Work, to.Scale); if (place == "center") r = Centre(r, to.Work);

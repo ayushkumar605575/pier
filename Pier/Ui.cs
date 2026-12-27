@@ -61,6 +61,9 @@ internal static class Ui
     /// <summary>The window's handle, or zero once it has been closed: Handle would throw then.</summary>
     public static IntPtr Live(Window w) => new WindowInteropHelper(w).Handle;
 
+    /// <summary>Is the pointer really within this window? WPF isn't always told that it left, for example while a pop-up closes, and IsMouseOver then stays true until the pointer comes back.</summary>
+    internal static bool Pointed(IntPtr h) => Native.GetCursorPos(out var p) && Native.GetWindowRect(h, out var r) && p.X >= r.Left && p.X < r.Right && p.Y >= r.Top && p.Y < r.Bottom;
+
     /// <summary>True if the click being handled came from a finger or pen. Windows marks such clicks, also when it passes them on as mouse input.</summary>
     public static bool ByTouch(System.Windows.Input.MouseEventArgs e) => e.StylusDevice != null || ((long)Native.GetMessageExtraInfo() & 0xFFFFFF00) == 0xFF515700;
 

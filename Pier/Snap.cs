@@ -21,8 +21,17 @@ internal sealed class Snapper : IDisposable
     {
         ["left"] = ("Left half", 0, 0, .5, 1), ["right"] = ("Right half", .5, 0, .5, 1), ["top"] = ("Top half", 0, 0, 1, .5), ["bottom"] = ("Bottom half", 0, .5, 1, .5),
         ["topleft"] = ("Top left quarter", 0, 0, .5, .5), ["topright"] = ("Top right quarter", .5, 0, .5, .5), ["bottomleft"] = ("Bottom left quarter", 0, .5, .5, .5), ["bottomright"] = ("Bottom right quarter", .5, .5, .5, .5),
-        ["third1"] = ("Left third", 0, 0, 1 / 3d, 1), ["third2"] = ("Middle third", 1 / 3d, 0, 1 / 3d, 1), ["third3"] = ("Right third", 2 / 3d, 0, 1 / 3d, 1), ["fill"] = ("Fill the screen", 0, 0, 1, 1)
+        ["third1"] = ("Left third", 0, 0, 1 / 3d, 1), ["third2"] = ("Middle third", 1 / 3d, 0, 1 / 3d, 1), ["third3"] = ("Right third", 2 / 3d, 0, 1 / 3d, 1), ["fill"] = ("Fill the screen", 0, 0, 1, 1),
+        ["sixth1"] = ("Sixth: top left", 0, 0, 1 / 3d, .5), ["sixth2"] = ("Sixth: top middle", 1 / 3d, 0, 1 / 3d, .5), ["sixth3"] = ("Sixth: top right", 2 / 3d, 0, 1 / 3d, .5),
+        ["sixth4"] = ("Sixth: bottom left", 0, .5, 1 / 3d, .5), ["sixth5"] = ("Sixth: bottom middle", 1 / 3d, .5, 1 / 3d, .5), ["sixth6"] = ("Sixth: bottom right", 2 / 3d, .5, 1 / 3d, .5),
+        ["ninth1"] = ("Ninth: top left", 0, 0, 1 / 3d, 1 / 3d), ["ninth2"] = ("Ninth: top middle", 1 / 3d, 0, 1 / 3d, 1 / 3d), ["ninth3"] = ("Ninth: top right", 2 / 3d, 0, 1 / 3d, 1 / 3d),
+        ["ninth4"] = ("Ninth: middle left", 0, 1 / 3d, 1 / 3d, 1 / 3d), ["ninth5"] = ("Ninth: middle", 1 / 3d, 1 / 3d, 1 / 3d, 1 / 3d), ["ninth6"] = ("Ninth: middle right", 2 / 3d, 1 / 3d, 1 / 3d, 1 / 3d),
+        ["ninth7"] = ("Ninth: bottom left", 0, 2 / 3d, 1 / 3d, 1 / 3d), ["ninth8"] = ("Ninth: bottom middle", 1 / 3d, 2 / 3d, 1 / 3d, 1 / 3d), ["ninth9"] = ("Ninth: bottom right", 2 / 3d, 2 / 3d, 1 / 3d, 1 / 3d)
     };
+    /// <summary>Sixths and ninths are only for large screens, so they are offered only if the user wants them (Settings.SnapFine).</summary>
+    public static bool Fine(string place) => place.StartsWith("sixth") || place.StartsWith("ninth");
+    /// <summary>One of those above, or one of the user's own.</summary>
+    internal (double X, double Y, double W, double H)? Spot(string what) => Places.TryGetValue(what, out var p) ? (p.X, p.Y, p.W, p.H) : OwnPlaces.Find(_app.Settings, what) is { } o ? (o.X, o.Y, o.W, o.H) : null;
     /// <summary>Shortcuts offered in Settings. None use letters, which Ctrl+Alt needs for typing on some keyboards.</summary>
     public static readonly (string Action, string Keys)[] Suggested =
     {
@@ -64,6 +73,11 @@ internal sealed class Snapper : IDisposable
         double W = work.Width - gap, H = work.Height - gap; int l = work.Left + gap + (int)Math.Round(x * W), t = work.Top + gap + (int)Math.Round(y * H);
         return new Native.RECT { Left = l, Top = t, Right = work.Left + (int)Math.Round((x + w) * W), Bottom = work.Top + (int)Math.Round((y + h) * H) };
     }
+    /// <summary>The other way round: the fractions of a place that covers these pixels.</summary>
+    public static (double X, double Y, double W, double H) Part(Native.RECT at, Native.RECT work, int gap)
+    {
+        double W = work.Width - gap, H = work.Height - gap, x = (at.Left - work.Left - gap) / W, y = (at.Top - work.Top - gap) / H; return (Math.Round(x, 6), Math.Round(y, 6), Math.Round((at.Right - work.Left) / W - x, 6), Math.Round((at.Bottom - work.Top) / H - y, 6));
+    }
     internal int Gap(Native.MonitorInfo m) => (int)Math.Round(_app.Settings.SnapGap * m.Scale);
 
     // ---- shortcuts ------------------------------------------------------------------------------------------
@@ -86,14 +100,14 @@ internal sealed class Snapper : IDisposable
             Remember(h, now, "next", 0); _ = Take(new Native.RECT { Left = L(now.Left), Right = L(now.Right), Top = T(now.Top), Bottom = T(now.Bottom) }); return;
             async Task Take(Native.RECT at) { await Put(h, at, false, true); if (max) Native.ShowWindowAsync(h, 3); } // a maximized window stays maximized, as with Windows' own keys
         }
-        if (!Places.ContainsKey(what)) return;
+        if (Spot(what) == null) return;
         int step = _windows.TryGetValue(h, out var m) && m.Place == what && Near(now, m.Placed) ? (m.Step + 1) % 3 : 0; // pressed again: half, two thirds, one third
         Place(h, what, mon, step);
     }
 
     internal Task Place(IntPtr h, string what, Native.MonitorInfo mon, int step = 0)
     {
-        var (_, x, y, w, t) = Places[what]; double part = step == 0 ? .5 : step == 1 ? 2 / 3d : 1 / 3d;
+        if (Spot(what) is not { } spot) return Task.CompletedTask; var (x, y, w, t) = spot; double part = step == 0 ? .5 : step == 1 ? 2 / 3d : 1 / 3d;
         if (what is "left" or "right") { w = part; x = what == "left" ? 0 : 1 - part; } else if (what is "top" or "bottom") { t = part; y = what == "top" ? 0 : 1 - part; }
         Native.GetWindowRect(h, out var now); Remember(h, _moving == h && !_wasMax ? _start : now, what, step); return Put(h, Area(x, y, w, t, mon.Work, Gap(mon)), true, mon.Handle != Native.MonitorFromWindow(h, 2));
     }
@@ -110,7 +124,7 @@ internal sealed class Snapper : IDisposable
     }
     private static double ScaleOf(IntPtr h, List<Native.MonitorInfo> mons) { var at = Native.MonitorFromWindow(h, 2); return mons.Find(m => m.Handle == at)?.Scale ?? 1; }
     /// <summary>Is this window still where Pier put it?</summary>
-    public bool Holds(IntPtr h) => _windows.TryGetValue(h, out var m) && Places.ContainsKey(m.Place) && Native.GetWindowRect(h, out var r) && Near(r, m.Placed);
+    public bool Holds(IntPtr h) => _windows.TryGetValue(h, out var m) && Spot(m.Place) != null && Native.GetWindowRect(h, out var r) && Near(r, m.Placed);
     private static bool IsMax(IntPtr h) => ((long)Native.GetWindowLongPtrW(h, Native.GWL_STYLE) & 0x01000000) != 0;
     private static bool Near(Native.RECT a, Native.RECT b) => Math.Abs(a.Left - b.Left) + Math.Abs(a.Top - b.Top) + Math.Abs(a.Right - b.Right) + Math.Abs(a.Bottom - b.Bottom) < 8;
     private static bool Same(Native.RECT a, Native.RECT b) => Math.Abs(a.Width - b.Width) + Math.Abs(a.Height - b.Height) < 8;
@@ -143,6 +157,13 @@ internal sealed class Snapper : IDisposable
         }
         else if (h == _moving && h != IntPtr.Zero) { Native.GetCursorPos(out var p); Drop(p); }
     }
+    // The same for a window that Pier moves itself (Grab.cs), of which Windows says nothing.
+    internal void Take(IntPtr h, Native.RECT at) { _moving = h; _moved = true; _wasMax = IsMax(h); _start = at; _mons = Native.Monitors(); _scale = ScaleOf(h, _mons); _zone = null; }
+    /// <summary>The window leaves the place that Pier gave it: its old size, in the pixels of the screen it is on now. Null if it isn't in such a place.</summary>
+    internal Native.RECT? Let(IntPtr h)
+    {
+        if (!Holds(h) || !_windows.Remove(h, out var m)) return null; double by = ScaleOf(h, Native.Monitors()) / m.Scale; var r = m.Before; r.Right = r.Left + (int)Math.Round(r.Width * by); r.Bottom = r.Top + (int)Math.Round(r.Height * by); return r;
+    }
     /// <summary>Which place the pointer asks for: sides are halves, corners quarters, top fills, bottom gives thirds.</summary>
     public static string? Zone(int x, int y, Native.RECT b, double scale)
     {
@@ -150,24 +171,25 @@ internal sealed class Snapper : IDisposable
         if (l || r) return (y < b.Top + cy ? "top" : y >= b.Bottom - cy ? "bottom" : "") + (l ? "left" : "right");
         if (t) return "fill"; if (d) return "third" + Math.Clamp((x - b.Left) * 3 / b.Width + 1, 1, 3); return null;
     }
-    private void Follow(Native.POINT p)
+    internal void Follow(Native.POINT p)
     {
-        Native.GetWindowRect(_moving, out var now); string? zone = null; Native.MonitorInfo? mon = null;
+        if (_moving == IntPtr.Zero) return; Native.GetWindowRect(_moving, out var now); string? zone = null; Native.MonitorInfo? mon = null;
         _moved |= _wasMax ? now.Left != _start.Left || now.Top != _start.Top : now.Width == _start.Width && now.Height == _start.Height && (now.Left != _start.Left || now.Top != _start.Top); // not resized
         if (_moved) // stays so for the whole drag: on the way to a screen with another scale Windows changes the size too
         { mon = _mons.Find(m => p.X >= m.Bounds.Left && p.X < m.Bounds.Right && p.Y >= m.Bounds.Top && p.Y < m.Bounds.Bottom); if (mon != null) zone = Zone(p.X, p.Y, mon.Bounds, mon.Scale); }
         if (zone == _zone && mon == _zoneMon) return; _zone = zone; _zoneMon = mon; Hint();
     }
-    private void Drop(Native.POINT p)
+    /// <summary>True if the window goes to one of the places.</summary>
+    internal bool Drop(Native.POINT p)
     {
-        Follow(p); _drag.Stop(); var h = _moving; var zone = _zone; var mon = _zoneMon; _zone = null; Hint(); Native.GetWindowRect(h, out var now);
+        if (_moving == IntPtr.Zero) return false; Follow(p); _drag.Stop(); var h = _moving; var zone = _zone; var mon = _zoneMon; _zone = null; Hint(); Native.GetWindowRect(h, out var now);
         if (zone != null && mon != null) Place(h, zone, mon);
         else if (_windows.TryGetValue(h, out var m) && (Same(now, m.Placed) || _moved && Same(_start, m.Placed)) && !Near(now, m.Placed)) // pulled away: back to its old size under the pointer
         {
             double grown = _wasMax || _start.Width == 0 ? 1 : (double)now.Width / _start.Width, scale = _mons.Select(o => o.Scale).DefaultIfEmpty(_scale).MinBy(o => Math.Abs(o / _scale - grown)) / m.Scale; // the old size, in the pixels of the screen it is on now
             _windows.Remove(h); int w = (int)Math.Round(m.Before.Width * scale), high = (int)Math.Round(m.Before.Height * scale); double at = now.Width == 0 ? 0 : Math.Clamp((double)(p.X - now.Left) / now.Width, 0, 1); int l = p.X - (int)(at * w); _ = Put(h, new Native.RECT { Left = l, Top = now.Top, Right = l + w, Bottom = now.Top + high }, false, scale != 1);
         }
-        _moving = IntPtr.Zero;
+        _moving = IntPtr.Zero; return zone != null && mon != null;
     }
     /// <summary>Shows where the window would go, just behind the window being dragged.</summary>
     private void Hint()

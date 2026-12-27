@@ -393,7 +393,7 @@ public sealed partial class DockWindow : Window
     // The dock that follows the user (Settings.DockWhere) isn't moved, as the screens may have other scales: a new one slides in there, while the old one slides out and closes.
     private bool _leaving;
     /// <summary>In use, so it should stay where it is for now.</summary>
-    internal bool Busy => _over || _keys || _menuOpen || _drag != null || _app.Preview.IsShown || IsMouseOver;
+    internal bool Busy => _keys || _menuOpen || _drag != null || _app.Preview.IsShown || (_over || IsMouseOver) && Ui.Pointed(Ui.Live(this));
     internal void Arrive(DockWindow old)
     {
         if (!Motion.Simple) { _hidden = true; _slide.BeginAnimation(Side ? TranslateTransform.XProperty : TranslateTransform.YProperty, null); if (Side) _slide.X = Far; else _slide.Y = Far; }
@@ -635,6 +635,8 @@ public sealed partial class DockWindow : Window
             else if (wins.Count > 1) { var top = new MenuItem { Header = L.T("Keep on top") }; foreach (var w in wins) { string t = w.Title; top.Items.Add(Ui.Item(t.Length > 60 ? t[..57] + "…" : t, () => OnTop.Toggle(_app, w), true, OnTop.Is(w.Handle))); } Add(top); }
             if (_app.Settings.Stage && wins.Count == 1) Add(Ui.Item("Keep in every stage", () => _app.Stay.Toggle(wins[0]), true, _app.Stay.Has(wins[0].Handle)));
             else if (_app.Settings.Stage && wins.Count > 1) { var stay = new MenuItem { Header = L.T("Keep in every stage") }; foreach (var w in wins) { string t = w.Title; stay.Items.Add(Ui.Item(t.Length > 60 ? t[..57] + "…" : t, () => _app.Stay.Toggle(w), true, _app.Stay.Has(w.Handle))); } Add(stay); }
+            if (wins.Count == 1) Add(Ui.Item("Pin a small picture of it", () => _app.Pinned.Toggle(wins[0]), true, _app.Pinned.Has(wins[0].Handle)));
+            else if (wins.Count > 1) { var pin = new MenuItem { Header = L.T("Pin a small picture of it") }; foreach (var w in wins) { string t = w.Title; pin.Items.Add(Ui.Item(t.Length > 60 ? t[..57] + "…" : t, () => _app.Pinned.Toggle(w), true, _app.Pinned.Has(w.Handle))); } Add(pin); }
             if (wins.Count > 0)
             {
                 Add(new Separator()); Add(Ui.Item(wins.Count > 1 ? "Minimize all" : "Minimize", () => wins.ForEach(w => { _app.Going(w.Handle); w.Minimize(); })));

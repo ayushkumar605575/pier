@@ -127,7 +127,7 @@ public sealed partial class SettingsWindow : Window
         {
             _card = null; AppRow(id, null, () => { S.AppRules.Remove(id); Redo(); });
             if (mons.Count > 1 || r.Screen.Length > 0) Pick("Screen", screens.Prepend(("", "As chosen above")).Concat(r.Screen.Length > 0 && !screens.Exists(x => x.Key == r.Screen) ? new[] { (r.Screen, "A screen that isn't connected") } : Array.Empty<(string, string)>()).ToArray(), r.Screen, v => r.Screen = v, S.Save);
-            Pick("Place", new[] { ("", "Where the app wants"), ("max", "Maximized"), ("center", "In the middle") }.Concat(Snapper.Places.Select(p => (p.Key, p.Value.Name))).ToArray(), r.Place, v => r.Place = v, S.Save);
+            Pick("Place", new[] { ("", "Where the app wants"), ("max", "Maximized"), ("center", "In the middle") }.Concat(S.OwnPlaces.Select(p => (p.Id, p.Name))).Concat(Snapper.Places.Where(p => S.SnapFine || !Snapper.Fine(p.Key) || p.Key == r.Place).Select(p => (p.Key, p.Value.Name))).ToArray(), r.Place, v => r.Place = v, S.Save);
             Check("Keep on top", r.Top, v => r.Top = v, S.Save); Check("Also further windows, while one is open", r.All, v => r.All = v, S.Save);
         }
         _card = null; AddApp("Add an app", S.AppRules.Keys, id => { S.AppRules[id] = new AppRule(); Redo(); }, () => Catalog.Apps.Concat(_app.Tracker.Windows.Select(w => w.App).Where(a => a.IsProgram)).DistinctBy(a => a.Id).Select(a => (a.Id, a.Name)).ToList());
@@ -143,7 +143,21 @@ public sealed partial class SettingsWindow : Window
         Head("When a screen comes back"); Check("Put open windows back by themselves", S.ReturnWindows, v => S.ReturnWindows = v); Note("After a screen was connected or removed, and after sleep, windows that Windows put somewhere else go back to where they were with the same screens. No app is started. If you'd rather be asked, leave this off and turn on suggestions in Top bar.");
         Head("Snapping"); Pick("Dragging a window to a screen edge", new[] { ("", "Windows places it"), ("pier", "Pier places it") }, S.SnapDrag ? "pier" : "", v => S.SnapDrag = v == "pier"); Slide("Space around placed windows", 0, 24, 2, S.SnapGap, v => S.SnapGap = v);
         Note("With Pier: sides give halves, corners quarters, the top fills the screen and the bottom gives thirds. Windows' own edge snapping is off while Pier runs; Win+arrow keys still work. Shortcut keys are in Shortcuts.");
-        var page = _page; void Redo() => Again(page, WindowsPage); Head("Window layouts"); Note("Opens a set of apps and puts each window in its place. Other windows are minimized. Click a box to choose a shortcut key.");
+        var page = _page; void Redo() => Again(page, WindowsPage);
+        Head("Your own places"); Note("Put a window where you like it and save that place. Its key then brings any window there, on the screen where the window is. Also for rules above, and in Launchpad.");
+        foreach (var p in S.OwnPlaces.ToList()) { var pic = OwnPlaces.Sketch(p); pic.Margin = new Thickness(0, 0, 10, 0); NamedRow(p.Name, new StackPanel { Orientation = Orientation.Horizontal, Children = { pic, KeyBox(p.Id) } }, () => { OwnPlaces.Remove(_app, p.Id); Redo(); }); }
+        Push("Save the place of the window I used last…", () => OwnPlaces.Ask(_app, Redo)); Check("Offer sixths and ninths of the screen, for large screens", S.SnapFine, v => S.SnapFine = v, () => { Keys(); _pages.First(x => x.Name == "Shortcuts").Page.Children.Clear(); Redo(); });
+        Head("Move windows from anywhere"); Check("Drag a window from anywhere in it while a key is held", S.Grab, v => S.Grab = v, () => { S.Save(); _app.Grabbing(); Redo(); });
+        if (S.Grab)
+        {
+            void Hold() { S.Save(); _app.Grabbing(); } Pick("Key to hold", Pier.Grab.Keys.Select(k => (k.Key, k.Name)).ToArray(), S.GrabKey, v => S.GrabKey = v, Hold);
+            foreach (var id in S.GrabSkip.ToList()) AppRow(id, null, () => { S.GrabSkip.Remove(id); Hold(); Redo(); }); AddApp("Never in this app", S.GrabSkip, id => { S.GrabSkip.Add(id); Hold(); Redo(); }, () => Catalog.Apps.Concat(_app.Tracker.Windows.Select(w => w.App).Where(a => a.IsProgram)).DistinctBy(a => a.Id).Select(a => (a.Id, a.Name)).ToList());
+        }
+        if (S.Grab) Note("Leave out apps that use such a drag themselves, such as Photoshop. Windows of programs running as administrator can't be moved. Windows' own snapping doesn't notice this way of moving: choose \"Pier places it\" above if you want to snap too.");
+        Note("For this, Windows shows Pier every movement and click of the mouse. Pier passes them on at once and notes nothing; only a click with the key held can move a window. It never sees what you type.");
+        Head("Pinned pictures"); Row("Pin a small picture of the active window", KeyBox("pin")); Slide("Size of a new picture", 160, 900, 20, S.PinSize, v => S.PinSize = v, S.Save); Check("Let clicks go through the pictures", S.PinThrough, v => S.PinThrough = v, () => { S.Save(); _app.Pinned.Apply(); }); Row("Remove all pinned pictures", KeyBox("pinsaway"));
+        Note("A live picture of a window that stays above everything, for example a video, a call or a running job. Drag it to move it, turn the mouse wheel over it for its size, click it to go to the window, and right-click it to cut it to a part. Leave the window itself open: while it is minimized the picture stands still. Stage Manager lets a pinned window stay open.");
+        Head("Window layouts"); Note("Opens a set of apps and puts each window in its place. Other windows are minimized. Click a box to choose a shortcut key.");
         foreach (var l in S.Layouts.ToList()) { var open = new Button { Content = L.T("Open"), Padding = new Thickness(12, 4, 12, 4), Margin = new Thickness(0, 0, 8, 0) }; AutomationProperties.SetName(open, L.T("Open") + ": " + l.Name); open.Click += (_, _) => Layouts.Open(_app, l); NamedRow(l.Name, new StackPanel { Orientation = Orientation.Horizontal, Children = { open, KeyBox(l.Id) } }, () => { Layouts.Remove(_app, l.Id); Redo(); }); }
         Push("Save the windows open now…", () => Layouts.Ask(_app, Redo));
         void Keys() { S.Save(); _app.BindKeys(); }
@@ -390,7 +404,7 @@ public sealed partial class SettingsWindow : Window
         foreach (var key in apps) AppRow(key[Actions.AppKey.Length..], KeyBox(key), () => { _keyApps.Remove(key); if (S.Hotkeys.Remove(key)) Changed(); Again(page, ShortcutsPage); });
         AddApp("Add an app", apps.Select(k => k[Actions.AppKey.Length..]), id => { _keyApps.Add(Actions.AppKey + id); Again(page, ShortcutsPage); }, () => Catalog.Apps.Select(a => (a.Id, a.Name)).ToList());
         Head("Commands");
-        foreach (var (action, name) in Actions.Names.Where(n => n.Key is not ("calendar" or "clock")))
+        foreach (var (action, name) in Actions.Names.Where(n => n.Key is not ("calendar" or "clock") && (S.SnapFine || !n.Key.StartsWith("snap:") || !Snapper.Fine(n.Key[5..]))))
         {
             if (action == "snap:left") { Head("Place the active window"); Note("Press the same half again for two thirds, then one third."); }
             Row(name, KeyBox(action));
