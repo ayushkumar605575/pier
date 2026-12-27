@@ -127,12 +127,28 @@ public sealed class Status : IDisposable
         ReadMedia();
     }
     private static string Song(GlobalSystemMediaTransportControlsSessionMediaProperties? p) => p == null ? "" : string.IsNullOrEmpty(p.Artist) ? p.Title ?? "" : $"{p.Title} – {p.Artist}";
+    private Player? _nameless, _asking;
+    /// <summary>Some players play, but never say what, or Windows answers with an error. Between two songs that is normal for a moment, so this asks again; then the name of the app stands for the title.</summary>
+    private async void Unnamed(Player s)
+    {
+        if (_asking == s) return; _asking = s; await System.Threading.Tasks.Task.Delay(2500); if (_asking == s) _asking = null; if (_disposed || s != _player) return;
+        try { if (Song(await s.Session.TryGetMediaPropertiesAsync()).Length == 0) _nameless = s; } catch (Exception e) when (Player.Odd(e)) { _nameless = s; }
+        if (_disposed || s != _player) return; if (!s.Playing) _nameless = null; ReadMedia();
+    }
+    /// <summary>What a player is called: Windows gives the ID of its app, or only the name of its program file.</summary>
+    private static string NameOf(string id)
+    {
+        if (Catalog.Find(id) is { } a) return a.Name; string file = Path.GetFileName(id); var all = ((App)Application.Current).Tracker.Windows;
+        return all.FirstOrDefault(w => w.App.Id.Equals(id, StringComparison.OrdinalIgnoreCase) || file.Length > 0 && file.Equals(Path.GetFileName(w.App.Exe), StringComparison.OrdinalIgnoreCase))?.App.Name ?? (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? Path.GetFileNameWithoutExtension(file) : L.T("Music"));
+    }
     private async void ReadMedia()
     {
         var s = _player; string title = "";
         try { if (s != null) title = Song(await s.Session.TryGetMediaPropertiesAsync()); }
-        catch (Exception e) when (Player.Odd(e)) { } // the player just closed
-        bool playing = s?.Playing == true; if (_disposed || s != _player || (title == MediaTitle && playing == Playing)) return;
+        catch (Exception e) when (Player.Odd(e)) { } // the player just closed, or can't say
+        bool playing = s?.Playing == true; if (_disposed || s != _player) return;
+        if (title.Length > 0) _nameless = null; else if (s != null && _nameless == s) title = NameOf(s.Id); else if (s != null && playing) Unnamed(s);
+        if (title == MediaTitle && playing == Playing) return;
         MediaTitle = title; Playing = playing; Raise();
     }
     /// <summary>Title, artist and cover from the player itself, read when the pop-up opens. No online lookup.</summary>
@@ -147,9 +163,9 @@ public sealed class Status : IDisposable
                 using var from = (await p.Thumbnail.OpenReadAsync()).AsStreamForRead(); using var copy = new MemoryStream(); await from.CopyToAsync(copy); copy.Position = 0;
                 try { cover = new BitmapImage(); cover.BeginInit(); cover.CacheOption = BitmapCacheOption.OnLoad; cover.DecodePixelWidth = size; cover.StreamSource = copy; cover.EndInit(); cover.Freeze(); } catch (Exception e) when (Board.Odd(e)) { cover = null; }
             }
-            return (p.Title ?? "", p.Artist ?? "", cover);
+            return (string.IsNullOrEmpty(p.Title) && _nameless == _player ? MediaTitle : p.Title ?? "", p.Artist ?? "", cover);
         }
-        catch (Exception e) when (Player.Odd(e)) { return ("", "", null); }
+        catch (Exception e) when (Player.Odd(e)) { return (_nameless != null && _nameless == _player ? MediaTitle : "", "", null); }
     }
     internal (double At, double Length)? MediaPosition() => _player?.Position;
     internal async void MediaSeek(double seconds) { try { if (_player != null) await _player.Session.TryChangePlaybackPositionAsync((long)(seconds * 1e7)); } catch (Exception e) when (Player.Odd(e)) { } }
