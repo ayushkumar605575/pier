@@ -37,13 +37,16 @@ internal static class Workspace
     /// <summary>The workspace in use, or an empty ID while there has only ever been one.</summary>
     public static Guid Current()
     {
-        foreach (var path in new[] { "VirtualDesktops", $@"SessionInfo\{_session}\VirtualDesktops" /* older versions of Windows 10 */ })
+        foreach (var path in new[] { Explorer + "VirtualDesktops", Session /* older versions of Windows 10 */ })
         {
-            using var k = Registry.CurrentUser.OpenSubKey(Explorer + path); if (k?.GetValue("CurrentVirtualDesktop") is byte[] { Length: 16 } id) return new Guid(id);
+            using var k = Registry.CurrentUser.OpenSubKey(path); if (k?.GetValue("CurrentVirtualDesktop") is byte[] { Length: 16 } id) return new Guid(id);
         }
         return default;
     }
     private static readonly int _session = System.Diagnostics.Process.GetCurrentProcess().SessionId;
+    /// <summary>Where older versions of Windows 10 note the one in use, and whether this one does.</summary>
+    internal static string Session => $@"{Explorer}SessionInfo\{_session}\VirtualDesktops";
+    internal static bool InSession { get { using var k = Registry.CurrentUser.OpenSubKey(Session); return k?.GetValue("CurrentVirtualDesktop") != null; } }
 
     /// <summary>Does this window belong to the workspace in use? While one slides in, windows of both can be visible.</summary>
     public static bool Has(IntPtr h)

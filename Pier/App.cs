@@ -168,7 +168,7 @@ public sealed class App : Application
         Genie.TakeOver(Settings, Settings.Minimize != "windows" && !Settings.Stage); Snapper.TakeOver(Settings, Settings.SnapDrag); Snap?.Dispose(); Snap = new Snapper(this, Snap); BindKeys(); _press?.Dispose(); _press = Settings.Stage ? new MinimizePress(Going, () => Genie.Hush(Settings, 1200)) : null;
         if (Settings.HideTaskbar) Taskbar.Hide(Settings); else Taskbar.Restore(Settings);
         if (Settings.HideTaskbar && Settings.TaskBadges && _snapshot == null) (_badges ??= new Badges(this, _listener!.Handle)).Take(); else _badges?.Leave();
-        Traying();
+        Traying(); Spacing();
         var mons = Native.Monitors(); foreach (var m in mons)
         {
             bool whole = m.Primary || Settings.AllMonitors; // Stage Manager works on every screen, each for itself; the bar, the dock and the corners where the user wants them
@@ -284,6 +284,9 @@ public sealed class App : Application
         if (Posing || !(Settings.HideTaskbar && Settings.TopBar && Settings.TrayIcons)) { Tray?.Dispose(); Tray = null; return; }
         if (Tray == null) { Tray = new TrayIcons(this); Tray.Changed += () => _bars.ForEach(b => b.ShowTray()); } else Tray.Join();
     }
+    /// <summary>The workspaces for the top bar, or null while it doesn't show them.</summary>
+    internal Spaces? Spaces { get; private set; }
+    private void Spacing() { if (!Settings.TopBar || Settings.BarSpaces.Length == 0) { Spaces?.Dispose(); Spaces = null; } else if (Spaces == null) { Spaces = new Spaces(Dispatcher, Posing); Spaces.Changed += () => _bars.ForEach(b => b.ShowSpaces()); } }
     /// <summary>For the shortcut key: the list on the screen in use if it has a top bar, otherwise the taskbar itself.</summary>
     internal void ShowTray() { var at = InUse().Handle; if (Tray != null && _bars.Where(b => b.IsVisible).OrderByDescending(b => b.Monitor == at).FirstOrDefault() is { } bar) bar.TrayList(true); else Taskbar.Peek(); }
     /// <summary>The windows that stay in every stage.</summary>
@@ -618,7 +621,7 @@ public sealed class App : Application
     {
         SystemEvents.DisplaySettingsChanged -= OnDisplay; SystemEvents.UserPreferenceChanged -= OnPreference;
         _back?.Dispose(); _drop?.Dispose(); Stay?.Dispose(); _places?.Dispose(); /* before the windows at the side come back */ Offers?.Dispose(); Clips?.Dispose(); Hints?.Dispose(); _bluetooth?.Dispose(); _charge?.Dispose(); _stages.ForEach(s => s.BringBack(_later)); CloseAll(); _press?.Dispose(); Snap?.Dispose(); Genie.TakeOver(Settings, false); Snapper.TakeOver(Settings, false);
-        _badges?.Leave(); Tray?.Dispose(); Tray = null; OnTop.Restore(Settings); Monitors.Leave(); Awake.Dispose(); Well?.Dispose(); Island?.Dispose(); Focus?.Dispose(); Preview?.Close(); Tracker?.Dispose(); Status?.Dispose(); _listener?.Dispose();
+        _badges?.Leave(); Tray?.Dispose(); Tray = null; Spaces?.Dispose(); OnTop.Restore(Settings); Monitors.Leave(); Awake.Dispose(); Well?.Dispose(); Island?.Dispose(); Focus?.Dispose(); Preview?.Close(); Tracker?.Dispose(); Status?.Dispose(); _listener?.Dispose();
         Taskbar.Restore(Settings); if (_later.Count > 0) BringAll();
         base.OnExit(e);
     }

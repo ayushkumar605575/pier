@@ -967,5 +967,11 @@
  "Move up": "Subir",
  "Move down": "Bajar",
  "Not in the bar now": "Ahora no está en la barra",
- "Eject a disk": "Expulsar un disco"
+ "Eject a disk": "Expulsar un disco",
+ "Workspaces": "Espacios de trabajo",
+ "Workspace {0}": "Espacio de trabajo {0}",
+ "{0}, in use": "{0}, en uso",
+ "Dots": "Puntos",
+ "Numbers": "Números",
+ "Workspaces are Windows' virtual desktops. They show once there is more than one; click one to go there. Pier then presses Windows' own shortcut for it, Ctrl+Win with an arrow key.": "Los espacios de trabajo son los escritorios virtuales de Windows. Aparecen cuando hay más de uno; haz clic en uno para ir a él. Pier pulsa entonces el atajo del propio Windows, Ctrl+Win con una tecla de flecha."
 }

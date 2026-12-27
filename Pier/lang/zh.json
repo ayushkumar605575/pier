@@ -967,5 +967,11 @@
  "Move up": "上移",
  "Move down": "下移",
  "Not in the bar now": "当前不在栏中",
- "Eject a disk": "弹出磁盘"
+ "Eject a disk": "弹出磁盘",
+ "Workspaces": "工作区",
+ "Workspace {0}": "工作区 {0}",
+ "{0}, in use": "{0}，正在使用",
+ "Dots": "圆点",
+ "Numbers": "数字",
+ "Workspaces are Windows' virtual desktops. They show once there is more than one; click one to go there. Pier then presses Windows' own shortcut for it, Ctrl+Win with an arrow key.": "工作区就是 Windows 的虚拟桌面。多于一个时才会显示；点击其中一个即可切换过去。此时 Pier 会按下 Windows 自带的快捷键：Ctrl+Win 加方向键。"
 }

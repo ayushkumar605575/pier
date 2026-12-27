@@ -128,7 +128,7 @@ internal sealed class News : IDisposable
     }
 
     /// <summary>Waits for Windows to say that something under a registry key changed.</summary>
-    private sealed class Watch : IDisposable
+    internal sealed class Watch : IDisposable
     {
         private readonly Func<RegistryKey?> _open; private RegistryKey? _key; private readonly AutoResetEvent _signal = new(false); private readonly RegisteredWaitHandle _wait; private bool _closed;
         public Watch(Func<RegistryKey?> open, Dispatcher ui, Action changed) { _open = open; Arm(); _wait = ThreadPool.RegisterWaitForSingleObject(_signal, (_, _) => ui.BeginInvoke(() => { if (_closed) return; Arm(); changed(); }), null, -1, false); }

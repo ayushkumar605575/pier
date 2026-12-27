@@ -16,7 +16,7 @@ internal static class BarSymbols
     /// <summary>Every symbol, in the standard order.</summary>
     internal static readonly (string Key, string Name, string Glyph)[] All =
     {
-        ("song", "Music", "\uE8D6"), ("speed", "Network speed", "\uE8CB"), ("meters", "CPU and memory use", "\uE9D9"), ("focus", "Focus timer", "\uE916"), ("time", "Screen time", Wellbeing.Glyph), ("tray", "Tray icons", "\uE70D"),
+        ("song", "Music", "\uE8D6"), ("speed", "Network speed", "\uE8CB"), ("meters", "CPU and memory use", "\uE9D9"), ("focus", "Focus timer", "\uE916"), ("time", "Screen time", Wellbeing.Glyph), ("spaces", "Workspaces", "\uE7C4"), ("tray", "Tray icons", "\uE70D"),
         ("awake", "Keep the PC awake", Awake.Glyph), ("eject", "Eject a disk", "\uF847"), ("keys", "Keyboard language", "\uE765"), ("use", "Microphone, camera or location in use", "\uE720"), ("volume", "Volume", "\uE767"), ("network", "Network", "\uE701"),
         ("battery", "Battery", "\uE83F"), ("search", "Search", "\uE721"), ("quick", "Quick settings", "\uE9E9"), ("clock", "Clock", "\uE823"),
     };

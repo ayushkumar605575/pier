@@ -967,5 +967,11 @@
  "Move up": "上へ移動",
  "Move down": "下へ移動",
  "Not in the bar now": "今はバーにありません",
- "Eject a disk": "ディスクの取り出し"
+ "Eject a disk": "ディスクの取り出し",
+ "Workspaces": "ワークスペース",
+ "Workspace {0}": "ワークスペース {0}",
+ "{0}, in use": "{0}、使用中",
+ "Dots": "点",
+ "Numbers": "数字",
+ "Workspaces are Windows' virtual desktops. They show once there is more than one; click one to go there. Pier then presses Windows' own shortcut for it, Ctrl+Win with an arrow key.": "ワークスペースは Windows の仮想デスクトップです。2 つ以上あるときに表示され、クリックするとそこへ移動します。そのとき Pier は Windows 自身のショートカット（Ctrl+Win と矢印キー）を押します。"
 }

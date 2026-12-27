@@ -967,5 +967,11 @@
  "Move up": "Nach oben",
  "Move down": "Nach unten",
  "Not in the bar now": "Nicht in der Leiste",
- "Eject a disk": "Datenträger auswerfen"
+ "Eject a disk": "Datenträger auswerfen",
+ "Workspaces": "Arbeitsbereiche",
+ "Workspace {0}": "Arbeitsbereich {0}",
+ "{0}, in use": "{0}, in Benutzung",
+ "Dots": "Punkte",
+ "Numbers": "Zahlen",
+ "Workspaces are Windows' virtual desktops. They show once there is more than one; click one to go there. Pier then presses Windows' own shortcut for it, Ctrl+Win with an arrow key.": "Arbeitsbereiche sind die virtuellen Desktops von Windows. Sie erscheinen, sobald es mehr als einen gibt; klicke auf einen, um dorthin zu wechseln. Pier drückt dann die Tastenkombination von Windows dafür, Strg+Win mit einer Pfeiltaste."
 }

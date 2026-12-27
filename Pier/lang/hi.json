@@ -967,5 +967,11 @@
  "Move up": "ऊपर ले जाएँ",
  "Move down": "नीचे ले जाएँ",
  "Not in the bar now": "अभी पट्टी में नहीं",
- "Eject a disk": "डिस्क निकालें"
+ "Eject a disk": "डिस्क निकालें",
+ "Workspaces": "वर्कस्पेस",
+ "Workspace {0}": "वर्कस्पेस {0}",
+ "{0}, in use": "{0}, उपयोग में",
+ "Dots": "बिंदु",
+ "Numbers": "संख्याएँ",
+ "Workspaces are Windows' virtual desktops. They show once there is more than one; click one to go there. Pier then presses Windows' own shortcut for it, Ctrl+Win with an arrow key.": "वर्कस्पेस Windows के वर्चुअल डेस्कटॉप हैं। एक से अधिक होने पर ये दिखते हैं; वहाँ जाने के लिए किसी एक पर क्लिक करें। तब Pier इसके लिए Windows का अपना शॉर्टकट दबाता है: Ctrl+Win और एक तीर कुंजी।"
 }
