@@ -71,11 +71,19 @@ internal static class Shelf
     public static IReadOnlyList<Clip> Copied => _copied;
     public static void Put(Clip c)
     {
-        if (c.Files?.All(Has) == true) return; /* kept already */ foreach (var o in _copied.Where(c.Same).ToList()) Release(o); _copied.Insert(0, c);
+        if (c.Files?.All(Has) == true) return; /* kept already */ if (c.Picture != null && _given.FindIndex(g => g.Of.TryGetTarget(out var o) && c.Same(o)) is >= 0 and var i) { _lent[c] = _given[i].File; _given.RemoveAt(i); } /* copied again: it still has its file */ foreach (var o in _copied.Where(c.Same).ToList()) Release(o); _copied.Insert(0, c);
         while (_copied.Count > MostCopied || _copied.Count > 1 && _copied.Sum(x => x.Picture?.LongLength ?? 0) > MostBytes) Release(_copied[^1]); Changed?.Invoke();
     }
-    public static void Leave(Func<Clip, bool> which) { var go = _copied.Where(which).ToList(); if (go.Count == 0) return; go.ForEach(Release); Changed?.Invoke(); }
-    public static void Forget() => Leave(_ => true);
+    /// <summary>It was dragged out, so it isn't needed here any more. The file of a picture stays for now, because the program that got it may read it only later.</summary>
+    public static void Taken(Clip c)
+    {
+        if (!_copied.Remove(c)) return; if (_lent.Remove(c, out var made)) { _given.Add((new(c), made)); if (_given.Count > MostCopied) { Delete(_given[0].File); _given.RemoveAt(0); } } Changed?.Invoke();
+    }
+    /// <summary>The files of the last pictures that were dragged out. Weak, so that they don't keep the pictures themselves in memory.</summary>
+    private static readonly List<(WeakReference<Clip> Of, Task<string?> File)> _given = new();
+    private static void Ungive(Func<WeakReference<Clip>, bool> which) { foreach (var g in _given.Where(g => which(g.Of)).ToList()) { _given.Remove(g); Delete(g.File); } }
+    public static void Leave(Func<Clip, bool> which) { Ungive(w => w.TryGetTarget(out var c) && which(c)); var go = _copied.Where(which).ToList(); if (go.Count == 0) return; go.ForEach(Release); Changed?.Invoke(); }
+    public static void Forget() { Ungive(_ => true); Leave(_ => true); }
     /// <summary>The user wants to keep it: from then on it is like a file that was dropped here.</summary>
     public static async void Pin(Clip c)
     {
@@ -95,7 +103,7 @@ internal static class Shelf
         else if ((c.Picture = await Task.Run(() => { try { return File.ReadAllBytes(file); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return null; } })) == null) return;
         if (!All.Contains(file)) return; Remove(file); Put(c);
     }
-    /// <summary>A copied picture as a file, made only when it is dragged out, opened or looked at. It goes when the picture leaves the shelf, and at the latest when Pier closes.</summary>
+    /// <summary>A copied picture as a file, made only when it is dragged out, opened or looked at. It goes when the picture leaves the shelf (later if it was dragged out, see Taken), and at the latest when Pier closes.</summary>
     public static Task<string?> FileOf(Clip c)
     {
         if (_lent.TryGetValue(c, out var known) && !(known.IsCompleted && known.Result == null)) return known;
@@ -108,8 +116,9 @@ internal static class Shelf
     private static string Lent => Path.Combine(Own, "copied");
     private static void Release(Clip c)
     {
-        _copied.Remove(c); if (_lent.Remove(c, out var made)) made.ContinueWith(m => { if (m.Result is { } f) try { File.Delete(f); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } /* in use: Sweep has it later */ }, TaskScheduler.Default);
+        _copied.Remove(c); if (_lent.Remove(c, out var made)) Delete(made);
     }
+    private static void Delete(Task<string?> made) => made.ContinueWith(m => { if (m.Result is { } f) try { File.Delete(f); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } /* in use: Sweep has it later */ }, TaskScheduler.Default);
     /// <summary>At the start and at the end: nothing that was only copied stays on the disk.</summary>
     public static void Sweep() { try { if (Directory.Exists(Lent)) Directory.Delete(Lent, true); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
     private static void Save()
@@ -199,7 +208,8 @@ internal sealed partial class IslandWindow
             {
                 if (e.LeftButton != MouseButtonState.Pressed) { press = null; return; } if (press is not { } from || _taking || (e.GetPosition(this) - from).Length < 8) return;
                 string[]? give = files?.ToArray() ?? (made is { IsCompletedSuccessfully: true, Result: { } f } ? new[] { f } : null); if (give == null) return; // the picture is still being written; the next movement asks again
-                press = null; Unpoint(); _taking = _state.Taking = true; try { Drag.Out(DataFormats.FileDrop, give, files == null ? DragDropEffects.Copy : DragDropEffects.Copy | DragDropEffects.Link); } finally { _taking = _state.Taking = false; if (!_closed && !Pointed) { _leave.Stop(); _leave.Start(); } } // never a move, so a slip can't lose a file
+                press = null; Unpoint(); _taking = _state.Taking = true; bool taken = false; try { taken = Drag.Out(DataFormats.FileDrop, give, files == null ? DragDropEffects.Copy : DragDropEffects.Copy | DragDropEffects.Link) != DragDropEffects.None; } finally { _taking = _state.Taking = false; if (!_closed && !Pointed) { _leave.Stop(); _leave.Start(); } } // never a move, so a slip can't lose a file
+                if (taken && copy != null && _app.Settings.ShelfOnce) Shelf.Taken(copy); // what is kept stays
             };
         }
     }

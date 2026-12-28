@@ -291,6 +291,7 @@ public sealed partial class SettingsWindow : Window
         if (S.IslandShelf)
         {
             Check("Put copied files and pictures on the shelf", S.ShelfCopies ?? S.ClipHistory, v => S.ShelfCopies = v, Redo); if (S.Shelves && !(S.ClipHistory && S.IslandClips)) Check("Show each copy for a moment", S.IslandClipNews, v => S.IslandClipNews = v);
+            if (S.Shelves) Check("Take a copy off the shelf when I drag it out, unless it is kept", S.ShelfOnce, v => S.ShelfOnce = v);
             Note("The newest six copies are then there by themselves, in memory only, until Pier closes. The pin on one keeps it for good. With the clipboard history on, its cards in the island show only text.");
         }
         Head("Appointments"); Check("Next appointment in the island", S.IslandMeet, v => S.IslandMeet = v); Push("Import a calendar file…", () => ImportCalendar(page));
