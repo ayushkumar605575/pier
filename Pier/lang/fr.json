@@ -710,6 +710,7 @@
  "Play in {0}?": "Lire dans {0} ?",
  "Play, when a music player comes to the front": "Lire, quand un lecteur de musique passe au premier plan",
  "Take a copy off the shelf when I drag it out, unless it is kept": "Retirer une copie de l'étagère quand je la fais glisser ailleurs, sauf si elle est conservée",
+ "Cut: dragging it out moves it": "Coupé : le faire glisser ailleurs le déplace",
  "Put copied files and pictures on the shelf": "Mettre sur l'étagère les fichiers et images copiés",
  "Put the copied files on the shelf?": "Mettre les fichiers copiés sur l'étagère ?",
  "Put the copied picture on the shelf?": "Mettre l'image copiée sur l'étagère ?",

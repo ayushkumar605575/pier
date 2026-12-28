@@ -710,6 +710,7 @@
  "Play in {0}?": "在 {0} 中播放？",
  "Play, when a music player comes to the front": "音乐播放器来到前台时播放",
  "Take a copy off the shelf when I drag it out, unless it is kept": "将复制的内容拖出后从暂存架移除（已保留的除外）",
+ "Cut: dragging it out moves it": "已剪切：拖出时会移动",
  "Put copied files and pictures on the shelf": "将复制的文件和图片放到暂存架",
  "Put the copied files on the shelf?": "将复制的文件放到暂存架？",
  "Put the copied picture on the shelf?": "将复制的图片放到暂存架？",

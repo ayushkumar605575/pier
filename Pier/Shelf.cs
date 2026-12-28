@@ -158,7 +158,7 @@ internal sealed partial class IslandWindow
         var copied = Part("Just copied"); var kept = Part("Kept");
         void Fill()
         {
-            string now = string.Join("|", Shelf.Copied.Select(System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode)) + "||" + string.Join("|", Shelf.All); if (now == had) return; had = now; Set(many, (Shelf.Copied.Count + Shelf.All.Count).ToString()); clear.Visibility = Shelf.Copied.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
+            string now = string.Join("|", Shelf.Copied.Select(c => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(c) + (c.Cut ? "x" : ""))) + "||" + string.Join("|", Shelf.All); if (now == had) return; had = now; Set(many, (Shelf.Copied.Count + Shelf.All.Count).ToString()); clear.Visibility = Shelf.Copied.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
             wide = Math.Max(wide, Math.Clamp(Math.Max(Shelf.Copied.Count, Shelf.All.Count), 4, 6)); /* never narrower while it is open, or "Clear all" would leave the pointer outside */ copied.Row.Width = kept.Row.Width = top.Width = wide * (TileWide + TileGap); top.Width -= 5 + TileGap; Show(copied, Shelf.Copied.Select(c => Tile(null, c))); Show(kept, Shelf.All.Select(f => Tile(f, null)));
         }
         void Show((TextBlock Head, WrapPanel Row) part, IEnumerable<Border> tiles) { part.Row.Children.Clear(); foreach (var t in tiles) part.Row.Children.Add(t); part.Head.Visibility = part.Row.Visibility = part.Row.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed; }
@@ -192,7 +192,7 @@ internal sealed partial class IslandWindow
         {
             var pin = Ui.Button(new Border { Background = Shade, CornerRadius = new CornerRadius(5), Padding = new Thickness(3, 2, 3, 2), Child = Ui.Glyph(kept != null ? "\uE841" : "\uE718", 10) }, () => { Unpoint(); if (kept != null) Shelf.Unpin(kept); else Shelf.Pin(copy!); }, new Thickness(1), 6); string what = L.T(kept != null ? "Unpin" : "Keep it on the shelf"); pin.ToolTip = what; AutomationProperties.SetName(pin, what + ": " + name);
             pin.HorizontalAlignment = HorizontalAlignment.Right; pin.VerticalAlignment = VerticalAlignment.Top; pin.Margin = new Thickness(0, 1, 1, 0); pin.MouseLeftButtonDown += (_, e) => e.Handled = true; /* or the tile takes the mouse */ double rest = kept != null ? 0.6 : 0; pin.Opacity = rest; // never gone, so that Narrator finds it
-            var t = new Knob(Open) { Width = TileWide, Margin = new Thickness(0, 0, TileGap, TileGap), CornerRadius = new CornerRadius(10), Background = Card, HorizontalAlignment = HorizontalAlignment.Left, Child = new Grid { Children = { new StackPanel { Margin = new Thickness(2, 6, 2, 5), Children = { Face(34), Name(3) } }, pin } } };
+            var t = new Knob(Open) { Width = TileWide, Margin = new Thickness(0, 0, TileGap, TileGap), CornerRadius = new CornerRadius(10), Background = Card, HorizontalAlignment = HorizontalAlignment.Left, Child = new Grid { Children = { new StackPanel { Margin = new Thickness(2, 6, 2, 5), Children = { Face(34), Name(3) } }, pin } } }; if (copy?.Cut == true) ((Grid)t.Child).Children.Add(new Border { Background = Shade, CornerRadius = new CornerRadius(5), Padding = new Thickness(3, 2, 3, 2), HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top, Margin = new Thickness(2, 2, 0, 0), IsHitTestVisible = false, Child = Ui.Glyph("\uE8C6", 10) }); // it will be moved
             t.MouseEnter += (_, _) => { t.Background = CardOver; pin.Opacity = 1; }; t.MouseLeave += (_, _) => { t.Background = Card; pin.Opacity = rest; }; t.MouseLeftButtonUp += (_, e) => { e.Handled = true; Open(); }; Handle(t); return t;
         }
         async void Open()
@@ -201,15 +201,15 @@ internal sealed partial class IslandWindow
         }
         void Handle(Border b)
         {
-            Point? press = null; string tip = files == null ? copy!.At.ToString("t") : string.Join("\n", files.Take(8)); if (_app.Settings.Peek) tip += "\n" + L.T("Space bar: preview"); if (both) tip += "\n" + L.T("Drag a file out, or right-click to remove it"); b.ToolTip = tip; AutomationProperties.SetName(b, name);
+            Point? press = null; string tip = files == null ? copy!.At.ToString("t") : string.Join("\n", files.Take(8)); if (_app.Settings.Peek) tip += "\n" + L.T("Space bar: preview"); if (both) tip += "\n" + L.T("Drag a file out, or right-click to remove it"); if (copy?.Cut == true) { string cut = L.T("Cut: dragging it out moves it"); tip += "\n" + cut; AutomationProperties.SetHelpText(b, cut); } b.ToolTip = tip; AutomationProperties.SetName(b, name);
             b.MouseEnter += (_, _) => Point(path, files == null ? copy : null); b.MouseLeave += (_, _) => { if (!Peek.IsOpen) Unpoint(); };
             b.MouseLeftButtonDown += (_, e) => { press = e.GetPosition(this); e.Handled = true; b.CaptureMouse(); if (files == null) made = Shelf.FileOf(copy!); }; b.PreviewMouseLeftButtonUp += (_, _) => b.ReleaseMouseCapture(); b.MouseRightButtonUp += (_, e) => { e.Handled = true; Unpoint(); if (kept != null) Shelf.Remove(kept); else Shelf.Leave(c => c == copy); };
             b.MouseMove += (_, e) =>
             {
                 if (e.LeftButton != MouseButtonState.Pressed) { press = null; return; } if (press is not { } from || _taking || (e.GetPosition(this) - from).Length < 8) return;
                 string[]? give = files?.ToArray() ?? (made is { IsCompletedSuccessfully: true, Result: { } f } ? new[] { f } : null); if (give == null) return; // the picture is still being written; the next movement asks again
-                press = null; Unpoint(); _taking = _state.Taking = true; bool taken = false; try { taken = Drag.Out(DataFormats.FileDrop, give, files == null ? DragDropEffects.Copy : DragDropEffects.Copy | DragDropEffects.Link) != DragDropEffects.None; } finally { _taking = _state.Taking = false; if (!_closed && !Pointed) { _leave.Stop(); _leave.Start(); } } // never a move, so a slip can't lose a file
-                if (taken && copy != null && _app.Settings.ShelfOnce) Shelf.Taken(copy); // what is kept stays
+                press = null; Unpoint(); _taking = _state.Taking = true; var how = DragDropEffects.None; try { how = copy?.Cut == true ? Drag.Out(copy) : Drag.Out(DataFormats.FileDrop, give, files == null ? DragDropEffects.Copy : DragDropEffects.Copy | DragDropEffects.Link); } finally { _taking = _state.Taking = false; if (!_closed && !Pointed) { _leave.Stop(); _leave.Start(); } } // a move only for what the user cut, so a slip can't lose a file
+                if (copy == null || how == DragDropEffects.None) return; /* what is kept stays */ if (how == DragDropEffects.Move) _ = Task.Run(() => Board.Moved(copy)); if (_app.Settings.ShelfOnce || how == DragDropEffects.Move /* it isn't there any more */) Shelf.Taken(copy);
             };
         }
     }

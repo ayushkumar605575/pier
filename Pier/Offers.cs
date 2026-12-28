@@ -209,14 +209,14 @@ internal sealed partial class IslandWindow
             if (strip != null) return; rows.Children.Clear(); if (open && _app.Offers is { } all) foreach (var c in all.Earlier) { var text = Line(12.5, 300); text.Text = all.Show(c); var b = Ui.Button(text, () => { if (!_taking) all.Paste(c); }, new Thickness(12, 5, 12, 6), 12); AutomationProperties.SetName(b, L.T("Paste") + ": " + text.Text); Drags(b, () => c); rows.Children.Add(b); }
         } };
     }
-    /// <summary>Lets the user drag something that was copied into any window. It is a copy; Pier needs no keys for it.</summary>
+    /// <summary>Lets the user drag something that was copied into any window. It is a copy, unless the files were cut; Pier needs no keys for it.</summary>
     private void Drags(Border b, Func<Clip?> what)
     {
         Point? press = null; b.PreviewMouseLeftButtonDown += (_, e) => press = e.GetPosition(this); b.MouseLeftButtonDown += (_, e) => e.Handled = true; b.PreviewMouseLeftButtonUp += (_, _) => press = null;
         b.PreviewMouseMove += (_, e) =>
         {
             if (e.LeftButton != MouseButtonState.Pressed) { press = null; return; } if (press is not { } from || _taking || (e.GetPosition(this) - from).Length < 8 || what() is not { Picture: null } c) return;
-            press = null; _taking = _state.Taking = true; try { if ((c.Files != null ? Drag.Out(DataFormats.FileDrop, c.Files.ToArray(), DragDropEffects.Copy) : Drag.Out(DataFormats.UnicodeText, c.Text!, DragDropEffects.Copy)) != DragDropEffects.None) _app.Offers?.Dropped(c); } finally { _taking = _state.Taking = false; if (!_closed && !Pointed) { _leave.Stop(); _leave.Start(); } }
+            press = null; _taking = _state.Taking = true; try { var how = c.Files != null ? Drag.Out(c) : Drag.Out(DataFormats.UnicodeText, c.Text!, DragDropEffects.Copy); if (how != DragDropEffects.None) _app.Offers?.Dropped(c); if (how == DragDropEffects.Move) System.Threading.Tasks.Task.Run(() => Board.Moved(c)); } finally { _taking = _state.Taking = false; if (!_closed && !Pointed) { _leave.Stop(); _leave.Start(); } }
         };
     }
 }
