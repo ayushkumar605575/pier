@@ -77,7 +77,7 @@ internal sealed partial class IslandWindow
     }
     private static SolidColorBrush Solid(Color c) { var b = new SolidColorBrush(c); b.Freeze(); return b; }
     private static bool Bright(Color c) => 0.299 * c.R + 0.587 * c.G + 0.114 * c.B > 150;
-    private static string Sign(Clip c) => c.Picture != null ? "\uE91B" : c.Files != null ? "\uE8B7" : c.IsLink ? "\uE71B" : "\uE8D2";
+    private static string Sign(Clip c) => c.Picture != null ? "\uE91B" : c.Files != null ? c.Cut ? "\uE8C6" : "\uE8B7" : c.IsLink ? "\uE71B" : "\uE8D2";
     private (Clip? Of, ImageSource? Img) _face; // the newest picture, small: its sign is drawn again whenever anything changes
     /// <summary>A copy in the size of a sign: the picture itself, the colour, or what kind of thing it is.</summary>
     private FrameworkElement Token(Clip c, double size)

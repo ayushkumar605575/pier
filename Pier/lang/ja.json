@@ -710,6 +710,7 @@
  "Play in {0}?": "{0} で再生しますか？",
  "Play, when a music player comes to the front": "音楽プレーヤーが前面に来たら再生",
  "Take a copy off the shelf when I drag it out, unless it is kept": "コピーをドラッグして取り出したらシェルフから外す（保管中のものは残す）",
+ "Cut: dragging it out moves it": "切り取り済み：ドラッグして取り出すと移動します",
  "Put copied files and pictures on the shelf": "コピーしたファイルと画像をシェルフに置く",
  "Put the copied files on the shelf?": "コピーしたファイルをシェルフに置きますか？",
  "Put the copied picture on the shelf?": "コピーした画像をシェルフに置きますか？",

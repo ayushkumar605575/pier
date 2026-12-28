@@ -12,8 +12,14 @@ namespace Pier;
 internal static class Drag
 {
     /// <summary>What was done with it, None if nothing. With a program that takes its time this is only what it is going to do.</summary>
-    public static DragDropEffects Out(string format, object what, DragDropEffects may) =>
-        DoDragDrop(new Parcel(new DataObject(format, what)), new Hand(), (int)may, out int done) == Dropped ? (DragDropEffects)done : DragDropEffects.None; // any other answer: it was called off, or the other program failed
+    public static DragDropEffects Out(string format, object what, DragDropEffects may) => Out(new DataObject(format, what), may);
+    /// <summary>Files that were copied or cut. Cut ones are offered as Explorer offers them on the clipboard: to be moved, also to another drive, if the target can do that. It then does the moving; Pier never deletes a file for it.</summary>
+    public static DragDropEffects Out(Clip c)
+    {
+        var data = new DataObject(DataFormats.FileDrop, c.Files!.ToArray()); if (c.Cut) data.SetData("Preferred DropEffect", new System.IO.MemoryStream(new byte[] { (byte)DragDropEffects.Move, 0, 0, 0 })); return Out(data, DragDropEffects.Copy | DragDropEffects.Link | (c.Cut ? DragDropEffects.Move : DragDropEffects.None));
+    }
+    private static DragDropEffects Out(DataObject what, DragDropEffects may) =>
+        DoDragDrop(new Parcel(what), new Hand(), (int)may, out int done) == Dropped ? (DragDropEffects)done : DragDropEffects.None; // any other answer: it was called off, or the other program failed
 
     private const int Dropped = 0x40100, CalledOff = 0x40101, UsualPointer = 0x40102;
     [DllImport("ole32", ExactSpelling = true)] private static extern int DoDragDrop([MarshalAs(UnmanagedType.Interface)] ComTypes.IDataObject data, IDropSource source, int may, out int done);

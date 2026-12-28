@@ -710,6 +710,7 @@
  "Play in {0}?": "{0} में चलाएँ?",
  "Play, when a music player comes to the front": "म्यूज़िक प्लेयर सामने आने पर चलाएँ",
  "Take a copy off the shelf when I drag it out, unless it is kept": "कॉपी को बाहर खींचने पर उसे शेल्फ़ से हटाएँ, जब तक वह रखी हुई न हो",
+ "Cut: dragging it out moves it": "कट किया हुआ: बाहर खींचने पर यह वहाँ चला जाएगा",
  "Put copied files and pictures on the shelf": "कॉपी की हुई फ़ाइलें और चित्र शेल्फ़ पर रखें",
  "Put the copied files on the shelf?": "कॉपी की हुई फ़ाइलें शेल्फ़ पर रखें?",
  "Put the copied picture on the shelf?": "कॉपी किया हुआ चित्र शेल्फ़ पर रखें?",

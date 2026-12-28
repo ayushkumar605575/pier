@@ -27,6 +27,8 @@ public sealed class Clip
     internal bool Same(Clip o) => Text != null ? Text == o.Text : Files != null ? o.Files != null && Files.SequenceEqual(o.Files, StringComparer.OrdinalIgnoreCase) : o.Picture != null && Picture.AsSpan().SequenceEqual(o.Picture);
     /// <summary>The mirror read it and had an "Open" button for a link, so nothing asks about that again.</summary>
     internal bool Read;
+    /// <summary>Files that were cut, not copied: dragging them out moves them.</summary>
+    internal bool Cut;
     internal bool IsLink => Text is { Length: < 2000 } t && !t.Any(char.IsWhiteSpace) && Uri.TryCreate(t, UriKind.Absolute, out var u) && u.Scheme is "http" or "https";
     internal bool Holds(string s) => Name.Contains(s, StringComparison.CurrentCultureIgnoreCase) || (Text != null ? Text.Contains(s, StringComparison.CurrentCultureIgnoreCase) : Files?.Any(f => f.Contains(s, StringComparison.CurrentCultureIgnoreCase)) == true);
 }
@@ -81,7 +83,7 @@ internal static class Board
             {
                 var d = GetClipboardData(Drop); if (d == IntPtr.Zero) return null; uint n = DragQueryFileW(d, 0xFFFFFFFF, null, 0); if (n is 0 or > 500) return null; var files = new List<string>();
                 for (uint i = 0; i < n; i++) { var name = new char[DragQueryFileW(d, i, null, 0) + 1]; DragQueryFileW(d, i, name, (uint)name.Length); files.Add(new string(name, 0, name.Length - 1)); }
-                return new Clip { Files = files };
+                return new Clip { Files = files, Cut = IsClipboardFormatAvailable(Effect) && Bytes(Effect, 64) is [var how, ..] && (how & 3) == 2 /* to move, not to copy */ };
             }
             if (IsClipboardFormatAvailable(UnicodeText))
             {
@@ -94,6 +96,11 @@ internal static class Board
         }
         finally { CloseClipboard(); }
         png ??= raw != null ? Pack(raw) : null; return png is { Length: <= MostPng } ? new Clip { Picture = png } : null; // packed only after the clipboard is free again
+    }
+    /// <summary>These files were cut and have just been moved. As Explorer does after Ctrl+V, the clipboard is emptied if they are still on it, because they can't be pasted any more.</summary>
+    public static void Moved(Clip c)
+    {
+        uint n = GetClipboardSequenceNumber(); if (Read(false, true, false) is not { Cut: true } now || !c.Same(now) || !Open(IntPtr.Zero, 8)) return; try { if (GetClipboardSequenceNumber() == n /* nothing new meanwhile */) EmptyClipboard(); } finally { CloseClipboard(); }
     }
     /// <summary>A picture as Windows hands it over, made small.</summary>
     private static byte[]? Pack(byte[] d)
@@ -207,7 +214,7 @@ internal sealed class Clips : IDisposable
         if (_reading) { _again = true; return; } if (Board.GetClipboardSequenceNumber() == _own) return; // put there by Pier
         Native.GetWindowThreadProcessId(Board.GetClipboardOwner(), out var pid); var active = _app.Tracker.ActiveApp; bool shelf = _app.Settings.Shelves, holds = Whole || Offers.Copies(_app.Settings) /* otherwise only the shelf wants to know */, pictures = shelf || _app.Settings.ClipPictures; _reading = true;
         var (clip, exe, id) = await Task.Run(() => { string? x = pid != 0 ? Native.ExePath(pid) : null; if (Vault(x) || Vault(active?.Exe)) return (null, x, null); var c = Board.Read(pictures, !Whole && !shelf, holds); if (c?.Picture != null) App.Tidy(); /* the raw picture may be 30 MB */ return (c, x, pid != 0 ? Native.PackagedId(pid) : null); });
-        _reading = false; if (_closed) return; bool own = Board.GetClipboardSequenceNumber() == _own /* Pier copied something meanwhile */, old = _again || own; if (_again) { _again = false; _soon.Start(); } if (clip == null) return;
+        _reading = false; if (_closed) return; bool own = Board.GetClipboardSequenceNumber() == _own /* Pier copied something meanwhile */, old = _again || own; if (_again) { _again = false; _soon.Start(); } if (clip == null) { if (Shelf.Copied.Any(c => c.Cut)) Shelf.Prune(); /* Explorer empties the clipboard when it has moved what was cut */ return; }
         var from = exe != null ? Catalog.Match(id, exe) : null; var s = _app.Settings; if (from != null && s.ClipSkip.Contains(from.Id) || active != null && s.ClipSkip.Contains(active.Id)) return;
         clip.App = (from != null && _app.Tracker.Windows.Any(w => w.App.Id == from.Id) ? from : active ?? from)?.Id ?? ""; clip.At = DateTime.Now; bool shelved = clip.Text == null && s.Shelves; if (shelved) Shelf.Put(clip); if (holds && !(Whole && clip.Picture != null && !s.ClipPictures)) { Add(clip); if (own && Current is { } c && Items.Remove(c)) { Items.Insert(0, c); Note(); } if (!old) Now(clip); } if (!old && (Whole || shelved)) _app.Island.Copied(clip, shelved); // Store apps copy through a helper of Windows
     }
@@ -230,7 +237,7 @@ internal sealed class Clips : IDisposable
     public async Task<bool> Put(Clip c)
     {
         bool done = await Task.Run(() => { bool ok = Board.Write(_hwnd, Board.Shapes(c)); if (ok) _own = Board.GetClipboardSequenceNumber(); if (c.Picture != null) App.Tidy(); return ok; }); if (_closed) return false; if (done && Items.Remove(c)) { Items.Insert(0, c); Note(); }
-        if (done) Now(c); return done;
+        if (done) { c.Cut = false; /* from now on it is a copy */ Now(c); } return done;
     }
     public async void Use(Clip c)
     {
