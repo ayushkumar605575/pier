@@ -94,7 +94,7 @@ Settings > Top bar.
 - **News.** Volume, brightness, charger, full battery, Bluetooth devices, disks, Wi-Fi and VPN, and apps that start using the microphone or camera.
 - **Next reminder**, 30 minutes before.
 - **File shelf.** *Use:* drop files on the island or the top bar, and drag them out later. The files themselves stay where they are. While Explorer copies a large one, Pier goes on as usual.
-- **Copied files, folders and pictures on the shelf.** On together with the clipboard history; without the history it is off at first. *Use:* copy something, point at the island and drag it out. The newest six stay until Pier closes; the pin keeps one for good. *Clear all* leaves the kept ones. Settings > Island > *Put copied files and pictures on the shelf* turns it on or off.
+- **Copied files, folders and pictures on the shelf.** On together with the clipboard history; without the history it is off at first. *Use:* copy something, point at the island and drag it out. The newest six stay until Pier closes; one that you drag out leaves the shelf when you drop it (Settings > Island turns that off); the pin keeps one for good. *Clear all* leaves the kept ones. Settings > Island > *Put copied files and pictures on the shelf* turns it on or off.
 - **Notifications of all apps (off).** *Use:* click one to go to the app. Windows' own pop-ups stay away meanwhile, and Do Not Disturb is respected.
 - **Suggestions (off).** Asks, for example, whether to pause the music when a call starts. *Use:* *Never again* turns one off.
 - **What fits the app in front (off).** *Use:* copy something, go to an app for writing, and click *Paste*. In a music player it offers to play, in a video player to darken the rest.

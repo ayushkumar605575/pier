@@ -503,7 +503,7 @@ public sealed partial class DockWindow : Window
     protected override void OnDragLeave(DragEventArgs e) { _showTimer.Stop(); _holdTimer.Stop(); _hold = null; _over = false; SetHover(null); Wake(); Evaluate(); }
     protected override void OnDrop(DragEventArgs e)
     {
-        bool unseen = _hidden; _showTimer.Stop(); _holdTimer.Stop(); _hold = null; _over = false; SetHover(null); Wake(); Evaluate(); if (unseen) return;
+        bool unseen = _hidden; _showTimer.Stop(); _holdTimer.Stop(); _hold = null; _over = false; SetHover(null); Wake(); Evaluate(); if (unseen) { e.Effects = DragDropEffects.None; e.Handled = true; return; } // or the shelf takes it for used
         if (e.Data.GetData(DataFormats.FileDrop) is string[] files) DropFiles(files, At(Along(e.GetPosition(_stage))));
     }
     private void DropFiles(string[] files, Slot? on)
