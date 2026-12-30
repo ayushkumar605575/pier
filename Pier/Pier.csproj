@@ -43,6 +43,11 @@
   <ItemGroup><PublishReadyToRunExclude Include="Microsoft.Windows.SDK.NET.dll" /></ItemGroup>
   <!-- Reads QR codes and barcodes (Codes.cs). The only library that isn't from Microsoft. Exactly this version: the privacy check compares the file with its checksum. -->
   <ItemGroup><PackageReference Include="ZXing.Net" Version="[0.16.11]" /><None Include="ZXing.Net-LICENSE.txt" CopyToOutputDirectory="PreserveNewest" /></ItemGroup>
+  <!-- The guard (..\Guard\Guard.cs) is built with the compiler that is part of Windows, like the installer: with .NET 10 it would need three times the memory. -->
+  <Target Name="Guard" AfterTargets="Build" BeforeTargets="PrivacyCheck" Inputs="..\Guard\Guard.cs" Outputs="$(OutDir)Pier.Guard.exe">
+    <Exec Command="&quot;$(WINDIR)\Microsoft.NET\Framework\v4.0.30319\csc.exe&quot; /nologo /target:winexe /platform:x86 /optimize+ /warnaserror+ &quot;/out:$(OutDir)Pier.Guard.exe&quot; &quot;/win32icon:pier.ico&quot; ..\Guard\Guard.cs" />
+  </Target>
+  <Target Name="GuardAlong" AfterTargets="Publish"><Copy SourceFiles="$(OutDir)Pier.Guard.exe" DestinationFolder="$(PublishDir)" /></Target>
   <!-- The build fails if the app references anything outside its privacy rules. -->
   <Target Name="PrivacyCheck" AfterTargets="Build">
     <Exec Command="&quot;$(NetCoreRoot)dotnet&quot; &quot;$(MSBuildProjectDirectory)\..\Pier.PrivacyCheck\bin\$(Configuration)\net10.0\Pier.PrivacyCheck.dll&quot; &quot;$(TargetPath)&quot;" />

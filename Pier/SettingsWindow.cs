@@ -90,7 +90,7 @@ public sealed partial class SettingsWindow : Window
         var row = new StackPanel { Orientation = Orientation.Horizontal };
         foreach (var (key, name) in all)
         {
-            var b = new RadioButton { GroupName = "colour", Style = (Style)FindResource("Swatch"), IsChecked = key == v, ToolTip = L.T(name), Tag = key == "windows" ? "\uE7F4" : "", Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(key.StartsWith('#') ? key : key == "windows" ? "#FF6B7078" : Theme.Dark ? "#FF4C9BFF" : "#FF0A66D8")) };
+            var b = new RadioButton { GroupName = "colour", Style = (Style)FindResource("Swatch"), IsChecked = key == v, ToolTip = L.T(name), Tag = key == "windows" ? "\uE7F4" : "", Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(key.StartsWith('#') ? key : key == "windows" ? "#FF6B7078" : Looks.On ? Looks.Built(Theme.Dark) : Theme.Dark ? "#FF4C9BFF" : "#FF0A66D8")) };
             System.Windows.Automation.AutomationProperties.SetName(b, L.T(name)); Ui.Switched(b, on => { if (!on) return; set(key); Changed(); }); row.Children.Add(b);
         }
         Row(t, row);
@@ -109,7 +109,7 @@ public sealed partial class SettingsWindow : Window
     {
         Pick("Behaviour", DockModes, S.DockMode, v => S.DockMode = v); Check("Hide the dock and Stage Manager while the active window is maximized", S.HideMaximized, v => S.HideMaximized = v);
         Pick("Position", new[] { ("bottom", "Bottom"), ("left", "Left"), ("right", "Right") }, S.DockEdge, v => S.DockEdge = v);
-        Check("Hide the Windows taskbar while Pier runs", S.HideTaskbar, v => S.HideTaskbar = v);
+        Check("Hide the Windows taskbar while Pier runs", S.HideTaskbar, v => S.HideTaskbar = v); Check("Put the taskbar back even if Pier is ended by force", S.Guard, v => S.Guard = v); Note("For this, a tiny second program sleeps beside Pier. It takes about 6 MB of memory and no processor time, and ends together with Pier.");
         Slide("Wait before a hidden dock appears", 0, 1000, 100, S.ShowDelay, v => S.ShowDelay = v); Check("Show minimized windows as pictures in the dock", S.MinimizedInDock, v => S.MinimizedInDock = v);
         Head("Icons");
         Slide("Icon size", 24, 96, 4, S.IconSize, v => S.IconSize = v); Slide("Magnification", 1, 2.2, 0.1, S.Magnify, v => S.Magnify = v); Slide("Space between icons", 0, 30, 2, S.Spacing, v => S.Spacing = v); Slide("Distance from the screen edge", 0, 40, 2, S.EdgeGap, v => S.EdgeGap = v);
@@ -129,6 +129,7 @@ public sealed partial class SettingsWindow : Window
             }
             else if (S.DockWhere == "used") Note(Along);
         }
+        Pick("Middle-click on an icon", new[] { ("", "Open a new window"), ("close", "Close the window used last"), ("minimize", "Minimize its windows") }, S.IconMiddle, v => S.IconMiddle = v, S.Save); Note("Shift with a middle-click always opens a new window. An app that isn't open is started.");
         Head("Empty part of the dock"); Check("Turn the mouse wheel there for the volume", S.DockWheel, v => S.DockWheel = v); Pick("Double-click", Acts(), S.DockDouble, v => S.DockDouble = v); Pick("Middle-click", Acts(), S.DockMiddle, v => S.DockMiddle = v); Note("The empty part is both ends of the dock and the space around separators.");
         Head("Appearance");
         Check("Blur what is behind the dock and top bar", S.Glass, v => S.Glass = v); Check("Put every icon on a matching tile", S.Tiles, v => S.Tiles = v); Slide("Background strength", 0.05, 1, 0.05, S.DockOpacity, v => S.DockOpacity = v); Check("Reflect icons in the dock (bottom position)", S.Reflection, v => S.Reflection = v); Check("Fade the dock when not in use", S.IdleFade, v => S.IdleFade = v);
@@ -161,6 +162,7 @@ public sealed partial class SettingsWindow : Window
         Head("When a screen comes back"); Check("Put open windows back by themselves", S.ReturnWindows, v => S.ReturnWindows = v); Note("After a screen was connected or removed, and after sleep, windows that Windows put somewhere else go back to where they were with the same screens. No app is started. If you'd rather be asked, leave this off and turn on suggestions in Top bar.");
         Head("Snapping"); Pick("Dragging a window to a screen edge", new[] { ("", "Windows places it"), ("pier", "Pier places it") }, S.SnapDrag ? "pier" : "", v => S.SnapDrag = v == "pier"); Slide("Space around placed windows", 0, 24, 2, S.SnapGap, v => S.SnapGap = v);
         Check("Then choose a window for the other half", S.SnapAsk, v => S.SnapAsk = v, S.Save); Note("After you placed a window in a half with Pier's keys, menu or by dragging, the free half shows the other windows of that screen. Click one, or choose with the arrow keys and Enter. Esc closes it.");
+        Check("When I resize one of two windows side by side, the other fills the rest", S.SnapPairs, v => S.SnapPairs = v, S.Save); Check("Two windows side by side come to the front together", S.SnapFront, v => S.SnapFront = v, S.Save); Note("This is about two windows that Pier placed in the two parts of a screen. The other one changes once, when you let go. Move one of them away and they are single windows again.");
         Note("With Pier: sides give halves, corners quarters, the top fills the screen and the bottom gives thirds. Windows' own edge snapping is off while Pier runs; Win+arrow keys still work. Shortcut keys are in Shortcuts.");
         var page = _page; void Redo() => Again(page, WindowsPage);
         Head("Your own places"); Note("Put a window where you like it and save that place. Its key then brings any window there, on the screen where the window is. Also for rules above, and in Launchpad.");
@@ -280,7 +282,7 @@ public sealed partial class SettingsWindow : Window
         Head("What I'm doing now"); Check("One line of my own in the top bar", S.NowLine, v => S.NowLine = v, () => { Changed(); Again(here, BarPage); });
         if (S.NowLine) { Row("Shortcut key", KeyBox("now")); Check("Show how long it has been there", S.NowTime, v => S.NowTime = v); Push("Write it now…", NowLine.Ask); Note("Or type it in Launchpad, for example: now Finish the report. It stays in the top bar until you tick it off, also after a restart. It is kept in a file of its own on this PC, never in a profile or a backup."); }
         void When(string name, string key, bool shown, Action<bool> show, Action? then = null, bool usual = true) => Pick(name, new[] { ("on", "Always"), ("needed", "Only when needed"), ("", "Never") }, !shown ? "" : S.BarNeeded.Contains(key) ? "needed" : "on", v => { show(v.Length > 0); S.BarNeeded.Remove(key); if (v == "needed") S.BarNeeded.Add(key); }, then, usual ? "on" : "");
-        if (S.HideTaskbar) { Head("Tray icons"); Check("List the tray icons of other apps", S.TrayIcons, v => S.TrayIcons = v); Note("These are the icons that apps put beside the clock of the Windows taskbar, which Pier hides. The arrow in the top bar opens the list; the pin there keeps an icon in the bar itself. If this is off, the arrow shows the taskbar for a moment."); }
+        if (S.HideTaskbar) { Head("Tray icons"); Check("List the tray icons of other apps", S.TrayIcons, v => S.TrayIcons = v); Note("These are the icons that apps put beside the clock of the Windows taskbar, which Pier hides. The arrow in the top bar opens the list; the pin there keeps an icon in the bar itself. If this is off, the arrow shows the taskbar for a moment."); if (S.TrayIcons) { Pick("Icons without a choice of their own", new[] { ("", "In the list"), ("news", "In the top bar when they change"), ("bar", "Always in the top bar") }, S.TrayOthers, v => S.TrayOthers = v); Note("This also counts for the icons of new apps. An icon that changes, or has a message, then stays in the top bar for 20 seconds. The button beside an icon in the list chooses for that one. Launchpad finds these icons by name."); } }
         Head("Show"); When("Battery", "battery", S.ShowBattery, v => S.ShowBattery = v, () => { Changed(); Again(here, BarPage); }); When("Batteries of Bluetooth devices", "devices", S.ShowDevices, v => S.ShowDevices = v, () => { Changed(); Again(here, BarPage); }, usual: false); if (S.ShowBattery && S.BarNeeded.Contains("battery") || S.ShowDevices && S.BarNeeded.Contains("devices")) Slide("Low battery, in percent", 10, 80, 5, S.LowBattery, v => S.LowBattery = v);
         When("Network", "network", S.ShowNetwork, v => S.ShowNetwork = v); When("Volume", "volume", S.ShowVolume, v => S.ShowVolume = v); When("CPU and memory use", "meters", S.ShowMeters, v => S.ShowMeters = v); When("Network speed", "speed", S.ShowNetSpeed, v => S.ShowNetSpeed = v, usual: false);
         Pick("Focus timer", new[] { ("on", "Always"), ("", "Only while it runs") }, S.ShowFocus ? "on" : "", v => S.ShowFocus = v.Length > 0);
@@ -421,6 +423,7 @@ public sealed partial class SettingsWindow : Window
     private void LookPage()
     {
         Pick("Appearance", new[] { ("system", "Match Windows"), ("light", "Light"), ("dark", "Dark") }, S.Appearance, v => S.Appearance = v);
+        Pick("Look", new[] { ("", "Pier"), (Looks.Violet, "Soft violet") }, S.Look, v => S.Look = v); Note("Soft violet has rounder pop-ups, quick settings as tiles, and a music card in the colour of the cover."); Check("Let the pop-ups of the top bar spring open", S.PopSpring, v => S.PopSpring = v, S.Save);
         Colours("Highlight colour", new[] { ("", "Built in"), ("windows", "Match Windows"), ("#FF4C9BFF", "Blue"), ("#FF9B6BFF", "Purple"), ("#FFF0569B", "Pink"), ("#FFFF5A4F", "Red"), ("#FFFF9A3C", "Orange"), ("#FF3DBE6B", "Green"), ("#FF8E9299", "Grey") }, S.Accent, v => S.Accent = v);
         Pick("Theme", new[] { ("", "Built in") }.Concat(Theme.Available().Select(t => (t, t))).ToArray(), S.Theme, v => S.Theme = v); Slide("Rounded screen corners", 0, 40, 2, S.ScreenRadius, v => S.ScreenRadius = v);
         Head("Light and dark through the day"); var page = _page; Check("Switch between light and dark at set times", S.ThemeTimes, v => S.ThemeTimes = v, () => { Changed(); Again(page, LookPage); });

@@ -174,6 +174,12 @@ string zxing = Path.Combine(folder, "zxing.dll"); if (!File.Exists(zxing) || Con
     using var other = new PEReader(File.OpenRead(zxing)); var om = other.GetMetadataReader(); foreach (var h in om.TypeReferences) { var t = om.GetTypeReference(h); string ns = om.GetString(t.Namespace); if (bannedNamespaces.Any(b => In(ns, b))) problems.Add($"zxing.dll: type {ns}.{om.GetString(t.Name)}"); }
     if (om.MethodDefinitions.Any(h => !om.GetMethodDefinition(h).GetImport().Module.IsNil)) problems.Add("zxing.dll: native import");
 }
+// The guard (Guard.cs) is a second program, so it is looked at, too: it may wait for Pier and start it again, and nothing else.
+string guard = Path.Combine(folder, "Pier.Guard.exe"); string[] guards = { "kernel32!OpenProcess", "kernel32!WaitForMultipleObjects", "kernel32!SetProcessWorkingSetSize", "kernel32!CreateProcessW" }; if (!File.Exists(guard)) problems.Add("Pier.Guard.exe is missing"); else
+{
+    using var other = new PEReader(File.OpenRead(guard)); var om = other.GetMetadataReader(); foreach (var h in om.AssemblyReferences) if (om.GetString(om.GetAssemblyReference(h).Name) != "mscorlib") problems.Add("Pier.Guard.exe: library " + om.GetString(om.GetAssemblyReference(h).Name)); // the network is in System.dll
+    foreach (var h in om.MethodDefinitions) { var imp = om.GetMethodDefinition(h).GetImport(); if (imp.Module.IsNil) continue; string name = om.GetString(om.GetModuleReference(imp.Module).Name) + "!" + om.GetString(imp.Name); if (!guards.Contains(name)) problems.Add("Pier.Guard.exe: native import " + name); }
+}
 foreach (var r in md.AssemblyReferences) { var a = md.GetAssemblyReference(r); string n = md.GetString(a.Name); if (!known.Contains(n) && !microsoft.Contains(Convert.ToHexString(md.GetBlobBytes(a.PublicKeyOrToken)))) problems.Add("library " + n); }
 if (problems.Count > 0)
 {

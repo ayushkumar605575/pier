@@ -31,7 +31,9 @@ internal sealed partial class IslandState : IDisposable
     /// <summary>The lamp for the microphone, while an app uses it.</summary>
     public bool HasMic => _demoMic || _app.Settings.Island && _app.Status.Lamp; private bool _demoMic, _lamp, _off; private string _talk = "";
     public bool HasTimer => _app.Settings.IslandTimer && _app.Focus.Running;
-    public string Title { get; private set; } = ""; public string Artist { get; private set; } = ""; public ImageSource? Cover { get; private set; }
+    public string Title { get; private set; } = ""; public string Artist { get; private set; } = ""; private ImageSource? _cover; public ImageSource? Cover { get => _cover; private set { if (_cover == value) return; _cover = value; Tint = Looks.On ? Looks.Tint(value) : null; } }
+    /// <summary>The colour of the cover, worked out once for each song, and only for the look that shows it.</summary>
+    public Color? Tint { get; private set; }
     public List<Downloads.Item>? Loads => _demoLoads ?? _downloads?.Items;
     public (DateTime At, DayNote Note)? Next { get; private set; }
     /// <summary>What the user's own programs report.</summary>
@@ -450,7 +452,10 @@ internal sealed partial class IslandWindow : Window
     }
     private void Paint(Border b)
     {
-        if (b.Tag is ImageSource old ? old == _state.Cover : b.Background != null && _state.Cover == null) return; b.Tag = _state.Cover;
+        if (b.Tag is ImageSource old ? old == _state.Cover : b.Background != null && _state.Cover == null) return; bool next = b.Tag is ImageSource && IsVisible && _app.Settings.IslandLively && !Power.Read().Saver; b.Tag = _state.Cover; if (next) { Looks.Turn(b, () => Show(b)); return; } Show(b);
+    }
+    private void Show(Border b)
+    {
         if (_state.Cover is { } c) { b.Child = null; b.Background = new ImageBrush(c) { Stretch = Stretch.UniformToFill }; }
         else { b.Background = Grey; var note = Ui.Glyph("\uE8D6", b.Width * 0.5); note.HorizontalAlignment = HorizontalAlignment.Center; b.Child = note; }
     }
@@ -460,7 +465,7 @@ internal sealed partial class IslandWindow : Window
     private View Song()
     {
         var pic = Picture(_low - 6, 5); var title = Line(12, 180); title.Margin = new Thickness(8, 0, 9, 1); var beat = _beat = new Beat { VerticalAlignment = VerticalAlignment.Center };
-        var row = Row(_low, new Thickness(5, 0, 10, 0), pic, title, beat); return new View { Root = row, Fill = () => { Paint(pic); Set(title, _state.Title); beat.Playing = _state.Playing; title.Visibility = beat.Visibility = _state.Rests ? Visibility.Collapsed : Visibility.Visible; double size = _low - (Free(_state.Rests) ? 7 : 6); pic.Width = pic.Height = size; row.Margin = _state.Rests ? new Thickness((_low - size) / 2, 0, (_low - size) / 2, 0) : new Thickness(5, 0, 10, 0); } };
+        var row = Row(_low, new Thickness(5, 0, 10, 0), pic, title, beat); return new View { Root = row, Fill = () => { Paint(pic); Set(title, _state.Title); beat.Playing = _state.Playing; beat.Ink = Looks.On ? _state.Tint : null; title.Visibility = beat.Visibility = _state.Rests ? Visibility.Collapsed : Visibility.Visible; double size = _low - (Free(_state.Rests) ? 7 : 6); pic.Width = pic.Height = size; row.Margin = _state.Rests ? new Thickness((_low - size) / 2, 0, (_low - size) / 2, 0) : new Thickness(5, 0, 10, 0); } };
     }
     private View Player()
     {
@@ -468,14 +473,16 @@ internal sealed partial class IslandWindow : Window
         var head = new StackPanel { Orientation = Orientation.Horizontal, Children = { pic, new StackPanel { Margin = new Thickness(13, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Children = { title, artist } } } };
         var bar = new Slider { IsMoveToPointEnabled = true, Focusable = false }; bar.PreviewMouseLeftButtonUp += (_, _) => s.MediaSeek(bar.Value); var at = Line(11, 50, "SubText"); var end = Line(11, 50, "SubText"); at.MinWidth = end.MinWidth = 34; end.TextAlignment = TextAlignment.Right;
         var time = new DockPanel { Margin = new Thickness(0, 8, 0, 0) }; DockPanel.SetDock(end, Dock.Right); time.Children.Add(at); time.Children.Add(end); time.Children.Add(bar);
-        TextBlock play = Ui.Glyph("", 19); var toggle = Ui.Button(play, () => s.Media(0), new Thickness(13, 8, 13, 8), 17); AutomationProperties.SetName(toggle, L.T("Play or pause"));
-        var keys = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 2, 0, 0), Children = { Do("\uE892", 15, "Previous song", () => s.Media(-1)), toggle, Do("\uE893", 15, "Next song", () => s.Media(1)) } };
+        bool violet = Looks.On; TextBlock play = Ui.Glyph("", violet ? 17 : 19); var toggle = Ui.Button(play, () => s.Media(0), violet ? new Thickness(12, 11, 12, 11) : new Thickness(13, 8, 13, 8), violet ? 20 : 17); var spot = new Border { Child = toggle, CornerRadius = new CornerRadius(20), Margin = new Thickness(violet ? 8 : 0, 0, violet ? 8 : 0, 0) }; if (violet) { spot.Background = Brushes.White; play.Foreground = Brushes.Black; } AutomationProperties.SetName(toggle, L.T("Play or pause"));
+        var keys = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 2, 0, 0), Children = { Do("\uE892", 15, "Previous song", () => s.Media(-1)), spot, Do("\uE893", 15, "Next song", () => s.Media(1)) } };
         void Tell()
         {
             var p = s.MediaPosition(); time.Visibility = p == null ? Visibility.Collapsed : Visibility.Visible; if (p is not { } x || bar.IsMouseCaptureWithin) return;
             static string Text(double t) => t >= 3600 ? $"{(int)t / 3600}:{(int)t / 60 % 60:00}:{(int)t % 60:00}" : $"{(int)t / 60}:{(int)t % 60:00}"; bar.Maximum = x.Length; bar.Value = x.At; Set(at, Text(x.At)); Set(end, Text(x.Length));
         }
-        return new View { Root = new StackPanel { Width = 312, Margin = new Thickness(14, 14, 14, 8), Children = { head, time, keys } }, Second = Tell, Fill = () => { Paint(pic); Set(title, _state.Title); Set(artist, _state.Artist); Set(play, _state.Playing ? "\uE769" : "\uE768"); AutomationProperties.SetName(bar, _state.Title); Tell(); } };
+        FrameworkElement card = new StackPanel { Width = 312, Margin = new Thickness(14, 14, 14, violet ? 14 : 8), Children = { head, time, keys } }; var glow = new Border { Margin = new Thickness(-24) }; if (violet) card = new Grid { Children = { glow, card } }; // behind it all, in the colour of the cover
+        void Glow() { if (violet) glow.Background = _state.Tint is { } c ? new LinearGradientBrush(Color.FromArgb(0x8C, c.R, c.G, c.B), Color.FromArgb(0x14, c.R, c.G, c.B), new Point(0.06, 0.1), new Point(0.75, 0.95)) : null; }
+        return new View { Root = card, Second = Tell, Fill = () => { Paint(pic); Glow(); Set(title, _state.Title); Set(artist, _state.Artist); Set(play, _state.Playing ? "\uE769" : "\uE768"); AutomationProperties.SetName(bar, _state.Title); Tell(); } };
     }
     private View Resting()
     {
@@ -575,13 +582,16 @@ internal sealed class Beat : FrameworkElement
     private static readonly double[] Still = { 0.45, 0.9, 0.6, 0.35 }; private double _t, _drawn; private bool _playing;
     public Beat() { Width = 14; Height = 12; }
     public bool Playing { get => _playing; set { if (_playing != value) { _playing = value; InvalidateVisual(); } } }
+    private Brush? _ink; private Color? _colour;
+    /// <summary>The colour of the cover, or null for the highlight colour.</summary>
+    public Color? Ink { set { if (_colour == value) return; _colour = value; _ink = null; if (value is { } c) { _ink = new SolidColorBrush(c); _ink.Freeze(); } InvalidateVisual(); } }
     private double[]? _heard;
     /// <summary>The four levels just now, or null to stand still again.</summary>
     public void Hear(double[]? v) { if (v != null && _heard != null) { double most = 0; for (int i = 0; i < 4; i++) most = Math.Max(most, Math.Abs(v[i] - _heard[i])); if (most < 0.04) return; } else if (v == _heard) return; _heard = v; InvalidateVisual(); }
     public void Move(double t) { if (t != 0 && t - _drawn < 0.03) return; _t = _drawn = t; InvalidateVisual(); }
     protected override void OnRender(DrawingContext dc)
     {
-        var ink = (Brush)FindResource("Accent");
+        var ink = _ink ?? (Brush)FindResource("Accent");
         for (int i = 0; i < 4; i++) { double v = !_playing ? 0.2 : _heard is { } heard ? 0.15 + 0.85 * heard[i] : _t == 0 ? Still[i] : 0.55 + 0.4 * Math.Sin(_t * (6.5 + i * 1.7) + i * 2), h = Math.Max(2, 12 * v); dc.DrawRoundedRectangle(ink, null, new Rect(i * 3.8, 6 - h / 2, 2.2, h), 1.1, 1.1); }
     }
 }

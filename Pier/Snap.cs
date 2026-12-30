@@ -87,7 +87,7 @@ internal sealed class Snapper : IDisposable
         var h = Halves.Beside; if (h == IntPtr.Zero) h = _app.Tracker.Foreground; else Halves.Leave(true); if (_app.Tracker.Fullscreen || !_app.Tracker.Windows.Any(w => w.Handle == h && !w.Minimized)) return;
         var mons = Native.Monitors(); var mon = mons.Find(m => m.Handle == Native.MonitorFromWindow(h, 2)); if (mon == null) return;
         Native.GetWindowRect(h, out var now);
-        if (what == "undo") { if (!_windows.Remove(h, out var old)) return; if (old.Max) _ = Large(old.Before); else _ = Put(h, old.Before, false, old.Scale != mon.Scale); return; }
+        if (what == "undo") { _app.Pairs?.Leave(h); if (!_windows.Remove(h, out var old)) return; if (old.Max) _ = Large(old.Before); else _ = Put(h, old.Before, false, old.Scale != mon.Scale); return; }
         async Task Large(Native.RECT at) { int x = (at.Left + at.Right) / 2, y = (at.Top + at.Bottom) / 2; if (mons.Find(m => x >= m.Bounds.Left && x < m.Bounds.Right && y >= m.Bounds.Top && y < m.Bounds.Bottom) is { } home && home.Handle != mon.Handle) await Put(h, at, false, true); /* it was maximized on another screen */ Native.ShowWindowAsync(h, 3); }
         if (what == "center")
         {
@@ -103,7 +103,8 @@ internal sealed class Snapper : IDisposable
         }
         if (Spot(what) == null) return;
         int step = _windows.TryGetValue(h, out var m) && m.Place == what && Near(now, m.Placed) ? (m.Step + 1) % 3 : 0; // pressed again: half, two thirds, one third
-        Place(h, what, mon, step); Halves.Offer(_app, h, what, step, mon);
+        if (_app.Pairs?.Keeps(h, what) == true) _ = Again(); else { Place(h, what, mon, step); Halves.Offer(_app, h, what, step, mon); }
+        async Task Again() { await Place(h, what, mon, step); if (_app.Pairs?.Fit(h, false) is not { } fit || !await fit) Halves.Offer(_app, h, what, step, mon); } // the window beside it takes the rest
     }
     /// <summary>The fractions of a place. The halves have three sizes: a half, two thirds and a third.</summary>
     internal (double X, double Y, double W, double H)? Half(string what, int step)
@@ -120,13 +121,15 @@ internal sealed class Snapper : IDisposable
     /// <summary>For a window that is placed with others (Tidy). Its old place is noted, so "Back to its old place" works for it alone.</summary>
     internal Task Lay(IntPtr h, Native.RECT to) { Native.GetWindowRect(h, out var now); Remember(h, now, "tidy", 0); return Put(h, to, true); }
     internal void Forget(IntPtr h) => _windows.Remove(h);
+    /// <summary>A window has another size now and still counts as placed (Pairs.cs). The next press of its key begins with a half.</summary>
+    internal void Settle(IntPtr h, bool first) { if (!_windows.TryGetValue(h, out var m)) return; Native.GetWindowRect(h, out m.Placed); if (first) m.Step = 2; }
     private void Remember(IntPtr h, Native.RECT now, string place, int step)
     {
         foreach (var gone in _windows.Keys.Where(k => !Native.IsWindow(k)).ToList()) _windows.Remove(gone);
         bool max = _moving == h ? _wasMax : IsMax(h); if (max) now = Native.NormalRect(h); // its size before it was maximized
         bool known = _windows.TryGetValue(h, out var m); if (m == null) _windows[h] = m = new Memory();
         if (!known || max || !Same(now, m.Placed)) { m.Before = now; m.Max = max; m.Scale = _moving == h ? _scale : ScaleOf(h, Native.Monitors()); } // new, or changed by hand since
-        m.Place = place; m.Step = step;
+        m.Place = place; m.Step = step; _app.Pairs?.Placed(h, place);
     }
     private static double ScaleOf(IntPtr h, List<Native.MonitorInfo> mons) { var at = Native.MonitorFromWindow(h, 2); return mons.Find(m => m.Handle == at)?.Scale ?? 1; }
     /// <summary>Is this window still where Pier put it?</summary>

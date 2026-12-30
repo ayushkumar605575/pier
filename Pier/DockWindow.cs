@@ -90,7 +90,7 @@ public sealed partial class DockWindow : Window
             else if ((int)w == 2) SetVisible(l == IntPtr.Zero);
         }
         else if (msg == 0x200) handled = Passes(w, l);
-        else if (msg is 0x201 or 0x202 or 0x20A) { _ctrl = ((long)w & 8) != 0; _shift = ((long)w & 4) != 0; } // a click or the wheel; the message itself tells, because the dock doesn't have the keyboard then
+        else if (msg is 0x201 or 0x202 or 0x207 or 0x208 or 0x20A) { _ctrl = ((long)w & 8) != 0; _shift = ((long)w & 4) != 0; } // a click or the wheel; the message itself tells, because the dock doesn't have the keyboard then
         return IntPtr.Zero;
     }
 
@@ -559,13 +559,16 @@ public sealed partial class DockWindow : Window
     }
     private void Launch(Slot x) { if (!x.App!.BuiltIn && _app.Settings.Bounce) { x.BounceAt = Stopwatch.GetTimestamp(); Wake(); } _app.Starting(x.App, _mon.Handle); x.App.Launch(); }
 
-    // The middle button opens a new window, the wheel steps through the windows of the app under the pointer, and with Ctrl it changes the app's volume.
+    // The middle button opens a new window, or what the user chose for it (IconMiddle); the wheel steps through the windows of the app under the pointer, and with Ctrl it changes the app's volume.
     private Slot? _middle; private int _wheel; private long _wheelAt;
     protected override void OnMouseDown(MouseButtonEventArgs e) { if (e.ChangedButton != MouseButton.Middle) return; _middle = At(Along(e.GetPosition(_stage))); if (_middle == null && _drag == null) Do(_app.Settings.DockMiddle); }
     protected override void OnMouseUp(MouseButtonEventArgs e)
     {
-        if (e.ChangedButton != MouseButton.Middle) return; var x = _middle; _middle = null; if (x?.App == null || x.Kind != Kind.App || _drag != null || x != At(Along(e.GetPosition(_stage)))) return;
-        _hoverTimer.Stop(); _app.Preview.Dismiss(); Launch(x);
+        if (e.ChangedButton != MouseButton.Middle) return; var x = _middle; _middle = null; if (x == null || x.App == null && x.Win == null || x.Kind is not (Kind.App or Kind.Window) || _drag != null || x != At(Along(e.GetPosition(_stage)))) return;
+        string how = _shift ? "" : _app.Settings.IconMiddle; if (x.Kind == Kind.Window) { if (how == "close" && x.Win != null) _app.Close(new[] { x.Win }); return; }
+        _hoverTimer.Stop(); _app.Preview.Dismiss(); var wins = how.Length == 0 || !x.App!.IsProgram ? new() : Of(x); if (wins.Count == 0) { Launch(x); return; }
+        if (how == "close") { var use = _app.Tracker.ByUse(); _app.Close(new[] { wins.MinBy(w => use.FindIndex(u => u.Handle == w.Handle) is var i && i < 0 ? int.MaxValue : i)! }); return; } // one at a time, the one used last
+        var open = wins.Where(w => !w.Minimized).ToList(); if (open.Count == 0) { _app.Restore(wins[0]); return; } foreach (var w in open) { _app.Going(w.Handle); w.Minimize(); }
     }
     private bool _ctrl, _shift; private Audio.AppVolume? _sound; private AppEntry? _soundOf; private double _soundLevel; private long _soundAt; private DispatcherTimer? _soundTip;
     private void Volume(Slot x, int delta)

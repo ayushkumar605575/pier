@@ -23,6 +23,8 @@ internal sealed class TrayItem
     public string Key => Shell ? "tray:" + (Guid != Guid.Empty ? Guid.ToString() : Id.ToString()) : App?.Id ?? "";
     public string Name => Shell && Tip.Length > 0 || App == null ? Tip.Split('\n')[0].Trim() : App.Name;
     public bool Visible => !Hidden && Picture != null;
+    /// <summary>Until when it is news, and whether the pointer is on it just now.</summary>
+    public long Until; public bool Pointed;
 }
 
 /// <summary>
@@ -41,12 +43,12 @@ internal sealed class TrayIcons : IDisposable
     public static IntPtr Own => _now?._own ?? IntPtr.Zero;
 
     private readonly App _app; private IntPtr _own, _real; private long _shown; private readonly List<TrayItem> _items = new(); private TrayItem? _pressed; private Native.POINT _at;
-    private readonly DispatcherTimer _wait = new() { Interval = TimeSpan.FromMilliseconds(Pause) };
+    private readonly DispatcherTimer _wait = new() { Interval = TimeSpan.FromMilliseconds(Pause) }, _over = new();
     public event Action? Changed;
 
     public TrayIcons(App app)
     {
-        _app = app; _wait.Tick += (_, _) => Tell(); _now = this; _real = Taskbar.Real();
+        _app = app; _wait.Tick += (_, _) => Tell(); _over.Tick += (_, _) => { Last(); Tell(); }; _now = this; _real = Taskbar.Real();
         if (_class == 0) { var c = new Native.WNDCLASS { Proc = Marshal.GetFunctionPointerForDelegate(Proc), Name = Class }; _class = Native.RegisterClassW(ref c); }
         // Layered and never given a content, so it stays unseen even if some program shows "the taskbar".
         _own = Native.CreateWindowExW((uint)(Native.WS_EX_TOPMOST | Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE) | 0x80000, Class, "", 0x80000000, 0, 0, 0, 0, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero, IntPtr.Zero); if (_own == IntPtr.Zero) return;
@@ -68,8 +70,22 @@ internal sealed class TrayIcons : IDisposable
     public void First() { if (_own != IntPtr.Zero && Native.FindWindowW(Class, null) != _own) Native.SetWindowPos(_own, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOACTIVATE | Native.SWP_NOMOVE | Native.SWP_NOSIZE); }
 
     public IEnumerable<TrayItem> Items => _items.Where(x => x.Visible).OrderBy(x => x.Name, StringComparer.CurrentCultureIgnoreCase);
-    public bool InBar(TrayItem x) => _app.Settings.TrayInBar.Contains(x.Key);
-    public void Pin(TrayItem x) { var l = _app.Settings.TrayInBar; if (!l.Remove(x.Key)) l.Add(x.Key); _app.Settings.Save(); Tell(); }
+    /// <summary>Where the user wants an icon: "bar", "news" for the bar while it has something new, or "" for the list only. Icons without a choice of their own follow the one for all others.</summary>
+    public string Where(TrayItem x) => _app.Settings.TrayInBar.Contains(x.Key) ? "bar" : _app.Settings.TrayPlaces.TryGetValue(x.Key, out var own) ? own : _app.Settings.TrayOthers;
+    public void Choose(TrayItem x, string where) { var s = _app.Settings; s.TrayInBar.Remove(x.Key); s.TrayPlaces.Remove(x.Key); if (where == "bar") s.TrayInBar.Add(x.Key); else if (where != s.TrayOthers) s.TrayPlaces[x.Key] = where; x.Until = 0; s.Save(); Tell(); }
+    /// <summary>Those in the bar. The ones that are there only for a while come first: the bar grows to the left, so nothing else moves.</summary>
+    public List<TrayItem> InBar() { var all = Items.ToList(); long now = Environment.TickCount64; return all.Where(x => (x.Pointed || x.Until > now) && Where(x) == "news").Concat(all.Where(x => Where(x) == "bar")).ToList(); }
+    private const int Stays = 20000;
+    /// <summary>An icon has something new. It stays in the bar for twenty seconds after the last change. One timer waits for the next of them to go.</summary>
+    private void News(TrayItem x) { x.Until = Environment.TickCount64 + Stays; if (!_over.IsEnabled) Last(); }
+    private void Last() { _over.Stop(); long now = Environment.TickCount64; if (_items.Where(x => x.Until > now).Select(x => x.Until).DefaultIfEmpty(0).Min() is > 0 and var next) { _over.Interval = TimeSpan.FromMilliseconds(next - now + 20); _over.Start(); } }
+    /// <summary>The pointer came to an icon in the bar, or left it: it doesn't go away under it.</summary>
+    public void Point(TrayItem x, bool on) { if (x.Pointed == on) return; x.Pointed = on; if (!on && x.Until > 0) { x.Until = Math.Max(x.Until, Environment.TickCount64 + 2000); Last(); } }
+    /// <summary>Many programs send the same picture again and again.</summary>
+    internal static bool Same(BitmapSource? a, BitmapSource? b)
+    {
+        if (a == null || b == null) return a == b; if (a.PixelWidth != b.PixelWidth || a.PixelHeight != b.PixelHeight || a.Format != b.Format) return false; int row = (a.PixelWidth * a.Format.BitsPerPixel + 7) / 8; byte[] x = new byte[row * a.PixelHeight], y = new byte[x.Length]; a.CopyPixels(x, row, 0); b.CopyPixels(y, row, 0); return x.AsSpan().SequenceEqual(y);
+    }
     /// <summary>Forgets icons whose program has ended without taking them away.</summary>
     public void Clean() { if (_items.RemoveAll(x => !Native.IsWindow(x.Window)) > 0) Tell(); }
     private void Tell() { _wait.Stop(); _shown = Environment.TickCount64; Changed?.Invoke(); }
@@ -119,9 +135,11 @@ internal sealed class TrayIcons : IDisposable
         }
         bool seen = x.Visible, news = false; if (window != IntPtr.Zero) x.Window = window; if (fresh || guid != Guid.Empty) x.Id = id;
         if ((flags & 1) != 0) x.Callback = (uint)I(16);
-        if ((flags & 2) != 0) { x.Picture = Badges.Picture(new IntPtr(I(20)), 256); news = true; } // read now: the program may delete it afterwards
+        bool waits = !fresh && Where(x) == "news";
+        if ((flags & 2) != 0) { var had = x.Picture; x.Picture = Badges.Picture(new IntPtr(I(20)), 256); news = true; if (waits && !Same(had, x.Picture)) News(x); } // read now: the program may delete it afterwards
         if ((flags & 4) != 0 && Text(n + 24, 128) is var tip && tip != x.Tip) { x.Tip = tip; news = true; }
         if ((flags & 8) != 0 && (I(284) & 1) != 0) x.Hidden = (I(280) & 1) != 0;
+        if (waits && ((flags & 0x10) != 0 && Marshal.ReadInt16(n, 288) != 0 || !seen && x.Visible)) { News(x); news = true; } // a message of its own, or it was hidden until now
         if (seen != x.Visible || news && x.Visible) Soon(); return fresh && what == 0;
     }
     private static string Text(IntPtr at, int most) { string s = Marshal.PtrToStringUni(at, most); int end = s.IndexOf('\0'); return (end < 0 ? s : s[..end]).Replace("\r", "").Trim(); }
@@ -153,7 +171,7 @@ internal sealed class TrayIcons : IDisposable
         }
     }
 
-    public void Dispose() { _wait.Stop(); if (_own != IntPtr.Zero) Native.DestroyWindow(_own); _own = IntPtr.Zero; if (_now == this) _now = null; _items.Clear(); }
+    public void Dispose() { _wait.Stop(); _over.Stop(); if (_own != IntPtr.Zero) Native.DestroyWindow(_own); _own = IntPtr.Zero; if (_now == this) _now = null; _items.Clear(); }
 }
 
 /// <summary>One tray icon to click, in the bar or as a line of the list.</summary>
@@ -202,11 +220,11 @@ public sealed partial class TopBarWindow
     private static void Say(FrameworkElement at, TrayItem x) { string tip = x.Tip.Length > 0 ? x.Tip : x.Name; if (at.ToolTip as string != tip) at.ToolTip = tip; }
     internal void ShowTray()
     {
-        var want = _app.Tray is { } t ? t.Items.Where(t.InBar).ToList() : new List<TrayItem>();
+        var want = _app.Tray?.InBar() ?? new List<TrayItem>();
         if (!want.SequenceEqual(_spots.Select(s => s.Item)))
         {
-            _spots.Clear(); _pinned.Children.Clear();
-            foreach (var x in want) { var pic = TrayPicture(16); var spot = new TraySpot(x.Name, how => _app.Tray?.Press(x, how)) { Child = pic, Padding = new Thickness(6, 2, 6, 2) }; _pinned.Children.Add(spot); _spots.Add((x, pic, spot)); }
+            foreach (var (gone, _, _) in _spots) if (!want.Contains(gone)) gone.Pointed = false; _spots.Clear(); _pinned.Children.Clear();
+            foreach (var x in want) { var pic = TrayPicture(16); var spot = new TraySpot(x.Name, how => _app.Tray?.Press(x, how)) { Child = pic, Padding = new Thickness(6, 2, 6, 2) }; spot.MouseEnter += (_, _) => _app.Tray?.Point(x, true); spot.MouseLeave += (_, _) => _app.Tray?.Point(x, false); _pinned.Children.Add(spot); _spots.Add((x, pic, spot)); }
         }
         foreach (var (x, pic, spot) in _spots) { if (pic.Source != x.Picture) pic.Source = x.Picture; Say(spot, x); }
         _fillList?.Invoke();
@@ -232,7 +250,8 @@ public sealed partial class TopBarWindow
                 foreach (var x in all)
                 {
                     var pic = TrayPicture(18); pic.Margin = new Thickness(0, 0, 10, 0); var name = Ui.Label("", 13); name.Text = x.Name; var tip = Ui.Label("", 11, "SubText"); var text = new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { name, tip } };
-                    bool on = tray.InBar(x); var pin = Named(Ui.Button(Ui.Glyph(on ? "\uE77A" : "\uE718", 12), () => { now = new(); tray.Pin(x); }, new Thickness(7, 5, 7, 5)), L.T(on ? "Take out of the top bar" : "Keep in the top bar") + ": " + x.Name); pin.ToolTip = L.T(on ? "Take out of the top bar" : "Keep in the top bar");
+                    var (sign, does, next) = tray.Where(x) switch { "bar" => ("\uEA8F", "Show in the top bar only when it changes", "news"), "news" => ("\uE77A", "Take out of the top bar", ""), _ => ("\uE718", "Keep in the top bar", "bar") }; // the button shows what a click does
+                    var glyph = Ui.Glyph(sign, 12); if (next != "bar") glyph.Themed(TextBlock.ForegroundProperty, "Accent"); var pin = Named(Ui.Button(glyph, () => { now = new(); tray.Choose(x, next); }, new Thickness(7, 5, 7, 5)), L.T(does) + ": " + x.Name); pin.ToolTip = L.T(does);
                     var row = new DockPanel(); DockPanel.SetDock(pin, Dock.Right); DockPanel.SetDock(pic, Dock.Left); row.Children.Add(pin); row.Children.Add(pic); row.Children.Add(text);
                     var spot = new TraySpot(x.Name, how => Press(x, how)) { Child = row, Padding = new Thickness(7, 4, 3, 4), MinHeight = 34, Focusable = true }; rows.Children.Add(spot); lines[x] = (pic, name, tip, spot);
                 }

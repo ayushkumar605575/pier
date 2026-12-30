@@ -468,6 +468,7 @@ public sealed partial class TopBarWindow : Window
     public void ShowBrightness(int percent) { if (_light is not { IsMouseCaptureWithin: false } s) return; _told = true; s.Value = percent; _told = false; }
     private void QuickPopup(UIElement at)
     {
+        if (Looks.On) { var (tiles, stop) = QuickTiles(at); Popup(at, tiles, stop); return; }
         var p = new StackPanel { Width = 250 };
         if (BrightnessRow(205) is { } light) { light.Margin = new Thickness(0, 0, 0, 8); p.Children.Add(light); }
         if (_app.Settings.MonitorBrightness) foreach (var d in Monitors.External) p.Children.Add(MonitorRow(d, 205));
@@ -477,10 +478,25 @@ public sealed partial class TopBarWindow : Window
         Row(Awake.Glyph, _app.Awake.On ? L.T("Keep the PC awake") + ": " + _app.Awake.Text : "Keep the PC awake", () => AwakeMenu(null));
         Row(Layouts.Glyph, "Window layouts", () => { var m = new ContextMenu(); Layouts.Fill(m, _app); Ui.Open(this, m, null); });
         Row("\uE701", "Wi-Fi networks", () => Shell.Open("ms-availablenetworks:")); Row("\uE702", "Bluetooth", () => Shell.Open("ms-settings:bluetooth")); var devices = new StackPanel(); devices.Margin = new Thickness(26, 0, 0, 4); p.Children.Add(devices); var end = Devices(devices);
-        Row("\uEC61", "Night light", () => Shell.Open("ms-settings:nightlight")); Row("\uE708", "Focus", () => Shell.Open("ms-settings:quiethours")); Row("\uE709", "Airplane mode", () => Shell.Open("ms-settings:network-airplanemode"));
+        Row("\uF08C", "Night light", () => Shell.Open("ms-settings:nightlight")); Row("\uE708", "Focus", () => Shell.Open("ms-settings:quiethours")); Row("\uE709", "Airplane mode", () => Shell.Open("ms-settings:network-airplanemode"));
         var label = Ui.Label("Second screen", 12, "SubText"); label.Margin = new Thickness(7, 8, 0, 2); p.Children.Add(label); var row = new StackPanel { Orientation = Orientation.Horizontal };
         foreach (var (_, t, a) in Search.Projection) row.Children.Add(Ui.Button(Ui.Label(t, 12), () => Search.Project(a)));
         p.Children.Add(row); Popup(at, p, end);
+    }
+
+    /// <summary>The same as tiles, for the look "Soft violet".</summary>
+    internal (UIElement, Action) QuickTiles(UIElement? at)
+    {
+        var s = _app.Settings; var p = new StackPanel { Width = 312 }; void Shut() { Ui.CloseOwned(_hwnd); } void Then(Action a) { Shut(); a(); }
+        p.Children.Add(Looks.Rows(2, Looks.Wide("\uE701", "Wi-Fi", _app.Status.NetText, !_app.Status.Offline, () => Then(() => Shell.Open("ms-availablenetworks:"))), Looks.Wide("\uE702", "Bluetooth", "", false, () => Then(() => Shell.Open("ms-settings:bluetooth")))));
+        if (BrightnessRow(205) is { } row) { row.Children.Remove(_light!); p.Children.Add(Looks.Thick(_light!, "\uE706")); }
+        var a = _app.Status.Audio; if (a.Available) { var v = _slider = new Slider { Minimum = 0, Maximum = 100, Value = a.Level * 100, IsMoveToPointEnabled = true }; System.Windows.Automation.AutomationProperties.SetName(v, L.T("Volume")); v.ValueChanged += (_, _) => { if (!_told) a.Level = v.Value / 100; }; v.Unloaded += (_, _) => { if (_slider == v) _slider = null; }; p.Children.Add(Looks.Thick(v, "\uE767")); }
+        if (s.MonitorBrightness) foreach (var d in Monitors.External) { var one = MonitorRow(d, 262); one.Margin = new Thickness(3, 6, 3, 0); p.Children.Add(one); }
+        bool dark = Theme.SystemIsDark(); p.Children.Add(Looks.Rows(4,
+            Looks.Small("\uE793", "Dark", dark, () => Then(Actions.ToggleDark)), Looks.Small("\uE7C4", "Stage Manager", s.Stage, () => Then(() => Actions.Run("stage"))), Looks.Small(Awake.Glyph, "Keep the PC awake", _app.Awake.On, () => AwakeMenu(null)), Looks.Small(Layouts.Glyph, "Window layouts", null, () => { var m = new ContextMenu(); Layouts.Fill(m, _app); Ui.Open(this, m, null); }),
+            Looks.Small("\uF08C", "Night light", null, () => Then(() => Shell.Open("ms-settings:nightlight"))), Looks.Small("\uE708", "Focus", null, () => Then(() => Shell.Open("ms-settings:quiethours"))), Looks.Small("\uE709", "Airplane mode", null, () => Then(() => Shell.Open("ms-settings:network-airplanemode"))),
+            Looks.Small("\uEBC6", "Second screen", null, () => { var m = new ContextMenu(); foreach (var (_, t, how) in Search.Projection) m.Items.Add(Ui.Item(t, () => Search.Project(how))); Ui.Open(this, m, null); })));
+        var devices = new StackPanel { Margin = new Thickness(0, 4, 0, 0) }; p.Children.Add(devices); return (p, Devices(devices));
     }
 
     /// <param name="done">Stops what runs only while the pop-up is open. It is called in every case: also if the pop-up doesn't open, and if the bar is closed under it.</param>
@@ -488,9 +504,9 @@ public sealed partial class TopBarWindow : Window
     {
         if (Ui.JustShut(at) || Ui.Place(at) is not var (root, spot)) { done?.Invoke(); return null; } // without its symbol there is no place for it: the song may have gone to the island while its picture was read
         var back = Ui.Borrow(_hwnd);
-        var box = new Border { Child = child, Padding = new Thickness(12), CornerRadius = new CornerRadius(8), BorderThickness = new Thickness(1) }.Themed(Border.BackgroundProperty, "Panel").Themed(Border.BorderBrushProperty, "Hover");
-        _open = true; var pop = new Popup { PlacementTarget = root, PlacementRectangle = spot, Placement = PlacementMode.Bottom, StaysOpen = false, AllowsTransparency = true, VerticalOffset = 4, Child = box };
-        pop.Closed += (_, _) => { done?.Invoke(); done = null; back(null); _open = false; Ui.Shut(at); Refresh(); _app.Used(); if (_hides) _hide.Start(); }; pop.IsOpen = true; Ui.Opened(at, () => pop.IsOpen); Ui.Owned(_hwnd, () => pop.IsOpen = false);
+        var box = new Border { Child = child, Padding = new Thickness(12), CornerRadius = new CornerRadius(Looks.On ? 20 : 8), BorderThickness = new Thickness(1) }.Themed(Border.BackgroundProperty, "Panel").Themed(Border.BorderBrushProperty, Looks.On ? "DockEdge" : "Hover");
+        _open = true; var pop = new Popup { PlacementTarget = root, PlacementRectangle = spot, Placement = PlacementMode.Bottom, StaysOpen = false, AllowsTransparency = true, VerticalOffset = 4, Child = Looks.On ? new Border { Padding = new Thickness(8, 0, 8, 0), Child = box } : box, HorizontalOffset = Looks.On ? -8 : 0 }; // its round corners stay away from the edge of the screen
+        pop.Closed += (_, _) => { done?.Invoke(); done = null; back(null); _open = false; Ui.Shut(at); Refresh(); _app.Used(); if (_hides) _hide.Start(); }; pop.IsOpen = true; if (Looks.Springs(_app.Settings)) Looks.Spring(pop, box); Ui.Opened(at, () => pop.IsOpen); Ui.Owned(_hwnd, () => pop.IsOpen = false);
         box.Focusable = true; box.FocusVisualStyle = null; box.KeyDown += (_, e) => { if (e.Key != Key.Escape) return; e.Handled = true; if (e.OriginalSource is TextBox { Text.Length: > 0 } t) t.Clear(); else pop.IsOpen = false; };
         Dispatcher.BeginInvoke(DispatcherPriority.Input, () => { if (pop.IsOpen && !box.IsKeyboardFocusWithin) Keyboard.Focus(box); }); return pop;
     }
