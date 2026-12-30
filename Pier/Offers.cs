@@ -196,11 +196,11 @@ internal sealed partial class IslandWindow
     private View OfferCard(bool open)
     {
         var icon = Ui.Glyph("", 18); icon.Foreground = Blue; var title = Line(14, 300); title.FontWeight = FontWeights.SemiBold; var why = Line(12, 300, "SubText"); why.Margin = new Thickness(0, 2, 0, 0); Offers.Offer? had = null;
-        var head = new Border { Background = Brushes.Transparent, Child = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Children = { icon, new StackPanel { Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Children = { title, why } } } } };
+        var head = new Border { Background = Brushes.Transparent, Child = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Children = { Chip(icon, 38), new StackPanel { Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Children = { title, why } } } } };
         var rows = new StackPanel { Margin = new Thickness(0, 5, 0, 0) }; var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 6, 0, 0) }; Drags(head, () => _state.Fitting?.Clip); var strip = open && _state.HasClips && _state.ClipOffered ? Cards(() => _state.Fitting?.Clip) : null; if (strip != null) { rows.Children.Add(strip.Root); rows.Margin = new Thickness(0, 9, 0, 0); }
         void Add(string name, Action act, bool main)
         {
-            var text = Line(12.5, 200, main ? "Text" : "SubText"); text.Text = name; if (main) text.FontWeight = FontWeights.SemiBold; var b = Ui.Button(text, act, new Thickness(12, 6, 12, 7), 14); AutomationProperties.SetName(b, name); buttons.Children.Add(b);
+            var text = Line(12.5, 200, main ? "Text" : "SubText"); text.Text = name; if (main) text.FontWeight = FontWeights.SemiBold; var b = Ui.Button(text, act, new Thickness(12, 6, 12, 7), 14); AutomationProperties.SetName(b, name); if (Looks.On) b.Margin = new Thickness(3, 1, 3, 4); buttons.Children.Add(Full(b, main, text));
         }
         return new View { Root = new StackPanel { Margin = new Thickness(strip != null ? 14 : 18, 11, strip != null ? 14 : 18, 8), Children = { head, rows, buttons } }, Fill = () =>
         {

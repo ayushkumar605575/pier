@@ -141,7 +141,7 @@ public sealed partial class SettingsWindow
         Border Panel(string title, string side, FrameworkElement body)
         {
             var t = Ui.Label(title, 13); t.FontWeight = FontWeights.SemiBold; var s = Ui.Label("", 12, "SubText"); s.Text = side; s.HorizontalAlignment = HorizontalAlignment.Right; var head = new DockPanel { Margin = new Thickness(0, 0, 0, 14) }; DockPanel.SetDock(t, Dock.Left); head.Children.Add(t); head.Children.Add(s);
-            return new Border { Child = new StackPanel { Children = { head, body } }, Padding = new Thickness(16, 12, 16, 12), CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, 0, 10) }.Themed(Border.BackgroundProperty, "Card").Themed(Border.BorderBrushProperty, "Line");
+            return new Border { Child = new StackPanel { Children = { head, body } }, Padding = new Thickness(16, 12, 16, 12), BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, 0, 10) }.Themed(Border.CornerRadiusProperty, "R10").Themed(Border.BackgroundProperty, "Card").Themed(Border.BorderBrushProperty, "Line");
         }
 
         Check("Show today's time in the top bar", S.ShowScreenTime, v => S.ShowScreenTime = v);

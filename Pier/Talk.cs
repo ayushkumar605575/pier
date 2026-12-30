@@ -77,8 +77,8 @@ internal sealed partial class IslandWindow
     }
     private View MicOpen()
     {
-        var icon = Ui.Glyph("", 20); var title = Line(14, 230); title.FontWeight = FontWeights.SemiBold; var state = Line(12.5, 230, "SubText"); var word = Ui.Label("", 13); var turn = Ui.Button(word, () => Talk.Toggle(_app), new Thickness(12, 8, 12, 8), 17);
-        return new View { Root = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(18, 11, 10, 12), Children = { icon, new StackPanel { Margin = new Thickness(13, 0, 18, 0), VerticalAlignment = VerticalAlignment.Center, Children = { title, state } }, turn } }, Fill = () =>
+        var icon = Ui.Glyph("", 20); var title = Line(14, 230); title.FontWeight = FontWeights.SemiBold; var state = Line(12.5, 230, "SubText"); var word = Ui.Label("", 13); var turn = Full(Ui.Button(word, () => Talk.Toggle(_app), new Thickness(12, 8, 12, 8), 17), true, word); if (Looks.On) turn.VerticalAlignment = VerticalAlignment.Center;
+        return new View { Root = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(18, 11, 10, 12), Children = { Chip(icon, 40), new StackPanel { Margin = new Thickness(13, 0, 18, 0), VerticalAlignment = VerticalAlignment.Center, Children = { title, state } }, turn } }, Fill = () =>
         {
             var s = _app.Status; bool off = s.MicOff; var (glyph, ink) = Sign("mic"); Set(icon, glyph); icon.Foreground = ink; Set(title, s.Mic); string time = _app.Settings.MicTime ? Talk.Time(s) : ""; Set(state, L.T(off ? "Windows microphone: off" : "Windows microphone: on") + (time.Length > 0 ? "  \u00B7  " + time : ""));
             Set(word, L.T(off ? "Turn on" : "Turn off")); AutomationProperties.SetName(turn, L.T(off ? "Microphone on" : "Microphone off"));

@@ -118,7 +118,7 @@ internal sealed class WorldClocks : StackPanel
 
 internal sealed partial class IslandWindow
 {
-    private static readonly Brush Green = Ink("#FF30D158"), Blue = Ink("#FF4C9BFF");
+    private static readonly Brush Green = Ink("#FF30D158"); private static readonly Brush Sky = Ink("#FF4C9BFF"); private static Brush _high = Sky; private static Brush Blue => Looks.On ? _high : Sky; // in the look "Soft" the highlight colour
 
     /// <summary>The small sign of one thing that is going on.</summary>
     private FrameworkElement Mark(string item, double size)
@@ -169,7 +169,7 @@ internal sealed partial class IslandWindow
     private View SoonOpen()
     {
         var icon = Mark("next", 20); var text = Line(14, 280); text.TextWrapping = TextWrapping.Wrap; text.MaxHeight = 80; var when = Line(12, 280, "SubText"); when.Margin = new Thickness(0, 2, 0, 0); var off = Do("\uE711", 11, "Hide", _state.HideNext);
-        return new View { Root = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(18, 12, 8, 12), Children = { icon, new StackPanel { Margin = new Thickness(14, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center, Children = { text, when } }, off } }, Fill = () => { if (_state.Next is { } n) { Set(text, n.Note.Text); Set(when, n.At.ToString("t") + "  ·  " + L.T("{0} min", Notes.Minutes(n.At))); } } };
+        return new View { Root = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(18, 12, 8, 12), Children = { Chip(icon, 42), new StackPanel { Margin = new Thickness(14, 0, 10, 0), VerticalAlignment = VerticalAlignment.Center, Children = { text, when } }, off } }, Fill = () => { if (_state.Next is { } n) { Set(text, n.Note.Text); Set(when, n.At.ToString("t") + "  ·  " + L.T("{0} min", Notes.Minutes(n.At))); } } };
     }
 
     private View Watch()
@@ -180,7 +180,7 @@ internal sealed partial class IslandWindow
     }
     private View WatchOpen()
     {
-        var w = _app.Watch; var time = Line(27, 170); time.Foreground = Green; time.MinWidth = 108; var name = Ui.Label("Stopwatch", 12, "SubText"); var run = Ui.Glyph("", 17); var toggle = Ui.Button(run, w.Toggle, new Thickness(11, 9, 11, 9), 19); var laps = new StackPanel { Margin = new Thickness(18, 0, 18, 6) }; int had = -1;
+        var w = _app.Watch; var time = Line(27, 170); time.Foreground = Green; time.MinWidth = 108; var name = Ui.Label("Stopwatch", 12, "SubText"); var run = Ui.Glyph("", 17); var toggle = Ui.Button(run, w.Toggle, new Thickness(11, 9, 11, 9), 19); Full(toggle, true, run); if (Looks.On) toggle.Margin = new Thickness(0, 0, 4, 0); var laps = new StackPanel { Margin = new Thickness(18, 0, 18, 6) }; int had = -1;
         void Tell() => Set(time, LapTimer.Text(w.Time, true));
         var top = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(18, 10, 10, 9), Children = { new StackPanel { Children = { name, time } }, new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(14, 0, 0, 0), Children = { toggle, Do("\uE7C1", 16, "Lap", w.Lap), Do("\uE71A", 16, "Stop", w.Stop) } } } };
         return new View { Root = new StackPanel { Children = { top, laps } }, Second = Tell, Fill = () =>

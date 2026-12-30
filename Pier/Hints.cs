@@ -105,14 +105,14 @@ internal sealed partial class IslandWindow
     /// <summary>A suggestion with its buttons. It goes by itself, but not while the pointer is on it.</summary>
     private View Suggestion()
     {
-        var icon = Ui.Glyph("", 18); icon.Foreground = Blue; var title = Line(14, 330); title.FontWeight = FontWeights.SemiBold; var why = Line(12, 330, "SubText"); why.Margin = new Thickness(0, 2, 0, 0);
+        var icon = Ui.Glyph("", 18); icon.Foreground = Blue; var sign = Chip(icon, 38); var title = Line(14, 330); title.FontWeight = FontWeights.SemiBold; var why = Line(12, 330, "SubText"); why.Margin = new Thickness(0, 2, 0, 0);
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 7, 0, 0) }; Hints.Hint? had = null;
-        var head = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Children = { icon, new StackPanel { Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Children = { title, why } } } };
+        var head = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Children = { sign, new StackPanel { Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Children = { title, why } } } };
         void Add(string name, Action act, bool main)
         {
-            var text = Line(12.5, 200, main ? "Text" : "SubText"); text.Text = name; if (main) text.FontWeight = FontWeights.SemiBold; var b = Ui.Button(text, () => { _state.Dismiss(); act(); }, new Thickness(12, 6, 12, 7), 14); AutomationProperties.SetName(b, name); buttons.Children.Add(b);
+            var text = Line(12.5, 200, main ? "Text" : "SubText"); text.Text = name; if (main) text.FontWeight = FontWeights.SemiBold; var b = Ui.Button(text, () => { _state.Dismiss(); act(); }, new Thickness(12, 6, 12, 7), 14); AutomationProperties.SetName(b, name); if (Looks.On) b.Margin = new Thickness(3, 1, 3, 4); buttons.Children.Add(Full(b, main, text));
         }
-        return new View { Enter = new(icon, title, why, buttons), Root = new StackPanel { Margin = new Thickness(18, 11, 18, 8), Children = { head, buttons } }, Fill = () =>
+        return new View { Enter = new(sign, title, why, buttons), Root = new StackPanel { Margin = new Thickness(18, 11, 18, 8), Children = { head, buttons } }, Fill = () =>
         {
             if (_state.Now?.Hint is not { } h || h == had) return; had = h; Set(icon, h.Glyph); Set(title, h.Text); Set(why, h.Why); why.Visibility = h.Why.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
             buttons.Children.Clear(); foreach (var (name, act) in h.Yes) Add(name, act, true); if (h.No is { } no) { Add(L.T("Not now"), () => no(false), false); Add(L.T("Never again"), () => no(true), false); } buttons.Visibility = buttons.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;

@@ -60,8 +60,9 @@ internal sealed partial class IslandState
 internal sealed partial class IslandWindow
 {
     private const double CardWide = 116, CardHigh = 94, CardGap = 8, StripWide = 412; private const int MostCards = 24;
-    private static readonly Brush Card = Ink("#FF1D1D20"), CardOver = Ink("#FF2A2A2E"), Shade = Ink("#D9141416"); private static readonly Brush FadeLeft = Fade(0), FadeRight = Fade(1);
-    private static Brush Fade(int from) { var b = new LinearGradientBrush(Colors.Black, Color.FromArgb(0, 0, 0, 0), new Point(from, 0), new Point(1 - from, 0)); b.Freeze(); return b; }
+    private static Brush Card = Ink("#FF1D1D20"), CardOver = Ink("#FF2A2A2E"); private static readonly Brush Shade = Ink("#D9141416"); private static Brush FadeLeft => Fade(0, true); private static Brush FadeRight => Fade(1, true);
+    /// <summary>From the colour of the island to nothing.</summary>
+    private static Brush Fade(double from, bool across) { var c = (Application.Current.Resources["Island"] as SolidColorBrush)?.Color ?? Colors.Black; var b = new LinearGradientBrush(c, Color.FromArgb(0, c.R, c.G, c.B), across ? new Point(from, 0) : new Point(0, from), across ? new Point(1 - from, 0) : new Point(0, 1 - from)); b.Freeze(); return b; }
     private Strip? _strip; private Spring _belt;
 
     // ---- what a copy looks like ----------------------------------------------------------------------------

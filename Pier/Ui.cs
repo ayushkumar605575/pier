@@ -136,15 +136,18 @@ internal static class Ui
         if (JustShut(below)) return; m.Closed += (_, _) => Shut(below);
         var back = Borrow(Handle(owner)); bool chosen = false; m.AddHandler(MenuItem.ClickEvent, new RoutedEventHandler((_, _) => chosen = true), true); m.Closed += (_, _) => back(() => chosen);
         if (below != null && Place(below) is var (root, spot)) { m.PlacementTarget = root; m.PlacementRectangle = spot; m.Placement = PlacementMode.Bottom; } else AtPointer(m, owner);
-        m.IsOpen = true; Opened(below, () => m.IsOpen); Owned(Handle(owner), () => m.IsOpen = false);
+        m.IsOpen = true; if (Looks.On && m.IsOpen && Looks.Springs(((App)Application.Current).Settings)) Looks.Spring(() => m.IsOpen, m, Above(m)); Opened(below, () => m.IsOpen); Owned(Handle(owner), () => m.IsOpen = false);
     }
+
+    /// <summary>It opened upwards, as over the dock.</summary>
+    private static bool Above(ContextMenu m) => PresentationSource.FromVisual(m) is System.Windows.Interop.HwndSource s && Native.GetWindowRect(s.Handle, out var r) && Native.GetCursorPos(out var p) && r.Bottom <= p.Y + 2;
 
     /// <summary>A flat clickable area with a hover tint.</summary>
     public static Border Button(UIElement child, Action click, Thickness? pad = null, double radius = 5)
     {
-        var b = new Knob(click) { Child = child, Padding = pad ?? new Thickness(7, 2, 7, 2), CornerRadius = new CornerRadius(radius), Background = Brushes.Transparent };
-        b.MouseEnter += (_, _) => b.SetResourceReference(Border.BackgroundProperty, "Hover");
-        b.MouseLeave += (_, _) => b.Background = Brushes.Transparent;
+        var b = new Knob(click) { Child = child, Padding = pad ?? new Thickness(7, 2, 7, 2), CornerRadius = new CornerRadius(radius == 5 && Looks.On ? 8 : radius), Background = Brushes.Transparent };
+        b.MouseEnter += (_, _) => { if (b.Filled) b.Opacity = 0.85; else b.SetResourceReference(Border.BackgroundProperty, "Hover"); };
+        b.MouseLeave += (_, _) => { if (b.Filled) b.Opacity = 1; else b.Background = Brushes.Transparent; };
         b.MouseLeftButtonUp += (_, e) => { e.Handled = true; click(); };
         return b;
     }
@@ -153,6 +156,8 @@ internal static class Ui
 /// <summary>What Ui.Button makes. A plain Border doesn't exist for Narrator; this one is a button there, with a name and a press. It costs nothing until something asks for it.</summary>
 internal sealed class Knob : Border
 {
+    /// <summary>It has a ground of its own, which stays.</summary>
+    public bool Filled;
     private readonly Action _click;
     public Knob(Action click) => _click = click;
     protected override AutomationPeer OnCreateAutomationPeer() => new Peer(this);

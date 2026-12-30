@@ -88,7 +88,7 @@ Settings > Top bar.
 
 ## Island
 
-**(off)** A black pill at the top centre. Turn on *Show the island* in Settings > Island. Each part has its own switch there.
+**(off)** A pill at the top centre, black or in the colour of the look *Soft*. Turn on *Show the island* in Settings > Island. Each part has its own switch there.
 
 - **Open it.** *Use:* point at it or click it. Turn the wheel for the volume, middle-click to play or pause.
 - **Several things side by side.** The wide one is in the middle (music, while a song plays), with a symbol on each side and a small dot further out for the fourth and the fifth. *Use:* point at a symbol or a dot to open it. *Up to five things side by side* turns it off.
@@ -237,10 +237,10 @@ Settings > Windows.
 Settings > Look.
 
 - **Light, dark or as in Windows.**
-- **Soft violet, a second look (off).** *Use:* *Look*. Rounder pop-ups, quick settings as tiles with thick sliders, and a music card in the colour of the cover.
+- **Soft, a second look (off).** *Use:* *Look*. The dock in separate parts with a glow behind the icon you point at, groups in the top bar that float until a window is maximized, an island in the colour of the look with buttons as pills, pop-ups and menus of glass (Windows 11, not in Efficient), quick settings as tiles with thick sliders, and a music card in the colour of the cover.
 - **Pop-ups that spring open.** *Use:* the switch below it. Not with Windows' battery saver.
 - **The cover turns over at the next song**, in the island. *Use:* it follows *Messages and notifications spring in* in Settings > Island.
-- **Highlight colour.** *Use:* pick one, or use the colour of Windows.
+- **Highlight colour.** *Use:* pick one, or use the colour of Windows or of your wallpaper. With the wallpaper's it changes along with the picture.
 - **Themes of your own.** *Use:* put `theme.json` and icons into `%LOCALAPPDATA%\Pier\themes\NAME`.
 - **Rounded screen corners (off).** *Use:* the slider sets how round.
 - **Light and dark at set times (off).**

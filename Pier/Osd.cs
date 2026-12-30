@@ -17,20 +17,20 @@ namespace Pier;
 internal sealed class Osd : Window
 {
     private static Osd? _now, _note;
-    private readonly TextBlock _icon = Ui.Glyph("", 20), _text = Ui.Label("", 13); private readonly Border _fill, _track; private readonly DispatcherTimer _timer = new(); private Action? _click; private IntPtr _screen;
+    private readonly TextBlock _icon = Ui.Glyph("", 20), _text = Ui.Label("", 13); private readonly Border _fill, _track, _box; private readonly DispatcherTimer _timer = new(); private Action? _click; private IntPtr _screen;
 
     private Osd()
     {
         Title = "Pier Popup"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; ShowActivated = false; Topmost = true; SizeToContent = SizeToContent.WidthAndHeight;
         _fill = new Border { CornerRadius = new CornerRadius(3), HorizontalAlignment = HorizontalAlignment.Left }.Themed(Border.BackgroundProperty, "Accent");
-        _track = new Border { Width = 190, Height = 6, CornerRadius = new CornerRadius(3), Child = _fill, Margin = new Thickness(14, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center }.Themed(Border.BackgroundProperty, "Hover");
+        if (Looks.On) _fill.CornerRadius = new CornerRadius(5); _track = new Border { Width = 190, Height = Looks.On ? 10 : 6, CornerRadius = _fill.CornerRadius, Child = _fill, Margin = new Thickness(14, 0, 12, 0), VerticalAlignment = VerticalAlignment.Center }.Themed(Border.BackgroundProperty, "Hover");
         _text.MinWidth = 38; var row = new StackPanel { Orientation = Orientation.Horizontal, Children = { _icon, _track, _text } };
-        var box = new Border { Child = row, Padding = new Thickness(18, 13, 16, 13), CornerRadius = new CornerRadius(16), BorderThickness = new Thickness(1) }.Themed(Border.BackgroundProperty, "Panel").Themed(Border.BorderBrushProperty, "Hover");
+        var box = new Border { Child = row, Padding = new Thickness(18, 13, 16, 13), BorderThickness = new Thickness(1) }.Glassy().Themed(Border.CornerRadiusProperty, "R16").Themed(Border.BorderBrushProperty, "Hover"); _box = box;
         box.MouseLeftButtonUp += (_, _) => { _click?.Invoke(); Finish(); };
         Content = box; Native.MakeOverlay(Ui.Handle(this)); _timer.Tick += (_, _) => { if (!IsMouseOver) Finish(); };
         Closed += (_, _) => { _timer.Stop(); if (_now == this) _now = null; };
     }
-    private void Finish() { _timer.Stop(); if (_now == this) _now = null; if (_note == this) _note = null; var a = new DoubleAnimation(0, TimeSpan.FromMilliseconds(160)); a.Completed += (_, _) => Close(); BeginAnimation(OpacityProperty, a.Paced()); }
+    private void Finish() { _timer.Stop(); if (_now == this) _now = null; if (_note == this) _note = null; Frost.Leave(_box); var a = new DoubleAnimation(0, TimeSpan.FromMilliseconds(160)); a.Completed += (_, _) => Close(); BeginAnimation(OpacityProperty, a.Paced()); }
 
     public static string Speaker(Audio a) => a.Muted || a.Level == 0 ? "\uE74F" : a.Level < 0.34 ? "\uE993" : a.Level < 0.67 ? "\uE994" : "\uE995";
     /// <summary>Where the user is looking (App.PopupOn). The island shows these instead if it is there, too, and has room; over a full-screen app it never is.</summary>

@@ -432,7 +432,7 @@ internal sealed class StageManager : IDisposable
     private Card NewCard(Win win, Rect from)
     {
         var c = new Card { Win = win, Now = from, Icon = new Image { Width = 34, Height = 34, IsHitTestVisible = false }, Name = Ui.Label("", 11.5) }; LoadIcon(c.Icon, win.App); c.Name.MaxWidth = _app.Settings.StageSize - 40;
-        c.Label = new Border { Child = c.Name, Padding = new Thickness(8, 2, 8, 3), CornerRadius = new CornerRadius(8), Opacity = 0, IsHitTestVisible = false }.Themed(Border.BackgroundProperty, "Panel");
+        c.Label = new Border { Child = c.Name, Padding = new Thickness(8, 2, 8, 3), CornerRadius = Looks.R(8), Opacity = 0, IsHitTestVisible = false }.Themed(Border.BackgroundProperty, "Panel");
         c.Hit = new Border { Background = _edge.Fill }; c.Digit = Ui.Label("", 11.5); c.Digit.FontWeight = FontWeights.SemiBold;
         c.Number = new Border { Width = 18, Height = 18, CornerRadius = new CornerRadius(9), Opacity = 0, IsHitTestVisible = false, Visibility = Visibility.Collapsed, Child = Centred(c.Digit) }.Themed(Border.BackgroundProperty, "Panel");
         c.Shut = new Border { Width = 24, Height = 24, CornerRadius = new CornerRadius(12), Opacity = 0, Child = Ui.Button(Centred(Ui.Glyph("\uE711", 10)), () => { c.Hover = false; Shut(win); }, new Thickness(0), 12) }.Themed(Border.BackgroundProperty, "Panel");

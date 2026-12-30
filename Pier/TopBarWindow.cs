@@ -228,7 +228,10 @@ public sealed class Status : IDisposable
 
 public sealed partial class TopBarWindow : Window
 {
-    private const double BarHeight = 25;
+    /// <summary>In the look "Soft" the groups float as pills over the wallpaper. Only a maximized window brings the strip back. The room is the same for both, or that window would change its size.</summary>
+    private readonly bool _floats; private bool? _strip; private readonly BarRow _left; private double BarHeight => _floats ? 31 : 25; private double Rim => _floats ? 4 : 2;
+    /// <summary>How high the island is at rest beneath this bar.</summary>
+    internal double Pill => _floats ? 28 : 24;
     private readonly App _app; private readonly Native.MonitorInfo _mon; private readonly IntPtr _hwnd; private readonly AppBar _bar;
     private readonly TextBlock _active = Ui.Label(""), _title = Ui.Label("", 12.5), _play = Ui.Glyph("", 11),
         _keys = Ui.Label("", 12), _net = Ui.Glyph(""), _waves = Waves(14), _vol = Ui.Glyph(""), _bat = Ui.Glyph("", 16), _batText = Ui.Label("", 12), _clock = Ui.Label("");
@@ -241,10 +244,10 @@ public sealed partial class TopBarWindow : Window
     {
         _app = app; _mon = mon; _leaving = later;
         Title = "Pier Bar"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; ShowActivated = false; Topmost = true; UseLayoutRounding = true;
-        AllowsTransparency = Glass.For(app.Settings); SetResourceReference(BackgroundProperty, "BarFill");
+        AllowsTransparency = Glass.For(app.Settings); _floats = Looks.On && AllowsTransparency; SetResourceReference(BackgroundProperty, "BarFill");
         _active.FontWeight = FontWeights.SemiBold; _title.MaxWidth = 260;
 
-        var left = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(8, 2, 0, 2) };
+        var left = _left = new BarRow { Margin = new Thickness(8, Rim, 0, Rim) }; _right.Margin = new Thickness(_right.Margin.Left, Rim, _right.Margin.Right, Rim);
         Border menu = null!; menu = Ui.Button(Ui.Glyph("\uE80F", 13), () => SystemMenu(menu)); Says(menu, "Pier menu"); left.Children.Add(menu);
         Border name = null!; name = Ui.Button(_active, () => AppMenu(name)); left.Children.Add(name);
         Border drives = null!; drives = Ui.Button(Ui.Glyph("\uEDA2", 13), () => DriveMenu(drives)); Says(drives, "Drives"); left.Children.Add(drives); AddNow(left);
@@ -273,7 +276,7 @@ public sealed partial class TopBarWindow : Window
         Border clock = null!; clock = Ui.Button(_clock, () => Popup(clock, new StackPanel { Children = { new Month(int.TryParse(_app.Settings.WeekStart, out int day) && day is >= 0 and < 7 ? (DayOfWeek)day : System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek, _app.Settings.WeekNumbers), new WorldClocks(_app) } })); Put("clock", clock);
 
         var dock = new DockPanel(); DockPanel.SetDock(_right, Dock.Right); Arrange(); dock.Children.Add(_right); dock.Children.Add(left); Content = dock; Level(_micTime, _active, _title, _keys, _batText, _clock, _focusText, _timeText, _nowText);
-        _hwnd = Ui.Handle(this); Native.MakeOverlay(_hwnd); _bar = new AppBar(_hwnd, _mon.Device); if (AllowsTransparency) _glass = Glass.TryCreate(_hwnd); if (AllowsTransparency && _app.Settings.TopBarTint) _tint = new BarTint(_glass?.Handle ?? _hwnd);
+        _hwnd = Ui.Handle(this); Native.MakeOverlay(_hwnd); _bar = new AppBar(_hwnd, _mon.Device); if (AllowsTransparency) _glass = Glass.TryCreate(_hwnd); if (_floats) { _left.Changed += Soon; _right.Changed += Soon; } if (AllowsTransparency && _app.Settings.TopBarTint) _tint = new BarTint(_glass?.Handle ?? _hwnd);
         HwndSource.FromHwnd(_hwnd)!.AddHook(Hook);
         _hide.Tick += (_, _) => { _hide.Stop(); Place(); };
         _app.Status.Changed += Refresh; _app.Status.Metered += Meter; _app.Focus.Changed += ShowFocus; _app.Well.Changed += ShowTime; _app.Awake.Changed += ShowAwake; ShowTime(); ShowFocus(); Refresh(); if (_app.Settings.ShowMeters) Meter(); OnActive(); Place(); Shelf.Accept(this, _app);
@@ -285,7 +288,7 @@ public sealed partial class TopBarWindow : Window
     /// </summary>
     private void Level(params TextBlock[] all)
     {
-        double k = _mon.Scale, inside = 2 * Math.Round(2 * k) /* the margin of the row and that of a button */, line = Math.Round(Math.Round(BarHeight * k) / 2 + 0.35 * 12.5 * k); // half a capital letter below the middle
+        double k = _mon.Scale, inside = Math.Round(Rim * k) + Math.Round(2 * k) /* the margin of the row and that of a button */, line = Math.Round(Math.Round(BarHeight * k) / 2 + 0.35 * 12.5 * k); // half a capital letter below the middle
         foreach (var t in all) { t.VerticalAlignment = VerticalAlignment.Top; t.Margin = new Thickness(t.Margin.Left, (line - Math.Round(t.FontFamily.Baseline * t.FontSize * k) - inside) / k, t.Margin.Right, 0); }
     }
     /// <summary>A weak Wi-Fi signal is only the lower part of the symbol. The whole one is faintly behind it, as in Windows, or it would look as if it had slipped down.</summary>
@@ -293,7 +296,7 @@ public sealed partial class TopBarWindow : Window
     internal static TextBlock Waves(double size) { var t = Ui.Glyph("\uE701", size); t.Opacity = 0.35; return t; }
 
     /// <summary>Is this the bar itself, with nothing of it there? The panels have no background, so between two items the window's own is hit.</summary>
-    private bool Empty(object at) => at == this || at is FrameworkElement e && e.TemplatedParent == this;
+    private bool Empty(object at) => at == this || at is BarRow || at is FrameworkElement e && e.TemplatedParent == this;
     protected override void OnMouseWheel(MouseWheelEventArgs e)
     {
         if (_app.Settings.BarWheel && _app.Status.Audio.Available && Empty(e.OriginalSource)) { e.Handled = true; _app.Status.Audio.Level += 0.02 * e.Delta / 120; } // a touchpad sends many small steps
@@ -322,11 +325,21 @@ public sealed partial class TopBarWindow : Window
     internal void IslandChanged() { Refresh(); ShowFocus(); }
     private bool Hides => _app.Settings.TopBarAutoHide || _app.Settings.TopBarHideMaximized && _app.Tracker.MaximizedOn(_mon.Handle);
     /// <summary>The window in use changed, or its size: hide or come back, and take on its colour if it is maximized.</summary>
-    public void Fit() { if (Hides != _hides) Place(); else Tint(); }
+    public void Fit() { if (Hides != _hides) Place(); else { Ground(); Tint(); } }
+    /// <summary>The strip, or only the pills. A nearly unseen colour keeps the room between them for the wheel and the double click.</summary>
+    private void Ground()
+    {
+        if (!_floats) return; bool strip = _app.Tracker.AnyMaximized(_mon.Handle); if (_strip == strip) return; bool first = _strip == null; _strip = strip; _shade = 0; _left.Float(!strip); _right.Float(!strip);
+        if (strip) { SetResourceReference(BackgroundProperty, "BarFill"); if (!first && !Motion.Simple && FindResource("BarFill") is SolidColorBrush b) { var c = b.Color; var ground = new SolidColorBrush(Color.FromArgb(1, c.R, c.G, c.B)); var come = new ColorAnimation(c, TimeSpan.FromMilliseconds(160)); come.Completed += (_, _) => { if (Background == ground) SetResourceReference(BackgroundProperty, "BarFill"); }; Background = ground; ground.BeginAnimation(SolidColorBrush.ColorProperty, come.Paced()); } }
+        else Background = Unseen; if (strip) Lift(); else Soon(); // the name of the app changes at the same moment, so the rows must take their places first
+    }
+    private static readonly Brush Unseen = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)); private bool _soon;
+    /// <summary>A group changed its size: the blur behind it, too, once the row has its places.</summary>
+    private void Soon() { if (_soon || _strip != false) return; _soon = true; Dispatcher.BeginInvoke(() => { _soon = false; if (Ui.Live(this) != IntPtr.Zero) Lift(); }, DispatcherPriority.Loaded); }
     private void Tint()
     {
         if (_tint == null) return; var h = _app.Tracker.Foreground; bool on = IsVisible && ActualHeight > 2 && _app.Tracker.MaximizedOn(_mon.Handle) && Native.IsWindow(h) && Native.GetWindowRect(_hwnd, out var r) && r.Height > 2 && _tint.Follow(h, r, _hides ? _mon.Bounds.Top : r.Bottom);
-        if (!on) { _tint.Hide(); if (_shade != 0) { _shade = 0; SetResourceReference(BackgroundProperty, "BarFill"); } return; }
+        if (!on) { _tint.Hide(); if (_shade != 0) { _shade = 0; if (_strip != false) SetResourceReference(BackgroundProperty, "BarFill"); } return; }
         byte want = _tint.Dark == Theme.Dark ? (byte)0x38 : (byte)0x98; if (_shade == want) return; _shade = want; // a light window under Pier's dark look, or the other way round, needs a stronger shade to keep the text readable
         if (FindResource("BarFill") is SolidColorBrush b) { var c = b.Color; c.A = want; Background = new SolidColorBrush(c); }
     }
@@ -339,8 +352,8 @@ public sealed partial class TopBarWindow : Window
         _hides = Hides; if (_hides) { _bar.Release(); if (!IsMouseOver && !_open && !_app.IslandNeedsBar) r.Bottom = r.Top + 2; } // hidden: a two-pixel strip that brings it back
         else r = _bar.Reserve(1, _mon.Bounds, px);
         Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, r.Left, r.Top, r.Width, r.Height, Native.SWP_NOACTIVATE);
-        if (_glass != null) { _glass.Place(r.Left, r.Top, r.Width, r.Height); _glass.Shape(0, 0, r.Width, r.Height, 0); _glass.Show(IsVisible && r.Height > 2); }
-        if (_rise.Y < 0) Lift(); else Tint(); bool away = _hides && r.Height <= 2; if (away != Away) { Away = away; _app.FitIsland(); }
+        if (_glass != null) { _glass.Place(r.Left, r.Top, r.Width, r.Height); if (!_floats) _glass.Shape(0, 0, r.Width, r.Height, 0); _glass.Show(IsVisible && r.Height > 2); }
+        Ground(); if (_rise.Y < 0 || _floats) Lift(); if (_rise.Y >= 0) Tint(); bool away = _hides && r.Height <= 2; if (away != Away) { Away = away; _app.FitIsland(); }
     }
     // ---- from screen to screen ----------------------------------------------------------------------------
     // The bar that follows the user (Settings.BarWhere) isn't moved: the screens may have other scales. A new one slides in there, while the old one slides out, gives its room back and closes.
@@ -370,7 +383,12 @@ public sealed partial class TopBarWindow : Window
     /// <summary>The content moves within the window. If the window itself went over the edge, it could show on a screen above, and WPF would give it the scale of another one.</summary>
     private void Hang() { if (VisualTreeHelper.GetChildrenCount(this) == 0) ApplyTemplate(); if (VisualTreeHelper.GetChildrenCount(this) > 0 && VisualTreeHelper.GetChild(this, 0) is UIElement all) all.RenderTransform = _rise; } // with the colour of the bar, which belongs to the window
     /// <summary>Windows draws the blur, so it must be told how much of the bar is there.</summary>
-    private void Lift() => _glass?.Shape(0, 0, _mon.Bounds.Width, Math.Max(0, (int)Math.Round((BarHeight + _rise.Y) * _mon.Scale)), 0);
+    private void Lift()
+    {
+        if (_glass == null) return; double k = _mon.Scale; if (_strip != false) { _glass.Panes(1); _glass.Shape(0, 0, _mon.Bounds.Width, Math.Max(0, (int)Math.Round((BarHeight + _rise.Y) * k)), 0); return; }
+        int n = 0; var all = new[] { _left, _right }.Where(IsAncestorOf).SelectMany(r => { var at = r.TranslatePoint(default, (UIElement)Content); return r.Grounds.Select(g => new Rect(g.X + at.X, at.Y, g.Width, g.Height)); }).Where(g => g.Height > 4).ToList();
+        _glass.Panes(all.Count); foreach (var g in all) _glass.Shape(Math.Round(g.X * k), Math.Round((g.Y + _rise.Y) * k), Math.Round(g.Width * k), Math.Round(g.Height * k), g.Height / 2 * k, n++);
+    }
     private bool _open;
     protected override void OnMouseEnter(MouseEventArgs e) { _hide.Stop(); if (_hides) Place(); }
     protected override void OnMouseLeave(MouseEventArgs e) { if (_hides) _hide.Start(); }
@@ -484,7 +502,7 @@ public sealed partial class TopBarWindow : Window
         p.Children.Add(row); Popup(at, p, end);
     }
 
-    /// <summary>The same as tiles, for the look "Soft violet".</summary>
+    /// <summary>The same as tiles, for the look "Soft".</summary>
     internal (UIElement, Action) QuickTiles(UIElement? at)
     {
         var s = _app.Settings; var p = new StackPanel { Width = 312 }; void Shut() { Ui.CloseOwned(_hwnd); } void Then(Action a) { Shut(); a(); }
@@ -504,9 +522,9 @@ public sealed partial class TopBarWindow : Window
     {
         if (Ui.JustShut(at) || Ui.Place(at) is not var (root, spot)) { done?.Invoke(); return null; } // without its symbol there is no place for it: the song may have gone to the island while its picture was read
         var back = Ui.Borrow(_hwnd);
-        var box = new Border { Child = child, Padding = new Thickness(12), CornerRadius = new CornerRadius(Looks.On ? 20 : 8), BorderThickness = new Thickness(1) }.Themed(Border.BackgroundProperty, "Panel").Themed(Border.BorderBrushProperty, Looks.On ? "DockEdge" : "Hover");
+        var box = new Border { Child = child, Padding = new Thickness(12), CornerRadius = new CornerRadius(Looks.On ? 22 : 8), BorderThickness = new Thickness(1) }.Glassy().Themed(Border.BorderBrushProperty, Looks.On ? "DockEdge" : "Hover");
         _open = true; var pop = new Popup { PlacementTarget = root, PlacementRectangle = spot, Placement = PlacementMode.Bottom, StaysOpen = false, AllowsTransparency = true, VerticalOffset = 4, Child = Looks.On ? new Border { Padding = new Thickness(8, 0, 8, 0), Child = box } : box, HorizontalOffset = Looks.On ? -8 : 0 }; // its round corners stay away from the edge of the screen
-        pop.Closed += (_, _) => { done?.Invoke(); done = null; back(null); _open = false; Ui.Shut(at); Refresh(); _app.Used(); if (_hides) _hide.Start(); }; pop.IsOpen = true; if (Looks.Springs(_app.Settings)) Looks.Spring(pop, box); Ui.Opened(at, () => pop.IsOpen); Ui.Owned(_hwnd, () => pop.IsOpen = false);
+        pop.Closed += (_, _) => { done?.Invoke(); done = null; back(null); _open = false; Ui.Shut(at); Refresh(); _app.Used(); if (_hides) _hide.Start(); }; pop.IsOpen = true; if (Looks.Springs(_app.Settings)) Looks.Spring(() => pop.IsOpen, box); Ui.Opened(at, () => pop.IsOpen); Ui.Owned(_hwnd, () => pop.IsOpen = false);
         box.Focusable = true; box.FocusVisualStyle = null; box.KeyDown += (_, e) => { if (e.Key != Key.Escape) return; e.Handled = true; if (e.OriginalSource is TextBox { Text.Length: > 0 } t) t.Clear(); else pop.IsOpen = false; };
         Dispatcher.BeginInvoke(DispatcherPriority.Input, () => { if (pop.IsOpen && !box.IsKeyboardFocusWithin) Keyboard.Focus(box); }); return pop;
     }
@@ -563,7 +581,7 @@ public sealed partial class TopBarWindow : Window
     {
         var s = _app.Status; var (title, artist, cover) = await s.MediaDetails(); if (title.Length == 0 || _open) return;
         TextBlock Line(string t, double size, string color) => new TextBlock { Text = t, FontSize = size, TextTrimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Center }.Themed(TextBlock.ForegroundProperty, color);
-        var p = new StackPanel { Width = 220 }; var art = new Border { Width = 220, Height = 220, CornerRadius = new CornerRadius(10), Margin = new Thickness(0, 0, 0, 10) }; p.Children.Add(art); void Paint(ImageSource? c) { art.Visibility = c != null ? Visibility.Visible : Visibility.Collapsed; art.Background = c != null ? new ImageBrush(c) { Stretch = Stretch.UniformToFill } : null; } Paint(cover);
+        var p = new StackPanel { Width = 220 }; var art = new Border { Width = 220, Height = 220, CornerRadius = Looks.R(10), Margin = new Thickness(0, 0, 0, 10) }; p.Children.Add(art); void Paint(ImageSource? c) { art.Visibility = c != null ? Visibility.Visible : Visibility.Collapsed; art.Background = c != null ? new ImageBrush(c) { Stretch = Stretch.UniformToFill } : null; } Paint(cover);
         var name = Line(title, 14, "Text"); name.FontWeight = FontWeights.SemiBold; p.Children.Add(name); var by = Line(artist, 12, "SubText"); p.Children.Add(by);
         DispatcherTimer? timer = null; Slider? slide = null; bool told = false, shut = false; int asked = 0;
         if (s.MediaPosition() is { } pos)

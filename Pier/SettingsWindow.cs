@@ -54,7 +54,7 @@ public sealed partial class SettingsWindow : Window
     /// <summary>Adds a line to the current card, starting a card if there is none.</summary>
     private void Line(FrameworkElement e)
     {
-        if (_card == null) { _card = new StackPanel(); _page.Children.Add(new Border { Child = _card, CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, 0, 6) }.Themed(Border.BackgroundProperty, "Card").Themed(Border.BorderBrushProperty, "Line")); }
+        if (_card == null) { _card = new StackPanel(); _page.Children.Add(new Border { Child = _card, BorderThickness = new Thickness(1), Margin = new Thickness(0, 0, 0, 6) }.Themed(Border.CornerRadiusProperty, "R10").Themed(Border.BackgroundProperty, "Card").Themed(Border.BorderBrushProperty, "Line")); }
         else _card.Children.Add(new Border { Height = 1, Margin = new Thickness(16, 0, 0, 0) }.Themed(Border.BackgroundProperty, "Line"));
         _card.Children.Add(e);
     }
@@ -90,7 +90,7 @@ public sealed partial class SettingsWindow : Window
         var row = new StackPanel { Orientation = Orientation.Horizontal };
         foreach (var (key, name) in all)
         {
-            var b = new RadioButton { GroupName = "colour", Style = (Style)FindResource("Swatch"), IsChecked = key == v, ToolTip = L.T(name), Tag = key == "windows" ? "\uE7F4" : "", Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(key.StartsWith('#') ? key : key == "windows" ? "#FF6B7078" : Looks.On ? Looks.Built(Theme.Dark) : Theme.Dark ? "#FF4C9BFF" : "#FF0A66D8")) };
+            var b = new RadioButton { GroupName = "colour", Style = (Style)FindResource("Swatch"), IsChecked = key == v, ToolTip = L.T(name), Tag = key == "windows" ? "\uE7F4" : key == Looks.Wall ? "\uEB9F" : "", Background = new SolidColorBrush((Color)ColorConverter.ConvertFromString(key.StartsWith('#') ? key : key is "windows" or Looks.Wall ? "#FF6B7078" : Looks.On ? Looks.Built(Theme.Dark) : Theme.Dark ? "#FF4C9BFF" : "#FF0A66D8")) };
             System.Windows.Automation.AutomationProperties.SetName(b, L.T(name)); Ui.Switched(b, on => { if (!on) return; set(key); Changed(); }); row.Children.Add(b);
         }
         Row(t, row);
@@ -299,7 +299,7 @@ public sealed partial class SettingsWindow : Window
     private void IslandPage()
     {
         var page = _page; void Redo() { Changed(); Again(page, IslandPage); }
-        Check("Show the island", S.Island, v => S.Island = v); Note("A black pill at the top of the main screen. It shows music and the focus timer, and takes the place of Pier's pop-ups. Point at it or click it to open it; it closes when the pointer leaves.");
+        Check("Show the island", S.Island, v => S.Island = v); Note("A pill at the top of the main screen. It shows music and the focus timer, and takes the place of Pier's pop-ups. Point at it or click it to open it; it closes when the pointer leaves.");
         Head("Design"); Pictures("design", IslandWindow.Forms, S.IslandShape, v => S.IslandShape = v, IslandWindow.Sketch); Note("This is how the symbols beside the music look, and a symbol that is alone. With \"Circle, music too\", the music is free of the screen edge as well. Everything works the same in each design.");
         Head("While nothing is going on"); Pictures("idle", IslandWindow.Idles, S.IslandIdle, v => S.IslandIdle = v, IslandWindow.SketchIdle); Note("With \"Nothing\", the island is gone until something happens. The others only mark its place at the top of the screen.");
         Head("Behaviour"); Check("Always in front, except in full screen", S.IslandTop, v => S.IslandTop = v); Check("With several screens, follow the one in use", S.IslandFollows, v => S.IslandFollows = v); Check("Up to five things side by side, music in the middle", S.IslandSides, v => S.IslandSides = v);
@@ -423,8 +423,8 @@ public sealed partial class SettingsWindow : Window
     private void LookPage()
     {
         Pick("Appearance", new[] { ("system", "Match Windows"), ("light", "Light"), ("dark", "Dark") }, S.Appearance, v => S.Appearance = v);
-        Pick("Look", new[] { ("", "Pier"), (Looks.Violet, "Soft violet") }, S.Look, v => S.Look = v); Note("Soft violet has rounder pop-ups, quick settings as tiles, and a music card in the colour of the cover."); Check("Let the pop-ups of the top bar spring open", S.PopSpring, v => S.PopSpring = v, S.Save);
-        Colours("Highlight colour", new[] { ("", "Built in"), ("windows", "Match Windows"), ("#FF4C9BFF", "Blue"), ("#FF9B6BFF", "Purple"), ("#FFF0569B", "Pink"), ("#FFFF5A4F", "Red"), ("#FFFF9A3C", "Orange"), ("#FF3DBE6B", "Green"), ("#FF8E9299", "Grey") }, S.Accent, v => S.Accent = v);
+        Pick("Look", new[] { ("", "Pier"), (Looks.Soft, "Soft") }, S.Look, v => S.Look = v); Note("Soft is rounder everywhere: the dock in separate parts, groups in the top bar, pop-ups and menus of glass, and an island that isn't black. All of it takes the highlight colour, which can be the one of your wallpaper."); Check("Let the pop-ups of the top bar spring open", S.PopSpring, v => S.PopSpring = v, S.Save);
+        Colours("Highlight colour", new[] { ("", "Built in"), (Looks.Wall, "Colour of the wallpaper"), ("windows", "Match Windows"), ("#FF4C9BFF", "Blue"), ("#FF9B6BFF", "Purple"), ("#FFF0569B", "Pink"), ("#FFFF5A4F", "Red"), ("#FFFF9A3C", "Orange"), ("#FF3DBE6B", "Green"), ("#FF8E9299", "Grey") }, S.Accent, v => S.Accent = v);
         Pick("Theme", new[] { ("", "Built in") }.Concat(Theme.Available().Select(t => (t, t))).ToArray(), S.Theme, v => S.Theme = v); Slide("Rounded screen corners", 0, 40, 2, S.ScreenRadius, v => S.ScreenRadius = v);
         Head("Light and dark through the day"); var page = _page; Check("Switch between light and dark at set times", S.ThemeTimes, v => S.ThemeTimes = v, () => { Changed(); Again(page, LookPage); });
         if (S.ThemeTimes) { At("Dark from", S.DarkFrom, v => S.DarkFrom = v, Changed); At("Light from", S.LightFrom, v => S.LightFrom = v, Changed); }

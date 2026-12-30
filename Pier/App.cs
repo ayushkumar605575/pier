@@ -186,11 +186,12 @@ public sealed class App : Application
         PowerMode.Apply(Settings, true); Notices(); if (!Posing) Appointments.Load();
         Tracker.Moved += () => { _bars.ForEach(b => b.Fit()); FitIsland(); Carry(); Remember(); if (DocksApart) _docks.ForEach(d => d.OnWindowsChanged()); else _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Reveal()); OtherScreen(); };
         Tracker.Changed += () => { _badges?.Clean(); Homes(); if (_later.Count > 0) BringLater(); _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); };
+        Tracker.Changed += () => _bars.ForEach(b => b.Fit()); Tracker.MinimizedChanged += () => _bars.ForEach(b => b.Fit()); // a maximized window that isn't in use came or went
         Tracker.Changed += () => Awake.Look(this); Tracker.FilledChanged += () => Awake.Look(this); Tracker.ForegroundChanged += () => Awake.Look(this); Status.Changed += () => Awake.Look(this); Status.Minute += () => Awake.Look(this);
         Tracker.AskingChanged += () => _docks.ForEach(d => d.UpdateMarks());
         Tracker.MinimizedChanged += () => { Homes(); Fit(); InSight(); _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); }; // a window that took a moment to come back
-        Tracker.ForegroundChanged += () => { Desk(); Fit(); InSight(); Remember(); _stands = (Tracker.Foreground, Native.MonitorFromWindow(Tracker.Foreground, 2)); _docks.ForEach(d => d.Alert(Tracker.ActiveApp?.Id, false)); if (Settings.Stage && Settings.StageDesktop && Native.Class(Tracker.Foreground) is "Progman" or "WorkerW") DesktopClicked(); Taskbar.Rehide(); _bars.ForEach(b => { b.OnActive(); b.Fit(); }); FitIsland(); Visibility(); Carry(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
-        Tracker.Opening = Opening; Dropping(); Remembering(); Returning(); _ = System.Threading.Tasks.Task.Run(Shelf.Sweep); Clipping(); Hinting(); Offering(); Grabbing(); Guarding();
+        Tracker.ForegroundChanged += () => { Desk(); Fit(); InSight(); Remember(); _stands = (Tracker.Foreground, Native.MonitorFromWindow(Tracker.Foreground, 2)); _docks.ForEach(d => { d.Alert(Tracker.ActiveApp?.Id, false); d.Front(); }); if (Settings.Stage && Settings.StageDesktop && Native.Class(Tracker.Foreground) is "Progman" or "WorkerW") DesktopClicked(); Taskbar.Rehide(); _bars.ForEach(b => { b.OnActive(); b.Fit(); }); FitIsland(); Visibility(); Carry(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
+        Tracker.Opening = Opening; Dropping(); Remembering(); Returning(); _ = System.Threading.Tasks.Task.Run(Shelf.Sweep); Clipping(); Hinting(); Offering(); Grabbing(); Guarding(); Colouring();
         Tracker.FilledChanged += () => { _bars.ForEach(b => b.Fit()); FitIsland(); Visibility(); Carry(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
         Status.Minute += () => { Power.Sample(); Notes.Remind(); Moving(); }; Power.Sample(); Notes.Remind(); Tracker.Raised += Focus.Follow; Tracker.ForegroundChanged += Focus.Follow; Tracker.Changed += Focus.Follow; Tracker.FilledChanged += Focus.Follow; if (!Posing) Focus.Apply();
         Tracker.Raised += () => Tray?.First(); Tracker.ForegroundChanged += () => Tray?.First(); Tracker.FilledChanged += () => Tray?.First(); Tracker.Changed += () => Tray?.Clean(); Status.Minute += () => Tray?.Join(); // the taskbar comes to the front at such moments
@@ -238,7 +239,7 @@ public sealed class App : Application
         if (_cardFull || _fixedDrawing || RenderOptions.ProcessRenderMode == RenderMode.SoftwareOnly || Environment.TickCount64 - _cardAsked < 20_000) return;
         _cardAsked = Environment.TickCount64; if (await System.Threading.Tasks.Task.Run(Card.Used) > Motion.MostCard) { _cardFull = true; DrawWithCard(false); } // the question takes about 10 ms
     }
-    internal static void Tidy() => GC.Collect(2, GCCollectionMode.Aggressive, true, true);
+    internal static void Tidy() { Frost.Tidy(); GC.Collect(2, GCCollectionMode.Aggressive, true, true); }
 
     /// <summary>Creates the dock and bar for each chosen monitor.</summary>
     private void Build()
@@ -635,7 +636,7 @@ public sealed class App : Application
     public void ToggleDock() => _docks.ForEach(d => d.ToggleByUser());
     public void RebuildDocks() => _docks.ForEach(d => d.Rebuild());
     public void ResetDocks() => _docks.ForEach(d => d.Reset());
-    public void Replace(Settings s, string? profile = null) { bool open = profile != null && _settingsWindow != null; if (open) _settingsWindow!.Close(); s.Profile = profile ?? Settings.Profile; s.ProfileScreens = Settings.ProfileScreens; s.SavedDocking = Settings.SavedDocking; s.SavedTaskbarState = Settings.SavedTaskbarState; s.SavedMinAnimate = Settings.SavedMinAnimate; s.SavedWallpaper = Settings.SavedWallpaper; s.SavedLight = Settings.SavedLight; s.SavedTheme = Settings.SavedTheme; s.ThemeSet = Settings.ThemeSet; s.ThemeAt = Settings.ThemeAt; s.SavedOnTop = Settings.SavedOnTop; s.SavedAside = Settings.SavedAside; s.SavedDrop = Settings.SavedDrop; s.SavedBanners = Settings.SavedBanners; s.Rename(Catalog.Current); Settings = s; if (profile != null) _past?.Clear(); ApplySettings(); if (open) { ShowSettings(); _settingsWindow!.Open("Profiles"); } }
+    public void Replace(Settings s, string? profile = null) { bool open = profile != null && _settingsWindow != null; if (open) _settingsWindow!.Close(); s.Profile = profile ?? Settings.Profile; s.ProfileScreens = Settings.ProfileScreens; s.SavedDocking = Settings.SavedDocking; s.SavedTaskbarState = Settings.SavedTaskbarState; s.SavedMinAnimate = Settings.SavedMinAnimate; s.SavedWallpaper = Settings.SavedWallpaper; s.SavedLight = Settings.SavedLight; s.SavedTheme = Settings.SavedTheme; s.ThemeSet = Settings.ThemeSet; s.ThemeAt = Settings.ThemeAt; s.SavedOnTop = Settings.SavedOnTop; s.SavedAside = Settings.SavedAside; s.SavedDrop = Settings.SavedDrop; s.SavedBanners = Settings.SavedBanners; s.WallColour = Settings.WallColour; s.Rename(Catalog.Current); Settings = s; if (profile != null) _past?.Clear(); ApplySettings(); if (open) { ShowSettings(); _settingsWindow!.Open("Profiles"); } }
     private bool _raising;
     /// <summary>Puts the rounded and the hot corners back on top. A window that was clicked or placed since then would cover them.</summary>
     private void CornersOnTop()
@@ -690,7 +691,7 @@ public sealed class App : Application
     /// <summary>Applies settings shortly after the last change, so dragging a slider rebuilds once.</summary>
     public void ApplySettings()
     {
-        if (_apply == null) { _apply = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) }; _apply.Tick += (_, _) => { _apply.Stop(); Settings.Save(); Moving(true); Well.Theme(); Theme.Apply(Settings); Status.Configure(Settings); L.Load(Settings.Language); PowerMode.Apply(Settings, true); DayWallpaper.Update(Settings); Notices(); Dropping(); Remembering(); Returning(); Clipping(); Hinting(); Offering(); Grabbing(); Guarding(); Pinned.Apply(); Build(); Focus.Apply(); }; }
+        if (_apply == null) { _apply = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) }; _apply.Tick += (_, _) => { _apply.Stop(); Settings.Save(); Moving(true); Well.Theme(); Theme.Apply(Settings); Status.Configure(Settings); L.Load(Settings.Language); PowerMode.Apply(Settings, true); DayWallpaper.Update(Settings); Notices(); Dropping(); Remembering(); Returning(); Clipping(); Hinting(); Offering(); Grabbing(); Guarding(); Colouring(); Pinned.Apply(); Build(); Focus.Apply(); }; }
         _apply.Stop(); _apply.Start();
     }
 
@@ -728,6 +729,16 @@ public sealed class App : Application
         _back?.Hold(); Lost(); Build(); Stay.Renew(); Pinned.Screens(); Focus.Rebuild(); if (_screens == null) { _screens = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1.5) }; _screens.Tick += (_, _) => { _screens.Stop(); Home(); int n = Native.Monitors().Count; Profiles.Follow(this, n); _back?.Rest(Scenes.Follow(this, n)); }; } // docking a laptop sends several of these
         _screens.Stop(); _screens.Start();
     });
+    // ---- the colour of the wallpaper (Looks.cs) -----------------------------------------------------------------
+    private News.Watch? _wall;
+    /// <summary>While the highlight colour is that of the wallpaper, Windows says when there is another one. Nothing is asked at intervals.</summary>
+    private void Colouring()
+    {
+        bool want = Settings.Accent == Looks.Wall && !Posing; if (want == (_wall != null)) { if (want) Looks.Look(this); return; }
+        _wall?.Dispose(); _wall = null; if (!want) return; _wall = new News.Watch(() => Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop"), Dispatcher, () => Looks.Look(this)); Looks.Look(this);
+    }
+    /// <summary>Another colour: what is on the screen takes it from the resources; the island keeps its own.</summary>
+    internal void Recolour() { Theme.Apply(Settings); if (Settings.Look == Looks.Soft) { _island?.Paint(); _docks.ForEach(d => d.Reset()); } }
     private volatile bool _asked;
     /// <summary>The theme or accent colour may have changed. Windows sends this for many other settings too, and often several times at once.</summary>
     private void OnPreference(object s, UserPreferenceChangedEventArgs e)
@@ -772,8 +783,8 @@ public sealed class App : Application
         using var p = System.Diagnostics.Process.GetCurrentProcess();
         double start = (DateTime.Now - p.StartTime).TotalMilliseconds;
         await System.Threading.Tasks.Task.Delay(3000); p.Refresh(); long ws = p.WorkingSet64, priv = p.PrivateMemorySize64;
-        var c0 = p.TotalProcessorTime; var sw = System.Diagnostics.Stopwatch.StartNew(); int frames = 0;
-        void Tick() { frames++; _docks[0].Pose(0.5 + 0.45 * Math.Sin(sw.Elapsed.TotalSeconds * 3)); }
+        var c0 = p.TotalProcessorTime; var sw = System.Diagnostics.Stopwatch.StartNew(); int frames = 0; double last = 0;
+        void Tick() { frames++; double at = sw.Elapsed.TotalSeconds, dt = at - last; last = at; _docks[0].Pose(0.5 + 0.45 * Math.Sin(at * 3), dt); }
         var pace = new Pacer(Tick) { Limit = Motion.Rate() }; pace.Start(); await System.Threading.Tasks.Task.Delay(8000); pace.Stop();
         p.Refresh(); double sec = sw.Elapsed.TotalSeconds;
         File.WriteAllText(file, $"{Motion.Now}: start {start:0} ms; memory: working set {ws >> 20} MB, private {priv >> 20} MB; animating: {frames / sec:0} fps, {(p.TotalProcessorTime - c0).TotalSeconds / sec * 100:0.0}% of one core\n");

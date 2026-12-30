@@ -233,18 +233,6 @@ internal sealed partial class IslandState : IDisposable
 /// </summary>
 internal sealed partial class IslandWindow : Window
 {
-    private struct Spring
-    {
-        public double At, To, V;
-        /// <summary>One step of a damped spring. True once it rests.</summary>
-        public bool Step(double dt, double damping, double near)
-        {
-            const double W = 15.5; // about 0.4 seconds for a whole movement
-            for (double left = dt; left > 0; left -= 0.004) { double t = Math.Min(left, 0.004); V += (W * W * (To - At) - 2 * damping * W * V) * t; At += V * t; }
-            if (Math.Abs(To - At) > near || Math.Abs(V) > near * 20) return false; Rest(); return true;
-        }
-        public void Rest() { At = To; V = 0; }
-    }
     private sealed class View { public string Key = ""; /* how it arrives, if it is news (Arriving.cs) */ public Arriving? Enter; public FrameworkElement Root = null!; public Action Fill = () => { }; public Action? Second; public Size Size; public readonly ScaleTransform Zoom = new(); }
 
     /// <summary>One of the other things that are going on, beside the pill: a sign, or further out only a black dot. Pointing at it opens it.</summary>
@@ -254,7 +242,7 @@ internal sealed partial class IslandWindow : Window
         public Rect Place(double low) => new(At.X, 0, Wide, low);
     }
 
-    private const double Wide = 460, Tall = 350, Radius = 24;
+    private const double Wide = 460, Tall = 350; private static double Radius => Looks.On ? 28 : 24;
     private readonly App _app; private readonly IslandState _state; private Native.MonitorInfo _mon; private TopBarWindow? _bar; private readonly IntPtr _hwnd;
     private readonly Canvas _root = new() { Width = Wide, Height = Tall, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top }, _inside = new() { Width = Wide, Height = Tall };
     private readonly RectangleGeometry _shape = new(); private readonly Spot[] _spots = new Spot[4];
@@ -268,9 +256,8 @@ internal sealed partial class IslandWindow : Window
     {
         _app = app; _state = app.Island; _mon = mon; _form = app.Settings.IslandShape; _idle = app.Settings.IslandIdle; _starts = _state.Starts; _pacer = new Pacer(Tick);
         Title = "Pier Island"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; ShowActivated = false; Topmost = true;
-        foreach (var (key, colour) in new[] { ("Text", "#FFFFFFFF"), ("SubText", "#FFA8ABB0"), ("Hover", "#2EFFFFFF"), ("Track", "#FF45484E"), ("Off", "#FF5E626A") }) Resources[key] = Ink(colour); // always black, whatever the theme
-        if (!Theme.Dark && app.Settings.Accent.Length == 0) Resources["Accent"] = Ink("#FF4C9BFF");
-        _inside.Clip = _shape; var rim = new Path { Data = _brim, Fill = Faint }; var body = new Path { Data = _shape, Fill = Brushes.Black }; foreach (var e in new UIElement[] { rim, _petals, body, _inside }) { _root.Children.Add(e); e.MouseEnter += (_, _) => { if (!_open) _pick = null; }; /* the pointer went on from a sign to the pill */ } Content = _root;
+        Paint();
+        _inside.Clip = _shape; var rim = new Path { Data = _brim, Fill = Faint }; var body = new Path { Data = _shape }.Themed(System.Windows.Shapes.Shape.FillProperty, "Island"); foreach (var e in new UIElement[] { rim, _petals, body, _inside }) { _root.Children.Add(e); e.MouseEnter += (_, _) => { if (!_open) _pick = null; }; /* the pointer went on from a sign to the pill */ } Content = _root;
         for (int i = 0; i < _spots.Length; i++) // the first beside the pill on the right, the second on the left, then a dot on each side
         {
             var s = _spots[i] = new Spot { Dot = i > 1, Side = i % 2 == 0 ? 1 : -1 }; s.Box = new Knob(() => { _pick = s.Item; _open = true; Decide(); _wasAt = Environment.TickCount64 + 8000; _leave.Start(); /* pressed by Narrator: no pointer will leave it */ }) { Background = Faint, RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new TransformGroup { Children = { s.Zoom, s.At } }, Visibility = Visibility.Collapsed };
@@ -301,12 +288,12 @@ internal sealed partial class IslandWindow : Window
 
     private void Belong(TopBarWindow? bar)
     {
-        _bar = bar; _low = bar != null ? 24 : 28; _enter.Interval = TimeSpan.FromMilliseconds(_app.Settings.IslandOpens == "slow" ? 650 : 140); Grow(_low); foreach (var s in _spots) { s.Box.Width = s.Wide = s.Dot ? DotWide : _low; s.Box.Height = _low; s.Box.Child = null; } Native.SetWindowLongPtrW(_hwnd, -8, bar != null ? Ui.Handle(bar) : IntPtr.Zero); // an owned window always stays above its owner
+        _bar = bar; _low = bar?.Pill ?? 28; _enter.Interval = TimeSpan.FromMilliseconds(_app.Settings.IslandOpens == "slow" ? 650 : 140); Grow(_low); foreach (var s in _spots) { s.Box.Width = s.Wide = s.Dot ? DotWide : _low; s.Box.Height = _low; s.Box.Child = null; } Native.SetWindowLongPtrW(_hwnd, -8, bar != null ? Ui.Handle(bar) : IntPtr.Zero); // an owned window always stays above its owner
     }
 
     /// <summary>The bar that goes along with the user leaves this screen or comes to it, while the island stays. It needn't move for that, unless it was made for no bar and is too high for one.</summary>
     internal void Lose(TopBarWindow bar) { if (_next is { } n && n.Bar == bar) _next = (n.Mon, null); if (_bar != bar) return; _bar = null; Native.SetWindowLongPtrW(_hwnd, -8, IntPtr.Zero); /* Windows would close it together with its owner */ }
-    internal void Join(TopBarWindow bar) { if (_next != null || _low > 24) { MoveTo(_next?.Mon ?? _mon, bar); return; } _bar = bar; Native.SetWindowLongPtrW(_hwnd, -8, Ui.Handle(bar)); Decide(); }
+    internal void Join(TopBarWindow bar) { if (_next != null || _low != bar.Pill) { MoveTo(_next?.Mon ?? _mon, bar); return; } _bar = bar; Native.SetWindowLongPtrW(_hwnd, -8, Ui.Handle(bar)); Decide(); }
 
     internal IntPtr Monitor => (_next?.Mon ?? _mon).Handle; internal double Scale => _mon.Scale;
     /// <summary>In use by the pointer.</summary>
@@ -367,7 +354,7 @@ internal sealed partial class IslandWindow : Window
             var s = _spots[i]; string item = i < _others.Count ? _others[i] : ""; s.Size.To = item.Length > 0 ? 1 : 0; s.Box.IsHitTestVisible = item.Length > 0; if (item.Length == 0) continue;
             object? look = s.Dot ? null : item switch { "music" => _state.Cover, "clips" => _state.Newest, "bell" => (_state.Unread, _state.Quiet), "job" => (Sign(item), _state.Jobs?.FirstOrDefault()?.Progress), _ => Sign(item) }; if (s.Box.Child != null && s.Item == item && Equals(s.Look, look)) continue; if (s.Item == item && item == "bell" && s.Look is ValueTuple<int, bool> had && _state.Unread > had.Item1 && _app.Settings.IslandLively) s.Size.V = 7; /* one more: it jumps a little */
             if (!_open && _pick != null && _pick == s.Item && s.Box.IsMouseOver) _pick = item; /* it changed under the pointer, just before it opens */ s.Item = item; s.Look = look; AutomationProperties.SetName(s.Box, Called(item));
-            s.Box.Child = s.Dot ? new Ellipse { Width = 4, Height = 4, Fill = Brushes.Black }
+            s.Box.Child = s.Dot ? new Ellipse { Width = 4, Height = 4 }.Themed(System.Windows.Shapes.Shape.FillProperty, "Island")
                 : Signed(_form, _low, item == "music" ? Picture(_low - (_form == "u" ? 6 : 7), _low / 2) : Mark(item, _form == "flower" ? 11 : 12));
         }
     }
@@ -440,7 +427,7 @@ internal sealed partial class IslandWindow : Window
 
     private static TextBlock Line(double size, double most, string colour = "Text") => new TextBlock { FontSize = size, MaxWidth = most, VerticalAlignment = VerticalAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis }.Themed(TextBlock.ForegroundProperty, colour);
     private static TextBlock Clock(double size) { var t = Ui.Glyph("\uE916", size); t.Foreground = Orange; t.HorizontalAlignment = HorizontalAlignment.Center; return t; }
-    private static readonly Brush Orange = Ink("#FFFF9F0A"), Red = Ink("#FFFF5A4F"), Grey = Ink("#FF2C2C2E");
+    private static readonly Brush Orange = Ink("#FFFF9F0A"), Red = Ink("#FFFF5A4F"); private static Brush Grey => Looks.On ? CardOver : Plain; private static readonly Brush Plain = Ink("#FF2C2C2E");
     private static void Set(TextBlock t, string s) { if (t.Text != s) t.Text = s; }
     private static StackPanel Row(double height, Thickness margin, params UIElement[] all) { var p = new StackPanel { Orientation = Orientation.Horizontal, Height = height, Margin = margin }; foreach (var x in all) p.Children.Add(x); return p; }
     private Border Do(string glyph, double size, string name, Action act) { var b = Ui.Button(Ui.Glyph(glyph, size), act, new Thickness(11, 8, 11, 8), 17); AutomationProperties.SetName(b, L.T(name)); return b; }
@@ -492,7 +479,7 @@ internal sealed partial class IslandWindow : Window
     private View Timer()
     {
         var f = _app.Focus; var name = Ui.Label("Focus timer", 12, "SubText"); var left = Line(27, 130); left.Foreground = Orange; left.MinWidth = 84;
-        var pause = Ui.Glyph("", 17); var toggle = Ui.Button(pause, f.Pause, new Thickness(11, 9, 11, 9), 19); var more = Ui.Label("+5", 14); more.FontWeight = FontWeights.SemiBold; var add = Ui.Button(more, () => f.Add(5), new Thickness(10, 8, 10, 8), 17); AutomationProperties.SetName(add, L.T("5 more minutes"));
+        var pause = Ui.Glyph("", 17); var toggle = Ui.Button(pause, f.Pause, new Thickness(11, 9, 11, 9), 19); var more = Ui.Label("+5", 14); more.FontWeight = FontWeights.SemiBold; var add = Ui.Button(more, () => f.Add(5), new Thickness(10, 8, 10, 8), 17); Full(toggle, true, pause); if (Looks.On) toggle.Margin = new Thickness(0, 0, 4, 0); AutomationProperties.SetName(add, L.T("5 more minutes"));
         void Tell() { var t = f.Left; Set(left, $"{(int)t.TotalMinutes}:{t.Seconds:00}"); }
         var buttons = new StackPanel { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center, Margin = new Thickness(22, 0, 0, 0), Children = { toggle, add, Do("\uE71A", 16, "Stop", f.Stop) } };
         return new View { Root = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(18, 10, 10, 11), Children = { new StackPanel { Children = { name, left } }, buttons } }, Second = Tell, Fill = () => { Tell(); left.Opacity = f.Paused ? 0.5 : 1; Set(pause, f.Paused ? "\uE768" : "\uE769"); AutomationProperties.SetName(toggle, L.T(f.Paused ? "Continue" : "Pause")); } };
@@ -504,24 +491,24 @@ internal sealed partial class IslandWindow : Window
     }
     private View CalmOpen()
     {
-        var icon = Ui.Glyph("", 20); icon.Foreground = Orange; var title = Line(14, 220); title.FontWeight = FontWeights.SemiBold; var until = Line(12.5, 220, "SubText"); var end = Ui.Label("", 13); var stop = Ui.Button(end, () => _state.Calm?.Stop(), new Thickness(12, 8, 12, 8), 17);
-        return new View { Root = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(18, 11, 10, 12), Children = { icon, new StackPanel { Margin = new Thickness(13, 0, 18, 0), VerticalAlignment = VerticalAlignment.Center, Children = { title, until } }, stop } }, Fill = () => { if (_state.Calm is not { } c) return; Set(icon, c.Glyph); Set(title, L.T(c.Title)); Set(until, c.Text.Length == 0 ? "" : c.Title == "Break from focus" ? L.T("{0} left", c.Text) : L.T("Until {0}", c.Text)); until.Visibility = until.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed; Set(end, L.T(c.End)); AutomationProperties.SetName(stop, L.T(c.End)); } };
+        var icon = Ui.Glyph("", 20); icon.Foreground = Orange; var title = Line(14, 220); title.FontWeight = FontWeights.SemiBold; var until = Line(12.5, 220, "SubText"); var end = Ui.Label("", 13); var stop = Ui.Button(end, () => _state.Calm?.Stop(), new Thickness(12, 8, 12, 8), 17); Full(stop, true, end); if (Looks.On) stop.VerticalAlignment = VerticalAlignment.Center;
+        return new View { Root = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(18, 11, Looks.On ? 18 : 10, 12), Children = { Chip(icon, 40), new StackPanel { Margin = new Thickness(13, 0, 18, 0), VerticalAlignment = VerticalAlignment.Center, Children = { title, until } }, stop } }, Fill = () => { if (_state.Calm is not { } c) return; Set(icon, c.Glyph); Set(title, L.T(c.Title)); Set(until, c.Text.Length == 0 ? "" : c.Title == "Break from focus" ? L.T("{0} left", c.Text) : L.T("Until {0}", c.Text)); until.Visibility = until.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed; Set(end, L.T(c.End)); AutomationProperties.SetName(stop, L.T(c.End)); } };
     }
     private View Level()
     {
-        const double Long = 150; var icon = Ui.Glyph("", 16); icon.Width = 20; var fill = new Border { CornerRadius = new CornerRadius(3), HorizontalAlignment = HorizontalAlignment.Left, Background = Brushes.White };
-        var track = new Border { Width = Long, Height = 6, CornerRadius = new CornerRadius(3), Child = fill, Margin = new Thickness(11, 0, 11, 0), VerticalAlignment = VerticalAlignment.Center }.Themed(Border.BackgroundProperty, "Track"); var text = Line(12.5, 60); text.Width = 36; text.TextAlignment = TextAlignment.Right;
+        const double Long = 150; var icon = Ui.Glyph("", 16); icon.Width = 20; double thick = Looks.On ? 12 : 6; var fill = new Border { CornerRadius = new CornerRadius(thick / 2), HorizontalAlignment = HorizontalAlignment.Left, Background = Brushes.White }; if (Looks.On) { fill.Themed(Border.BackgroundProperty, "Accent"); fill.MinWidth = thick; }
+        var track = new Border { Width = Long, Height = thick, CornerRadius = fill.CornerRadius, Child = fill, Margin = new Thickness(11, 0, 11, 0), VerticalAlignment = VerticalAlignment.Center }.Themed(Border.BackgroundProperty, "Track"); var text = Line(12.5, 60); text.Width = 36; text.TextAlignment = TextAlignment.Right;
         return new View { Root = Row(38, new Thickness(16, 0, 16, 0), icon, track, text), Fill = () => { if (_state.Now is not { Value: { } v } n) return; Set(icon, n.Glyph); Set(text, n.Text); fill.Width = Long * v; } };
     }
     private View Note()
     {
-        var icon = Ui.Glyph("", 16); var text = Line(13, 340); text.Margin = new Thickness(11, 0, 0, 1);
-        return new View { Enter = new(icon, text), Root = Row(38, new Thickness(16, 0, 18, 0), icon, text), Fill = () => { if (_state.Now is not { } n) return; Set(icon, n.Glyph); Set(text, n.Text); if (n.Warn) icon.Foreground = n.Glyph == "\uE851" ? Red : Orange; else icon.SetResourceReference(TextBlock.ForegroundProperty, "Text"); } };
+        var icon = Ui.Glyph("", 16); var text = Line(13, 340); text.Margin = new Thickness(11, 0, 0, 1); bool soft = Looks.On; var sign = Chip(icon, 28); if (soft) icon.FontSize = 15;
+        return new View { Enter = new(sign, text), Root = Row(soft ? 46 : 38, new Thickness(soft ? 12 : 16, 0, 18, 0), sign, text), Fill = () => { if (_state.Now is not { } n) return; Set(icon, n.Glyph); Set(text, n.Text); if (n.Warn) icon.Foreground = n.Glyph == "\uE851" ? Red : Orange; else icon.SetResourceReference(TextBlock.ForegroundProperty, soft ? "Accent" : "Text"); } };
     }
     private View Reminder()
     {
-        var icon = Ui.Glyph("", 18); icon.Foreground = Orange; var text = Line(13.5, 330); text.TextWrapping = TextWrapping.Wrap; text.MaxHeight = 200; text.Margin = new Thickness(13, 0, 15, 0); var shut = Ui.Glyph("\uE711", 10); shut.Opacity = 0.6;
-        return new View { Enter = new(icon, text, shut), Root = new StackPanel { Orientation = Orientation.Horizontal, MinHeight = 24, Margin = new Thickness(18, 11, 18, 12), Children = { icon, text, shut } }, Fill = () => { if (_state.Stays.Count == 0) return; Set(icon, _state.Stays[0].Glyph); Set(text, string.Join("\n", _state.Stays.Select(x => x.Text))); } };
+        var icon = Ui.Glyph("", 18); icon.Foreground = Orange; var text = Line(13.5, 330); text.TextWrapping = TextWrapping.Wrap; text.MaxHeight = 200; text.Margin = new Thickness(13, 0, 15, 0); var shut = Ui.Glyph("\uE711", 10); shut.Opacity = 0.6; var sign = Chip(icon, 36);
+        return new View { Enter = new(sign, text, shut), Root = new StackPanel { Orientation = Orientation.Horizontal, MinHeight = 24, Margin = new Thickness(Looks.On ? 14 : 18, 11, 18, 12), Children = { sign, text, shut } }, Fill = () => { if (_state.Stays.Count == 0) return; Set(icon, _state.Stays[0].Glyph); Set(text, string.Join("\n", _state.Stays.Select(x => x.Text))); } };
     }
 
     // ---- movement ------------------------------------------------------------------------------------------

@@ -5,6 +5,19 @@ using System.Windows.Media.Animation;
 
 namespace Pier;
 
+/// <summary>A value on its way to another as if a damped spring pulled it: it can turn round at any moment and goes a little too far.</summary>
+internal struct Spring
+{
+    public double At, To, V;
+    /// <summary>One step. True once it rests. With a quickness of 15.5, a whole movement takes about 0.4 seconds.</summary>
+    public bool Step(double dt, double damping, double near, double quick = 15.5)
+    {
+        for (double left = dt; left > 0; left -= 0.004) { double t = Math.Min(left, 0.004); V += (quick * quick * (To - At) - 2 * damping * quick * V) * t; At += V * t; }
+        if (Math.Abs(To - At) > near || Math.Abs(V) > near * 20) return false; Rest(); return true;
+    }
+    public void Rest() { At = To; V = 0; }
+}
+
 /// <summary>
 /// How much movement may cost: the one place that every animation asks. "Balanced" is Pier as it was made: all movement, drawn by the processor, at the speed of the screen.
 /// "Efficient" keeps short, simple movements at 30 frames a second. "Performance" lets the graphics card draw everything, which halves the processor time of the dock for about 45 MB more, up to a limit (Watch).
@@ -31,7 +44,7 @@ internal static class Motion
     /// <summary>The most frames a second for a Pacer, or 0 for as many as the screen shows.</summary>
     public static int Rate(int usual = 0) => Simple ? 30 : Fine ? 0 : usual;
     /// <summary>For the movements that WPF draws by itself.</summary>
-    public static DoubleAnimation Paced(this DoubleAnimation a)
+    public static T Paced<T>(this T a) where T : System.Windows.Media.Animation.Timeline
     {
         if (Simple) { System.Windows.Media.Animation.Timeline.SetDesiredFrameRate(a, 30); if (a.Duration.HasTimeSpan) a.Duration = a.Duration.TimeSpan * Length; } // otherwise they follow the screen by themselves
         return a;

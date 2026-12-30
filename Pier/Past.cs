@@ -26,7 +26,7 @@ internal sealed class Past
     public Past(params Func<object>[] of) => _of = of;
 
     /// <summary>What Pier notes itself: the user's own Windows settings while they are borrowed, and what isn't chosen in Settings.</summary>
-    private static bool Own(string name) => name.StartsWith("Saved", StringComparison.Ordinal) || name is nameof(Settings.Profile) or nameof(Settings.ProfileScreens) or nameof(Settings.ThemeSet) or nameof(Settings.ThemeAt) or nameof(Settings.HintNos) or nameof(Settings.DockScreens) or nameof(WellRules.Extra) or nameof(WellRules.ExtraDay);
+    private static bool Own(string name) => name.StartsWith("Saved", StringComparison.Ordinal) || name is nameof(Settings.Profile) or nameof(Settings.ProfileScreens) or nameof(Settings.ThemeSet) or nameof(Settings.ThemeAt) or nameof(Settings.HintNos) or nameof(Settings.DockScreens) or nameof(Settings.WallColour) or nameof(WellRules.Extra) or nameof(WellRules.ExtraDay);
     private static IEnumerable<PropertyInfo> Of(object o) => o.GetType().GetProperties(BindingFlags.Public | BindingFlags.Instance).Where(p => p.CanRead && p.CanWrite && !Own(p.Name));
     private Dictionary<(int, string), string> Read() { var all = new Dictionary<(int, string), string>(); for (int i = 0; i < _of.Length; i++) { var o = _of[i](); foreach (var p in Of(o)) all[(i, p.Name)] = JsonSerializer.Serialize(p.GetValue(o), p.PropertyType); } return all; }
 

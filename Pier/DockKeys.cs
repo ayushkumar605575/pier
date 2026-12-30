@@ -48,7 +48,7 @@ public sealed partial class DockWindow
     private void Choose(Slot x)
     {
         _chosen = x; _aim = x.RestX + x.RestW / 2; if (double.IsNaN(_mouse)) _mouse = _aim;
-        if (_frame == null) _frame = new Border { CornerRadius = new CornerRadius(12), BorderThickness = new Thickness(2), IsHitTestVisible = false }.Themed(Border.BorderBrushProperty, "Accent").Themed(Border.BackgroundProperty, "Hover");
+        if (_frame == null) _frame = new Border { BorderThickness = new Thickness(2), IsHitTestVisible = false }.Themed(Border.CornerRadiusProperty, "R12").Themed(Border.BorderBrushProperty, "Accent").Themed(Border.BackgroundProperty, "Hover");
         if (_frame.Parent == null) _stage.Children.Insert(_stage.Children.IndexOf(_mirrors) + 1, _frame); _frame.Visibility = Visibility.Visible;
         SetHover(x); _hoverTimer.Stop(); _tipText.Text = x.Label; _tip.Visibility = Visibility.Visible; _tip.UpdateLayout(); if (Native.GetForegroundWindow() == _hwnd) x.Stop?.Focus(); Wake(); // the name also when names are turned off: there is no pointer to tell what it is
     }
