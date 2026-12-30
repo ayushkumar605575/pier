@@ -332,12 +332,18 @@ internal sealed class StageManager : IDisposable
     /// </summary>
     private void Switch(Card c, bool join = false, IEnumerable<Card>? along = null)
     {
-        if (_busy || c.Flying) return; _busy = true; string key = Key(c); var here = Here(); bool with = join || key == _front || Kept(here).Any(w => Key(w.App) == key);
+        if (_busy || c.Flying) return; if (!join && along == null && Mate(c) is { } mate) { Together(c, mate); return; } _busy = true; string key = Key(c); var here = Here(); bool with = join || key == _front || Kept(here).Any(w => Key(w.App) == key);
         if (!with && Grouped(key)) _flying.AddRange(_cards.Where(x => x != c && Key(x) == key).Reverse()); if (along != null) _flying.AddRange(along); _flying.Add(c); // the chosen one last: it gets the keyboard
         foreach (var x in _flying) { x.Flying = true; x.Hover = false; Register(x); _cards.Remove(x); }
         if (!with) Aside(here.Where(w => Key(w.App) != key && !w.Minimized), Front(here), _flying); else if (Steady) Trade(_flying.Select(x => x.Win.Handle), Array.Empty<IntPtr>());
         _front = key; _shown = true; Arrange();
         foreach (var x in _flying) { x.From = x.Now; x.To = Local(_app.Place(x.Win.Handle)); x.FromFade = x.Fade; x.ToFade = 1; x.Rides = false; Go(x, 0, 0.36, x == c ? Landed : null); }
+    }
+    /// <summary>The picture of the window that stands beside this one (Pairs.cs), if Pier put that aside as well.</summary>
+    private Card? Mate(Card c) => _app.Pairs?.Mate(c.Win.Handle) is { } h && h != IntPtr.Zero && _put.Contains(h) ? _cards.Find(x => x.Win.Handle == h && !x.Flying) : null;
+    private void Together(Card c, Card mate)
+    {
+        var here = Here(); var gone = here.Where(w => !w.Minimized).ToList(); if (gone.Count > 0) Aside(gone, Front(here), new() { mate, c }); _app.Tracker.Kept.ExceptWith(here.Select(w => w.Handle)); _app.Tracker.Kept.Add(c.Win.Handle); _app.Tracker.Kept.Add(mate.Win.Handle); _app.NoGuest(); Switch(c, true, new[] { mate });
     }
     private void Landed()
     {

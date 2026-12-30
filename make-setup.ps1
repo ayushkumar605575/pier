@@ -21,7 +21,7 @@ try {
     foreach ($kind in @{ Name = 'Pier-Setup'; Full = $false }, @{ Name = 'Pier-Setup-Standalone'; Full = $true }) {
         $files = Join-Path $tmp $kind.Name; $out = Join-Path $rel ($kind.Name + '.exe'); $self = if ($kind.Full) { '--self-contained' } else { '--no-self-contained' }
         & $dotnet publish (Join-Path $src 'Pier') -c Release -r win-x64 $self "-p:SelfContained=$($kind.Full)" -o $files -v q -nologo; if ($LASTEXITCODE) { throw 'The build failed.' }
-        Remove-Item (Join-Path $files '*.pdb'); foreach ($f in 'Pier.exe', 'Pier.dll') { Set-Signature (Join-Path $files $f) }
+        Remove-Item (Join-Path $files '*.pdb'); foreach ($f in 'Pier.exe', 'Pier.dll', 'Pier.Guard.exe') { Set-Signature (Join-Path $files $f) }
         if ($kind.Full) { # the runtime's own licence travels with it
             $v = (Get-Content (Join-Path $files 'Pier.runtimeconfig.json') -Raw | ConvertFrom-Json).runtimeOptions.includedFrameworks | Where-Object name -eq 'Microsoft.NETCore.App'
             $pack = Join-Path $env:USERPROFILE ".nuget\packages\microsoft.netcore.app.runtime.win-x64\$($v.version)"; Copy-Item (Join-Path $pack 'LICENSE.TXT') (Join-Path $files 'dotnet-LICENSE.txt'); Copy-Item (Join-Path $pack 'THIRD-PARTY-NOTICES.TXT') (Join-Path $files 'dotnet-THIRD-PARTY-NOTICES.txt')

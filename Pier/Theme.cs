@@ -31,7 +31,7 @@ public static class Theme
             ? new Dictionary<string, string> { ["DockFill"] = "#C826282C", ["DockEdge"] = "#40FFFFFF", ["BarFill"] = "#FF1D1F22", ["Text"] = "#FFF2F2F2", ["SubText"] = "#FFA8ABB0", ["Panel"] = "#FF2A2C30", ["Hover"] = "#26FFFFFF", ["Accent"] = "#FF4C9BFF" }
             : new Dictionary<string, string> { ["DockFill"] = "#D0F4F5F7", ["DockEdge"] = "#50FFFFFF", ["BarFill"] = "#FFF1F2F4", ["Text"] = "#FF1B1C1E", ["SubText"] = "#FF5F6368", ["Panel"] = "#FFFFFFFF", ["Hover"] = "#18000000", ["Accent"] = "#FF0A66D8" };
         foreach (var (k, dark, light) in new[] { ("Page", "#FF1F2124", "#FFF3F4F6"), ("Card", "#FF2A2C30", "#FFFFFFFF"), ("Line", "#1FFFFFFF", "#1A000000"), ("Track", "#FF45484E", "#FFDDE0E4"), ("Off", "#FF5E626A", "#FF9A9FA8") }) c[k] = Dark ? dark : light;
-        _folder = null; _icons = new(StringComparer.OrdinalIgnoreCase);
+        Looks.Colour(s, c, Dark); _folder = null; _icons = new(StringComparer.OrdinalIgnoreCase);
         // Compare against real folder names so a hand-edited setting can't point outside themes\.
         if (s.Theme.Length > 0 && Available().Contains(s.Theme))
         {

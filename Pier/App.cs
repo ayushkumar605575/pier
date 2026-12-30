@@ -20,7 +20,7 @@ public sealed class App : Application
     public PreviewWindow Preview { get; private set; } = null!;
     private readonly List<DockWindow> _docks = new(); private readonly List<TopBarWindow> _bars = new(); private readonly List<Window> _extras = new(); private readonly List<StageManager> _stages = new();
     private readonly Genie _genie = new(); private long _quietUntil; private readonly Dictionary<int, string> _keys = new();
-    internal Snapper Snap { get; private set; } = null!; private DispatcherTimer? _screens;
+    internal Pairs? Pairs { get; private set; } internal Snapper Snap { get; private set; } = null!; private DispatcherTimer? _screens;
     private ILaunchpad? _launchpad; private SettingsWindow? _settingsWindow; private HwndSource? _listener; private DispatcherTimer? _apply;
     private static string? _snapshot, _bench;
     /// <summary>What the island tells. The window that shows it exists only while the island is on.</summary>
@@ -124,13 +124,24 @@ public sealed class App : Application
             if (args[i] == "--render") { DrawWithCard(args[i + 1] == "gpu"); _fixedDrawing = true; } // the same for every window, to compare
             if (args[i] == "--snapshot") _snapshot = Path.GetFullPath(args[i + 1]); // renders our own windows to PNG and exits
         }
-        if (args.Contains("--restore")) { var s = Settings.Load(); Taskbar.Restore(s); Badges.Restore(); Banners.Restore(s); Genie.TakeOver(s, false); Snapper.TakeOver(s, false); Evening.TakeOver(s, false, false); Daylight.Restore(s); DropDown.Restore(s); OnTop.Restore(s); return 0; }
+        if (args.Contains("--restore")) { using var turn = Turn(); if (args.Contains("--guarded") && Mutex.TryOpenExisting(@"Local\Pier.Dock", out var open)) { open.Dispose(); return 0; } /* Pier runs again already, and the settings are its own */ var s = Settings.Load(); Taskbar.Restore(s); Badges.Restore(); Banners.Restore(s); Genie.TakeOver(s, false); Snapper.TakeOver(s, false); Evening.TakeOver(s, false, false); Daylight.Restore(s); DropDown.Restore(s); OnTop.Restore(s); return 0; }
         if (args.Contains("--quit")) { var open = Native.FindWindowW(null, "Pier Listener"); if (open != IntPtr.Zero) Native.PostMessageW(open, Native.RegisterWindowMessageW("PierQuit"), IntPtr.Zero, IntPtr.Zero); return 0; } // used by the installer // brings the taskbar back after a forced kill
-        using var one = new Mutex(true, @"Local\Pier.Dock", out bool first);
+        bool first; Mutex one; using (Turn()) one = new Mutex(true, @"Local\Pier.Dock", out first); using var held = one;
         if (!first) return 0;
         var app = new App { ShutdownMode = ShutdownMode.OnExplicitShutdown };
         return app.Run();
     }
+
+    /// <summary>Lets a --restore that is just working finish, so that a Pier that starts meanwhile doesn't lose what it borrows.</summary>
+    private static IDisposable Turn() { var m = new Mutex(false, @"Local\Pier.Restore"); try { m.WaitOne(4000); } catch (AbandonedMutexException) { } return m; }
+    private EventWaitHandle? _guard;
+    /// <summary>The tiny second program that puts the taskbar back if Pier is ended by force (Guard.cs). Setting the event tells it that it isn't needed any more.</summary>
+    private void Guarding()
+    {
+        if (Posing || !Settings.Guard) { Unguard(); return; } if (_guard != null) return; string exe = Path.Combine(AppContext.BaseDirectory, "Pier.Guard.exe"), dir = Path.GetFullPath(Settings.Dir).TrimEnd('\\'); _guard = new EventWaitHandle(false, EventResetMode.ManualReset, @"Local\Pier.Guard." + Environment.ProcessId);
+        System.Threading.Tasks.Task.Run(() => { try { var start = new System.Diagnostics.ProcessStartInfo(exe) { UseShellExecute = false }; start.ArgumentList.Add(Environment.ProcessId.ToString()); start.ArgumentList.Add(dir); System.Diagnostics.Process.Start(start)?.Dispose(); } catch (Exception e) when (e is System.ComponentModel.Win32Exception or InvalidOperationException or FileNotFoundException) { } }); // without it Pier works as before
+    }
+    private void Unguard() { _guard?.Set(); _guard?.Dispose(); _guard = null; }
 
     protected override async void OnStartup(StartupEventArgs e)
     {
@@ -167,7 +178,7 @@ public sealed class App : Application
         });
         Native.RegisterShellHookWindow(_listener.Handle); var bright = BrightnessSetting; Native.RegisterPowerSettingNotification(_listener.Handle, ref bright, 0);
         _later.UnionWith(Settings.SavedAside.Select(OnTop.Window).Where(h => h != IntPtr.Zero)); if (Settings.SavedAside.Count > 0) { Settings.SavedAside = new(); Settings.Save(); }
-        Status.Pace(); Ready(); Stay = new Stay(this); Pinned = new Pinned(this); Lost(); Build(); DayWallpaper.Update(Settings); Profiles.Follow(this, Native.Monitors().Count); Scenes.Follow(this, Native.Monitors().Count);
+        Status.Pace(); Ready(); Stay = new Stay(this); Pinned = new Pinned(this); Pairs = new Pairs(this); Lost(); Build(); DayWallpaper.Update(Settings); Profiles.Follow(this, Native.Monitors().Count); Scenes.Follow(this, Native.Monitors().Count);
         Status.Minute += () => { if (Settings.WallpaperFolder.Length > 0) DayWallpaper.Update(Settings); };
         Tracker.Minimizing += h => { if (Settings.Stage) _stages.ForEach(s => s.Left(h)); else if (Animated && Environment.TickCount64 > _quietUntil && Tracker.Windows.FirstOrDefault(w => w.Handle == h) is { } w && !Settings.NoAnimation.Contains(w.App.Id)) Animate(w, false, null); };
         Tracker.Shown += h => { if (Settings.Popups) Osd.HideNative(h); Island.DragSeen(h); }; Tracker.Gone += h => Island.DragGone(h);
@@ -179,7 +190,7 @@ public sealed class App : Application
         Tracker.AskingChanged += () => _docks.ForEach(d => d.UpdateMarks());
         Tracker.MinimizedChanged += () => { Homes(); Fit(); InSight(); _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); }; // a window that took a moment to come back
         Tracker.ForegroundChanged += () => { Desk(); Fit(); InSight(); Remember(); _stands = (Tracker.Foreground, Native.MonitorFromWindow(Tracker.Foreground, 2)); _docks.ForEach(d => d.Alert(Tracker.ActiveApp?.Id, false)); if (Settings.Stage && Settings.StageDesktop && Native.Class(Tracker.Foreground) is "Progman" or "WorkerW") DesktopClicked(); Taskbar.Rehide(); _bars.ForEach(b => { b.OnActive(); b.Fit(); }); FitIsland(); Visibility(); Carry(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
-        Tracker.Opening = Opening; Dropping(); Remembering(); Returning(); _ = System.Threading.Tasks.Task.Run(Shelf.Sweep); Clipping(); Hinting(); Offering(); Grabbing();
+        Tracker.Opening = Opening; Dropping(); Remembering(); Returning(); _ = System.Threading.Tasks.Task.Run(Shelf.Sweep); Clipping(); Hinting(); Offering(); Grabbing(); Guarding();
         Tracker.FilledChanged += () => { _bars.ForEach(b => b.Fit()); FitIsland(); Visibility(); Carry(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
         Status.Minute += () => { Power.Sample(); Notes.Remind(); Moving(); }; Power.Sample(); Notes.Remind(); Tracker.Raised += Focus.Follow; Tracker.ForegroundChanged += Focus.Follow; Tracker.Changed += Focus.Follow; Tracker.FilledChanged += Focus.Follow; if (!Posing) Focus.Apply();
         Tracker.Raised += () => Tray?.First(); Tracker.ForegroundChanged += () => Tray?.First(); Tracker.FilledChanged += () => Tray?.First(); Tracker.Changed += () => Tray?.Clean(); Status.Minute += () => Tray?.Join(); // the taskbar comes to the front at such moments
@@ -679,7 +690,7 @@ public sealed class App : Application
     /// <summary>Applies settings shortly after the last change, so dragging a slider rebuilds once.</summary>
     public void ApplySettings()
     {
-        if (_apply == null) { _apply = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) }; _apply.Tick += (_, _) => { _apply.Stop(); Settings.Save(); Moving(true); Well.Theme(); Theme.Apply(Settings); Status.Configure(Settings); L.Load(Settings.Language); PowerMode.Apply(Settings, true); DayWallpaper.Update(Settings); Notices(); Dropping(); Remembering(); Returning(); Clipping(); Hinting(); Offering(); Grabbing(); Pinned.Apply(); Build(); Focus.Apply(); }; }
+        if (_apply == null) { _apply = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) }; _apply.Tick += (_, _) => { _apply.Stop(); Settings.Save(); Moving(true); Well.Theme(); Theme.Apply(Settings); Status.Configure(Settings); L.Load(Settings.Language); PowerMode.Apply(Settings, true); DayWallpaper.Update(Settings); Notices(); Dropping(); Remembering(); Returning(); Clipping(); Hinting(); Offering(); Grabbing(); Guarding(); Pinned.Apply(); Build(); Focus.Apply(); }; }
         _apply.Stop(); _apply.Start();
     }
 
@@ -731,7 +742,7 @@ public sealed class App : Application
         foreach (var step in new Action[] // each on its own: if one fails, the others still count
         {
             () => Taskbar.Restore(Settings), () => { Directory.CreateDirectory(Settings.Dir); File.WriteAllText(Path.Combine(Settings.Dir, "crash.txt"), $"{DateTime.Now}\n{x}"); },
-            Badges.Restore, () => Banners.Restore(Settings), () => Genie.TakeOver(Settings, false), () => Snapper.TakeOver(Settings, false), () => Evening.TakeOver(Settings, false, false), () => Daylight.Restore(Settings), () => DropDown.Restore(Settings), () => OnTop.Restore(Settings)
+            Badges.Restore, () => Banners.Restore(Settings), () => Genie.TakeOver(Settings, false), () => Snapper.TakeOver(Settings, false), () => Evening.TakeOver(Settings, false, false), () => Daylight.Restore(Settings), () => DropDown.Restore(Settings), () => OnTop.Restore(Settings), Unguard
         })
             try { step(); } catch (Exception) { }
     }
@@ -739,9 +750,9 @@ public sealed class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         SystemEvents.DisplaySettingsChanged -= OnDisplay; SystemEvents.UserPreferenceChanged -= OnPreference;
-        _grab?.Dispose(); Pinned?.Dispose(); _back?.Dispose(); _drop?.Dispose(); Stay?.Dispose(); _places?.Dispose(); /* before the windows at the side come back */ Offers?.Dispose(); Clips?.Dispose(); if (!Posing) Shelf.Sweep(); Hints?.Dispose(); _bluetooth?.Dispose(); _charge?.Dispose(); _stages.ForEach(s => s.BringBack(_later)); CloseAll(); _press?.Dispose(); Snap?.Dispose(); Genie.TakeOver(Settings, false); Snapper.TakeOver(Settings, false);
+        _grab?.Dispose(); Pinned?.Dispose(); _back?.Dispose(); _drop?.Dispose(); Stay?.Dispose(); Pairs?.Dispose(); _places?.Dispose(); /* before the windows at the side come back */ Offers?.Dispose(); Clips?.Dispose(); if (!Posing) Shelf.Sweep(); Hints?.Dispose(); _bluetooth?.Dispose(); _charge?.Dispose(); _stages.ForEach(s => s.BringBack(_later)); CloseAll(); _press?.Dispose(); Snap?.Dispose(); Genie.TakeOver(Settings, false); Snapper.TakeOver(Settings, false);
         _badges?.Leave(); Tray?.Dispose(); Tray = null; Spaces?.Dispose(); OnTop.Restore(Settings); Monitors.Leave(); _waits?.Dispose(); Awake.Dispose(); Well?.Dispose(); Island?.Dispose(); Focus?.Dispose(); Preview?.Close(); Tracker?.Dispose(); Status?.Dispose(); _listener?.Dispose();
-        Taskbar.Restore(Settings); if (_later.Count > 0) BringAll();
+        Taskbar.Restore(Settings); if (_later.Count > 0) BringAll(); Unguard();
         base.OnExit(e);
     }
 
@@ -799,7 +810,7 @@ public sealed class App : Application
         }
         Well.Demo(); await System.Threading.Tasks.Task.Delay(100); foreach (var (name, card) in Well.DemoCards()) { await System.Threading.Tasks.Task.Delay(50); Save(card, "card-" + name); }
         Save(_docks[0], "dock"); _docks[0].Pose(0.4); Save(_docks[0], "dock-hover");
-        if (_bars.Count > 0) Save(_bars[0], "bar");
+        if (_bars.Count > 0) { Save(_bars[0], "bar"); if (Looks.On) { var (tiles, stop) = _bars[0].QuickTiles(null); var w = new Window { Content = tiles, SizeToContent = SizeToContent.WidthAndHeight, WindowStyle = WindowStyle.None, ShowActivated = false, ShowInTaskbar = false }.Themed(Window.BackgroundProperty, "Panel"); ((FrameworkElement)tiles).Margin = new Thickness(12); w.Show(); await System.Threading.Tasks.Task.Delay(100); Save(w, "quick"); stop(); w.Close(); } }
         if (_island is { } island)
         {
             Settings.FocusDim = false; Island.Demo(); void Take(string name, bool open = false) { island.Pose(open, true); Save(island, "island-" + name); }

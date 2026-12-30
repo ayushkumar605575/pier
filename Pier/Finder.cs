@@ -170,6 +170,7 @@ internal sealed class Finder
     {
         m.Items.Add(Ui.Item("Open", () => Run(a))); m.Items.Add(Ui.Item("Keep in dock", () => _app.TogglePin(a.Id), true, _app.Settings.Pins.Contains(a.Id))); m.Items.Add(ShortName(a.Id, a.Name));
         if (a.Exe != null) m.Items.Add(Ui.Item("Run as administrator", () => { _host.Finish(); Shell.Open(a.Exe, "", true); }));
+        if (Removal.Offers(a)) { m.Items.Add(new Separator()); m.Items.Add(Ui.Item("Uninstall…", () => { _host.Finish(); Removal.Ask(_app, a); })); }
     }
     private MenuItem ShortName(string key, string name) => Ui.Item("Short name…", () => { _host.Finish(); LaunchpadWindow.AskShortName(_app, key, name, null); });
 }

@@ -40,6 +40,11 @@ public sealed class Settings
     public string OpenOn { get; set; } = "click";     // the screen for an app that is started (Arrivals.cs): click, work (the one in use), or empty: as the app wants
     public bool TrayIcons { get; set; } = true;        // the icons beside the clock of the hidden taskbar, in a list in the top bar (Tray.cs)
     public List<string> TrayInBar { get; set; } = new(); // those that stand in the bar itself: apps, or "tray:" and one of Windows' own
+    public Dictionary<string, string> TrayPlaces { get; set; } = new(); // others with a choice of their own: "news" for the bar while they have something new, or empty for the list
+    public string TrayOthers { get; set; } = "";       // and all without one, also those of new apps: empty, news or bar
+    public string Look { get; set; } = "";             // empty for Pier's own, or violet (Looks.cs)
+    public bool PopSpring { get; set; } = true;        // the pop-ups of the top bar spring open
+    public bool Guard { get; set; } = true;            // a tiny second program puts the taskbar back if Pier is ended by force (Guard.cs)
     public Dictionary<string, AppRule> AppRules { get; set; } = new(); // app -> where its windows open
     public bool DiskNotices { get; set; } = true;
     public string PowerPlugged { get; set; } = "";     // power mode to use when plugged in; empty: leave alone
@@ -120,6 +125,8 @@ public sealed class Settings
     public bool GrabSize { get; set; } = true;         // and with the right button, change its size
     public bool GrabAlign { get; set; } = true;        // its edges click into line with other windows and the screen (Sized.cs)
     public bool SnapAsk { get; set; } = true;          // after a window got one half, choose the one for the other half (Halves.cs)
+    public bool SnapPairs { get; set; } = true;        // two windows side by side share the screen: if one gets another size, the other fills the rest (Pairs.cs)
+    public bool SnapFront { get; set; } = true;        // and they come to the front together
     public List<string> GrabSkip { get; set; } = new(); // apps that need such a drag themselves
     public double PinSize { get; set; } = 340;         // the longer side of a new pinned picture (Pinned.cs)
     public bool PinThrough { get; set; }               // clicks go through pinned pictures
@@ -146,6 +153,7 @@ public sealed class Settings
     public bool DockWheel { get; set; }                // the same three for the empty part of the dock
     public string DockDouble { get; set; } = "";
     public string DockMiddle { get; set; } = "";
+    public string IconMiddle { get; set; } = "";       // the middle button on an icon: empty for a new window, close, or minimize
     public bool Island { get; set; }                   // the pill at the top centre of the main screen
     public bool IslandMusic { get; set; } = true;      // what it keeps showing, besides news
     public bool IslandTimer { get; set; } = true;
@@ -325,7 +333,7 @@ public sealed class Settings
         IslandAway ??= new(); NotifyMuted ??= new(); AwakeApps ??= new(); if (IslandOpens is not ("slow" or "click")) IslandOpens = "point"; if (Schedule.Time(AwakeFrom) == null) AwakeFrom = "09:00"; if (Schedule.Time(AwakeTo) == null) AwakeTo = "18:00";
         SkipOutputs ??= new(); if (Schedule.Time(DarkFrom) == null) DarkFrom = "19:00"; if (Schedule.Time(LightFrom) == null) LightFrom = "07:00";
         Clocks ??= new(); Clocks.RemoveAll(string.IsNullOrWhiteSpace); if (Clocks.Count > 6) Clocks.RemoveRange(6, Clocks.Count - 6); Accent ??= ""; WeekStart ??= ""; Commands ??= new(); FolderView ??= new(); FolderSort ??= new(); NoAnimation ??= new(); ShowDelay = In(ShowDelay, 0, 1000, 0); PowerPlugged ??= ""; PowerBattery ??= ""; Language ??= ""; DockMode ??= "overlay"; DockEdge ??= "bottom"; Minimize ??= "genie";
-        TrayInBar ??= new(); AppRules ??= new(); Full(AppRules); foreach (var r in AppRules.Values) { r.Screen ??= ""; if (r.Place is not ("max" or "center") && !Snapper.Places.ContainsKey(r.Place ?? "") && !OwnPlaces.Exists(p => p.Id == r.Place)) r.Place = ""; }
+        if (Look != Looks.Violet) Look = ""; if (IconMiddle is not ("close" or "minimize")) IconMiddle = ""; static bool Tray(string? w) => w is "" or "news" or "bar"; if (!Tray(TrayOthers)) TrayOthers = ""; TrayPlaces ??= new(); foreach (var k in TrayPlaces.Where(x => !Tray(x.Value)).Select(x => x.Key).ToList()) TrayPlaces.Remove(k); TrayInBar ??= new(); AppRules ??= new(); Full(AppRules); foreach (var r in AppRules.Values) { r.Screen ??= ""; if (r.Place is not ("max" or "center") && !Snapper.Places.ContainsKey(r.Place ?? "") && !OwnPlaces.Exists(p => p.Id == r.Place)) r.Place = ""; }
         if (OpenOn is not ("" or "work")) OpenOn = "click"; LowBattery = In(LowBattery, 10, 80, 30); if (BarSpaces is not ("" or "numbers")) BarSpaces = "dots"; if (!Motion.Modes.Any(m => m.Key == Mode)) Mode = Motion.Balanced; if (!Motion.Modes.Any(m => m.Key == ModeBattery)) ModeBattery = ""; BarNeeded ??= new(); BarOrder = BarSymbols.Kept(BarOrder ?? new()); BarDouble ??= ""; BarMiddle ??= ""; DockDouble ??= ""; DockMiddle ??= ""; DimStrength = In(DimStrength, 0.1, 0.8, 0.55); FocusMinutes = In(FocusMinutes, 1, 180, 25); Profile ??= ""; ProfileOne ??= ""; ProfileMany ??= ""; ProfileScreens = Math.Clamp(ProfileScreens, 0, 2); SnapGap = In(SnapGap, 0, 40, 8); Pins ??= new(); Folders ??= new(); Theme ??= ""; Appearance ??= "system";
         static void Full<T>(Dictionary<string, T> d) where T : class { foreach (var k in d.Where(x => x.Value == null).Select(x => x.Key).ToList()) d.Remove(k); } // a file edited by hand may hold empty entries
         foreach (var l in new[] { Pins, NoAnimation, HiddenApps, LaunchpadHidden, NotifySkip, ClipSkip, HintsOff, OffersOff, OfferSkip, GrabSkip, SkipOutputs, StageExcluded, SavedOnTop, SavedAside, BarNeeded, TrayInBar, IslandAway, AwakeApps }.Concat(StageGroups)) l.RemoveAll(x => x == null); StageGroups.RemoveAll(g => g.Count < 2);

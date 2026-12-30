@@ -91,10 +91,10 @@ internal sealed class Grab : IDisposable
     }
     private void End(Native.POINT p)
     {
-        if (_window == IntPtr.Zero) return; _pace.Stop(); var h = _window; _window = IntPtr.Zero; if (_sized is { } sized) { sized.To(p, false); Settle(sized); _app.Carry(); return; } _carried!.To(p, Flags, false);
-        bool placed = _zones && _app.Snap.Drop(p); if (!placed) Reach(h, p); _app.Carry(); // it waited while the window moved
+        if (_window == IntPtr.Zero) return; _pace.Stop(); var h = _window; _window = IntPtr.Zero; if (_sized is { } sized) { sized.To(p, false); Settle(sized, h); _app.Carry(); return; } _carried!.To(p, Flags, false);
+        bool placed = _zones && _app.Snap.Drop(p); if (!placed) { Reach(h, p); _app.Pairs?.Leave(h); } _app.Carry(); // it waited while the window moved
     }
-    private static async void Settle(Sized s) { await System.Threading.Tasks.Task.Delay(120); s.Rest(); }
+    private async void Settle(Sized s, IntPtr h) { await System.Threading.Tasks.Task.Delay(120); s.Rest(); if (_app.Pairs != null) await _app.Pairs.Fit(h, true); }
     /// <summary>The upper edge of a window stays on the screen, as when it is moved by its title bar, or that could be out of reach later.</summary>
     private static async void Reach(IntPtr h, Native.POINT p)
     {

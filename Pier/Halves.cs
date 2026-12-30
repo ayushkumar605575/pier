@@ -35,9 +35,9 @@ internal sealed class Halves : Window
     /// <summary>Offers the other half, unless a window stands there already or there is none to choose.</summary>
     public static void Offer(App app, IntPtr h, string place, int step, Native.MonitorInfo mon)
     {
-        Leave(); if (!app.Settings.SnapAsk || Across(place, step) is not var (other, rest) || app.Snap.Half(other, rest) is not var (x, y, w, t)) return; var area = Snapper.Area(x, y, w, t, mon.Work, app.Snap.Gap(mon)); int near = (int)(24 * mon.Scale);
+        Leave(); if (Across(place, step) is not var (other, rest) || app.Snap.Half(other, rest) is not var (x, y, w, t)) return; var area = Snapper.Area(x, y, w, t, mon.Work, app.Snap.Gap(mon)); int near = (int)(24 * mon.Scale);
         var all = app.Tracker.ByUse().Where(o => o.Handle != h && app.ScreenOf(o.Handle) == mon.Handle && Native.IsWindowVisible(o.Handle) && Places.Sizable(o.Handle) && !OnTop.Is(o.Handle) && !app.Stay.Has(o.Handle) && !app.Dropped(o.Handle)).Take(12).ToList();
-        if (all.Count == 0 || all.Any(o => !o.Minimized && Close(Snapper.Frame(o.Handle), area, near))) return; app.Preview.Dismiss(); new Halves(app, h, other, rest, area, mon, all).Open();
+        if (all.Find(o => !o.Minimized && Close(Snapper.Frame(o.Handle), area, near)) is { } there) { app.Pairs?.Join(h, place, there.Handle); return; } if (all.Count == 0 || !app.Settings.SnapAsk) return; app.Preview.Dismiss(); new Halves(app, h, other, rest, area, mon, all).Open();
     }
     private static bool Close(Native.RECT a, Native.RECT b, int by) => Math.Abs(a.Left - b.Left) <= by && Math.Abs(a.Top - b.Top) <= by && Math.Abs(a.Right - b.Right) <= by && Math.Abs(a.Bottom - b.Bottom) <= by;
 
@@ -125,7 +125,7 @@ internal sealed class Halves : Window
     {
         if (_done || _chosen != null || !Native.IsWindow(t.Win.Handle)) return; _chosen = t; _app.Tracker.Changed -= Look; _names.Visibility = Visibility.Hidden; var flight = new TaskCompletionSource(); Lift(t); Run(0.18, flight.SetResult);
         var h = t.Win.Handle; _app.Hush(900); bool aside = _app.PutAside(h); if (aside && _app.StageOn(_mon.Handle) is { } stage) await stage.Bring(new List<Win> { t.Win }); else if (t.Win.Minimized) { t.Win.Activate(); for (int i = 0; i < 25 && Native.IsIconic(h); i++) await Task.Delay(20); }
-        if (Native.IsWindow(h)) { await _app.Snap.Place(h, _place, _mon, _step); if (!_done) t.Win.Activate(); } await flight.Task; End(false); // below the picture, unseen
+        if (Native.IsWindow(h)) { await _app.Snap.Place(h, _place, _mon, _step); if (!_done) t.Win.Activate(); if (Across(_place, _step) is var (mine, _)) _app.Pairs?.Join(_for, mine, h); } await flight.Task; End(false); // below the picture, unseen
     }
     /// <summary>Its picture above the others: the one registered last is on top.</summary>
     private void Lift(Tile t) { var old = t.Thumb; if (old == IntPtr.Zero || Native.DwmRegisterThumbnail(_hwnd, t.Win.Handle, out var top) != 0) return; t.Thumb = top; Draw(0); Native.DwmUnregisterThumbnail(old); }

@@ -45,7 +45,7 @@ internal static class Frozen
         }
     }
     /// <summary>One pixel that owns the question. Windows may refuse Pier the keyboard while its picture of a frozen window is in front, and the question would then lie behind it.</summary>
-    private static Window Over(App app)
+    internal static Window Over(App app)
     {
         var w = new Window { WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, Topmost = true, Title = "Pier Question" }; var h = Ui.Handle(w); var b = app.InUse().Bounds;
         Ui.Put(h, (b.Left + b.Right) / 2, (b.Top + b.Bottom) / 2, 1, 1); w.Show(); Native.TakeKeyboard(h); return w;

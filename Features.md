@@ -16,6 +16,7 @@ Settings > Dock, unless another place is given.
 
 - **Pinned and running apps.** *Use:* click an icon to open the app or bring it forward. Right-click a running app > *Keep in dock* to pin it.
 - **Another window of an app.** *Use:* middle-click or Shift+click its icon.
+- **What a middle-click does.** *Use:* Settings > Dock > *Middle-click on an icon*: a new window, close the window used last, or minimize. Shift with a middle-click always opens a new window.
 - **Go through an app's windows.** *Use:* turn the wheel over its icon.
 - **Move icons.** *Use:* drag them. *Lock icons in place* prevents moving them by accident.
 - **Add things.** *Use:* right-click an empty part of the dock > *Add*: an app or file, a folder, a command or web link, a separator, a calendar, a clock, or an icon for the Start menu, all windows, the desktop or the clipboard history. Or drag files onto the dock.
@@ -73,7 +74,8 @@ Settings > Top bar.
 - **Workspaces.** *Use:* click a dot to go to that virtual desktop. The dots show once there is more than one; point at one for its name. Settings > Top bar > *Workspaces* changes them to numbers or hides them.
 - **Order of the symbols on the right.** *Use:* Settings > Top bar > *Order of the symbols*: drag a line or use its arrows, then click *Apply*. It counts for every screen; *Standard order* brings back the original.
 - **Drives.** *Use:* click the drive symbol to open a disk or eject a USB stick.
-- **Tray icons of other apps.** *Use:* click the small arrow. Left, right and double click work as on the taskbar. The pin keeps an icon in the bar.
+- **Tray icons of other apps.** *Use:* click the small arrow. Left, right and double click work as on the taskbar. The button beside an icon keeps it in the bar.
+- **Tray icons that show themselves when they change (off).** *Use:* click that button twice, or choose it for all others in Settings > Top bar. The icon then stays in the bar for 20 seconds after each change. Launchpad finds tray icons by name.
 - **Quick settings.** *Use:* click the sliders symbol for brightness, light and dark, keeping the PC awake, window layouts, a second screen and more.
 - **Keyboard language (off).** *Use:* click it to switch.
 - **Microphone lamp.** *Use:* green while an app uses the microphone, with the length of the call; click it to turn the microphone off in Windows (red). The button in Teams or Zoom is separate.
@@ -133,6 +135,7 @@ Settings > Launchpad.
 - **Short names.** *Use:* right-click a result and choose a few letters that always find it first.
 - **Learns what you use most.** *Use:* those results move up. *Forget what I used* clears it.
 - **Suggested apps (off).** Up to five apps that you usually use now. Needs Screen time.
+- **Uninstall an app.** *Use:* right-click it > *Uninstall…*. Pier always asks first, then Windows or the app's own uninstaller does it.
 - **Hide apps.** *Use:* right-click an app. Settings brings hidden ones back.
 - **Do without it.** *Use:* turn off *Use Launchpad*.
 
@@ -168,6 +171,8 @@ Settings > Windows.
 - **Close or minimize there.** *Use:* W closes the chosen window, M minimizes it.
 - **Place windows by key.** *Use:* halves, quarters, thirds, the whole screen, centre and back. The same half again gives two thirds, then one third. *Space around placed windows* sets the gap.
 - **A window for the other half.** *Use:* after you placed a window in a half, click one of the pictures in the free half, or use the arrow keys and Enter. Esc closes it.
+- **Two windows that share the screen.** *Use:* place two windows side by side with Pier, then change the size of one: the other fills the rest when you let go.
+- **They come to the front together.** *Use:* click one of the two, or its picture in Stage Manager. Move one away to part them.
 - **Move a window to the next screen.** *Use:* set a key for *Move to the next screen* in Settings > Shortcuts.
 - **Your own places.** *Use:* put a window where you like it, click the app's name in the top bar > *Your own places* > *Save this window's place*, and give it a key in Settings > Windows. The key brings any window there. Also in Launchpad and for rules.
 - **Sixths and ninths (off)** for large screens. *Use:* switch them on in Settings > Windows, then choose keys in Shortcuts.
@@ -232,6 +237,9 @@ Settings > Windows.
 Settings > Look.
 
 - **Light, dark or as in Windows.**
+- **Soft violet, a second look (off).** *Use:* *Look*. Rounder pop-ups, quick settings as tiles with thick sliders, and a music card in the colour of the cover.
+- **Pop-ups that spring open.** *Use:* the switch below it. Not with Windows' battery saver.
+- **The cover turns over at the next song**, in the island. *Use:* it follows *Messages and notifications spring in* in Settings > Island.
 - **Highlight colour.** *Use:* pick one, or use the colour of Windows.
 - **Themes of your own.** *Use:* put `theme.json` and icons into `%LOCALAPPDATA%\Pier\themes\NAME`.
 - **Rounded screen corners (off).** *Use:* the slider sets how round.
@@ -284,7 +292,8 @@ Settings > General.
 - **For Narrator.** The dock, the buttons of the top bar, the island and the lists have names and can be pressed.
 - **Preview with the space bar.** *Use:* choose a file with the arrow keys in Launchpad, or point at one in a folder of the dock or on the file shelf, and press the space bar. Shows pictures, texts, PDF pages and folders. Space or Esc closes it.
 - **Fully offline.** No network code, accounts or telemetry. Your data stays in `%LOCALAPPDATA%\Pier`.
-- **Puts Windows back.** *Use:* quitting restores the taskbar, theme and animations. After a forced kill, run `Pier.exe --restore`.
+- **Puts Windows back.** *Use:* quitting restores the taskbar, theme and animations.
+- **The taskbar comes back even after a forced end.** A tiny second program sees to it. *Use:* turn it off with *Put the taskbar back even if Pier is ended by force* in Settings > Dock; then run `Pier.exe --restore` yourself.
 
 ## Suggested keys
 

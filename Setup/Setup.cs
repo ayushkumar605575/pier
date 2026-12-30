@@ -76,8 +76,10 @@ static class Setup
     static void ClosePier()
     {
         if (!Installed) return; Func<List<Process>> open = () => Process.GetProcessesByName("Pier").Where(p => { try { return Inside(p.MainModule.FileName); } catch (Exception) { return false; } }).ToList();
-        if (open().Count == 0) return; Start(Exe, "--quit"); for (int i = 0; i < 100; i++) { Thread.Sleep(100); if (open().Count == 0) return; } throw new IOException("Pier is still open. Right-click the dock, choose Quit Pier, then try again.");
+        if (open().Count == 0) { Unguarded(); return; } Start(Exe, "--quit"); for (int i = 0; i < 100; i++) { Thread.Sleep(100); if (open().Count == 0) { Unguarded(); return; } } throw new IOException("Pier is still open. Right-click the dock, choose Quit Pier, then try again.");
     }
+    /// <summary>Pier's guard ends right after Pier. Until then its file can't be replaced.</summary>
+    static void Unguarded() { for (int i = 0; i < 50 && Process.GetProcessesByName("Pier.Guard").Any(p => { try { return Inside(p.MainModule.FileName); } catch (Exception) { return false; } }); i++) Thread.Sleep(100); }
     static void Start(string exe, string args) { using (var p = Process.Start(new ProcessStartInfo(exe, args) { UseShellExecute = false, WorkingDirectory = _dir })) p.WaitForExit(10000); }
 
     public static void Install(bool shortcut)
