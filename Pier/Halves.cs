@@ -57,8 +57,11 @@ internal sealed class Halves : Window
         var icon = new Image { Width = 18, Height = 18, Margin = new Thickness(0, 0, 7, 0) }; Load(icon, win.App, _mon.Scale); var name = new TextBlock { Text = title, FontSize = 12.5, Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
         var row = new DockPanel { Height = Label - 6, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(4, 0, 4, 0), Children = { icon, name } };
         var b = t.Box = Ui.Button(row, () => Choose(t), new Thickness(0), 9); b.BorderThickness = new Thickness(2.5); b.BorderBrush = Brushes.Transparent; b.Focusable = true; b.FocusVisualStyle = null; AutomationProperties.SetName(b, title + ", " + win.App.Name);
-        b.GotKeyboardFocus += (_, _) => Pick(t); b.MouseMove += (_, _) => { if (_ready) Pick(t); }; _names.Children.Add(b); return t;
+        b.GotKeyboardFocus += (_, _) => Pick(t); b.MouseMove += (_, _) => { if (_ready && !Rests()) Pick(t); }; _names.Children.Add(b); return t;
     }
+    /// <summary>The pointer is still where it was when this opened: pictures that come up under it look like a movement, and Enter would choose the wrong one.</summary>
+    private bool Rests() { if (_moved || Native.GetCursorPos(out var p) && p.X == _rest.X && p.Y == _rest.Y) return !_moved; _moved = true; return false; }
+    private Native.POINT _rest; private bool _moved;
     private static async void Load(Image im, AppEntry a, double k) => im.Source = await Icons.GetAsync(a.ShellPath, a.Name, (int)(im.Width * k));
 
     private const double Label = 32;
@@ -69,7 +72,7 @@ internal sealed class Halves : Window
     }
     private void Open()
     {
-        _now = this; _app.Tracker.Changed += Look; Draw(0); Show(); Native.TakeKeyboard(_hwnd); Activate(); Deactivated += (_, _) => Dispatcher.BeginInvoke(() => { if (_ready && _chosen == null && Native.GetForegroundWindow() != _hwnd) End(false); });
+        _now = this; Native.GetCursorPos(out _rest); _app.Tracker.Changed += Look; Draw(0); Show(); Native.TakeKeyboard(_hwnd); Activate(); Deactivated += (_, _) => Dispatcher.BeginInvoke(() => { if (_ready && _chosen == null && Native.GetForegroundWindow() != _hwnd) End(false); });
         _tiles[0].Box.Focus(); _ready = true; Run(0.18, null);
     }
     /// <summary>A window came or went. One that has gone leaves its place empty, so that nothing moves under the pointer.</summary>
