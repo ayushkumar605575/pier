@@ -84,7 +84,7 @@ internal sealed class Snapper : IDisposable
 
     public void Run(string what)
     {
-        var h = _app.Tracker.Foreground; if (_app.Tracker.Fullscreen || !_app.Tracker.Windows.Any(w => w.Handle == h && !w.Minimized)) return;
+        var h = Halves.Beside; if (h == IntPtr.Zero) h = _app.Tracker.Foreground; else Halves.Leave(true); if (_app.Tracker.Fullscreen || !_app.Tracker.Windows.Any(w => w.Handle == h && !w.Minimized)) return;
         var mons = Native.Monitors(); var mon = mons.Find(m => m.Handle == Native.MonitorFromWindow(h, 2)); if (mon == null) return;
         Native.GetWindowRect(h, out var now);
         if (what == "undo") { if (!_windows.Remove(h, out var old)) return; if (old.Max) _ = Large(old.Before); else _ = Put(h, old.Before, false, old.Scale != mon.Scale); return; }
@@ -103,13 +103,18 @@ internal sealed class Snapper : IDisposable
         }
         if (Spot(what) == null) return;
         int step = _windows.TryGetValue(h, out var m) && m.Place == what && Near(now, m.Placed) ? (m.Step + 1) % 3 : 0; // pressed again: half, two thirds, one third
-        Place(h, what, mon, step);
+        Place(h, what, mon, step); Halves.Offer(_app, h, what, step, mon);
+    }
+    /// <summary>The fractions of a place. The halves have three sizes: a half, two thirds and a third.</summary>
+    internal (double X, double Y, double W, double H)? Half(string what, int step)
+    {
+        if (Spot(what) is not { } spot) return null; var (x, y, w, t) = spot; double part = step == 0 ? .5 : step == 1 ? 2 / 3d : 1 / 3d;
+        if (what is "left" or "right") { w = part; x = what == "left" ? 0 : 1 - part; } else if (what is "top" or "bottom") { t = part; y = what == "top" ? 0 : 1 - part; } return (x, y, w, t);
     }
 
     internal Task Place(IntPtr h, string what, Native.MonitorInfo mon, int step = 0)
     {
-        if (Spot(what) is not { } spot) return Task.CompletedTask; var (x, y, w, t) = spot; double part = step == 0 ? .5 : step == 1 ? 2 / 3d : 1 / 3d;
-        if (what is "left" or "right") { w = part; x = what == "left" ? 0 : 1 - part; } else if (what is "top" or "bottom") { t = part; y = what == "top" ? 0 : 1 - part; }
+        if (Half(what, step) is not var (x, y, w, t)) return Task.CompletedTask;
         Native.GetWindowRect(h, out var now); Remember(h, _moving == h && !_wasMax ? _start : now, what, step); return Put(h, Area(x, y, w, t, mon.Work, Gap(mon)), true, mon.Handle != Native.MonitorFromWindow(h, 2));
     }
     /// <summary>For a window that is placed with others (Tidy). Its old place is noted, so "Back to its old place" works for it alone.</summary>
@@ -202,7 +207,7 @@ internal sealed class Snapper : IDisposable
     internal bool Drop(Native.POINT p)
     {
         if (_moving == IntPtr.Zero) return false; Follow(p); _drag.Stop(); var h = _moving; var zone = _zone; var mon = _zoneMon; _zone = null; Hint(); Native.GetWindowRect(h, out var now);
-        if (zone != null && mon != null) Place(h, zone, mon);
+        if (zone != null && mon != null) { Place(h, zone, mon); Halves.Offer(_app, h, zone, 0, mon); }
         else if (_windows.TryGetValue(h, out var m) && (Same(now, m.Placed) || _moved && Same(_start, m.Placed)) && !Near(now, m.Placed)) // pulled away: back to its old size under the pointer
         {
             double grown = _wasMax || _start.Width == 0 ? 1 : (double)now.Width / _start.Width, scale = _mons.Select(o => o.Scale).DefaultIfEmpty(_scale).MinBy(o => Math.Abs(o / _scale - grown)) / m.Scale; // the old size, in the pixels of the screen it is on now

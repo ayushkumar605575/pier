@@ -117,6 +117,9 @@ public sealed class Settings
     public List<OwnPlace> OwnPlaces { get; set; } = new(); // places for windows that the user saved under a name
     public bool Grab { get; set; }                     // move a window from anywhere in it while GrabKey is held (Grab.cs)
     public string GrabKey { get; set; } = "Alt";       // "Alt", "Ctrl+Alt", "Alt+Shift" or "Win"
+    public bool GrabSize { get; set; } = true;         // and with the right button, change its size
+    public bool GrabAlign { get; set; } = true;        // its edges click into line with other windows and the screen (Sized.cs)
+    public bool SnapAsk { get; set; } = true;          // after a window got one half, choose the one for the other half (Halves.cs)
     public List<string> GrabSkip { get; set; } = new(); // apps that need such a drag themselves
     public double PinSize { get; set; } = 340;         // the longer side of a new pinned picture (Pinned.cs)
     public bool PinThrough { get; set; }               // clicks go through pinned pictures
@@ -243,8 +246,9 @@ public sealed class Settings
     public bool ShowNetwork { get; set; } = true;
     public bool ShowVolume { get; set; } = true;
     public bool ShowBattery { get; set; } = true;
+    public bool ShowDevices { get; set; }              // the batteries of Bluetooth devices in the top bar (Charge.cs)
     public List<string> BarOrder { get; set; } = new(); // the symbols on the right of the top bar, from left to right (BarSymbols); empty for the standard order
-    public List<string> BarNeeded { get; set; } = new(); // of these and the meters, those shown only when they matter: meters, speed, network, volume, battery
+    public List<string> BarNeeded { get; set; } = new(); // of these and the meters, those shown only when they matter: meters, speed, network, volume, battery, devices
     public double LowBattery { get; set; } = 30;       // from here down, in percent, the battery matters
     public bool WeekNumbers { get; set; }             // in the calendar
     public string DateFormat { get; set; } = "ddd MMM d";
@@ -316,7 +320,7 @@ public sealed class Settings
         StageSets ??= new(); StageSets.RemoveAll(x => x?.Apps == null || x.Id == null || !x.Id.StartsWith(Pier.StageSets.Key)); foreach (var x in StageSets) { x.Name ??= ""; x.Apps.RemoveAll(a => a == null); }
         OwnPlaces ??= new(); OwnPlaces.RemoveAll(p => p?.Id == null || !p.Id.StartsWith(Pier.OwnPlaces.Key)); foreach (var p in OwnPlaces) { p.Name ??= ""; p.X = In(p.X, -1, 1, 0); p.Y = In(p.Y, -1, 1, 0); p.W = In(p.W, 0.02, 2, 1); p.H = In(p.H, 0.02, 2, 1); }
         if (!Pier.Grab.Keys.Any(k => k.Key == GrabKey)) GrabKey = "Alt"; GrabSkip ??= new(); PinSize = In(PinSize, 160, 900, 340);
-        Scenes ??= new(); Scenes.RemoveAll(x => x?.Id == null || !x.Id.StartsWith(Pier.Scenes.Key)); foreach (var x in Scenes) { x.Name ??= ""; x.Layout ??= ""; x.Output ??= ""; x.OutputName ??= ""; x.Power ??= ""; x.Theme ??= ""; x.When ??= ""; x.Focus = In(x.Focus, 0, 180, 0); }
+        Scenes ??= new(); Scenes.RemoveAll(x => x?.Id == null || !x.Id.StartsWith(Pier.Scenes.Key)); foreach (var x in Scenes) { x.Name ??= ""; x.Layout ??= ""; x.Output ??= ""; x.OutputName ??= ""; x.Power ??= ""; x.Theme ??= ""; x.When ??= ""; x.Of ??= ""; x.OfName ??= ""; x.Days ??= ""; if (Schedule.Time(x.At) == null) x.At = "09:00"; x.Focus = In(x.Focus, 0, 180, 0); }
         if (Schedule.Time(WarmFrom) == null) WarmFrom = "21:00"; if (Schedule.Time(WarmTo) == null) WarmTo = "07:00"; WarmStrength = In(WarmStrength, 0.1, 1, 0.5);
         IslandAway ??= new(); NotifyMuted ??= new(); AwakeApps ??= new(); if (IslandOpens is not ("slow" or "click")) IslandOpens = "point"; if (Schedule.Time(AwakeFrom) == null) AwakeFrom = "09:00"; if (Schedule.Time(AwakeTo) == null) AwakeTo = "18:00";
         SkipOutputs ??= new(); if (Schedule.Time(DarkFrom) == null) DarkFrom = "19:00"; if (Schedule.Time(LightFrom) == null) LightFrom = "07:00";
@@ -329,6 +333,9 @@ public sealed class Settings
         return this;
     }
 
+    /// <summary>What a new installation begins with.</summary>
+    internal static Settings Standard() => new Settings().Clean();
+
     /// <summary>Gives every app the ID it has now. True if that changed something.</summary>
     public bool Rename(Func<string, string> now)
     {
@@ -336,7 +343,7 @@ public sealed class Settings
         void All(List<string> l) { var n = l.Select(To).ToList(); if (n.SequenceEqual(l)) return; l.Clear(); l.AddRange(n.Distinct()); }
         void Keys<T>(Dictionary<string, T> d, string before = "") { foreach (var k in d.Keys.Where(k => k.StartsWith(before, StringComparison.Ordinal)).ToList()) { string n = before + To(k[before.Length..]); if (n == k) continue; d.TryAdd(n, d[k]); d.Remove(k); } }
         foreach (var l in new[] { Pins, NoAnimation, HiddenApps, LaunchpadHidden, StageExcluded, ClipSkip, GrabSkip, TrayInBar, IslandAway, AwakeApps }.Concat(StageGroups).Concat(StageSets.Select(x => x.Apps)).Concat(Folders.Select(f => f.Apps))) All(l); StageGroups.RemoveAll(g => g.Count < 2);
-        Keys(Icons); Keys(AppRules); Keys(Aliases); Keys(Hotkeys, "app:"); foreach (var w in Layouts.SelectMany(l => l.Windows)) w.App = To(w.App); DropApp = To(DropApp); return any;
+        Keys(Icons); Keys(AppRules); Keys(Aliases); Keys(Hotkeys, "app:"); foreach (var w in Layouts.SelectMany(l => l.Windows)) w.App = To(w.App); DropApp = To(DropApp); foreach (var x in Scenes.Where(x => x.When is "app" or "gone")) x.Of = To(x.Of); return any;
     }
 
     public bool Export(string file) { try { File.WriteAllText(file, JsonSerializer.Serialize(this, new JsonSerializerOptions { WriteIndented = true })); return true; } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { return false; } }
@@ -367,7 +374,7 @@ public sealed class Settings
 
     public void Save()
     {
-        if (_unread) return;
+        Past.Written?.Invoke(); if (_unread) return;
         try
         {
             Directory.CreateDirectory(Dir);

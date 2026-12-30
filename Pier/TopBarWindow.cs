@@ -267,7 +267,7 @@ public sealed partial class TopBarWindow : Window
         _volBox.MouseWheel += (_, e) => _app.Status.Audio.Level += e.Delta > 0 ? 0.02 : -0.02;
         Put("network", _netBox = Named(Ui.Button(new Grid { Children = { _waves, _net } }, WifiPopup), L.T("Network")));
         _batBox = Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { _batText, _bat } }, BatteryPopup); Named(_batBox, L.T("Battery")); _bat.Margin = new Thickness(5, 0, 0, 0);
-        Put("battery", _batBox);
+        Put("battery", _batBox); Put("devices", _devBox = Ui.Button(_devices, DevicesPopup)); ShowDevices();
         if (_app.Settings.Launchpad) Put("search", Named(Ui.Button(Ui.Glyph("\uE721", 12), () => _app.ToggleLaunchpad(_mon)), L.T("Search")));
         Border quick = null!; quick = Ui.Button(Ui.Glyph("\uE9E9", 13), () => QuickPopup(quick)); Says(quick, "Quick settings"); Put("quick", quick);
         Border clock = null!; clock = Ui.Button(_clock, () => Popup(clock, new StackPanel { Children = { new Month(int.TryParse(_app.Settings.WeekStart, out int day) && day is >= 0 and < 7 ? (DayOfWeek)day : System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek, _app.Settings.WeekNumbers), new WorldClocks(_app) } })); Put("clock", clock);
@@ -416,10 +416,6 @@ public sealed partial class TopBarWindow : Window
         uint t = Native.GetWindowThreadProcessId(_app.Tracker.Foreground, out _); int id = (int)((long)Native.GetKeyboardLayout(t) & 0xFFFF); if (id == 0) return ""; // a console window doesn't tell
         try { return System.Globalization.CultureInfo.GetCultureInfo(id).TwoLetterISOLanguageName.ToUpperInvariant(); } catch (ArgumentException) { return ""; }
     }
-    private static async void ShowBluetooth(Panel at)
-    {
-        foreach (var (name, battery) in await Bluetooth.ReadAsync()) { var t = Ui.Label(battery is int b ? $"{name}   {b}%" : name, 12, "SubText"); t.Margin = new Thickness(33, 0, 7, 5); at.Children.Add(t); }
-    }
     private void EjectMenu(UIElement at)
     {
         var m = new ContextMenu(); foreach (var d in Disks.Removable()) { string root = d.Name; m.Items.Add(Ui.Item(L.T("Eject {0}", root.TrimEnd('\\')), () => Who.Eject(_app, root))); }
@@ -480,11 +476,11 @@ public sealed partial class TopBarWindow : Window
         Row("\uE7C4", _app.Settings.Stage ? "Turn off Stage Manager" : "Turn on Stage Manager", () => Actions.Run("stage"));
         Row(Awake.Glyph, _app.Awake.On ? L.T("Keep the PC awake") + ": " + _app.Awake.Text : "Keep the PC awake", () => AwakeMenu(null));
         Row(Layouts.Glyph, "Window layouts", () => { var m = new ContextMenu(); Layouts.Fill(m, _app); Ui.Open(this, m, null); });
-        Row("\uE701", "Wi-Fi networks", () => Shell.Open("ms-availablenetworks:")); Row("\uE702", "Bluetooth", () => Shell.Open("ms-settings:bluetooth")); var devices = new StackPanel(); p.Children.Add(devices); ShowBluetooth(devices);
+        Row("\uE701", "Wi-Fi networks", () => Shell.Open("ms-availablenetworks:")); Row("\uE702", "Bluetooth", () => Shell.Open("ms-settings:bluetooth")); var devices = new StackPanel(); devices.Margin = new Thickness(26, 0, 0, 4); p.Children.Add(devices); var end = Devices(devices);
         Row("\uEC61", "Night light", () => Shell.Open("ms-settings:nightlight")); Row("\uE708", "Focus", () => Shell.Open("ms-settings:quiethours")); Row("\uE709", "Airplane mode", () => Shell.Open("ms-settings:network-airplanemode"));
         var label = Ui.Label("Second screen", 12, "SubText"); label.Margin = new Thickness(7, 8, 0, 2); p.Children.Add(label); var row = new StackPanel { Orientation = Orientation.Horizontal };
         foreach (var (_, t, a) in Search.Projection) row.Children.Add(Ui.Button(Ui.Label(t, 12), () => Search.Project(a)));
-        p.Children.Add(row); Popup(at, p);
+        p.Children.Add(row); Popup(at, p, end);
     }
 
     /// <param name="done">Stops what runs only while the pop-up is open. It is called in every case: also if the pop-up doesn't open, and if the bar is closed under it.</param>

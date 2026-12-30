@@ -2,6 +2,7 @@ using System;
 using System.Collections.Generic;
 using System.IO;
 using System.Linq;
+using System.Runtime.CompilerServices;
 using System.Windows;
 using System.Windows.Automation;
 using System.Windows.Controls;
@@ -21,14 +22,14 @@ public sealed partial class SettingsWindow : Window
         _app = app; Title = L.T("Pier settings"); Width = 800; Height = 640; MinWidth = 640; MinHeight = 420; Ui.Centre(this); SetResourceReference(BackgroundProperty, "Page");
         var tabs = new StackPanel { Width = 176, Margin = new Thickness(12, 14, 12, 12), Children = { FindBox() } }; var side = new Border { Child = new ScrollViewer { Content = tabs, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false } /* for a low window */, BorderThickness = new Thickness(0, 0, 1, 0) }.Themed(Border.BorderBrushProperty, "Line").Themed(Border.BackgroundProperty, "Card");
         _title.FontWeight = FontWeights.SemiBold; _title.Margin = new Thickness(30, 20, 30, 12); _scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
-        var root = new DockPanel(); DockPanel.SetDock(side, Dock.Left); DockPanel.SetDock(_title, Dock.Top); root.Children.Add(side); root.Children.Add(_title); root.Children.Add(_scroll); Content = root;
+        var root = new DockPanel(); DockPanel.SetDock(side, Dock.Left); var top = new DockPanel(); DockPanel.SetDock(top, Dock.Top); DockPanel.SetDock(_steps, Dock.Right); top.Children.Add(_steps); top.Children.Add(_title); root.Children.Add(side); root.Children.Add(top); root.Children.Add(_scroll); Content = root;
         void Page(string name, string glyph, Action fill)
         {
             var page = new StackPanel { Margin = new Thickness(28, 0, 24, 24), MaxWidth = 720 }; int i = _pages.Count;
             var tab = new RadioButton { Content = L.T(name), Tag = glyph, GroupName = "pages", FontSize = 13, Style = (Style)FindResource("Nav") }; tab.Checked += (_, _) => Open(i); tab.Click += (_, _) => { if (_find.Text.Length > 0) _find.Text = ""; /* back from the results, also to the page that was open */ }; tabs.Children.Add(tab); _pages.Add((name, tab, page, fill));
         }
         Page("Dock", "\uE75B", DockPage); Page("Windows", "\uE737", WindowsPage); Page("Stage Manager", "\uE7C4", StagePage); Page("Top bar", "\uE8FD", BarPage); Page("Island", "\uEC11", IslandPage); Page("Launchpad", "\uF0E2", LaunchpadPage); Page("Clipboard", "\uF0E3", ClipPage); Page("Look", "\uE790", LookPage); Page("Shortcuts", "\uE765", ShortcutsPage); Page("Screen time", "\uE9D9", ScreenTimePage); Page("Wellbeing", Wellbeing.Glyph, WellbeingPage); Page("Scenes", Scenes.Glyph, ScenesPage); Page("Profiles", "\uE77B", ProfilesPage); Page("General", "\uE713", GeneralPage);
-        SourceInitialized += (_, _) => Frame(); Activated += (_, _) => Frame(); Closed += (_, _) => _app.ChooseKeys(false); Open(0);
+        SourceInitialized += (_, _) => Frame(); Activated += (_, _) => Frame(); Closed += (_, _) => _app.ChooseKeys(false); Steps(); Open(0);
     }
     /// <summary>Windows draws the title bar; this only tells it dark or light.</summary>
     private void Frame() { int dark = Theme.Dark ? 1 : 0; Native.DwmSetWindowAttribute(Ui.Handle(this), 20, ref dark, 4); }
@@ -57,24 +58,32 @@ public sealed partial class SettingsWindow : Window
         else _card.Children.Add(new Border { Height = 1, Margin = new Thickness(16, 0, 0, 0) }.Themed(Border.BackgroundProperty, "Line"));
         _card.Children.Add(e);
     }
-    private void Head(string t) { Listed(t, head: true); _card = null; var l = Ui.Label(t, 13.5); l.FontWeight = FontWeights.SemiBold; l.Margin = new Thickness(4, _page.Children.Count == 0 ? 0 : 16, 0, 8); _page.Children.Add(l); }
+    private string _under0 = ""; // the last heading on the page that is being filled
+    private void Head(string t) { _under0 = L.T(t); Listed(t, head: true); _card = null; var l = Ui.Label(t, 13.5); l.FontWeight = FontWeights.SemiBold; l.Margin = new Thickness(4, _page.Children.Count == 0 ? 0 : 16, 0, 8); _page.Children.Add(l); }
     private void Note(string t) { Listed(t, isLong: true); _card = null; var l = Ui.Label(t, 12, "SubText"); l.TextWrapping = TextWrapping.Wrap; l.Margin = new Thickness(6, 2, 6, 8); _page.Children.Add(l); }
-    private void Row(string t, FrameworkElement c, string more = "")
+    private void Row(string t, FrameworkElement c, string more = "", FrameworkElement? back = null)
     {
-        Listed(t, more);
+        Listed(t, more); c.PreviewMouseDown += (_, _) => Touch(L.T(t)); c.GotKeyboardFocus += (_, _) => Touch(L.T(t));
         var l = Ui.Label(t); l.TextWrapping = TextWrapping.Wrap; l.Margin = new Thickness(0, 0, 16, 0); c.VerticalAlignment = VerticalAlignment.Center; var g = new DockPanel { Margin = new Thickness(16, 8, 14, 8), MinHeight = 28 }; System.Windows.Automation.AutomationProperties.SetName(c, L.T(t));
-        DockPanel.SetDock(c, Dock.Right); g.Children.Add(c); g.Children.Add(l); Line(g);
+        DockPanel.SetDock(c, Dock.Right); g.Children.Add(c); if (back != null) { DockPanel.SetDock(back, Dock.Right); g.Children.Add(back); } g.Children.Add(l); Line(g);
     }
-    private void Check(string t, bool v, Action<bool> set, Action? then = null) { var c = new CheckBox { IsChecked = v }; Ui.Switched(c, on => { set(on); (then ?? Changed)(); }); Row(t, c); }
-    private void Slide(string t, double min, double max, double step, double v, Action<double> set, Action? then = null)
+    // "from" is what the page wrote for the value, so that its standard is found (Past.cs).
+    private void Check(string t, bool v, Action<bool> set, Action? then = null, [CallerArgumentExpression(nameof(v))] string from = "")
+    {
+        var c = new CheckBox { IsChecked = v }; Action look = () => { }; var back = Standard(from) is bool std ? Back(t, L.T(std ? "On" : "Off"), () => c.IsChecked == std, () => c.IsChecked = std, out look) : null;
+        Ui.Switched(c, on => { Touch(L.T(t)); look(); set(on); (then ?? Changed)(); }); Row(t, c, "", back);
+    }
+    private void Slide(string t, double min, double max, double step, double v, Action<double> set, Action? then = null, [CallerArgumentExpression(nameof(v))] string from = "")
     {
         string Show(double x) => step < 1 ? x.ToString("0.0#") : x.ToString("0"); var c = new Slider { Width = 180, Minimum = min, Maximum = max, TickFrequency = step, SmallChange = step, LargeChange = step, IsSnapToTickEnabled = true, IsMoveToPointEnabled = true, Value = v }; var n = Ui.Label(Show(v), 12, "SubText"); n.Width = 40; n.TextAlignment = TextAlignment.Right;
-        c.ValueChanged += (_, _) => { set(c.Value); n.Text = Show(c.Value); (then ?? Changed)(); }; System.Windows.Automation.AutomationProperties.SetName(c, L.T(t)); Row(t, new StackPanel { Orientation = Orientation.Horizontal, Children = { c, n } });
+        Action look = () => { }; double? std = Standard(from) switch { double d => d, int i => i, _ => null }; var back = std is { } s ? Back(t, Show(s), () => Math.Abs(c.Value - s) < step / 2, () => c.Value = s, out look) : null;
+        c.ValueChanged += (_, _) => { Touch(L.T(t)); look(); set(c.Value); n.Text = Show(c.Value); (then ?? Changed)(); }; System.Windows.Automation.AutomationProperties.SetName(c, L.T(t)); Row(t, new StackPanel { Orientation = Orientation.Horizontal, Children = { c, n } }, "", back);
     }
-    private void Pick(string t, (string Key, string Name)[] all, string v, Action<string> set, Action? then = null)
+    private void Pick(string t, (string Key, string Name)[] all, string v, Action<string> set, Action? then = null, string? standard = null, [CallerArgumentExpression(nameof(v))] string from = "")
     {
         var c = new ComboBox { MinWidth = 230, MaxWidth = 330, ItemsSource = all.Select(a => L.T(a.Name)).ToList(), SelectedIndex = Math.Max(0, Array.FindIndex(all, a => a.Key == v)) };
-        c.SelectionChanged += (_, _) => { if (c.SelectedIndex >= 0) { set(all[c.SelectedIndex].Key); (then ?? Changed)(); } }; Row(t, c, _listing ? string.Join(" ", all.Select(a => L.T(a.Name))) : "");
+        Action look = () => { }; int std = (standard ?? Standard(from) as string) is { } key ? Array.FindIndex(all, a => a.Key == key) : -1; var back = std >= 0 ? Back(t, L.T(all[std].Name), () => c.SelectedIndex == std, () => c.SelectedIndex = std, out look) : null;
+        c.SelectionChanged += (_, _) => { if (c.SelectedIndex >= 0) { Touch(L.T(t)); look(); set(all[c.SelectedIndex].Key); (then ?? Changed)(); } }; Row(t, c, _listing ? string.Join(" ", all.Select(a => L.T(a.Name))) : "", back);
     }
     private void Colours(string t, (string Key, string Name)[] all, string v, Action<string> set)
     {
@@ -86,8 +95,11 @@ public sealed partial class SettingsWindow : Window
         }
         Row(t, row);
     }
-    private void Text(string t, string v, Action<string> set) { var c = new TextBox { Width = 230, Text = v }; c.LostFocus += (_, _) => { if (c.Text != v) { v = c.Text; set(v); Changed(); } }; Row(t, c); }
-    private Button Push(string t, Action a) { Listed(t); var b = new Button { Content = L.T(t), Style = (Style)FindResource("RowButton") }; b.Click += (_, _) => a(); Line(b); return b; }
+    private void Text(string t, string v, Action<string> set, [CallerArgumentExpression(nameof(v))] string from = "")
+    {
+        var c = new TextBox { Width = 230, Text = v }; Action look = () => { }; void Take() { if (c.Text != v) { Touch(L.T(t)); v = c.Text; look(); set(v); Changed(); } } var back = Standard(from) is string std ? Back(t, std.Length > 0 ? std : L.T("Empty"), () => v == std, () => { c.Text = std; Take(); }, out look) : null; c.LostFocus += (_, _) => Take(); Row(t, c, "", back);
+    }
+    private Button Push(string t, Action a) { Listed(t); var b = new Button { Content = L.T(t), Style = (Style)FindResource("RowButton") }; b.Click += (_, _) => { Touch(L.T(t)); a(); }; Line(b); return b; }
 
     // ---- pages ---------------------------------------------------------------------------------------------
 
@@ -148,6 +160,7 @@ public sealed partial class SettingsWindow : Window
         Head("After a restart"); Check("Open each app where it was last", S.ReturnApps, v => S.ReturnApps = v); Note("The first window of each app goes back to its screen and place. After that, Pier leaves the app alone. Only apps and places are remembered, not titles or documents.");
         Head("When a screen comes back"); Check("Put open windows back by themselves", S.ReturnWindows, v => S.ReturnWindows = v); Note("After a screen was connected or removed, and after sleep, windows that Windows put somewhere else go back to where they were with the same screens. No app is started. If you'd rather be asked, leave this off and turn on suggestions in Top bar.");
         Head("Snapping"); Pick("Dragging a window to a screen edge", new[] { ("", "Windows places it"), ("pier", "Pier places it") }, S.SnapDrag ? "pier" : "", v => S.SnapDrag = v == "pier"); Slide("Space around placed windows", 0, 24, 2, S.SnapGap, v => S.SnapGap = v);
+        Check("Then choose a window for the other half", S.SnapAsk, v => S.SnapAsk = v, S.Save); Note("After you placed a window in a half with Pier's keys, menu or by dragging, the free half shows the other windows of that screen. Click one, or choose with the arrow keys and Enter. Esc closes it.");
         Note("With Pier: sides give halves, corners quarters, the top fills the screen and the bottom gives thirds. Windows' own edge snapping is off while Pier runs; Win+arrow keys still work. Shortcut keys are in Shortcuts.");
         var page = _page; void Redo() => Again(page, WindowsPage);
         Head("Your own places"); Note("Put a window where you like it and save that place. Its key then brings any window there, on the screen where the window is. Also for rules above, and in Launchpad.");
@@ -156,10 +169,10 @@ public sealed partial class SettingsWindow : Window
         Head("Move windows from anywhere"); Check("Drag a window from anywhere in it while a key is held", S.Grab, v => S.Grab = v, () => { S.Save(); _app.Grabbing(); Redo(); });
         if (S.Grab)
         {
-            void Hold() { S.Save(); _app.Grabbing(); } Pick("Key to hold", Pier.Grab.Keys.Select(k => (k.Key, k.Name)).ToArray(), S.GrabKey, v => S.GrabKey = v, Hold);
+            void Hold() { S.Save(); _app.Grabbing(); } Check("With the right button, change its size", S.GrabSize, v => S.GrabSize = v, Hold); Check("Let edges click into line with other windows and the screen", S.GrabAlign, v => S.GrabAlign = v, Hold); Pick("Key to hold", Pier.Grab.Keys.Select(k => (k.Key, k.Name)).ToArray(), S.GrabKey, v => S.GrabKey = v, Hold);
             foreach (var id in S.GrabSkip.ToList()) AppRow(id, null, () => { S.GrabSkip.Remove(id); Hold(); Redo(); }); AddApp("Never in this app", S.GrabSkip, id => { S.GrabSkip.Add(id); Hold(); Redo(); }, () => Catalog.Apps.Concat(_app.Tracker.Windows.Select(w => w.App).Where(a => a.IsProgram)).DistinctBy(a => a.Id).Select(a => (a.Id, a.Name)).ToList());
         }
-        if (S.Grab) Note("Leave out apps that use such a drag themselves, such as Photoshop. Windows of programs running as administrator can't be moved. Windows' own snapping doesn't notice this way of moving: choose \"Pier places it\" above if you want to snap too.");
+        if (S.Grab) Note("Leave out apps that use such a drag themselves, such as Photoshop. Windows of programs running as administrator can't be moved. Windows' own snapping doesn't notice this way of moving: choose \"Pier places it\" above if you want to snap too. With the right button, the edge or corner nearest to the pointer moves.");
         Note("For this, Windows shows Pier every movement and click of the mouse. Pier passes them on at once and notes nothing; only a click with the key held can move a window. It never sees what you type.");
         Head("Pinned pictures"); Row("Pin a small picture of the active window", KeyBox("pin")); Slide("Size of a new picture", 160, 900, 20, S.PinSize, v => S.PinSize = v, S.Save); Check("Let clicks go through the pictures", S.PinThrough, v => S.PinThrough = v, () => { S.Save(); _app.Pinned.Apply(); }); Row("Remove all pinned pictures", KeyBox("pinsaway"));
         Note("A live picture of a window that stays above everything, for example a video, a call or a running job. Drag it to move it, turn the mouse wheel over it for its size, click it to go to the window, and right-click it to cut it to a part. Leave the window itself open: while it is minimized the picture stands still. Stage Manager lets a pinned window stay open.");
@@ -198,7 +211,7 @@ public sealed partial class SettingsWindow : Window
             Note("The dock, the top bar and windows kept on top stay bright, and so does a screen that a full-screen app fills. The focus timer can also do this only while it runs, with the same darkness.");
         }
         Head("Hot corners"); var all = new[] { ("", "Nothing") }.Concat(Actions.CornerActions.Select(n => (n, Actions.Names[n]))).ToArray();
-        foreach (var (key, name) in new[] { ("top-left", "Top left"), ("top-right", "Top right"), ("bottom-left", "Bottom left"), ("bottom-right", "Bottom right") }) Pick(name, all, S.Corners.GetValueOrDefault(key, ""), v => { if (v.Length == 0) S.Corners.Remove(key); else S.Corners[key] = v; });
+        foreach (var (key, name) in new[] { ("top-left", "Top left"), ("top-right", "Top right"), ("bottom-left", "Bottom left"), ("bottom-right", "Bottom right") }) Pick(name, all, S.Corners.GetValueOrDefault(key, ""), v => { if (v.Length == 0) S.Corners.Remove(key); else S.Corners[key] = v; }, null, "");
         if (Native.Monitors().Count > 1 || S.AllMonitors) Check("Hot corners and round corners on every screen", S.AllMonitors, v => S.AllMonitors = v);
     }
     private void StagePage()
@@ -266,10 +279,10 @@ public sealed partial class SettingsWindow : Window
         var here = _page;
         Head("What I'm doing now"); Check("One line of my own in the top bar", S.NowLine, v => S.NowLine = v, () => { Changed(); Again(here, BarPage); });
         if (S.NowLine) { Row("Shortcut key", KeyBox("now")); Check("Show how long it has been there", S.NowTime, v => S.NowTime = v); Push("Write it now…", NowLine.Ask); Note("Or type it in Launchpad, for example: now Finish the report. It stays in the top bar until you tick it off, also after a restart. It is kept in a file of its own on this PC, never in a profile or a backup."); }
-        void When(string name, string key, bool shown, Action<bool> show, Action? then = null) => Pick(name, new[] { ("on", "Always"), ("needed", "Only when needed"), ("", "Never") }, !shown ? "" : S.BarNeeded.Contains(key) ? "needed" : "on", v => { show(v.Length > 0); S.BarNeeded.Remove(key); if (v == "needed") S.BarNeeded.Add(key); }, then);
+        void When(string name, string key, bool shown, Action<bool> show, Action? then = null, bool usual = true) => Pick(name, new[] { ("on", "Always"), ("needed", "Only when needed"), ("", "Never") }, !shown ? "" : S.BarNeeded.Contains(key) ? "needed" : "on", v => { show(v.Length > 0); S.BarNeeded.Remove(key); if (v == "needed") S.BarNeeded.Add(key); }, then, usual ? "on" : "");
         if (S.HideTaskbar) { Head("Tray icons"); Check("List the tray icons of other apps", S.TrayIcons, v => S.TrayIcons = v); Note("These are the icons that apps put beside the clock of the Windows taskbar, which Pier hides. The arrow in the top bar opens the list; the pin there keeps an icon in the bar itself. If this is off, the arrow shows the taskbar for a moment."); }
-        Head("Show"); When("Battery", "battery", S.ShowBattery, v => S.ShowBattery = v, () => { Changed(); Again(here, BarPage); }); if (S.ShowBattery && S.BarNeeded.Contains("battery")) Slide("Low battery, in percent", 10, 80, 5, S.LowBattery, v => S.LowBattery = v);
-        When("Network", "network", S.ShowNetwork, v => S.ShowNetwork = v); When("Volume", "volume", S.ShowVolume, v => S.ShowVolume = v); When("CPU and memory use", "meters", S.ShowMeters, v => S.ShowMeters = v); When("Network speed", "speed", S.ShowNetSpeed, v => S.ShowNetSpeed = v);
+        Head("Show"); When("Battery", "battery", S.ShowBattery, v => S.ShowBattery = v, () => { Changed(); Again(here, BarPage); }); When("Batteries of Bluetooth devices", "devices", S.ShowDevices, v => S.ShowDevices = v, () => { Changed(); Again(here, BarPage); }, usual: false); if (S.ShowBattery && S.BarNeeded.Contains("battery") || S.ShowDevices && S.BarNeeded.Contains("devices")) Slide("Low battery, in percent", 10, 80, 5, S.LowBattery, v => S.LowBattery = v);
+        When("Network", "network", S.ShowNetwork, v => S.ShowNetwork = v); When("Volume", "volume", S.ShowVolume, v => S.ShowVolume = v); When("CPU and memory use", "meters", S.ShowMeters, v => S.ShowMeters = v); When("Network speed", "speed", S.ShowNetSpeed, v => S.ShowNetSpeed = v, usual: false);
         Pick("Focus timer", new[] { ("on", "Always"), ("", "Only while it runs") }, S.ShowFocus ? "on" : "", v => S.ShowFocus = v.Length > 0);
         Pick("Workspaces", new[] { ("dots", "Dots"), ("numbers", "Numbers"), ("", "Never") }, S.BarSpaces, v => S.BarSpaces = v); Note("Workspaces are Windows' virtual desktops. They show once there is more than one; click one to go there. Pier then presses Windows' own shortcut for it, Ctrl+Win with an arrow key.");
         Note("Needed means: the battery is low, there is no connection, the sound is off, the processor or memory is very busy, or at least 1 MB a second is being transferred.");
@@ -343,12 +356,13 @@ public sealed partial class SettingsWindow : Window
     /// <summary>A choice between small pictures of the island in the top bar.</summary>
     private void Pictures(string group, (string Key, string Name)[] choices, string now, Action<string> set, Func<string, FrameworkElement> sketch)
     {
+        string head = _under0;
         var all = new System.Windows.Controls.Primitives.UniformGrid { Columns = 2, Margin = new Thickness(8) };
         foreach (var (key, name) in choices)
         {
             var bar = new Border { Height = 25, CornerRadius = new CornerRadius(4), Background = new LinearGradientBrush(Color.FromRgb(0x5B, 0x74, 0x8C), Color.FromRgb(0x8A, 0x6F, 0x86), 0), Child = sketch(key) }; var text = Ui.Label(name, 12.5); text.HorizontalAlignment = HorizontalAlignment.Center; text.Margin = new Thickness(0, 8, 0, 0);
             var b = new RadioButton { GroupName = group, Style = (Style)FindResource("Choice"), IsChecked = key == now, Margin = new Thickness(4), Content = new StackPanel { Children = { bar, text } } };
-            AutomationProperties.SetName(b, L.T(name)); Ui.Switched(b, on => { if (!on) return; set(key); Changed(); }); all.Children.Add(b);
+            AutomationProperties.SetName(b, L.T(name)); Ui.Switched(b, on => { if (!on) return; Touch(head); set(key); Changed(); }); all.Children.Add(b);
         }
         Line(all);
     }
@@ -479,7 +493,7 @@ public sealed partial class SettingsWindow : Window
     }
     private void ScenesPage()
     {
-        var page = _page; void Redo() => Again(page, ScenesPage); void Keep() => S.Save(); Note("A scene sets several things at once, such as \"Work\" or \"Film\". Start it here, with a shortcut key or by its name in Launchpad. What you leave at \"Don't change\" stays as it is.");
+        var page = _page; void Redo() => Again(page, ScenesPage); void Keep() { S.Save(); _app.Cueing(); } Note("A scene sets several things at once, such as \"Work\" or \"Film\". Start it here, with a shortcut key or by its name in Launchpad. What you leave at \"Don't change\" stays as it is.");
         var name = new TextBox { Width = 230, MaxLength = 40 }; Row("Name for a new scene", name); Push("Make a scene", () => { if (Scenes.Add(_app, name.Text) != null) Redo(); else MessageBox.Show(this, L.T("Type a name that isn't used yet."), "Pier"); });
         var same = ("", "Don't change"); var outputs = S.Scenes.Count > 0 ? _app.Status.Audio.Devices().Select(d => (d.Id, d.Name)).ToList() : new();
         foreach (var x in S.Scenes.ToList())
@@ -489,9 +503,13 @@ public sealed partial class SettingsWindow : Window
             var sound = new[] { same }.Concat(outputs).ToList(); if (x.Output.Length > 0 && outputs.All(o => o.Id != x.Output)) sound.Add((x.Output, x.OutputName)); Pick("Sound output", sound.ToArray(), x.Output, v => { x.Output = v; x.OutputName = sound.Find(o => o.Item1 == v).Item2 ?? ""; }, Keep);
             Pick("Power mode", PowerMode.Modes, x.Power, v => x.Power = v, Keep); Pick("Theme of Windows", new[] { same, ("light", "Light"), ("dark", "Dark") }, x.Theme, v => x.Theme = v, Keep);
             Slide("Focus timer, in minutes (0: don't start it)", 0, 120, 5, x.Focus, v => x.Focus = v, Keep);
-            Pick("Start by itself", new[] { ("", "No"), ("one", "When only one screen is left"), ("many", "When another screen is connected") }, x.When, v => { if (v.Length > 0) foreach (var o in S.Scenes) if (o.When == v) o.When = ""; x.When = v; }, () => { Keep(); Redo(); });
+            Pick("Start by itself", Cues.All, x.When, v => { x.Of = x.OfName = ""; if (Cues.Single(v)) foreach (var o in S.Scenes) if (o.When == v) o.When = ""; x.When = v; }, () => { Keep(); Redo(); });
+            if (x.When == "time") { At("Time", x.At, v => x.At = v, Keep); Pick("Days", new[] { ("", "Every day"), ("work", "Monday to Friday"), ("end", "Saturday and Sunday") }, x.Days, v => x.Days = v, Keep); }
+            else if (x.When is "app" or "gone") { if (x.Of.Length > 0) AppRow(x.Of, null, () => { x.Of = ""; Keep(); Redo(); }); else AddApp("Which app", Array.Empty<string>(), id => { x.Of = id; Keep(); Redo(); }, () => Catalog.Apps.Concat(_app.Tracker.Windows.Select(w => w.App).Where(a => a.IsProgram)).DistinctBy(a => a.Id).Select(a => (a.Id, a.Name)).ToList()); }
+            else if (x.When == "device") { var known = new[] { ("", "Choose…") }.Concat(_app.Devices.Select(d => (d.Id, d.Name))).ToList(); if (x.Of.Length > 0 && known.All(d => d.Item1 != x.Of)) known.Add((x.Of, x.OfName)); Pick("Which device", known.ToArray(), x.Of, v => { x.Of = v; x.OfName = known.Find(d => d.Item1 == v).Item2; }, Keep); if (known.Count == 1) Note("Connect the device once, then open this page again to choose it."); }
         }
         if (S.Scenes.Count > 0) Note("A window layout also starts apps that aren't open, and minimizes the others. You make layouts on the page \"Windows\".");
+        if (S.Scenes.Any(x => x.When.Length > 0)) Note("A scene starts by itself only while Pier runs, and says what started it. For half a minute after any scene, no app or device starts another one. While an app fills the screen, the window layout is left out.");
     }
     private void ProfilesPage()
     {
@@ -534,8 +552,8 @@ public sealed partial class SettingsWindow : Window
         Push("Run the first setup again", () => { Close(); _app.ShowWelcome(); });
         Head("Backup");
         Push("Save my settings to a file…", () => { var d = new Microsoft.Win32.SaveFileDialog { FileName = "pier-settings.json", Filter = "Pier settings|*.json" }; if (d.ShowDialog() == true && !S.Export(d.FileName)) MessageBox.Show(L.T("Couldn't write that file."), "Pier"); });
-        Push("Load settings from a file…", () => { var d = new Microsoft.Win32.OpenFileDialog { Filter = "Pier settings|*.json" }; if (d.ShowDialog() != true) return; if (Settings.Import(d.FileName) is { } s) { if (Trusted(s)) { _app.Replace(s); Close(); } } else MessageBox.Show(L.T("That file isn't a Pier settings file."), "Pier"); });
-        Push("Reset everything", () => { if (MessageBox.Show(L.T("Reset all Pier settings, including pinned apps?"), "Pier", MessageBoxButton.OKCancel) == MessageBoxResult.OK) { _app.Replace(new Settings()); Close(); } });
+        Push("Load settings from a file…", () => { var d = new Microsoft.Win32.OpenFileDialog { Filter = "Pier settings|*.json" }; if (d.ShowDialog() != true) return; if (Settings.Import(d.FileName) is { } s) { if (Trusted(s)) { _app.Replace(s); _app.Past.Look(L.T("Load settings from a file…").TrimEnd('…'), 0); Close(); } } else MessageBox.Show(L.T("That file isn't a Pier settings file."), "Pier"); });
+        Push("Reset everything", () => { if (MessageBox.Show(L.T("Reset all Pier settings, including pinned apps?"), "Pier", MessageBoxButton.OKCancel) == MessageBoxResult.OK) { _app.Replace(new Settings()); _app.Past.Look(L.T("Reset everything"), 0); Close(); } });
         Head("Privacy"); Note("Pier never connects to the internet. Everything it saves is in this folder:"); Push("Open settings folder", () => { Directory.CreateDirectory(Settings.ThemesDir); Shell.Open(Settings.Dir); });
     }
 }

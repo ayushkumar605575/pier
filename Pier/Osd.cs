@@ -75,7 +75,9 @@ internal static class Bluetooth
 {
     internal const string Devices = "System.Devices.DeviceInstanceId:~<\"BTH\"", Battery = "{104EA319-6EE2-4701-BD47-8DDBF425BBE5} 2", Connected = "{83DA6326-97A6-4088-9453-A1923F573B29} 15", Container = "System.Devices.ContainerId";
     internal static readonly string[] Asked = { Battery, Connected, Container };
-    public static async Task<List<(string Name, int? Battery)>> ReadAsync()
+    /// <summary>The computer itself: Windows counts its own Bluetooth adapter as a connected device.</summary>
+    internal static bool Here(string container) => container.Trim('{', '}').Equals("00000000-0000-0000-ffff-ffffffffffff", StringComparison.OrdinalIgnoreCase);
+    public static async Task<List<Device>> ReadAsync()
     {
         var result = new Dictionary<string, (string Name, bool On, int? Battery)>();
         try
@@ -88,7 +90,7 @@ internal static class Bluetooth
             }
         }
         catch (Exception e) when (Player.Odd(e)) { }
-        return result.Values.Where(x => x.On).Select(x => (x.Name, x.Battery)).ToList();
+        return result.Where(x => x.Value.On && !Here(x.Key) && x.Value.Name.Length > 0).Select(x => new Device(x.Key, x.Value.Name, x.Value.Battery)).ToList();
     }
 }
 

@@ -188,7 +188,7 @@ internal sealed class Wellbeing : IDisposable
     /// <summary>The rules were changed in Settings.</summary>
     public void Edited()
     {
-        Rules.Save(); if (_demo != null) return; _warned.Clear(); _stuck = IntPtr.Zero; if (_app.Tracker.ActiveApp is { } a) _passes.TryAdd(a.Id, DateTime.Now.AddMinutes(Pass)); // the app behind Settings was already open
+        Rules.Save(); Past.Written?.Invoke(); if (_demo != null) return; _warned.Clear(); _stuck = IntPtr.Zero; if (_app.Tracker.ActiveApp is { } a) _passes.TryAdd(a.Id, DateTime.Now.AddMinutes(Pass)); // the app behind Settings was already open
         if (BedOn) Evening.TakeOver(_app.Settings, Rules.BedDark, Rules.BedGrey); Bedtime(DateTime.Now); Look(); if (!Rules.Record) Book.Save(); Changed?.Invoke();
     }
     public bool Clear() { bool all = Book.Clear(); if (_demo == null) Changed?.Invoke(); return all; }

@@ -138,8 +138,8 @@ internal static class Native
     [StructLayout(LayoutKind.Explicit, Size = 40)] private struct MOUSEINPUT { [FieldOffset(0)] public int Type; [FieldOffset(20)] public uint Flags; [FieldOffset(32)] public IntPtr Extra; } // an INPUT for the mouse
     /// <summary>Marks a click that Pier only hands on.</summary>
     public static readonly IntPtr HandedOn = new(0x50494552);
-    /// <summary>The user's own click, which was held back to see whether a window would be moved, and wasn't.</summary>
-    public static void HandOnClick() => SendClick(2, new[] { new MOUSEINPUT { Flags = 2, Extra = HandedOn }, new MOUSEINPUT { Flags = 4, Extra = HandedOn } }, Marshal.SizeOf<MOUSEINPUT>());
+    /// <summary>The user's own click, which was held back to see whether a window would be moved or sized, and wasn't.</summary>
+    public static void HandOnClick(bool right) => SendClick(2, new[] { new MOUSEINPUT { Flags = right ? 8u : 2, Extra = HandedOn }, new MOUSEINPUT { Flags = right ? 16u : 4, Extra = HandedOn } }, Marshal.SizeOf<MOUSEINPUT>());
 
     private static readonly uint _hello = RegisterWindowMessageW("Pier Reaches You");
     /// <summary>Windows lets no program send keys to one that runs as administrator, and doesn't say so. It does say so for a message, so an empty one that no program knows is tried first.</summary>

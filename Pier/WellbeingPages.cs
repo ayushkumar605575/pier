@@ -186,7 +186,7 @@ public sealed partial class SettingsWindow
     /// <summary>A line with a name, perhaps an app's picture, a control, and a button that removes it.</summary>
     private void NamedRow(string text, FrameworkElement? middle, Action remove, string id = "")
     {
-        var off = new Button { Content = new TextBlock { Text = "\uE711", FontFamily = Ui.Glyphs, FontSize = 10 }, Padding = new Thickness(9, 8, 9, 8), Margin = new Thickness(8, 0, 0, 0), Background = Brushes.Transparent, VerticalAlignment = VerticalAlignment.Center }; AutomationProperties.SetName(off, L.T("Remove") + ": " + text); off.Click += (_, _) => remove();
+        var off = new Button { Content = new TextBlock { Text = "\uE711", FontFamily = Ui.Glyphs, FontSize = 10 }, Padding = new Thickness(9, 8, 9, 8), Margin = new Thickness(8, 0, 0, 0), Background = Brushes.Transparent, VerticalAlignment = VerticalAlignment.Center }; AutomationProperties.SetName(off, L.T("Remove") + ": " + text); off.Click += (_, _) => { Touch(L.T("Remove") + ": " + text); remove(); }; if (middle != null) { middle.PreviewMouseDown += (_, _) => Touch(text); middle.GotKeyboardFocus += (_, _) => Touch(text); }
         var pic = new Image { Width = 20, Height = 20, Margin = new Thickness(0, 0, 10, 0) }; if (id.Length == 0) pic.Visibility = Visibility.Collapsed; else if (Catalog.Find(id) is { } a) Picture(pic, a); var name = Ui.Label("", 13); name.Text = text; if (middle != null) AutomationProperties.SetName(middle, text);
         var row = new DockPanel { Margin = new Thickness(16, 5, 14, 5), MinHeight = 28 }; DockPanel.SetDock(off, Dock.Right); row.Children.Add(off); if (middle != null) { middle.VerticalAlignment = VerticalAlignment.Center; DockPanel.SetDock(middle, Dock.Right); row.Children.Add(middle); } DockPanel.SetDock(pic, Dock.Left); row.Children.Add(pic); row.Children.Add(name); Line(row);
     }
@@ -194,7 +194,7 @@ public sealed partial class SettingsWindow
     {
         var c = new ComboBox { MinWidth = 230, MaxWidth = 330, MaxDropDownHeight = 320 }; List<(string Id, string Name)> all = new(); var skip = have.ToHashSet(StringComparer.OrdinalIgnoreCase);
         void Load() { if (all.Count > 0) return; all = (from ?? W.Choices)().Where(a => !skip.Contains(a.Id)).ToList(); c.ItemsSource = all.Select(a => a.Name).ToList(); } // only once it is needed
-        c.DropDownOpened += (_, _) => Load(); c.GotKeyboardFocus += (_, _) => Load(); c.DropDownClosed += (_, _) => { if (c.SelectedIndex >= 0) { string id = all[c.SelectedIndex].Id; Dispatcher.BeginInvoke(() => add(id)); } }; Row(title, c);
+        c.DropDownOpened += (_, _) => Load(); c.GotKeyboardFocus += (_, _) => Load(); c.DropDownClosed += (_, _) => { if (c.SelectedIndex >= 0) { string id = all[c.SelectedIndex].Id; Dispatcher.BeginInvoke(() => { Touch(L.T(title)); add(id); }); } }; Row(title, c);
     }
     private void AppList(string title, List<string> list, Action redo) { foreach (var id in list.ToList()) AppRow(id, null, () => { list.Remove(id); redo(); }); AddApp(title, list, id => { list.Add(id); redo(); }); }
 
@@ -212,10 +212,11 @@ public sealed partial class SettingsWindow
         At("From", s.From, v => s.From = v, W.Edited); At("Until", s.To, v => s.To = v, W.Edited);
     }
     /// <summary>A time of day, in steps of 15 minutes.</summary>
-    private void At(string t, string now, Action<string> set, Action then)
+    private void At(string t, string now, Action<string> set, Action then, [System.Runtime.CompilerServices.CallerArgumentExpression(nameof(now))] string from = "")
     {
         var all = Enumerable.Range(0, 96).Select(i => TimeSpan.FromMinutes(i * 15).ToString(@"hh\:mm")).Append(now).Distinct().OrderBy(x => x, StringComparer.Ordinal).ToList(); var c = new ComboBox { MinWidth = 120, MaxDropDownHeight = 320, ItemsSource = all.Select(x => (DateTime.Today + Schedule.Time(x)!.Value).ToString("t")).ToList(), SelectedIndex = all.IndexOf(now) };
-        c.SelectionChanged += (_, _) => { if (c.SelectedIndex >= 0) { set(all[c.SelectedIndex]); then(); } }; Row(t, c);
+        Action look = () => { }; int std = Standard(from) is string usual ? all.IndexOf(usual) : -1; var back = std >= 0 ? Back(t, (DateTime.Today + Schedule.Time(all[std])!.Value).ToString("t"), () => c.SelectedIndex == std, () => c.SelectedIndex = std, out look) : null;
+        c.SelectionChanged += (_, _) => { if (c.SelectedIndex >= 0) { Touch(L.T(t)); look(); set(all[c.SelectedIndex]); then(); } }; Row(t, c, "", back);
     }
 }
 
