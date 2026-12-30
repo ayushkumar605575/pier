@@ -85,7 +85,7 @@ internal sealed partial class IslandState : IDisposable
         app.Status.Changed += OnStatus; app.Status.MediaChanged += LoadSoon; app.Focus.Changed += Tell; app.Well.Changed += Tell; Music();
         app.Watch.Changed += Tell; app.Status.Minute += Look; Notes.Changed += Look; Appointments.Changed += Look; Shelf.Changed += Tell; _net = app.Status.NetText; _vpn = app.Status.Vpn;
         _settle.Tick += (_, _) => { _settle.Stop(); Network(); }; _away.Tick += (_, _) => { _away.Stop(); if (Hovered) { Hovered = false; Tell(); } };
-        _drag.Tick += (_, _) => { if (!Native.IsWindowVisible(_dragged)) Offer(false); }; // in case its end wasn't reported
+        _let = OnLet; _drag.Tick += (_, _) => { if (Native.IsWindowVisible(_dragged)) _unseen = 0; else if (_holder == IntPtr.Zero || ++_unseen >= Unseen) Offer(false); }; // in case its end wasn't reported
     }
     private void Tell() => Changed?.Invoke();
     internal void Told() => Tell();
@@ -149,20 +149,26 @@ internal sealed partial class IslandState : IDisposable
     public bool Offered => _offered || Hovered; private bool _offered; public bool Hovered { get; private set; }
     /// <summary>A file is on its way out of the shelf.</summary>
     public bool Taking { get; set; }
-    /// <summary>Windows shows the picture of what is dragged in a window of its own. Coming from Explorer or the desktop, it is a file.</summary>
+    /// <summary>Windows shows the picture of what is dragged in a window of its own. Coming from Explorer or the desktop, it is a file. Over a window that takes no files the picture
+    /// goes, and over the next one that does there is a new one, so its end says nothing about the drag. That is over when the program it comes from lets go of the mouse.</summary>
     public void DragSeen(IntPtr h)
     {
-        if (!_app.Settings.Island || !_app.Settings.IslandShelf || Taking || _offered || Native.Class(h) != "SysDragImage" || Native.Class(_app.Tracker.Foreground) is not ("CabinetWClass" or "Progman" or "WorkerW")) return;
-        _dragged = h; Offer(true); _drag.Start();
+        if (!_app.Settings.Island || !_app.Settings.IslandShelf || Taking || Native.Class(h) != "SysDragImage") return; if (_offered) { _dragged = h; _unseen = 0; return; }
+        if (Native.Class(_app.Tracker.Foreground) is not ("CabinetWClass" or "Progman" or "WorkerW")) return;
+        _dragged = h; _unseen = 0; Offer(true); _drag.Start(); uint thread = Native.GetWindowThreadProcessId(h, out _); if (thread != 0) _holder = Native.ListenThread(0x0009, _let, thread);
     }
-    public void DragGone(IntPtr h) { if (_offered && h == _dragged) Offer(false); }
-    internal void Offer(bool on) { _drag.Stop(); if (_offered == on) return; _offered = on; Tell(); }
+    public void DragGone(IntPtr h) { if (_offered && h == _dragged && _holder == IntPtr.Zero) Offer(false); }
+    /// <summary>The mouse was let go: dropped somewhere, or given up with Esc.</summary>
+    private void OnLet(IntPtr hook, uint ev, IntPtr h, int obj, int child, uint thread, uint time) { if (_offered && hook == _holder) Offer(false); }
+    private readonly Native.WinEventProc _let; private IntPtr _holder; private int _unseen; private const int Unseen = 20;
+    private void Unhold() { if (_holder != IntPtr.Zero) Native.UnhookWinEvent(_holder); _holder = IntPtr.Zero; }
+    internal void Offer(bool on) { _drag.Stop(); Unhold(); if (_offered == on) return; _offered = on; Tell(); }
     /// <summary>Which half a dragged file is over: the shelf, or the question who uses it.</summary>
     public bool Asks { get; private set; } public void Aim(bool asks) { if (Asks == asks) return; Asks = asks; if (Hovered) Tell(); }
     /// <summary>The last file was dropped on the question, so the shelf needn't open.</summary>
     public bool Questioned { get; private set; }
     public void Hover(bool on) { _away.Stop(); if (!on) _away.Start(); else if (!Hovered) { Hovered = true; Tell(); } } // moving over a window's parts counts as leaving and coming again
-    public void DropDone(bool asked) { _away.Stop(); _drag.Stop(); _offered = Hovered = Asks = false; Questioned = asked; Tell(); }
+    public void DropDone(bool asked) { _away.Stop(); _drag.Stop(); Unhold(); _offered = Hovered = Asks = false; Questioned = asked; Tell(); }
 
     /// <summary>Music that was paused for a minute makes room: only its small picture stays, so that it can be continued here. It doesn't go back to the top bar.</summary>
     private void Music(bool sure = false)
@@ -215,7 +221,7 @@ internal sealed partial class IslandState : IDisposable
         _demoLoads = on ? new() { new() { Name = "ubuntu-24.04.iso", Size = 1_834_000_000 }, new() { Name = "Holiday photos.zip", Size = 48_300_000 } } : null; Next = on ? (DateTime.Now.AddMinutes(10), new DayNote { Text = "Call the dentist" }) : null; Meet = on ? new Meeting("Weekly planning", DateTime.Now.AddMinutes(12.5), DateTime.Now.AddMinutes(42.5), false, "", Uri.UriSchemeHttps + "://teams.microsoft.com/l/demo") : null;
         string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows); Shelf.Demo(on ? new() { System.IO.Path.Combine(win, "notepad.exe"), System.IO.Path.Combine(win, "Web"), System.IO.Path.Combine(win, "win.ini"), System.IO.Path.Combine(win, "explorer.exe"), System.IO.Path.Combine(win, "regedit.exe") } : null, on && Splits ? Clips.Demo(_app).Items.Where(c => c.Text == null) : null); Tell();
     }
-    public void Dispose() { Mirror?.Dispose(); Mirror = null; Appointments.Changed -= Look; _settle.Stop(); _away.Stop(); _drag.Stop(); _downloads?.Dispose(); _signals?.Dispose(); _works?.Dispose(); News?.Dispose(); _app.Watch.Changed -= Tell; _app.Status.Minute -= Look; Notes.Changed -= Look; Shelf.Changed -= Tell; _brief.Stop(); _rest.Stop(); _gap.Stop(); _recent?.Stop(); _load++; _app.Status.Changed -= OnStatus; _app.Status.MediaChanged -= LoadSoon; _app.Focus.Changed -= Tell; _app.Well.Changed -= Tell; }
+    public void Dispose() { Mirror?.Dispose(); Mirror = null; Appointments.Changed -= Look; _settle.Stop(); _away.Stop(); _drag.Stop(); Unhold(); _downloads?.Dispose(); _signals?.Dispose(); _works?.Dispose(); News?.Dispose(); _app.Watch.Changed -= Tell; _app.Status.Minute -= Look; Notes.Changed -= Look; Shelf.Changed -= Tell; _brief.Stop(); _rest.Stop(); _gap.Stop(); _recent?.Stop(); _load++; _app.Status.Changed -= OnStatus; _app.Status.MediaChanged -= LoadSoon; _app.Focus.Changed -= Tell; _app.Well.Changed -= Tell; }
 }
 
 /// <summary>
