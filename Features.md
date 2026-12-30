@@ -66,6 +66,7 @@ Settings > Top bar.
 - **Network.** *Use:* click it to turn Wi-Fi on or off and connect to saved networks.
 - **Battery.** *Use:* click it for the time left, the power in use and a graph. *Battery time left* **(off)** shows the time in the bar itself.
 - **CPU and memory.** *Use:* click the meters for their recent history and the apps that use the most.
+- **Batteries of Bluetooth devices (off).** *Use:* Settings > Top bar shows headphones, mouse and keyboard in the bar, always or only when one is low. They are always listed in the quick settings and under the battery symbol.
 - **Network speed (off).**
 - **Today's screen time.** Shows once Screen time is on.
 - **Focus timer.** *Use:* click the stopwatch symbol, choose the minutes and start.
@@ -166,10 +167,13 @@ Settings > Windows.
 - **Type to find a window.** *Use:* type in the switcher, then Enter.
 - **Close or minimize there.** *Use:* W closes the chosen window, M minimizes it.
 - **Place windows by key.** *Use:* halves, quarters, thirds, the whole screen, centre and back. The same half again gives two thirds, then one third. *Space around placed windows* sets the gap.
+- **A window for the other half.** *Use:* after you placed a window in a half, click one of the pictures in the free half, or use the arrow keys and Enter. Esc closes it.
 - **Move a window to the next screen.** *Use:* set a key for *Move to the next screen* in Settings > Shortcuts.
 - **Your own places.** *Use:* put a window where you like it, click the app's name in the top bar > *Your own places* > *Save this window's place*, and give it a key in Settings > Windows. The key brings any window there. Also in Launchpad and for rules.
 - **Sixths and ninths (off)** for large screens. *Use:* switch them on in Settings > Windows, then choose keys in Shortcuts.
 - **Move a window from anywhere in it (off).** *Use:* hold Alt and drag. Another key can be chosen, and apps can be left out.
+- **Change its size from anywhere.** *Use:* the same key and the right button: the nearest edge or corner moves.
+- **Edges click into line** with other windows and the screen, for both. *Use:* it can be turned off in Settings > Windows.
 - **Pinned pictures.** *Use:* right-click a dock icon, or click the app's name in the top bar > *Pin a small picture of it*, or set a key. Drag it, turn the wheel for its size, click it to go to the window, right-click it to cut it to a part or remove it.
 - **Clicks go through pinned pictures (off).** *Use:* Settings > Windows. The same key or menu removes such a picture.
 - **Place windows by dragging (off).** *Use:* drag a window to a screen edge.
@@ -250,7 +254,8 @@ Apps are only minimized, never closed. File Explorer, Windows' settings and Task
 
 ## Scenes and profiles
 
-- **Scenes.** *Use:* Settings > Scenes: one name for a layout, sound output, power mode, theme and focus timer. Start it with a key, from Launchpad, or when a screen is connected.
+- **Scenes.** *Use:* Settings > Scenes: one name for a layout, sound output, power mode, theme and focus timer. Start it with a key or from Launchpad.
+- **Scenes that start by themselves (off).** *Use:* *Start by itself* in a scene: at a time, when an app opens or is closed, with the charger, a Bluetooth device or another screen.
 - **Profiles.** *Use:* Settings > Profiles: save all settings under a name, and switch by key or with the number of screens.
 
 ## Keys and corners
@@ -267,6 +272,8 @@ Settings > Shortcuts.
 
 Settings > General.
 
+- **Undo in Settings.** *Use:* the arrow beside the title, or Ctrl+Z; Ctrl+Y repeats.
+- **Back to standard.** *Use:* the small round arrow beside a setting that isn't at its standard.
 - **Search in Settings.** *Use:* type in the box above the pages, or press Ctrl+F. Enter or a click goes to the place.
 - **Start with Windows.**
 - **Seven languages:** English, German, Spanish, French, Hindi, Japanese and Chinese.

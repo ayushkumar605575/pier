@@ -160,7 +160,7 @@ public sealed class App : Application
             else if (m == shell && (long)w == 0x8006 && Tracker.Windows.FirstOrDefault(x => x.Handle == l) is { } win && Tracker.ActiveApp != win.App && Environment.TickCount64 > _calmUntil) _docks.ForEach(d => d.Bounce(win));
             else if (m == 0x219 && (long)w is 0x8000 or 0x8004 && l != IntPtr.Zero && System.Runtime.InteropServices.Marshal.ReadInt32(l, 4) == 2) DiskChanged((long)w == 0x8000, System.Runtime.InteropServices.Marshal.ReadInt32(l, 12)); // a disk came or went
             else if (m == 0x218 && (long)w == 0x8013 && System.Runtime.InteropServices.Marshal.PtrToStructure<Guid>(l) == BrightnessSetting) { int percent = System.Runtime.InteropServices.Marshal.ReadInt32(l, 20); Dispatcher.BeginInvoke(() => BrightnessChanged(percent)); }
-            else if (m == 0x218 && (long)w == 0xA) Dispatcher.BeginInvoke(() => Moving()); // the charger came or went
+            else if (m == 0x218 && (long)w == 0xA) Dispatcher.BeginInvoke(() => { Moving(); _cues?.Plug(); }); // the charger came or went
             else if (m == 0x312 && (int)w >= Lent) { uint pressed = (uint)((long)l >> 16) & 0xFFFF; Dispatcher.BeginInvoke(() => _lent?.Invoke(pressed)); }
             else if (m == 0x312 && _keys.TryGetValue((int)w, out var action)) Dispatcher.BeginInvoke(() => PressKey(action));
             return IntPtr.Zero;
@@ -266,7 +266,7 @@ public sealed class App : Application
 
     private void CloseAll()
     {
-        Overview.Leave(); _genie.Stop(); _carry?.Stop(); _island?.Close(); _island = null; /* before the bar that owns it */ foreach (var w in _leaving.ToList()) w.Close(); _leaving.Clear(); foreach (var d in _docks) d.Close(); foreach (var b in _bars) b.Close(); foreach (var s in _stages) s.Dispose(); foreach (var x in _extras) x.Close();
+        Overview.Leave(); Halves.Leave(); _genie.Stop(); _carry?.Stop(); _island?.Close(); _island = null; /* before the bar that owns it */ foreach (var w in _leaving.ToList()) w.Close(); _leaving.Clear(); foreach (var d in _docks) d.Close(); foreach (var b in _bars) b.Close(); foreach (var s in _stages) s.Dispose(); foreach (var x in _extras) x.Close();
         _docks.Clear(); _bars.Clear(); _stages.Clear(); _extras.Clear();
     }
 
@@ -300,8 +300,20 @@ public sealed class App : Application
     internal void ShowClips() { if (Settings.IslandClipKey && !ClipWindow.IsOpen && _island?.Ask() == true) return; ClipWindow.Toggle(this); }
 
     private BluetoothNotice? _bluetooth;
-    private void Notices() { if (Settings.BluetoothNotices) _bluetooth ??= new BluetoothNotice(Dispatcher); else { _bluetooth?.Dispose(); _bluetooth = null; } if (Settings.DeviceBattery && !Posing) _charge ??= new Charge(Dispatcher); else { _charge?.Dispose(); _charge = null; } }
-    private Charge? _charge;
+    private void Notices() { if (Settings.BluetoothNotices) _bluetooth ??= new BluetoothNotice(Dispatcher); else { _bluetooth?.Dispose(); _bluetooth = null; } 
+        if ((Settings.DeviceBattery || Settings.ShowDevices && Settings.TopBar || Cues.Devices(Settings)) && !Posing)
+        {
+            if (_charge == null) { _charge = new Charge(Dispatcher); _charge.Changed += () => { DevicesChanged?.Invoke(); foreach (var b in _bars) b.ShowDevices(); }; _charge.Came += d => _cues?.Came(d); } _charge.Tells = Settings.DeviceBattery;
+        }
+        else { _charge?.Dispose(); _charge = null; }
+        if (Cues.Needed(Settings) && !Posing) { if (_cues == null) _cues = new Cues(this); else _cues.Renew(); } else { _cues?.Dispose(); _cues = null; }
+    }
+    private Charge? _charge; private Cues? _cues;
+    /// <summary>The scenes in Settings have changed: what starts them by itself.</summary>
+    internal void Cueing() => Notices();
+    /// <summary>The Bluetooth devices that are connected, while Pier listens for them.</summary>
+    internal IReadOnlyList<Device> Devices => _charge?.Now ?? (Posing ? _shown : Array.Empty<Device>()); private static readonly Device[] _shown = { new("Headphone", "Headphones", 82), new("Mouse", "Mouse", 15) };
+    internal bool Watches => _charge != null || Posing; internal event Action? DevicesChanged;
     private void DiskChanged(bool added, int mask) => Dispatcher.BeginInvoke(() =>
     {
         Status.ReadDisks(); if (!Settings.DiskNotices) return;
@@ -612,7 +624,7 @@ public sealed class App : Application
     public void ToggleDock() => _docks.ForEach(d => d.ToggleByUser());
     public void RebuildDocks() => _docks.ForEach(d => d.Rebuild());
     public void ResetDocks() => _docks.ForEach(d => d.Reset());
-    public void Replace(Settings s, string? profile = null) { bool open = profile != null && _settingsWindow != null; if (open) _settingsWindow!.Close(); s.Profile = profile ?? Settings.Profile; s.ProfileScreens = Settings.ProfileScreens; s.SavedDocking = Settings.SavedDocking; s.SavedTaskbarState = Settings.SavedTaskbarState; s.SavedMinAnimate = Settings.SavedMinAnimate; s.SavedWallpaper = Settings.SavedWallpaper; s.SavedLight = Settings.SavedLight; s.SavedTheme = Settings.SavedTheme; s.ThemeSet = Settings.ThemeSet; s.ThemeAt = Settings.ThemeAt; s.SavedOnTop = Settings.SavedOnTop; s.SavedAside = Settings.SavedAside; s.SavedDrop = Settings.SavedDrop; s.SavedBanners = Settings.SavedBanners; s.Rename(Catalog.Current); Settings = s; ApplySettings(); if (open) { ShowSettings(); _settingsWindow!.Open("Profiles"); } }
+    public void Replace(Settings s, string? profile = null) { bool open = profile != null && _settingsWindow != null; if (open) _settingsWindow!.Close(); s.Profile = profile ?? Settings.Profile; s.ProfileScreens = Settings.ProfileScreens; s.SavedDocking = Settings.SavedDocking; s.SavedTaskbarState = Settings.SavedTaskbarState; s.SavedMinAnimate = Settings.SavedMinAnimate; s.SavedWallpaper = Settings.SavedWallpaper; s.SavedLight = Settings.SavedLight; s.SavedTheme = Settings.SavedTheme; s.ThemeSet = Settings.ThemeSet; s.ThemeAt = Settings.ThemeAt; s.SavedOnTop = Settings.SavedOnTop; s.SavedAside = Settings.SavedAside; s.SavedDrop = Settings.SavedDrop; s.SavedBanners = Settings.SavedBanners; s.Rename(Catalog.Current); Settings = s; if (profile != null) _past?.Clear(); ApplySettings(); if (open) { ShowSettings(); _settingsWindow!.Open("Profiles"); } }
     private bool _raising;
     /// <summary>Puts the rounded and the hot corners back on top. A window that was clicked or placed since then would cover them.</summary>
     private void CornersOnTop()
@@ -690,6 +702,9 @@ public sealed class App : Application
         if (!before.SequenceEqual(Catalog.Apps)) { (_launchpad as LaunchpadWindow)?.Renew(); if (Settings.Rename(Catalog.Current)) Settings.Save(); Well.Renamed(); Tracker.Reset(); _docks.ForEach(d => d.Rebuild()); }
     }
 
+    private Past? _past;
+    /// <summary>The changes made in Settings, to take them back.</summary>
+    internal Past Past => _past ??= new Past(() => Settings, () => Well.Rules);
     internal void OpenSettings(string page) => _settingsWindow?.Open(page);
     public void ShowSettings()
     {
@@ -797,7 +812,7 @@ public sealed class App : Application
         var clip = ClipWindow.Demo(this); await System.Threading.Tasks.Task.Delay(100); Save(clip, "clipboard"); clip.Close();
         ToggleLaunchpad(Native.Monitors().First(m => m.Primary), true); var lp = _launchpad as Window; await System.Threading.Tasks.Task.Delay(900); if (lp != null) Save(lp, "launchpad");
         var box = new SmallLaunchpad(this, Native.Monitors().First(m => m.Primary)) { ShowActivated = false }; box.Show(); await System.Threading.Tasks.Task.Delay(300); Save(box, "launchpad-small"); box.Pose("set"); await System.Threading.Tasks.Task.Delay(500); Save(box, "launchpad-small-results"); box.Close();
-        if (Tracker.Windows.Count > 0) { var sw = WindowSwitcher.Demo(this); await System.Threading.Tasks.Task.Delay(500); Save(sw, "switcher"); sw.Close(); var (all, close) = Overview.Demo(this); await System.Threading.Tasks.Task.Delay(500); Save(all, "overview"); close(); }
+        if (Tracker.Windows.Count > 0) { var sw = WindowSwitcher.Demo(this); await System.Threading.Tasks.Task.Delay(500); Save(sw, "switcher"); sw.Close(); var (all, close) = Overview.Demo(this); await System.Threading.Tasks.Task.Delay(500); Save(all, "overview"); close(); if (Halves.Demo(this) is { } half) { await System.Threading.Tasks.Task.Delay(500); Save(half.Window, "halves"); half.Close(); } }
         Shutdown();
     }
 }

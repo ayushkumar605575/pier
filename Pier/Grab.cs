@@ -8,8 +8,8 @@ using System.Windows.Threading;
 namespace Pier;
 
 /// <summary>
-/// Moves a window from anywhere in it while a key such as Alt is held. For that Windows has to ask Pier about every event of the mouse, so this exists only
-/// while the user has turned it on, on a thread of its own that nothing else can hold up, and all but a press of the left button with the key held goes on at
+/// Moves a window from anywhere in it while a key such as Alt is held, or with the right button changes its size. For that Windows has to ask Pier about every event of the mouse, so this exists only
+/// while the user has turned it on, on a thread of its own that nothing else can hold up, and all but a press with the key held goes on at
 /// once, unread and unnoted. Pier hears of no key: it asks whether Alt, Ctrl, Shift or Win is held, and only at such a press.
 /// Windows can't be asked to move the window itself, as with its title bar: it does so only for a press that has reached the window, and this one must not.
 /// </summary>
@@ -18,7 +18,7 @@ internal sealed class Grab : IDisposable
     public static readonly (string Key, string Name, int Mods)[] Keys = { ("Alt", "Alt", 1), ("Ctrl+Alt", "Ctrl+Alt", 3), ("Alt+Shift", "Alt+Shift", 5), ("Win", "Windows key", 8) };
     private const uint Flags = Native.SWP_NOSIZE | Native.SWP_NOZORDER | Native.SWP_NOACTIVATE | 0x4000; // asynchronous: a hung app can't hold Pier up
     private readonly App _app; private readonly Pacer _pace; private readonly Native.MouseProc _cb; private IntPtr _hook; private Dispatcher? _own; private volatile bool _closed;
-    private volatile int _mods; private volatile HashSet<IntPtr> _may = new();
+    private volatile int _mods; private volatile bool _sizes; private volatile HashSet<IntPtr> _may = new();
 
     public Grab(App app)
     {
@@ -34,59 +34,67 @@ internal sealed class Grab : IDisposable
     /// <summary>Which windows may be moved, for the other thread. Asked again when windows come and go, and when the settings change.</summary>
     public void Look()
     {
-        var s = _app.Settings; _mods = Keys.First(k => k.Key == s.GrabKey).Mods; _may = _app.Tracker.Windows.Where(w => !s.GrabSkip.Contains(w.App.Id)).Select(w => w.Handle).ToHashSet();
+        var s = _app.Settings; _mods = Keys.First(k => k.Key == s.GrabKey).Mods; _sizes = s.GrabSize; _may = _app.Tracker.Windows.Where(w => !s.GrabSkip.Contains(w.App.Id)).Select(w => w.Handle).ToHashSet();
     }
 
     // ---- on the thread of the mouse: short, and never waiting for anything ----------------------------------
 
-    private int _state; private IntPtr _hit; private Native.POINT _from; private Native.RECT _place; private long _at; // 0 nothing, 1 the press is held back, 2 the window moves; _at: where the pointer is, both numbers in one
+    private int _state, _eat /* the release of a button whose press was held back, but which no longer has the window */; private bool _right; private IntPtr _hit; private Native.POINT _from; private Native.RECT _place; private long _at; // 0 nothing, 1 the press is held back, 2 the window moves; _at: where the pointer is, both numbers in one
     private IntPtr On(int code, IntPtr what, IntPtr about)
     {
-        int m = (int)what; if (code != 0 || m == 0x200 && _state == 0 || m is not (0x200 or 0x201 or 0x202)) return Native.CallNextHookEx(IntPtr.Zero, code, what, about);
-        if (m == 0x201)
+        int m = (int)what; if (code != 0 || m == 0x200 && _state == 0 || m is not (0x200 or 0x201 or 0x202 or 0x204 or 0x205)) return Native.CallNextHookEx(IntPtr.Zero, code, what, about);
+        if (m is 0x201 or 0x204)
         {
-            if (_state == 2) { var last = Spot(about); _app.Dispatcher.BeginInvoke(DispatcherPriority.Input, () => End(last)); } /* the button was let go where no hook hears it: on the lock screen, or while Windows asked for permission */ _state = 0; if (Native.ModsHeld() == _mods && Marshal.ReadIntPtr(about, 24) != Native.HandedOn) { var p = Spot(about); if (Movable(p) is var h && h != IntPtr.Zero) { _hit = h; _from = p; Native.GetWindowRect(h, out _place); _state = 1; return new IntPtr(1); } }
+            bool right = m == 0x204; if (_state == 2) { var last = Spot(about); _app.Dispatcher.BeginInvoke(DispatcherPriority.Input, () => End(last)); } /* the button was let go where no hook hears it: on the lock screen, or while Windows asked for permission. Or it is the other one */
+            _eat = _state != 0 && _right != right ? _right ? 0x205 : 0x202 : _eat == m + 1 ? 0 : _eat; _state = 0;
+            if ((!right || _sizes) && Native.ModsHeld() == _mods && Marshal.ReadIntPtr(about, 24) != Native.HandedOn) { var p = Spot(about); if (Movable(p) is var h && h != IntPtr.Zero && (!right || Resizes(h))) { _right = right; _hit = h; _from = p; Native.GetWindowRect(h, out _place); _state = 1; return new IntPtr(1); } }
         }
         else if (m == 0x200)
         {
             var p = Spot(about); Volatile.Write(ref _at, Pack(p));
-            if (_state == 1 && Math.Abs(p.X - _from.X) + Math.Abs(p.Y - _from.Y) > 6) { _state = 2; var h = _hit; var from = _from; var was = _place; _own!.BeginInvoke(Native.PressNothing); _app.Dispatcher.BeginInvoke(DispatcherPriority.Input, () => Begin(h, from, was)); } // the interface may be busy for a moment, so it gets the places of this drag, and the key that keeps the menu shut doesn't wait for it
+            if (_state == 1 && Math.Abs(p.X - _from.X) + Math.Abs(p.Y - _from.Y) > 6) { _state = 2; var h = _hit; var from = _from; var was = _place; bool size = _right; _own!.BeginInvoke(Native.PressNothing); _app.Dispatcher.BeginInvoke(DispatcherPriority.Input, () => Begin(h, from, was, size)); } // the interface may be busy for a moment, so it gets the places of this drag, and the key that keeps the menu shut doesn't wait for it
         }
-        else if (_state != 0)
+        else if (m == _eat) { _eat = 0; return new IntPtr(1); }
+        else if (_state != 0 && m == (_right ? 0x205 : 0x202))
         {
-            bool moved = _state == 2; _state = 0; if (moved) { var p = Spot(about); Volatile.Write(ref _at, Pack(p)); _app.Dispatcher.BeginInvoke(DispatcherPriority.Input, () => End(p)); } else _own!.BeginInvoke(Native.HandOnClick); // after this event has gone
+            bool moved = _state == 2; _state = 0; if (moved) { var p = Spot(about); Volatile.Write(ref _at, Pack(p)); _app.Dispatcher.BeginInvoke(DispatcherPriority.Input, () => End(p)); } else { bool again = _right; _own!.BeginInvoke(() => Native.HandOnClick(again)); } // after this event has gone
             return new IntPtr(1); // the window never saw the press
         }
         return Native.CallNextHookEx(IntPtr.Zero, code, what, about);
     }
+    /// <summary>Only a window with a border to drag, and not a maximized one.</summary>
+    private static bool Resizes(IntPtr h) => ((long)Native.GetWindowLongPtrW(h, Native.GWL_STYLE) & 0x01040000) == 0x00040000;
     private static Native.POINT Spot(IntPtr about) => new() { X = Marshal.ReadInt32(about), Y = Marshal.ReadInt32(about, 4) };
     private static long Pack(Native.POINT p) => (long)p.X << 32 | (uint)p.Y;
     private IntPtr Movable(Native.POINT p) { var h = Native.GetAncestor(Native.WindowFromPoint(p), 2); var at = h; for (int i = 0; i < 8 && at != IntPtr.Zero; i++, at = Native.GetWindow(at, 4)) if (_may.Contains(at)) return WindowTracker.IsFullscreen(h) ? IntPtr.Zero : h; return IntPtr.Zero; } // a dialog counts as its app, so its owners are asked too
 
     // ---- on the thread of the interface ------------------------------------------------------------------------
 
-    private IntPtr _window; private Carried? _carried; private Native.POINT _last; private bool _zones;
-    /// <summary>A window is being moved this way.</summary>
+    private IntPtr _window; private Carried? _carried; private Sized? _sized; private Native.POINT _last; private bool _zones;
+    /// <summary>A window is being moved this way, or gets another size.</summary>
     public bool Moving => _window != IntPtr.Zero;
-    private void Begin(IntPtr h, Native.POINT from, Native.RECT r)
+    private void Begin(IntPtr h, Native.POINT from, Native.RECT r, bool size)
     {
         if (_closed || !Native.IsWindow(h) || r.Width <= 0 || r.Height <= 0) return;
         bool free = ((long)Native.GetWindowLongPtrW(h, Native.GWL_STYLE) & 0x08000000) == 0; if (free && Native.GetForegroundWindow() != h) Native.TakeKeyboard(h);
-        var c = new Carried(h, from, r); _zones = _app.Settings.SnapDrag; if (_zones) _app.Snap.Take(h, r);
+        var magnet = _app.Settings.GrabAlign ? Magnet.Around(_app, h) : null; if (size) { _zones = false; _sized = new Sized(h, from, r, magnet); _carried = null; Go(h); return; }
+        var c = new Carried(h, from, r) { Magnet = magnet }; _zones = _app.Settings.SnapDrag; if (_zones) _app.Snap.Take(h, r);
         bool max = ((long)Native.GetWindowLongPtrW(h, Native.GWL_STYLE) & 0x01000000) != 0; // maximized, or placed by Windows or Pier: it gets its own size back, as when it is pulled by its title bar
         if (max || Native.Arranged(h)) { var to = c.Under(from, Native.NormalRect(h)); if (Native.Monitors().Find(m => m.Handle == Native.MonitorFromWindow(h, 2)) is { } mon) { _app.Hush(); Native.PlaceAs(h, to, mon, 1, false); } }
         else if (_app.Snap.Let(h) is { } old) { var to = c.Under(from, old); Native.SetWindowPos(h, IntPtr.Zero, to.Left, to.Top, to.Width, to.Height, Flags & ~Native.SWP_NOSIZE); if (_zones) _app.Snap.Take(h, to); }
-        _window = h; _carried = c; _last = default; _pace.Limit = Motion.Rate(); _pace.Start();
+        _sized = null; _carried = c; Go(h);
     }
+    private void Go(IntPtr h) { _window = h; _last = default; _pace.Limit = Motion.Rate(); _pace.Start(); }
     private void Frame()
     {
-        long at = Volatile.Read(ref _at); var p = new Native.POINT { X = (int)(at >> 32), Y = (int)at }; if (p.X == _last.X && p.Y == _last.Y || !_carried!.To(p, Flags, true)) return; _last = p; if (_zones) _app.Snap.Follow(p);
+        long at = Volatile.Read(ref _at); var p = new Native.POINT { X = (int)(at >> 32), Y = (int)at }; if (p.X == _last.X && p.Y == _last.Y || !(_sized?.To(p, true) ?? _carried!.To(p, Flags, true))) return; _last = p; if (_zones) _app.Snap.Follow(p);
     }
     private void End(Native.POINT p)
     {
-        if (_window == IntPtr.Zero) return; _pace.Stop(); _carried!.To(p, Flags, false); var h = _window; _window = IntPtr.Zero;
+        if (_window == IntPtr.Zero) return; _pace.Stop(); var h = _window; _window = IntPtr.Zero; if (_sized is { } sized) { sized.To(p, false); Settle(sized); _app.Carry(); return; } _carried!.To(p, Flags, false);
         bool placed = _zones && _app.Snap.Drop(p); if (!placed) Reach(h, p); _app.Carry(); // it waited while the window moved
     }
+    private static async void Settle(Sized s) { await System.Threading.Tasks.Task.Delay(120); s.Rest(); }
     /// <summary>The upper edge of a window stays on the screen, as when it is moved by its title bar, or that could be out of reach later.</summary>
     private static async void Reach(IntPtr h, Native.POINT p)
     {
@@ -106,6 +114,8 @@ internal sealed class Carried
 {
     private readonly IntPtr _h; private readonly double _fx, _fy; private readonly List<Native.MonitorInfo> _screens = Native.Monitors();
     private readonly bool _virtual; private readonly double _own; // Windows scales a program that doesn't know of scales, and then chooses its screen by the size the program believes in
+    /// <summary>Lets its edges click into line with other windows.</summary>
+    public Magnet? Magnet { get; init; }
     private Native.MonitorInfo? _on; private bool _fixed; private int _left, _calls; private Native.POINT? _asked; private Native.RECT _was; private int _late;
     public Carried(IntPtr h, Native.POINT at, Native.RECT r)
     {
@@ -130,6 +140,7 @@ internal sealed class Carried
             if (f < 1 && On(there, next)?.Handle != next.Handle) to = Within(to, on);
             else { _on = next; if (f != 1) { _left = r.Width; _calls = 12; then = On(there, next)?.Handle == next.Handle ? there : Within(there, next); } }
         }
+        if (Magnet != null && then == null && _calls == 0) { var f = Snapper.Frame(_h); int l = f.Left - r.Left, t0 = f.Top - r.Top; var see = Magnet.Move(new Native.RECT { Left = to.Left + l, Top = to.Top + t0, Right = to.Left + l + f.Width, Bottom = to.Top + t0 + f.Height }); to = new Native.RECT { Left = see.Left - l, Top = see.Top - t0, Right = see.Left - l + r.Width, Bottom = see.Top - t0 + r.Height }; }
         Put(to, flags); if (then is { } t) Put(t, flags); // with its new size at once, or it would be in a wrong place for a frame
         return true;
     }

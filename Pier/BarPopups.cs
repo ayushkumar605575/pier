@@ -188,10 +188,11 @@ public sealed partial class TopBarWindow
             if (d.Full > 0 && d.New > 0) Line("Holds, compared to new", $"{Math.Min(100, d.Full / d.New * 100):0}%");
             if (Power.History.Count == 0 || (DateTime.Now - Power.History[0].At).TotalMinutes < 5) { var n = Ui.Label("The graph fills while Pier runs. It is never saved.", 11.5, "SubText"); n.TextWrapping = TextWrapping.Wrap; n.Margin = new Thickness(7, 4, 7, 2); rows.Children.Add(n); }
         }
+        var others = new StackPanel(); p.Children.Add(others); var end = Devices(others, n => { if (n == 0) return null; var l = Ui.Label("Connected devices", 11.5, "SubText"); l.Margin = new Thickness(7, 10, 7, 3); return l; });
         p.Children.Add(new Border { Height = 1, Margin = new Thickness(7, 8, 7, 4) }.Themed(Border.BackgroundProperty, "Hover"));
         void Link(string glyph, string t, string to) { var g = Ui.Glyph(glyph); g.Width = 26; p.Children.Add(Named(Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { g, Ui.Label(t) } }, () => Shell.Open(to), new Thickness(7, 6, 7, 6)), L.T(t))); }
         Link("\uE9D9", "Battery use by app", "ms-settings:batterysaver-usagedetails"); Link("\uE713", "Battery settings", "ms-settings:batterysaver");
-        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) }; timer.Tick += (_, _) => Fill(); timer.Start(); Fill(); Popup(_batBox, p, timer.Stop); // read again only while it is open
+        var timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(10) }; timer.Tick += (_, _) => Fill(); timer.Start(); Fill(); Popup(_batBox, p, () => { timer.Stop(); end(); }); // read again only while it is open
     }
 
     private void FocusPopup()
