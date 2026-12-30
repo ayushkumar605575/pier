@@ -41,7 +41,7 @@ internal sealed class News : IDisposable
     /// <summary>Do Not Disturb is on in Windows.</summary>
     public bool Quiet { get; private set; }
 
-    public News(App app, Action changed, Action<Item> arrived) { _app = app; _changed = changed; _arrived = arrived; _soon.Tick += (_, _) => { _soon.Stop(); Read(); }; Start(); }
+    public News(App app, Action changed, Action<Item> arrived) { _app = app; _changed = changed; _arrived = arrived; _soon.Tick += (_, _) => { _soon.Stop(); Read(); }; _until.Tick += (_, _) => Apply(); Start(); }
     private async void Start()
     {
         _allowed = await Ask(); if (_closed || !_allowed) return;
@@ -55,7 +55,19 @@ internal sealed class News : IDisposable
     private static bool Odd(Exception e) => Player.Odd(e) || e is System.Security.SecurityException or TypeLoadException;
 
     /// <summary>Windows' own pop-ups: away while the island shows the same. With Do Not Disturb on, Windows holds them back itself and lets through what the user chose there.</summary>
-    public void Apply() { if (_closed || !_allowed) return; if (_app.Settings.NotifyAlone && !Quiet) Banners.Take(_app.Settings); else Banners.Restore(_app.Settings); }
+    public void Apply()
+    {
+        if (_closed || !_allowed) return; var s = _app.Settings; var now = DateTime.UtcNow; bool over = false; foreach (var a in s.NotifyMuted.Where(m => m.Value <= now).Select(m => m.Key).ToList()) over |= s.NotifyMuted.Remove(a); if (over) s.Save();
+        if ((s.NotifyAlone || s.NotifyMuted.Count > 0) && !Quiet) Banners.Take(s); else Banners.Restore(s);
+        _until.Stop(); var next = s.NotifyMuted.Values.DefaultIfEmpty(DateTime.MaxValue).Min(); if (next < now.AddDays(20)) { _until.Interval = next - now + TimeSpan.FromSeconds(1); _until.Start(); } // one wake-up, when the first of them ends
+    }
+    private readonly DispatcherTimer _until = new(DispatcherPriority.Background);
+    /// <summary>Nothing of this app comes up until then, here or from Windows. It stays in Windows' own list.</summary>
+    public void Mute(Item i, DateTime until)
+    {
+        if (i.App.Length == 0) return; _app.Settings.NotifyMuted[i.App] = until; _app.Settings.Save(); int gone = Items.RemoveAll(x => x.App == i.App); Count = Items.Count == 0 ? 0 : Math.Max(Items.Count, Count - gone); Apply(); _changed();
+        Osd.Message("\uE7ED", until.Year == 9999 ? L.T("{0} is muted. You can change that in Settings > Island.", i.Name) : L.T("{0} is muted until {1}", i.Name).Replace("{1}", until.ToLocalTime() is var t && t.Date == DateTime.Today ? t.ToString("t") : t.ToString("ddd") + " " + t.ToString("t")), null);
+    }
 
     // ---- reading -------------------------------------------------------------------------------------------
 
@@ -66,7 +78,7 @@ internal sealed class News : IDisposable
         if (first) return; var s = _app.Settings; Item? show = null; bool other = false;
         foreach (var i in g.Fresh.OrderBy(i => i.At))
         {
-            if (s.NotifySkip.Contains(i.App)) continue; bool hushed = Quiet || Banners.Off(s, i.App); other |= !s.SavedBanners.ContainsKey(i.App);
+            if (s.NotifySkip.Contains(i.App)) continue; if (s.NotifyMuted.TryGetValue(i.App, out var until) && until > DateTime.UtcNow) { other |= !s.SavedBanners.ContainsKey(i.App); continue; } bool hushed = Quiet || Banners.Off(s, i.App); other |= !s.SavedBanners.ContainsKey(i.App);
             if (Items.RemoveAll(x => x.App == i.App && x.Title == i.Title && x.Text == i.Text) > 0) hushed = true; else if (hushed || !InFront(i)) Count++; // the same again
             if (hushed || !InFront(i)) { Items.Insert(0, i); change = true; } if (!hushed) show = i;
         }
@@ -135,7 +147,7 @@ internal sealed class News : IDisposable
         private void Arm() { for (int i = 0; i < 2; i++) { try { _key ??= _open(); } catch (Exception e) when (Odd(e)) { } if (_key == null || Native.RegNotifyChangeKeyValue(_key.Handle.DangerousGetHandle(), true, 0x10000005, _signal.SafeWaitHandle.DangerousGetHandle(), true) == 0) return; _key.Dispose(); _key = null; } } // a key that was made anew is opened again
         public void Dispose() { _closed = true; _wait.Unregister(null); _key?.Dispose(); _signal.Dispose(); }
     }
-    public void Dispose() { if (_closed) return; _closed = true; _soon.Stop(); _new?.Dispose(); _calm?.Dispose(); _app.Tracker.ForegroundChanged -= Front; Items.Clear(); Banners.Restore(_app.Settings); }
+    public void Dispose() { if (_closed) return; _closed = true; _soon.Stop(); _until.Stop(); _new?.Dispose(); _calm?.Dispose(); _app.Tracker.ForegroundChanged -= Front; Items.Clear(); Banners.Restore(_app.Settings); }
 }
 
 /// <summary>
@@ -162,8 +174,8 @@ internal static class Banners
 
     public static void Take(Settings s)
     {
-        var back = s.SavedBanners.Keys.Where(s.NotifySkip.Contains).ToList(); foreach (var a in back) { Put(a, s.SavedBanners[a]); s.SavedBanners.Remove(a); }
-        var add = new List<string>(); foreach (var (a, _) in Apps()) if (!s.SavedBanners.ContainsKey(a) && !s.NotifySkip.Contains(a)) try { using var k = Key(a, false); if (k?.GetValue(Value) is 0) continue; s.SavedBanners[a] = k?.GetValue(Value) is int ? 1 : -1; add.Add(a); } catch (Exception e) when (Odd(e)) { }
+        bool Hold(string a) => s.NotifyMuted.ContainsKey(a) || s.NotifyAlone && !s.NotifySkip.Contains(a); var back = s.SavedBanners.Keys.Where(a => !Hold(a)).ToList(); foreach (var a in back) { Put(a, s.SavedBanners[a]); s.SavedBanners.Remove(a); }
+        var add = new List<string>(); foreach (var (a, _) in Apps()) if (!s.SavedBanners.ContainsKey(a) && Hold(a)) try { using var k = Key(a, false); if (k?.GetValue(Value) is 0) continue; s.SavedBanners[a] = k?.GetValue(Value) is int ? 1 : -1; add.Add(a); } catch (Exception e) when (Odd(e)) { }
         if (add.Count + back.Count > 0) s.Save(); /* written first, so a crash can be undone */ foreach (var a in add) try { using var k = Key(a, true); k?.SetValue(Value, 0, RegistryValueKind.DWord); } catch (Exception e) when (Odd(e)) { }
     }
     public static void Restore(Settings s) { if (s.SavedBanners.Count == 0) return; foreach (var (a, was) in s.SavedBanners) Put(a, was); s.SavedBanners.Clear(); s.Save(); }
@@ -184,7 +196,7 @@ internal sealed partial class IslandWindow
     private View Fresh()
     {
         var face = Portrait(out var im, 26); var title = Line(13, 330); title.FontWeight = FontWeights.SemiBold; var from = Line(11.5, 330, "SubText"); var text = Line(12.5, 330); text.TextWrapping = TextWrapping.Wrap; text.MaxHeight = 34; text.LineHeight = 16.5; text.Margin = new Thickness(0, 2, 0, 0); News.Item? had = null; var code = CodeButton(() => _state.Now?.From); code.Margin = new Thickness(14, 0, -6, 0);
-        return new View { Root = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(16, 9, 20, 11), Children = { face, new StackPanel { Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Children = { from, title, text } }, code } }, Fill = () =>
+        return new View { Enter = new(face, from, title, text, code), Root = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(16, 9, 20, 11), Children = { face, new StackPanel { Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Children = { from, title, text } }, code } }, Fill = () =>
         {
             if (_state.Now?.From is not { } i) return; if (had != i) { had = i; Offer(code, i); code.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity)); title.MaxWidth = from.MaxWidth = text.MaxWidth = code.Visibility == Visibility.Visible ? Math.Clamp(372 - code.DesiredSize.Width, 150, 250) : 330; /* the button is wider in some languages */ } Face(im, i, _mon.Scale * 1.0); Set(title, i.Title); Set(from, i.Name); from.Visibility = i.Name.Length > 0 && i.Name != i.Title ? Visibility.Visible : Visibility.Collapsed; Set(text, _app.Settings.NotifyText ? i.Text : ""); text.Visibility = text.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         } };
@@ -214,12 +226,19 @@ internal sealed partial class IslandWindow
         } };
         UIElement One(News.Item i)
         {
-            var face = Portrait(out var im, 24); face.Margin = new Thickness(0, 0, 11, 0); Face(im, i, _mon.Scale); var title = Line(13, 250); title.FontWeight = FontWeights.SemiBold; title.Text = i.Title; var from = Line(11.5, 250, "SubText"); from.Text = i.Name.Length > 0 ? $"{i.Name}  ·  {i.At:t}" : i.At.ToString("t");
-            var words = new StackPanel { Children = { from, title } }; if (_app.Settings.NotifyText && i.Text.Length > 0) { var text = Line(12.5, 250); text.Text = i.Text; words.Children.Add(text); }
+            var face = Portrait(out var im, 24); face.Margin = new Thickness(0, 0, 11, 0); Face(im, i, _mon.Scale); var title = Line(13, 222); title.FontWeight = FontWeights.SemiBold; title.Text = i.Title; var from = Line(11.5, 222, "SubText"); from.Text = i.Name.Length > 0 ? $"{i.Name}  ·  {i.At:t}" : i.At.ToString("t");
+            var words = new StackPanel { Children = { from, title } }; if (_app.Settings.NotifyText && i.Text.Length > 0) { var text = Line(12.5, 222); text.Text = i.Text; words.Children.Add(text); }
             var code = CodeButton(() => i); Offer(code, i); code.Margin = new Thickness(43, 0, 0, 5);
-            var line = new StackPanel { Orientation = Orientation.Horizontal, Children = { face, words } }; var open = Ui.Button(line, () => _state.News?.Open(i), new Thickness(8, 6, 8, 6), 12); open.Width = Long - 34; open.HorizontalAlignment = HorizontalAlignment.Left; AutomationProperties.SetName(open, $"{i.Name}: {i.Title}");
-            var shut = Do("\uE711", 10, "Hide", () => _state.News?.Drop(i)); shut.HorizontalAlignment = HorizontalAlignment.Right; shut.VerticalAlignment = VerticalAlignment.Center; var both = new Grid { Children = { open, shut } }; return code.Visibility == Visibility.Visible ? new StackPanel { Children = { both, code } } : both;
+            var line = new StackPanel { Orientation = Orientation.Horizontal, Children = { face, words } }; var open = Ui.Button(line, () => _state.News?.Open(i), new Thickness(8, 6, 8, 6), 12); open.Width = Long - 66; open.HorizontalAlignment = HorizontalAlignment.Left; AutomationProperties.SetName(open, $"{i.Name}: {i.Title}"); open.MouseRightButtonUp += (_, e) => { e.Handled = true; Hushing(i); };
+            var shut = Do("\uE711", 10, "Hide", () => _state.News?.Drop(i)); shut.HorizontalAlignment = HorizontalAlignment.Right; shut.VerticalAlignment = VerticalAlignment.Center; var hush = Do("\uE7ED", 12, "Mute this app…", () => Hushing(i)); hush.ToolTip = L.T("Mute this app…"); hush.HorizontalAlignment = HorizontalAlignment.Right; hush.VerticalAlignment = VerticalAlignment.Center; hush.Margin = new Thickness(0, 0, 32, 0); hush.Visibility = i.App.Length > 0 ? Visibility.Visible : Visibility.Hidden; var both = new Grid { Children = { open, hush, shut } }; return code.Visibility == Visibility.Visible ? new StackPanel { Children = { both, code } } : both;
         }
+    }
+    /// <summary>For how long an app is muted. The island stays open while the menu is.</summary>
+    private void Hushing(News.Item i) { if (i.App.Length == 0) return; var m = _menu = new ContextMenu(); foreach (var x in Hushes(i)) m.Items.Add(x); Ui.Open(this, m); }
+    private IEnumerable<MenuItem> Hushes(News.Item i)
+    {
+        void Do(DateTime until) { _state.Dismiss(); _state.News?.Mute(i, until); } string name = i.Name.Length > 0 ? i.Name : L.T("This app");
+        yield return Ui.Item(L.T("Mute {0} for an hour", name), () => Do(DateTime.UtcNow.AddHours(1))); yield return Ui.Item(L.T("Mute {0} until tomorrow morning", name), () => Do(DateTime.Today.AddDays(1).AddHours(6).ToUniversalTime())); yield return Ui.Item(L.T("Always mute {0}", name), () => Do(DateTime.MaxValue));
     }
     private static readonly Brush Violet = Ink("#FF9D8CFF");
 }

@@ -39,7 +39,7 @@ internal sealed class Works : IDisposable
     private void Gone(IntPtr h) { if (_jobs.Count > 0 && _jobs.ContainsKey(h) && !Native.IsWindowVisible(h)) End(h); }
     private void End(IntPtr h)
     {
-        if (!_jobs.Remove(h, out var j)) return; if (!j.Skip && j.State == 2 && j.Value >= 0.97 && Environment.TickCount64 - j.Since >= Told && _app.Tracker.ActiveApp?.Id != j.App) Osd.Message("\uE73E", L.T("{0} is done", j.Name), () => Front(h)); // one that was stopped goes without a word
+        if (!_jobs.Remove(h, out var j)) return; if (!j.Skip && j.State == 2 && j.Value >= 0.97 && !_app.Awaits(h) /* told by Waits */ && Environment.TickCount64 - j.Since >= Told && _app.Tracker.ActiveApp?.Id != j.App) Osd.Message("\uE73E", L.T("{0} is done", j.Name), () => Front(h)); // one that was stopped goes without a word
         Fill();
     }
     private void Fill()

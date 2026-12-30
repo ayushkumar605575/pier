@@ -72,6 +72,7 @@ var allowedImports = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     // Below, two more checks make sure that it can only be one for the mouse, and that only Alt, Ctrl, Shift and Win can be asked for.
     "user32!SetWindowsHookExW", "user32!UnhookWindowsHookEx", "user32!CallNextHookEx", "user32!GetAsyncKeyState", "user32!WindowFromPoint", "user32!GetAncestor",
     "user32!GetLastInputInfo", // how long ago the last input was, never what it was: screen time stops counting when nobody is there
+    "ntdll!NtQueryInformationFile", // which programs have a file, a folder or a stick open (Who.cs), only when the user asks. It can tell many things about a file; a check below makes sure that only this one is asked (47)
     "kernel32!SetThreadExecutionState", // "Keep awake": asks Windows not to go to sleep by itself; reads nothing
     // Brightness of external monitors. CapabilitiesRequestAndCapabilitiesReply and GetMonitorCapabilities are left out on purpose: reading a
     // monitor's list of abilities can crash Windows. The display configuration only tells which screen is a laptop's own, and the monitors' names.
@@ -141,6 +142,16 @@ foreach (var h in md.MethodDefinitions)
                 if (!fine) problems.Add($"{called} in {md.GetString(m.Name)}: only for the mouse, and only for Alt, Ctrl, Shift and Win");
             }
         }
+}
+// Of all that Windows can tell about a file, only the programs that use it may be asked: the number must stand directly before the call.
+foreach (var h in md.MethodDefinitions)
+{
+    var m = md.GetMethodDefinition(h); if (m.RelativeVirtualAddress == 0) continue; var code = pe.GetMethodBody(m.RelativeVirtualAddress).GetILBytes(); if (code == null) continue;
+    foreach (var target in md.MethodDefinitions)
+    {
+        if (md.GetString(md.GetMethodDefinition(target).Name) != "NtQueryInformationFile") continue; var token = BitConverter.GetBytes(MetadataTokens.GetToken(target));
+        for (int i = 1; i + 4 <= code.Length; i++) if (code.AsSpan(i, 4).SequenceEqual(token) && !(code[i - 1] == 0x28 && i >= 3 && code[i - 3] == 0x1F && code[i - 2] == 47)) problems.Add($"NtQueryInformationFile in {md.GetString(m.Name)}: only which programs use a file");
+    }
 }
 // Objects made by name appear in no type list, so their names are checked here. The only database connection allowed is the one to
 // Windows' own search index on this PC ("Search inside files"); any other provider could reach another computer.

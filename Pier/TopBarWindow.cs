@@ -29,8 +29,13 @@ public sealed class Status : IDisposable
     {
         _shows = Shows(_s); var now = InUse.Kinds.Where(k => _shows || k.Key == "microphone").Select(k => (k.Key, k.Glyph, k.Name, Apps: InUse.Read(k.Key))).Where(k => k.Apps.Count > 0).ToList();
         Mic = string.Join(", ", now.Where(k => k.Key == "microphone").SelectMany(k => k.Apps)); if (!_shows) now.Clear(); // the suggestions need only this
-        Using = now.Select(k => (k.Key, k.Glyph, $"{L.T(k.Name)}: {string.Join(", ", k.Apps)}")).ToList(); UseGlyphs = string.Join(" ", now.Select(k => k.Glyph)); UseText = string.Join("\n", now.Select(k => $"{L.T(k.Name)}: {string.Join(", ", k.Apps)}")); Raise();
+        bool lamp = _s.MicLamp && _shows && Mic.Length > 0; if (lamp) { Mics ??= new Audio.Mics(a => _ui.BeginInvoke(a), Told); MicSince ??= InUse.Since("microphone") ?? DateTime.Now; } else { Mics?.Dispose(); Mics = null; MicSince = null; }
+        Using = now.Select(k => (k.Key, k.Glyph, $"{L.T(k.Name)}: {string.Join(", ", k.Apps)}")).ToList(); if (lamp) now.RemoveAll(k => k.Key == "microphone"); /* it has a lamp of its own */ UseGlyphs = string.Join(" ", now.Select(k => k.Glyph)); UseText = string.Join("\n", now.Select(k => $"{L.T(k.Name)}: {string.Join(", ", k.Apps)}")); Raise();
     }
+    /// <summary>The microphones, while an app uses one and the user wants the lamp (Talk.cs).</summary>
+    internal Audio.Mics? Mics { get; private set; } internal bool Lamp => Mics?.Any == true; internal bool MicOff => Mics?.Off == true; internal DateTime? MicSince { get; private set; } internal void Told() => Raise();
+    /// <summary>A made-up call, for pictures only.</summary>
+    internal void DemoMic(bool on) { Mic = on ? "Teams" : ""; MicSince = on ? DateTime.Now.AddMinutes(-24.5) : null; }
     /// <summary>The apps using the microphone, for the suggestions.</summary>
     internal string Mic { get; private set; } = ""; private bool _shows; private static bool Shows(Settings s) => s.ShowInUse && (s.TopBar || s.Island);
     public Audio Audio { get; }
@@ -63,7 +68,7 @@ public sealed class Status : IDisposable
     }
     public void Configure(Settings s)
     {
-        _s = s; Arm(); ReadVpn(); if (Shows(s) || Hints.Listens(s)) { if (_inUse == null) { _inUse = new InUse(a => _ui.BeginInvoke(a), ReadUse); ReadUse(); } else if (_shows != Shows(s)) ReadUse(); } else { _inUse?.Dispose(); _inUse = null; UseGlyphs = UseText = Mic = ""; Using = new(); }
+        _s = s; Arm(); ReadVpn(); if (Shows(s) || Hints.Listens(s)) { if (_inUse == null) { _inUse = new InUse(a => _ui.BeginInvoke(a), ReadUse); ReadUse(); } else if (_shows != Shows(s) || (Mics != null) != (s.MicLamp && _shows && Mic.Length > 0)) ReadUse(); } else { _inUse?.Dispose(); _inUse = null; Mics?.Dispose(); Mics = null; MicSince = null; UseGlyphs = UseText = Mic = ""; Using = new(); }
         if ((s.ShowMeters || s.ShowNetSpeed) && s.TopBar) { ReadMeters(); _meterTimer.Start(); }
         else _meterTimer.Stop();
         Raise();
@@ -215,7 +220,7 @@ public sealed class Status : IDisposable
     }
     public void Dispose()
     {
-        _disposed = true; _clock.Stop(); _meterTimer.Stop(); _inUse?.Dispose(); Audio.Dispose();
+        _disposed = true; _clock.Stop(); _meterTimer.Stop(); _inUse?.Dispose(); Mics?.Dispose(); Audio.Dispose();
         NetworkInformation.NetworkStatusChanged -= OnNet; Microsoft.Win32.SystemEvents.PowerModeChanged -= OnPower;
         try { if (_media != null) _media.CurrentSessionChanged -= OnCurrent; } catch (Exception e) when (Player.Odd(e)) { } _player?.Dispose(); _others.ForEach(o => o.Dispose()); _others.Clear();
     }
@@ -228,6 +233,7 @@ public sealed partial class TopBarWindow : Window
     private readonly TextBlock _active = Ui.Label(""), _title = Ui.Label("", 12.5), _play = Ui.Glyph("", 11),
         _keys = Ui.Label("", 12), _net = Ui.Glyph(""), _waves = Waves(14), _vol = Ui.Glyph(""), _bat = Ui.Glyph("", 16), _batText = Ui.Label("", 12), _clock = Ui.Label("");
     private readonly StackPanel _mediaBox = new() { Orientation = Orientation.Horizontal }; private readonly TextBlock _focusText = Ui.Label("", 12); private readonly Border _focusBox, _batBox, _volBox, _keyBox, _netBox, _meterBox; private readonly DispatcherTimer _hide = new() { Interval = TimeSpan.FromMilliseconds(500) };
+    private readonly TextBlock _mic = Ui.Glyph("", 13), _micTime = Ui.Label("", 12); private readonly Border _micBox; private static readonly Brush Heard = new SolidColorBrush(Color.FromRgb(0x2F, 0xB8, 0x55)), Unheard = new SolidColorBrush(Color.FromRgb(0xF0, 0x45, 0x3A));
     private readonly TextBlock _use; private readonly Border _useBox; private Slider? _slider; private readonly Glass? _glass; private readonly Graph _cpu = new("CPU"), _mem = new("MEM"); private readonly TextBlock _speed = Ui.Label("", 8.6); private readonly Border _eject, _awake;
 
     /// <param name="later">Takes its room only with Arrive.</param>
@@ -256,7 +262,7 @@ public sealed partial class TopBarWindow : Window
         _awake = Named(Ui.Button(Ui.Glyph(Awake.Glyph, 13), () => AwakeMenu(_awake!)), L.T("Keep the PC awake")); Put("awake", _awake); ShowAwake();
         _eject = Ui.Button(Ui.Glyph("\uF847", 13), () => EjectMenu(_eject!)); Put("eject", _eject);
         Put("keys", _keyBox = Ui.Button(_keys, () => LayoutMenu(_keyBox!)));
-        _use = Ui.Glyph("", 13); _use.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x9A, 0x3C)); Put("use", _useBox = Ui.Button(_use, () => Shell.Open("ms-settings:privacy")));
+        _use = Ui.Glyph("", 13); _use.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x9A, 0x3C)); _micTime.Margin = new Thickness(5, 0, 0, 0); Put("use", _micBox = Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { _mic, _micTime } }, () => Talk.Toggle(_app))); Put("use", _useBox = Ui.Button(_use, () => Shell.Open("ms-settings:privacy")));
         _volBox = Ui.Button(_vol, VolumePopup); Says(_volBox, "Volume"); Put("volume", _volBox);
         _volBox.MouseWheel += (_, e) => _app.Status.Audio.Level += e.Delta > 0 ? 0.02 : -0.02;
         Put("network", _netBox = Named(Ui.Button(new Grid { Children = { _waves, _net } }, WifiPopup), L.T("Network")));
@@ -266,7 +272,7 @@ public sealed partial class TopBarWindow : Window
         Border quick = null!; quick = Ui.Button(Ui.Glyph("\uE9E9", 13), () => QuickPopup(quick)); Says(quick, "Quick settings"); Put("quick", quick);
         Border clock = null!; clock = Ui.Button(_clock, () => Popup(clock, new StackPanel { Children = { new Month(int.TryParse(_app.Settings.WeekStart, out int day) && day is >= 0 and < 7 ? (DayOfWeek)day : System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek, _app.Settings.WeekNumbers), new WorldClocks(_app) } })); Put("clock", clock);
 
-        var dock = new DockPanel(); DockPanel.SetDock(_right, Dock.Right); Arrange(); dock.Children.Add(_right); dock.Children.Add(left); Content = dock; Level(_active, _title, _keys, _batText, _clock, _focusText, _timeText, _nowText);
+        var dock = new DockPanel(); DockPanel.SetDock(_right, Dock.Right); Arrange(); dock.Children.Add(_right); dock.Children.Add(left); Content = dock; Level(_micTime, _active, _title, _keys, _batText, _clock, _focusText, _timeText, _nowText);
         _hwnd = Ui.Handle(this); Native.MakeOverlay(_hwnd); _bar = new AppBar(_hwnd, _mon.Device); if (AllowsTransparency) _glass = Glass.TryCreate(_hwnd); if (AllowsTransparency && _app.Settings.TopBarTint) _tint = new BarTint(_glass?.Handle ?? _hwnd);
         HwndSource.FromHwnd(_hwnd)!.AddHook(Hook);
         _hide.Tick += (_, _) => { _hide.Stop(); Place(); };
@@ -384,6 +390,8 @@ public sealed partial class TopBarWindow : Window
         Set(_clock, Clock(_app.Settings)); if (_app.Settings.NowTime) ShowNow();
         var opt = _app.Settings; Symbol(_meterBox, opt.ShowMeters, "meters", s.Busy); Symbol(_speed, opt.ShowNetSpeed, "speed", s.Flowing); if (opt.ShowNetSpeed) Set(_speed, s.Speed);
         _useBox.Visibility = s.UseGlyphs.Length > 0 ? Visibility.Visible : Visibility.Collapsed; Set(_use, s.UseGlyphs); _useBox.ToolTip = s.UseText;
+        bool lamp = s.Lamp && !(_app.IslandShows && _app.Island.HasMic); _micBox.Visibility = lamp ? Visibility.Visible : Visibility.Collapsed;
+        if (lamp) { bool off = s.MicOff; Set(_mic, off ? Talk.Off : Talk.On); _mic.Foreground = off ? Unheard : Heard; string time = opt.MicTime ? Talk.Time(s) : ""; Set(_micTime, time); _micTime.Visibility = time.Length > 0 ? Visibility.Visible : Visibility.Collapsed; string says = L.T(off ? "Windows microphone: off" : "Windows microphone: on") + "  ·  " + s.Mic; _micBox.ToolTip = says + "\n" + L.T("Click to change it"); System.Windows.Automation.AutomationProperties.SetName(_micBox, says); }
         _eject.Visibility = s.HasDisk ? Visibility.Visible : Visibility.Collapsed;
         _mediaBox.Visibility = s.MediaTitle.Length > 0 && !(_app.IslandShows && _app.Island.HasMusic) ? Visibility.Visible : Visibility.Collapsed;
         Set(_title, s.MediaTitle); Set(_play, s.Playing ? "\uE769" : "\uE768");
@@ -414,7 +422,7 @@ public sealed partial class TopBarWindow : Window
     }
     private void EjectMenu(UIElement at)
     {
-        var m = new ContextMenu(); foreach (var d in Disks.Removable()) { string root = d.Name; m.Items.Add(Ui.Item(L.T("Eject {0}", root.TrimEnd('\\')), async () => { if (!await Disks.Eject(root)) Osd.Message("\uE783", L.T("Couldn't eject {0}", root), null); })); }
+        var m = new ContextMenu(); foreach (var d in Disks.Removable()) { string root = d.Name; m.Items.Add(Ui.Item(L.T("Eject {0}", root.TrimEnd('\\')), () => Who.Eject(_app, root))); }
         Ui.Open(this, m, at);
     }
     /// <summary>What Narrator says for a button that shows only a symbol.</summary>
@@ -436,9 +444,9 @@ public sealed partial class TopBarWindow : Window
     private void ShowAwake() { _awake.Visibility = _app.Awake.On ? Visibility.Visible : Visibility.Collapsed; _awake.ToolTip = L.T("Keep the PC awake") + ": " + _app.Awake.Text; }
     private void AwakeMenu(UIElement? at)
     {
-        var a = _app.Awake; var m = new ContextMenu(); foreach (int n in new[] { 30, 60, 120, 240, 0 }) m.Items.Add(Ui.Item(n == 0 ? L.T("Until I turn it off") : n < 60 ? L.T("{0} min", n) : L.T("{0} h", n / 60), () => a.Start(n), true, a.On && a.Minutes == n));
+        var a = _app.Awake; var m = new ContextMenu(); if (a.Why.Length > 0) { m.Items.Add(Ui.Item(a.Why, () => { }, false)); m.Items.Add(new Separator()); } foreach (int n in new[] { 30, 60, 120, 240, 0 }) m.Items.Add(Ui.Item(n == 0 ? L.T("Until I turn it off") : n < 60 ? L.T("{0} min", n) : L.T("{0} h", n / 60), () => a.Start(n), true, a.ByHand && a.Minutes == n));
         if (a.On) { m.Items.Add(new Separator()); m.Items.Add(Ui.Item("Turn off", a.Stop)); }
-        if (Power.Read() is { HasBattery: true, Charging: false }) { m.Items.Add(new Separator()); m.Items.Add(Ui.Item("On battery, Windows may still let it sleep", () => { }, false)); }
+        if (Power.Read() is { HasBattery: true, Charging: false }) { m.Items.Add(new Separator()); m.Items.Add(Ui.Item("On battery, Windows may still let it sleep", () => { }, false)); } m.Items.Add(new Separator()); m.Items.Add(Ui.Item("Rules for this…", () => { _app.ShowSettings(); _app.OpenSettings("General"); }));
         Ui.Open(this, m, at);
     }
     private Slider? _light; private bool _told;

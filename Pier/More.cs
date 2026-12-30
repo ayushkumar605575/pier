@@ -39,6 +39,12 @@ internal sealed class InUse : IDisposable
     }
     private static void Arm(RegistryKey k, AutoResetEvent e) => Native.RegNotifyChangeKeyValue(k.Handle.DangerousGetHandle(), true, 0x10000005, e.SafeWaitHandle.DangerousGetHandle(), true);
 
+    /// <summary>When the first of the apps using it now began to.</summary>
+    public static DateTime? Since(string kind)
+    {
+        long first = 0; try { using var root = Registry.CurrentUser.OpenSubKey(Store + kind); if (root != null) Look(root); } catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { } return first > 0 && first < DateTime.MaxValue.ToFileTimeUtc() ? DateTime.FromFileTimeUtc(first).ToLocalTime() : null;
+        void Look(RegistryKey k) { foreach (var n in k.GetSubKeyNames()) { using var x = k.OpenSubKey(n); if (x == null) continue; if (n == "NonPackaged") Look(x); else if (x.GetValue("LastUsedTimeStart") is long a && a > 0 && x.GetValue("LastUsedTimeStop") is 0L && (first == 0 || a < first)) first = a; } }
+    }
     /// <summary>Names of the apps using one device now.</summary>
     public static List<string> Read(string kind)
     {

@@ -150,6 +150,7 @@ public sealed class App : Application
         _listener = new HwndSource(new HwndSourceParameters("Pier Listener") { Width = 0, Height = 0, WindowStyle = 0, ExtendedWindowStyle = (int)Native.WS_EX_TOOLWINDOW });
         _listener.AddHook((IntPtr h, int m, IntPtr w, IntPtr l, ref bool done) =>
         {
+            if (m == shell && (long)w == 0x8006 && _waits != null) { var flashed = l; Dispatcher.BeginInvoke(() => _waits?.Flashed(flashed)); }
             if (m is >= 0x400 and < 0x500 && _badges != null) { done = true; return _badges.Got(m, w, l); }
             if (m == restarted) { if (Tray?.Said(w) != true) Dispatcher.BeginInvoke(() => { AppBar.Forget(); Build(); Stay.Renew(); Tray?.Renew(); }); }
             else if (m == quit) Dispatcher.BeginInvoke(Shutdown);
@@ -174,6 +175,7 @@ public sealed class App : Application
         PowerMode.Apply(Settings, true); Notices(); if (!Posing) Appointments.Load();
         Tracker.Moved += () => { _bars.ForEach(b => b.Fit()); FitIsland(); Carry(); Remember(); if (DocksApart) _docks.ForEach(d => d.OnWindowsChanged()); else _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Reveal()); OtherScreen(); };
         Tracker.Changed += () => { _badges?.Clean(); Homes(); if (_later.Count > 0) BringLater(); _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); };
+        Tracker.Changed += () => Awake.Look(this); Tracker.FilledChanged += () => Awake.Look(this); Tracker.ForegroundChanged += () => Awake.Look(this); Status.Changed += () => Awake.Look(this); Status.Minute += () => Awake.Look(this);
         Tracker.AskingChanged += () => _docks.ForEach(d => d.UpdateMarks());
         Tracker.MinimizedChanged += () => { Homes(); Fit(); InSight(); _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); }; // a window that took a moment to come back
         Tracker.ForegroundChanged += () => { Desk(); Fit(); InSight(); Remember(); _stands = (Tracker.Foreground, Native.MonitorFromWindow(Tracker.Foreground, 2)); _docks.ForEach(d => d.Alert(Tracker.ActiveApp?.Id, false)); if (Settings.Stage && Settings.StageDesktop && Native.Class(Tracker.Foreground) is "Progman" or "WorkerW") DesktopClicked(); Taskbar.Rehide(); _bars.ForEach(b => { b.OnActive(); b.Fit(); }); FitIsland(); Visibility(); Carry(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
@@ -379,6 +381,15 @@ public sealed class App : Application
     /// <summary>Did Stage Manager minimize this window?</summary>
     /// <summary>Apps that want attention, for the red badge. Here, because docks are made again.</summary>
     internal HashSet<string> Alerts { get; } = new();
+    private Waits? _waits;
+    /// <summary>The windows that the user wants to be told about when they are done; made with the first.</summary>
+    internal Waits Waits { get { if (_waits == null) { _waits = new Waits(this); _waits.Changed += () => { Island.Told(); _docks.ForEach(d => d.UpdateMarks()); Awake.Look(this); }; } return _waits; } }
+    internal bool Awaits(IntPtr h) => _waits?.Has(h) == true; internal bool AwaitsApp(string app, IntPtr one) => _waits?.For(app, one) == true; internal bool AwaitsAny => _waits?.Any == true; internal IEnumerable<Signals.Item> Awaited => _waits?.Items ?? Enumerable.Empty<Signals.Item>();
+    /// <summary>What a window tells the taskbar about its progress: 0 nothing, 1 busy, 2 at work, 4 an error, 8 paused.</summary>
+    internal int Progress(IntPtr h) => _badges?.State(h) ?? 0;
+    internal void Worked(IntPtr h, int state) => _waits?.Got(h, state);
+    /// <summary>An app has something for the user: its icon jumps once and gets the red dot.</summary>
+    internal void Call(Win w) => _docks.ForEach(d => d.Bounce(w));
     internal bool PutAside(IntPtr h) => _stages.Any(s => s.PutAside.Contains(h));
     private Shift? _shift; private SideBySide? _beside; private Along? _along; private DropDown? _drop;
     internal Shift Shift => _shift ??= new(this); internal SideBySide SideBySide => _beside ??= new(this); internal Along Along => _along ??= new(this); internal DropDown? Drop => _drop;
@@ -714,7 +725,7 @@ public sealed class App : Application
     {
         SystemEvents.DisplaySettingsChanged -= OnDisplay; SystemEvents.UserPreferenceChanged -= OnPreference;
         _grab?.Dispose(); Pinned?.Dispose(); _back?.Dispose(); _drop?.Dispose(); Stay?.Dispose(); _places?.Dispose(); /* before the windows at the side come back */ Offers?.Dispose(); Clips?.Dispose(); if (!Posing) Shelf.Sweep(); Hints?.Dispose(); _bluetooth?.Dispose(); _charge?.Dispose(); _stages.ForEach(s => s.BringBack(_later)); CloseAll(); _press?.Dispose(); Snap?.Dispose(); Genie.TakeOver(Settings, false); Snapper.TakeOver(Settings, false);
-        _badges?.Leave(); Tray?.Dispose(); Tray = null; Spaces?.Dispose(); OnTop.Restore(Settings); Monitors.Leave(); Awake.Dispose(); Well?.Dispose(); Island?.Dispose(); Focus?.Dispose(); Preview?.Close(); Tracker?.Dispose(); Status?.Dispose(); _listener?.Dispose();
+        _badges?.Leave(); Tray?.Dispose(); Tray = null; Spaces?.Dispose(); OnTop.Restore(Settings); Monitors.Leave(); _waits?.Dispose(); Awake.Dispose(); Well?.Dispose(); Island?.Dispose(); Focus?.Dispose(); Preview?.Close(); Tracker?.Dispose(); Status?.Dispose(); _listener?.Dispose();
         Taskbar.Restore(Settings); if (_later.Count > 0) BringAll();
         base.OnExit(e);
     }
@@ -778,7 +789,7 @@ public sealed class App : Application
         {
             Settings.FocusDim = false; Island.Demo(); void Take(string name, bool open = false) { island.Pose(open, true); Save(island, "island-" + name); }
             Take("music"); Take("player", true); Focus.Start(25); Take("two"); Take("timer", true); Osd.Level("\uE994", 0.6); Take("volume"); Osd.Message("\uE702", L.T("{0} connected", "Headphones"), null); Take("message"); Island.Suggest(new Hints.Hint("\uE769", L.T("Pause the music?"), L.T("{0} is using the microphone", "Teams"), new[] { (L.T("Pause"), (Action)(() => { })) }, _ => { })); Take("hint"); Island.DismissHint(); Island.DemoOffer(true); Take("offer"); Island.DemoOffer(false); island.Choose(null); Take("offer-small"); island.Choose("offer"); Take("offer-open", true); island.Choose(null); Island.DemoOffer(null); island.Pose(false, true); Osd.Stay("\uEA8F", "14:00  Call the dentist about the appointment next week, and ask whether the earlier one is still free"); Take("reminder"); Island.DismissStays(); var copies = Pier.Clips.Demo(this); Island.DemoClips(copies, true); Take("copied"); Island.DemoClips(copies); island.Choose("clips"); await System.Threading.Tasks.Task.Delay(50); Take("clips"); island.Pose(true, true); await System.Threading.Tasks.Task.Delay(700); Take("clips-open", true); Island.DemoOffer(false); island.Choose("offer"); island.Pose(true, true); await System.Threading.Tasks.Task.Delay(700); Take("offer-clips", true); Island.DemoOffer(null); island.Choose(null); Island.DemoClips(null); island.Pose(false, true); Focus.Stop();
-            Island.DemoMore(true); Watch.Toggle(); await System.Threading.Tasks.Task.Delay(1300); Watch.Lap(); await System.Threading.Tasks.Task.Delay(700); Watch.Lap(); Take("many"); Island.DemoCode(); Take("code"); Island.DismissHint(); foreach (var item in new[] { "watch", "job", "bell", "down", "meet", "next", "shelf" }) { island.Choose(item); await System.Threading.Tasks.Task.Delay(50); Take(item); island.Pose(true, true); await System.Threading.Tasks.Task.Delay(500); Take(item + "-open", true); }
+            Island.DemoMore(true); Watch.Toggle(); await System.Threading.Tasks.Task.Delay(1300); Watch.Lap(); await System.Threading.Tasks.Task.Delay(700); Watch.Lap(); Take("many"); Island.DemoCode(); Take("code"); Island.DismissHint(); foreach (var item in new[] { "mic", "watch", "job", "bell", "down", "meet", "next", "shelf" }) { island.Choose(item); await System.Threading.Tasks.Task.Delay(50); Take(item); island.Pose(true, true); await System.Threading.Tasks.Task.Delay(500); Take(item + "-open", true); }
             Island.BeginPrompt("Good morning, and thank you for coming.\n\nToday I would like to show you three things: what we planned, what we learned, and what comes next.\n\nLet us begin with the plan."); Island.Reading!.At = 0.12; Take("prompter"); Island.EndPrompt(); Island.DemoMirror(true); Take("mirror"); Island.DemoMirror(true, Uri.UriSchemeHttps + "://example.com/menu/table-12"); Take("mirror-link"); Island.DemoMirror(true, "5901234123457"); Take("mirror-code"); Island.DemoMirror(false);
             Island.Offer(true); Take("drop"); Island.Offer(false); Watch.Stop(); Island.DemoMore(false); Well.Rules.FocusTimes = new Schedule { On = true, From = "00:00", To = "23:59" }; Island.Refresh(); island.Choose("calm"); Take("calm"); island.Pose(true, true); Take("calm-open", true); Well.Rules.FocusTimes.On = false; island.Choose(null);
         }

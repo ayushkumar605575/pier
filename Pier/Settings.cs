@@ -172,6 +172,21 @@ public sealed class Settings
     public bool Peek { get; set; } = true;             // the space bar shows a file (Peek.cs)
     public bool IslandTop { get; set; } = true;        // the island stays in front of maximized windows; only a full-screen app hides it
     public bool IslandFollows { get; set; } = true;    // with several screens, the island comes to the one in use
+    public List<string> IslandAway { get; set; } = new(); // apps in which the island shows only what is new
+    public string IslandOpens { get; set; } = "point";  // when it opens: pointed at, "slow" (after a moment) or "click"
+    public bool IslandLively { get; set; } = true;     // what arrives springs up (Arriving.cs)
+    public bool WhoUses { get; set; } = true;          // drop a file on the island to see which program uses it (Who.cs)
+    public bool MicLamp { get; set; } = true;          // green or red while an app uses the microphone (Talk.cs)
+    public bool MicTime { get; set; } = true;          // and for how long
+    public Dictionary<string, DateTime> NotifyMuted { get; set; } = new(); // apps whose notifications stay away until then
+    public List<string> AwakeApps { get; set; } = new(); // the PC doesn't go to sleep while one of these has a window (Awake.cs)
+    public bool AwakeFull { get; set; }                // or a full-screen app is open
+    public bool AwakePlays { get; set; }               // or something plays
+    public bool AwakeWaits { get; set; }               // or Pier waits for a job to be done
+    public bool AwakeTimed { get; set; }               // or between these times
+    public string AwakeFrom { get; set; } = "09:00";
+    public string AwakeTo { get; set; } = "18:00";
+    public bool AwakePlugged { get; set; } = true;     // all of that only with the charger
     public bool IslandNotify { get; set; }             // other apps' notifications in the island. Off at first: the user decides that Pier may read them
     public bool NotifyText { get; set; } = true;       // their text too, not only the title
     public bool NotifyCodes { get; set; } = true;      // a button that copies the sign-in code in one (OneTime.cs)
@@ -303,12 +318,13 @@ public sealed class Settings
         if (!Pier.Grab.Keys.Any(k => k.Key == GrabKey)) GrabKey = "Alt"; GrabSkip ??= new(); PinSize = In(PinSize, 160, 900, 340);
         Scenes ??= new(); Scenes.RemoveAll(x => x?.Id == null || !x.Id.StartsWith(Pier.Scenes.Key)); foreach (var x in Scenes) { x.Name ??= ""; x.Layout ??= ""; x.Output ??= ""; x.OutputName ??= ""; x.Power ??= ""; x.Theme ??= ""; x.When ??= ""; x.Focus = In(x.Focus, 0, 180, 0); }
         if (Schedule.Time(WarmFrom) == null) WarmFrom = "21:00"; if (Schedule.Time(WarmTo) == null) WarmTo = "07:00"; WarmStrength = In(WarmStrength, 0.1, 1, 0.5);
+        IslandAway ??= new(); NotifyMuted ??= new(); AwakeApps ??= new(); if (IslandOpens is not ("slow" or "click")) IslandOpens = "point"; if (Schedule.Time(AwakeFrom) == null) AwakeFrom = "09:00"; if (Schedule.Time(AwakeTo) == null) AwakeTo = "18:00";
         SkipOutputs ??= new(); if (Schedule.Time(DarkFrom) == null) DarkFrom = "19:00"; if (Schedule.Time(LightFrom) == null) LightFrom = "07:00";
         Clocks ??= new(); Clocks.RemoveAll(string.IsNullOrWhiteSpace); if (Clocks.Count > 6) Clocks.RemoveRange(6, Clocks.Count - 6); Accent ??= ""; WeekStart ??= ""; Commands ??= new(); FolderView ??= new(); FolderSort ??= new(); NoAnimation ??= new(); ShowDelay = In(ShowDelay, 0, 1000, 0); PowerPlugged ??= ""; PowerBattery ??= ""; Language ??= ""; DockMode ??= "overlay"; DockEdge ??= "bottom"; Minimize ??= "genie";
         TrayInBar ??= new(); AppRules ??= new(); Full(AppRules); foreach (var r in AppRules.Values) { r.Screen ??= ""; if (r.Place is not ("max" or "center") && !Snapper.Places.ContainsKey(r.Place ?? "") && !OwnPlaces.Exists(p => p.Id == r.Place)) r.Place = ""; }
         if (OpenOn is not ("" or "work")) OpenOn = "click"; LowBattery = In(LowBattery, 10, 80, 30); if (BarSpaces is not ("" or "numbers")) BarSpaces = "dots"; if (!Motion.Modes.Any(m => m.Key == Mode)) Mode = Motion.Balanced; if (!Motion.Modes.Any(m => m.Key == ModeBattery)) ModeBattery = ""; BarNeeded ??= new(); BarOrder = BarSymbols.Kept(BarOrder ?? new()); BarDouble ??= ""; BarMiddle ??= ""; DockDouble ??= ""; DockMiddle ??= ""; DimStrength = In(DimStrength, 0.1, 0.8, 0.55); FocusMinutes = In(FocusMinutes, 1, 180, 25); Profile ??= ""; ProfileOne ??= ""; ProfileMany ??= ""; ProfileScreens = Math.Clamp(ProfileScreens, 0, 2); SnapGap = In(SnapGap, 0, 40, 8); Pins ??= new(); Folders ??= new(); Theme ??= ""; Appearance ??= "system";
         static void Full<T>(Dictionary<string, T> d) where T : class { foreach (var k in d.Where(x => x.Value == null).Select(x => x.Key).ToList()) d.Remove(k); } // a file edited by hand may hold empty entries
-        foreach (var l in new[] { Pins, NoAnimation, HiddenApps, LaunchpadHidden, NotifySkip, ClipSkip, HintsOff, OffersOff, OfferSkip, GrabSkip, SkipOutputs, StageExcluded, SavedOnTop, SavedAside, BarNeeded, TrayInBar }.Concat(StageGroups)) l.RemoveAll(x => x == null); StageGroups.RemoveAll(g => g.Count < 2);
+        foreach (var l in new[] { Pins, NoAnimation, HiddenApps, LaunchpadHidden, NotifySkip, ClipSkip, HintsOff, OffersOff, OfferSkip, GrabSkip, SkipOutputs, StageExcluded, SavedOnTop, SavedAside, BarNeeded, TrayInBar, IslandAway, AwakeApps }.Concat(StageGroups)) l.RemoveAll(x => x == null); StageGroups.RemoveAll(g => g.Count < 2);
         Full(Commands); Full(FolderView); Full(FolderSort); Full(Icons); Full(Corners); Full(Hotkeys); Folders.RemoveAll(f => f == null); foreach (var f in Folders) { f.Name ??= ""; (f.Apps ??= new()).RemoveAll(x => x == null); } foreach (var x in Commands.Values) { x.Name ??= ""; x.Target ??= ""; x.Args ??= ""; }
         return this;
     }
@@ -319,7 +335,7 @@ public sealed class Settings
         bool any = false; string To(string id) { string n = now(id); any |= n != id; return n; }
         void All(List<string> l) { var n = l.Select(To).ToList(); if (n.SequenceEqual(l)) return; l.Clear(); l.AddRange(n.Distinct()); }
         void Keys<T>(Dictionary<string, T> d, string before = "") { foreach (var k in d.Keys.Where(k => k.StartsWith(before, StringComparison.Ordinal)).ToList()) { string n = before + To(k[before.Length..]); if (n == k) continue; d.TryAdd(n, d[k]); d.Remove(k); } }
-        foreach (var l in new[] { Pins, NoAnimation, HiddenApps, LaunchpadHidden, StageExcluded, ClipSkip, GrabSkip, TrayInBar }.Concat(StageGroups).Concat(StageSets.Select(x => x.Apps)).Concat(Folders.Select(f => f.Apps))) All(l); StageGroups.RemoveAll(g => g.Count < 2);
+        foreach (var l in new[] { Pins, NoAnimation, HiddenApps, LaunchpadHidden, StageExcluded, ClipSkip, GrabSkip, TrayInBar, IslandAway, AwakeApps }.Concat(StageGroups).Concat(StageSets.Select(x => x.Apps)).Concat(Folders.Select(f => f.Apps))) All(l); StageGroups.RemoveAll(g => g.Count < 2);
         Keys(Icons); Keys(AppRules); Keys(Aliases); Keys(Hotkeys, "app:"); foreach (var w in Layouts.SelectMany(l => l.Windows)) w.App = To(w.App); DropApp = To(DropApp); return any;
     }
 

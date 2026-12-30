@@ -20,7 +20,7 @@ internal sealed class Hints : IDisposable
     /// <param name="Why">What happened: a suggestion always says why it is there.</param>
     /// <param name="Yes">What the user can choose; the first one is meant by a click where there is no room for buttons.</param>
     /// <param name="No">Not now, or never again.</param>
-    internal sealed record Hint(string Glyph, string Text, string Why, (string Name, Action Do)[] Yes, Action<bool> No);
+    internal sealed record Hint(string Glyph, string Text, string Why, (string Name, Action Do)[] Yes, Action<bool>? No /* null: something the user asked for, so there is nothing to refuse */);
     /// <summary>The kinds, with the text of their switches in Settings.</summary>
     public static readonly (string Kind, string Name)[] Kinds = { ("music", "Pause the music when an app starts using the microphone"), ("awake", "Keep the PC awake while the microphone is in use for long"), ("output", "Continue the music after the sound output changed"), ("screens", "Put the windows back after a screen came back, or after sleep"), ("download", "Show a finished download, or put it on the shelf") };
     /// <summary>Do the kinds that are on need to know when the microphone is used?</summary>
@@ -112,10 +112,10 @@ internal sealed partial class IslandWindow
         {
             var text = Line(12.5, 200, main ? "Text" : "SubText"); text.Text = name; if (main) text.FontWeight = FontWeights.SemiBold; var b = Ui.Button(text, () => { _state.Dismiss(); act(); }, new Thickness(12, 6, 12, 7), 14); AutomationProperties.SetName(b, name); buttons.Children.Add(b);
         }
-        return new View { Root = new StackPanel { Margin = new Thickness(18, 11, 18, 8), Children = { head, buttons } }, Fill = () =>
+        return new View { Enter = new(icon, title, why, buttons), Root = new StackPanel { Margin = new Thickness(18, 11, 18, 8), Children = { head, buttons } }, Fill = () =>
         {
             if (_state.Now?.Hint is not { } h || h == had) return; had = h; Set(icon, h.Glyph); Set(title, h.Text); Set(why, h.Why); why.Visibility = h.Why.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
-            buttons.Children.Clear(); foreach (var (name, act) in h.Yes) Add(name, act, true); Add(L.T("Not now"), () => h.No(false), false); Add(L.T("Never again"), () => h.No(true), false);
+            buttons.Children.Clear(); foreach (var (name, act) in h.Yes) Add(name, act, true); if (h.No is { } no) { Add(L.T("Not now"), () => no(false), false); Add(L.T("Never again"), () => no(true), false); } buttons.Visibility = buttons.Children.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
         } };
     }
 }

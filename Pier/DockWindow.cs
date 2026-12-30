@@ -229,8 +229,8 @@ public sealed partial class DockWindow : Window
         if (_hidden || !IsVisible) return;
         foreach (var x in _slots) if (x.Kind == Kind.App)
         {
-            var now = _app.MarkOf(x.App!.Id, x.One?.Handle ?? IntPtr.Zero); bool asks = Asks(x); if (now == default && !asks) { if (x.Mark != null) { _stage.Children.Remove(x.Mark); x.Mark = null; } continue; }
-            if (x.Mark == null) _stage.Children.Insert(_stage.Children.IndexOf(x.Visual) + 1, x.Mark = new MarkView(_size, x.Visual.RenderTransform)); x.Mark.Set(now, asks);
+            var now = _app.MarkOf(x.App!.Id, x.One?.Handle ?? IntPtr.Zero); bool asks = Asks(x), waits = _app.AwaitsApp(x.App.Id, x.One?.Handle ?? IntPtr.Zero); if (now == default && !asks && !waits) { if (x.Mark != null) { _stage.Children.Remove(x.Mark); x.Mark = null; } continue; }
+            if (x.Mark == null) _stage.Children.Insert(_stage.Children.IndexOf(x.Visual) + 1, x.Mark = new MarkView(_size, x.Visual.RenderTransform)); x.Mark.Set(now, asks, waits);
         }
     }
 
@@ -648,6 +648,8 @@ public sealed partial class DockWindow : Window
             if (_app.Settings.Stage && _app.Settings.StageGroups.Any(g => g.Contains(a.Id))) Add(Ui.Item("Leave Stage Manager group", () => StageManager.Leave(_app, a.Id)));
             if (a.IsProgram && _app.Settings.Minimize != "windows") Add(Ui.Item("Minimize without animation", () => { if (!_app.Settings.NoAnimation.Remove(a.Id)) _app.Settings.NoAnimation.Add(a.Id); _app.Settings.Save(); }, true, _app.Settings.NoAnimation.Contains(a.Id)));
             if (a.IsProgram && Sound(a) is { } sound) Add(Ui.Item("Mute", () => sound.Muted = !sound.Muted, true, sound.Muted));
+            if (wins.Count == 1) Add(Ui.Item("Tell me when it's done", () => _app.Waits.Toggle(wins[0]), true, _app.Awaits(wins[0].Handle)));
+            else if (wins.Count > 1) { var tell = new MenuItem { Header = L.T("Tell me when it's done") }; foreach (var w in wins) { string t = w.Title; tell.Items.Add(Ui.Item(t.Length > 60 ? t[..57] + "…" : t, () => _app.Waits.Toggle(w), true, _app.Awaits(w.Handle))); } Add(tell); }
             Add(Ui.Item("Edit icon…", () => new IconWindow(_app, a).Show()));
             if (wins.Count == 1) Add(Ui.Item("Keep on top", () => OnTop.Toggle(_app, wins[0]), true, OnTop.Is(wins[0].Handle)));
             else if (wins.Count > 1) { var top = new MenuItem { Header = L.T("Keep on top") }; foreach (var w in wins) { string t = w.Title; top.Items.Add(Ui.Item(t.Length > 60 ? t[..57] + "…" : t, () => OnTop.Toggle(_app, w), true, OnTop.Is(w.Handle))); } Add(top); }

@@ -15,7 +15,7 @@ public static class Actions
     {
         ["launchpad"] = "Launchpad", ["tasks"] = "Show all windows", ["taskshere"] = "Show all windows on this screen", ["tasksapp"] = "Show all windows of this app", ["desktop"] = "Show desktop", ["desktophere"] = "Show desktop on this screen", ["start"] = "Start menu", ["lock"] = "Lock screen",
         ["screenoff"] = "Turn screen off", ["taskbar"] = "Show or hide taskbar", ["dock"] = "Show or hide dock", ["dockkeys"] = "Use the dock with the keyboard", ["bar"] = "Show or hide top bar", ["island"] = "Show or hide the island", ["stage"] = "Stage Manager", ["stagenext"] = "Next app in Stage Manager", ["switch"] = "Switch windows", ["switchhere"] = "Switch windows on this screen", ["stageswitch"] = "Switch apps in Stage Manager", ["minimize"] = "Minimize the active window", ["focus"] = "Start or stop the focus timer", ["stopwatch"] = "Start or pause the stopwatch", ["break"] = "Take a break", ["bedtime"] = "Turn bedtime mode on or off", ["calendar"] = "Calendar", ["clock"] = "Clock", ["icons"] = "Show or hide desktop icons",
-        ["ontop"] = "Keep the active window on top", ["pin"] = "Pin a small picture of the active window", ["pinsaway"] = "Remove all pinned pictures", ["everystage"] = "Keep the active window in every stage", ["nextwindow"] = "Next window of the same app", ["swapscreens"] = "Swap the two screens", ["gather"] = "Bring all windows to this screen", ["pointer"] = "Move the pointer to the other screen", ["tidy"] = "Place this screen's windows side by side", ["tidyback"] = "Put the windows placed side by side back", ["drop"] = "Drop-down app", ["now"] = "Write what I'm doing now", ["prompter"] = "Start or pause the teleprompter", ["mirror"] = "Camera mirror", ["awake"] = "Keep the PC awake", ["tray"] = "Show the tray icons", ["clipboard"] = "Clipboard history", ["dim"] = "Darken what I'm not using",
+        ["ontop"] = "Keep the active window on top", ["pin"] = "Pin a small picture of the active window", ["pinsaway"] = "Remove all pinned pictures", ["tell"] = "Tell me when the active window is done", ["everystage"] = "Keep the active window in every stage", ["nextwindow"] = "Next window of the same app", ["swapscreens"] = "Swap the two screens", ["gather"] = "Bring all windows to this screen", ["pointer"] = "Move the pointer to the other screen", ["tidy"] = "Place this screen's windows side by side", ["tidyback"] = "Put the windows placed side by side back", ["drop"] = "Drop-down app", ["now"] = "Write what I'm doing now", ["prompter"] = "Start or pause the teleprompter", ["mirror"] = "Camera mirror", ["awake"] = "Keep the PC awake", ["tray"] = "Show the tray icons", ["clipboard"] = "Clipboard history", ["dim"] = "Darken what I'm not using",
         ["volup"] = "Volume up", ["voldown"] = "Volume down", ["mute"] = "Mute", ["output"] = "Next sound output", ["micmute"] = "Mute microphone", ["brightup"] = "Brightness up", ["brightdown"] = "Brightness down", ["profile"] = "Next profile"
     };
     static Actions()
@@ -45,6 +45,7 @@ public static class Actions
             case "saveplace": OwnPlaces.Ask(app); break;
             case "pin": app.Pinned.ToggleActive(); break;
             case "pinsaway": app.Pinned.Clear(); break;
+            case "tell": if (app.Tracker.Windows.FirstOrDefault(w => w.Handle == app.Tracker.Foreground) is { } mine) app.Waits.Toggle(mine); else Osd.Message("\uE783", L.T("No window is active"), null); break;
             case "tasks" or "taskshere" or "tasksapp": app.ShowWindows(a, false); break;
             case "desktop": Desktop(app); break;
             case "desktophere": Desktop(app, app.Pointed().Handle); break;
@@ -62,7 +63,7 @@ public static class Actions
             case "voldown": app.Status.Audio.Level -= 0.05; break;
             case "mute": app.Status.Audio.Muted = !app.Status.Audio.Muted; break;
             case "output": Output(app); break;
-            case "micmute": using (var mic = new Audio(_ => { }, () => { }, true)) if (mic.Available) { mic.Muted = !mic.Muted; Osd.Message(mic.Muted ? "\uF781" : "\uE720", L.T(mic.Muted ? "Microphone off" : "Microphone on"), null); } break;
+            case "micmute": Talk.Toggle(app); break;
             case "brightup": Bright(app, 0.1); break;
             case "brightdown": Bright(app, -0.1); break;
             case "profile": Profiles.Next(app); break;

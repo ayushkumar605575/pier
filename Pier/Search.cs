@@ -40,8 +40,8 @@ internal static class Search
 
     /// <summary>Everything Launchpad can do by name.</summary>
     private static IEnumerable<(string Name, Action Do, string Key)> Commands(App app) =>
-        Actions.CornerActions.Where(a => a is not ("launchpad" or "start") && (a is not ("taskshere" or "switchhere" or "desktophere" or "swapscreens" or "gather") || Native.Monitors().Count > 1)).Concat(new[] { "mute", "micmute", "stopwatch", "break", "bedtime", "awake", "ontop", "tidyback", "now", "prompter", "mirror", "pin", "pinsaway", "saveplace" }).Where(a => Actions.On(app.Settings, a)).Concat(Actions.Names.Keys.Where(k => k.StartsWith("snap:") && Actions.On(app.Settings, k))).Select(a => (Actions.Names[a], (Action)(() => Actions.Run(a)), "do:" + a))
-        .Concat(new (string, Action, string)[] { (Theme.Dark ? "Switch Windows to light" : "Switch Windows to dark", Actions.ToggleDark, "do:theme"), ("Sleep", () => Native.SetSuspendState(false, false, false), "do:sleep"), ("Pier settings", app.ShowSettings, "do:settings"), ("Save the windows open now…", () => Layouts.Ask(app), "do:savelayout") })
+        Actions.CornerActions.Where(a => a is not ("launchpad" or "start") && (a is not ("taskshere" or "switchhere" or "desktophere" or "swapscreens" or "gather") || Native.Monitors().Count > 1)).Concat(new[] { "mute", "micmute", "stopwatch", "break", "bedtime", "awake", "ontop", "tidyback", "now", "prompter", "mirror", "pin", "pinsaway", "tell", "saveplace" }).Where(a => Actions.On(app.Settings, a)).Concat(Actions.Names.Keys.Where(k => k.StartsWith("snap:") && Actions.On(app.Settings, k))).Select(a => (Actions.Names[a], (Action)(() => Actions.Run(a)), "do:" + a))
+        .Concat(new (string, Action, string)[] { (Theme.Dark ? "Switch Windows to light" : "Switch Windows to dark", Actions.ToggleDark, "do:theme"), ("Sleep", () => Native.SetSuspendState(false, false, false), "do:sleep"), ("Pier settings", app.ShowSettings, "do:settings"), ("What is using a file…", () => Who.Pick(app), "do:who"), ("Save the windows open now…", () => Layouts.Ask(app), "do:savelayout") })
         .Concat(Projection.Select(p => (Called(p.Name), (Action)(() => Project(p.Switch)), "do:project" + p.Switch)))
         .Concat(app.Settings.Layouts.Select(l => (L.T("Layout: {0}", l.Name), (Action)(() => Layouts.Open(app, l)), l.Id)))
         .Concat(app.Settings.OwnPlaces.Select(p => (L.T("Place: {0}", p.Name), (Action)(() => Actions.Run(p.Id)), p.Id)))
@@ -67,7 +67,7 @@ internal static class Search
     internal static Found? Typed(App app, string q)
     {
         static Found Do(string title, string glyph, Action run, string detail = "") => new("Commands", title, detail, glyph, null, null, run);
-        var m = Regex.Match(q.Trim(), @"^(timer|awake|stopwatch|dark|light|mute|volume|vol|brightness|remind|break|bedtime|limit|extend|duplicate|main only|second only|now|quit|end)(?:\s+(.+))?$", RegexOptions.IgnoreCase); if (!m.Success) return null; string word = m.Groups[1].Value.ToLowerInvariant(), rest = m.Groups[2].Value.Trim();
+        var m = Regex.Match(q.Trim(), @"^(timer|awake|stopwatch|dark|light|mute|volume|vol|brightness|remind|break|bedtime|limit|extend|duplicate|main only|second only|now|quit|end|who uses)(?:\s+(.+))?$", RegexOptions.IgnoreCase); if (!m.Success) return null; string word = m.Groups[1].Value.ToLowerInvariant(), rest = m.Groups[2].Value.Trim();
         int? percent = Regex.Match(rest, @"^(\d{1,3})\s*%?$") is { Success: true } p && Whole(p.Groups[1].Value) is var v and <= 100 ? v : null;
         switch (word)
         {
@@ -76,6 +76,7 @@ internal static class Search
                 return minutes is < 1 or > 600 ? null : Do(L.T("Start the focus timer: {0} min", minutes), "\uE916", () => app.Focus.Start(minutes));
             case "awake":
                 if (rest.Length == 0) return Do(L.T("Keep the PC awake") + ": " + L.T(app.Awake.On ? "Turn off" : "Until I turn it off"), Awake.Glyph, app.Awake.Toggle); if (rest.Equals("off", StringComparison.OrdinalIgnoreCase)) return app.Awake.On ? Do(L.T("Keep the PC awake") + ": " + L.T("Turn off"), Awake.Glyph, app.Awake.Stop) : null;
+                if (Regex.Match(rest, @"^while\s+(.+)$", RegexOptions.IgnoreCase) is { Success: true } until) { if (app.Tracker.Windows.Select(w => w.App).DistinctBy(a => a.Id).Select(a => (App: a, Score: Score(a.Name, until.Groups[1].Value))).Where(x => x.Score >= 50).OrderByDescending(x => x.Score).FirstOrDefault().App is not { } job) return null; return Do(L.T("Keep the PC awake while {0} is open", job.Name), Awake.Glyph, () => app.Awake.While(app, job)); }
                 var span = Regex.Match(rest, @"^(\d{1,4})\s*(m|min|mins|minutes?|h|hours?)?$", RegexOptions.IgnoreCase); if (!span.Success) return null; int stay = Whole(span.Groups[1].Value) * (span.Groups[2].Value.StartsWith("h", StringComparison.OrdinalIgnoreCase) ? 60 : 1);
                 return stay is < 1 or > 1440 ? null : Do(L.T("Keep the PC awake") + ": " + L.T("Until {0}", When(DateTime.Now.AddMinutes(stay))), Awake.Glyph, () => app.Awake.Start(stay));
             case "stopwatch": return rest.Length > 0 ? null : Do(L.T(Actions.Names["stopwatch"]), "\uE916", () => Actions.Run("stopwatch"));
@@ -84,6 +85,7 @@ internal static class Search
             case "quit": case "end":
                 if (rest.Length == 0) return null; var open = app.Tracker.Windows.Concat(app.Tracker.Lost).ToList(); if (open.Select(w => w.App).DistinctBy(a => a.Id).Select(a => (App: a, Score: Score(a.Name, rest))).Where(x => x.Score >= 50).OrderByDescending(x => x.Score).FirstOrDefault().App is not { } which) return null; var its = open.Where(w => w.App.Id == which.Id).ToList();
                 return word == "quit" ? Do(L.T("Close all windows of {0}", which.Name), "\uE711", () => app.Close(its), its.Count > 1 ? its.Count.ToString() : "") : Do(L.T("End {0}…", which.Name), "\uE7BA", () => { var frozen = its.Find(Frozen.Is); Frozen.End(app, frozen ?? its[0], frozen == null); }, L.T("Unsaved work in it is lost."));
+            case "who uses": return rest.Trim('"') is var file && file.Length > 3 && file[1..3] == @":\" ? Do(L.T("What is using {0}?", System.IO.Path.GetFileName(file.TrimEnd('\\'))), Who.Glyph, () => Who.Tell(app, file), file) : Do(L.T("What is using a file…"), Who.Glyph, () => Who.Pick(app)); // whether it exists is asked later, on another thread: its drive may be asleep
             case "limit": return Limit(app, rest) is { } l ? Do(l.Title, Wellbeing.Glyph, l.Set) : null;
             case "dark": case "light": return rest.Length > 0 || Theme.SystemIsDark() == (word == "dark") ? null : Do(L.T(word == "dark" ? "Switch Windows to dark" : "Switch Windows to light"), "\uE793", Actions.ToggleDark);
             case "extend": case "duplicate": case "main only": case "second only": { var how = Projection.First(x => x.Word == word); return rest.Length > 0 ? null : Do(Called(how.Name), "\uEBC6", () => Project(how.Switch)); }
