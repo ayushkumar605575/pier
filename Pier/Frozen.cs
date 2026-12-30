@@ -38,11 +38,17 @@ internal static class Frozen
         {
             int many = app.Tracker.Windows.Concat(app.Tracker.Lost).Count(x => { Native.GetWindowThreadProcessId(x.Handle, out uint own); return own == pid; });
             string ask = L.T(any ? "End {0} now?" : "{0} isn't responding. End it now?", name) + "\n\n" + L.T("Unsaved work in it is lost.") + (many > 1 ? " " + L.T("All {0} of its windows close.", many) : "");
-            _asks = true; bool sure; try { sure = MessageBox.Show(ask, "Pier", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) == MessageBoxResult.OK; } finally { _asks = false; }
+            _asks = true; bool sure; var over = Over(app); try { sure = MessageBox.Show(over, ask, "Pier", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) == MessageBoxResult.OK; } finally { _asks = false; over.Close(); }
             if (!sure) return; if (!any && !p.HasExited && Native.IsWindow(w.Handle) && !Is(w)) { Osd.Message("\uE73E", L.T("{0} is responding again, so it wasn't ended.", name), null); return; }
             bool gone = await Task.Run(() => { try { p.Kill(); return p.WaitForExit(4000); } catch (Exception e) when (e is Win32Exception or InvalidOperationException) { return p.HasExited; } });
             Osd.Message(gone ? "\uE73E" : "\uE7BA", L.T(gone ? "{0} was ended" : "{0} can only be ended in Task Manager. Click to open it.", name), gone ? null : () => Shell.Open("taskmgr.exe"), !gone);
         }
+    }
+    /// <summary>One pixel that owns the question. Windows may refuse Pier the keyboard while its picture of a frozen window is in front, and the question would then lie behind it.</summary>
+    private static Window Over(App app)
+    {
+        var w = new Window { WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, Topmost = true, Title = "Pier Question" }; var h = Ui.Handle(w); var b = app.InUse().Bounds;
+        Ui.Put(h, (b.Left + b.Right) / 2, (b.Top + b.Bottom) / 2, 1, 1); w.Show(); Native.TakeKeyboard(h); return w;
     }
     /// <summary>One window for each frozen program among these.</summary>
     public static List<Win> Of(IEnumerable<Win> wins) => wins.Where(Is).DistinctBy(w => { Native.GetWindowThreadProcessId(w.Handle, out uint pid); return pid; }).ToList();
