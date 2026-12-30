@@ -133,10 +133,10 @@ internal static class Shelf
     /// <summary>Lets a window take files for the shelf. Always as a link, never a move, so that nothing happens to the file itself.</summary>
     public static void Accept(Window w, App app)
     {
-        w.AllowDrop = true; bool Fits(DragEventArgs e) => app.Settings.Island && app.Settings.IslandShelf && app.IslandReady && !app.Island.Taking && e.Data.GetDataPresent(DataFormats.FileDrop);
-        void Over(object _, DragEventArgs e) { bool fits = Fits(e); e.Effects = !fits ? DragDropEffects.None : e.AllowedEffects.HasFlag(DragDropEffects.Link) ? DragDropEffects.Link : e.AllowedEffects & DragDropEffects.Copy; e.Handled = true; if (fits) app.Island.Hover(true); }
+        w.AllowDrop = true; bool Asks(DragEventArgs e) => w is IslandWindow i && i.OverAsk(e); bool Fits(DragEventArgs e) => app.Settings.Island && app.Settings.IslandShelf && app.IslandReady && !app.Island.Taking && e.Data.GetDataPresent(DataFormats.FileDrop);
+        void Over(object _, DragEventArgs e) { bool fits = Fits(e); e.Effects = !fits ? DragDropEffects.None : e.AllowedEffects.HasFlag(DragDropEffects.Link) ? DragDropEffects.Link : e.AllowedEffects & DragDropEffects.Copy; e.Handled = true; if (fits) { app.Island.Aim(Asks(e)); app.Island.Hover(true); } }
         w.DragEnter += Over; w.DragOver += Over; w.DragLeave += (_, _) => app.Island.Hover(false);
-        w.Drop += (_, e) => { bool fits = Fits(e); app.Island.DropDone(); e.Handled = true; if (fits && e.Data.GetData(DataFormats.FileDrop) is string[] files) Add(files); };
+        w.Drop += (_, e) => { bool fits = Fits(e), asks = fits && Asks(e); app.Island.DropDone(asks); e.Handled = true; if (fits && e.Data.GetData(DataFormats.FileDrop) is string[] files) if (asks) { if (files.Length > 0) Who.Tell(app, files[0]); } else Add(files); };
     }
 }
 
@@ -213,7 +213,9 @@ internal sealed partial class IslandWindow
             };
         }
     }
-    private bool _taking;
+    private bool _taking; private Border? _ask;
+    /// <summary>The file is over the half that asks who uses it.</summary>
+    internal bool OverAsk(DragEventArgs e) => _view?.Key == "drop" && _ask is { IsVisible: true } a && new Rect(a.RenderSize).Contains(e.GetPosition(a));
 
     // The island doesn't have the keyboard, so the space bar is borrowed while the pointer rests on a file: for five seconds, or until the preview closes. Every way of leaving goes through Unpoint.
     private string? _on; private Clip? _onCopy; private DispatcherTimer? _lends; private IntPtr _onOver;
@@ -234,7 +236,10 @@ internal sealed partial class IslandWindow
     private bool Pointed => In(_shape.Rect); private bool In(Rect r) => r.Height > 0 && Native.GetCursorPos(out var p) && r.Contains(PointFromScreen(new Point(p.X, p.Y)));
     private View Dropping()
     {
-        var text = Ui.Label("Drop files here", 13); text.Margin = new Thickness(11, 0, 0, 1);
-        return new View { Root = Row(46, new Thickness(34, 0, 36, 0), Mark("shelf", 17), text), Fill = () => text.SetResourceReference(TextBlock.ForegroundProperty, _state.Hovered ? "Accent" : "Text") };
+        var text = Ui.Label("Drop files here", 13); text.Margin = new Thickness(11, 0, 0, 1); _ask = null;
+        if (!_app.Settings.WhoUses) return new View { Root = Row(46, new Thickness(34, 0, 36, 0), Mark("shelf", 17), text), Fill = () => text.SetResourceReference(TextBlock.ForegroundProperty, _state.Hovered ? "Accent" : "Text") };
+        var ask = Line(13, 170); ask.Text = L.T("What is using it?"); ask.Margin = new Thickness(11, 0, 0, 1); var sign = Ui.Glyph(Who.Glyph, 16); sign.Foreground = Orange; Border Half(StackPanel p) => new() { Child = p, CornerRadius = new CornerRadius(17), Margin = new Thickness(5, 0, 5, 5), Background = Faint };
+        var left = Half(Row(41, new Thickness(18, 0, 18, 0), Mark("shelf", 17), text)); _ask = Half(Row(41, new Thickness(18, 0, 18, 0), sign, ask)); var right = _ask; right.Margin = new Thickness(0, 0, 5, 5);
+        return new View { Root = new StackPanel { Orientation = Orientation.Horizontal, Children = { left, right } }, Fill = () => { left.Background = _state.Hovered && !_state.Asks ? CardOver : Faint; right.Background = _state.Hovered && _state.Asks ? CardOver : Faint; } };
     }
 }

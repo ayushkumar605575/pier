@@ -169,7 +169,7 @@ public sealed class Meters
 }
 
 /// <summary>Volume of the default speaker, updated by Windows callbacks.</summary>
-public sealed class Audio : IDisposable
+public sealed partial class Audio : IDisposable
 {
     /// <summary>Also for Sound: Windows has only one such object per program, and .NET knows it by the first class it was made with, so a second class for it can't be cast.</summary>
     [ComImport, Guid("BCDE0395-E52F-467C-8E3D-C4579291692E")] internal class Enumerator { }
@@ -284,9 +284,9 @@ public sealed class Audio : IDisposable
     }
     private sealed class Events : IVolumeEvents, IDeviceEvents
     {
-        public Action? Volume, Device; public int Flow;
+        public Action? Volume, Device, Any; public int Flow;
         public int OnNotify(IntPtr data) { Volume?.Invoke(); return 0; }
-        public int OnDeviceStateChanged(string id, int state) => 0;
+        public int OnDeviceStateChanged(string id, int state) { Any?.Invoke(); return 0; }
         public int OnDeviceAdded(string id) => 0;
         public int OnDeviceRemoved(string id) => 0;
         public int OnDefaultDeviceChanged(int flow, int role, string? id) { if (flow == Flow && role == 1) Device?.Invoke(); return 0; }

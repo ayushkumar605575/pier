@@ -125,6 +125,7 @@ internal static class Native
     [DllImport("user32", ExactSpelling = true)] public static extern bool UnhookWindowsHookEx(IntPtr hook);
     [DllImport("user32", ExactSpelling = true)] public static extern IntPtr CallNextHookEx(IntPtr hook, int code, IntPtr what, IntPtr about);
     [DllImport("user32", ExactSpelling = true)] public static extern IntPtr WindowFromPoint(POINT p);
+    [DllImport("user32", ExactSpelling = true)] public static extern bool IsHungAppWindow(IntPtr h);
     [DllImport("user32", ExactSpelling = true)] public static extern IntPtr GetAncestor(IntPtr h, uint which);
     [DllImport("user32", ExactSpelling = true)] private static extern short GetAsyncKeyState(int key);
     /// <summary>Windows asks this function about each event of the mouse before it goes on. Only of the mouse: 14 is its number, and the privacy check fails the build for any other, such as the keyboard's.</summary>

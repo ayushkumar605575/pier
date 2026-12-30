@@ -80,6 +80,13 @@ public sealed class WindowTracker : IDisposable
     public event Action? FilledChanged;      // a full-screen window came or went on a screen that isn't in use
     public event Action? Reordered;          // the app in use changed the order of the windows, without another one coming to the front: it may keep its own on top now
     public event Action? Raised;             // any window came to the front, one of Pier's own included
+    public event Action? AskingChanged;      // a dialog waits behind other windows now, or no longer
+    /// <summary>Windows that don't answer and that Windows hid, because it shows a picture of its own in their place. They aren't among Windows, so that nobody moves or minimizes them, but the dock still shows whose they are.</summary>
+    internal List<Win> Lost { get; private set; } = new();
+    /// <summary>Windows whose own dialog waits for an answer where the user can't see it.</summary>
+    internal HashSet<IntPtr> Asking { get; private set; } = new();
+    /// <summary>Whether to look for such dialogs.</summary>
+    internal bool Seeks;
 
     private readonly Native.WinEventProc _cb, _moved, _named;
     private readonly List<IntPtr> _hooks = new();
@@ -122,7 +129,7 @@ public sealed class WindowTracker : IDisposable
     {
         if (ev == 0x8004) { if (Native.Class(h) == "#32769" /* the desktop: the order of whole windows, not of parts of one */) Reordered?.Invoke(); return; }
         if (obj != 0 || child != 0 || h != Foreground && !_full.ContainsValue(h)) return;
-        if (_moveTimer == null) { _moveTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(150) }; _moveTimer.Tick += (_, _) => { _moveTimer.Stop(); UpdateForeground(); Moved?.Invoke(); }; }
+        if (_moveTimer == null) { _moveTimer = new DispatcherTimer(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(150) }; _moveTimer.Tick += (_, _) => { _moveTimer.Stop(); UpdateForeground(); Seek(); Moved?.Invoke(); }; }
         if (!_moveTimer.IsEnabled) _moveTimer.Start();
     }
 
@@ -192,13 +199,28 @@ public sealed class WindowTracker : IDisposable
         // Keep opening order: EnumWindows returns stacking order, which would shuffle the dock on every click.
         var order = Windows.Select((w, i) => (w.Handle, i)).ToDictionary(x => x.Handle, x => x.i);
         found = found.OrderBy(w => order.GetValueOrDefault(w.Handle, int.MaxValue)).ToList();
-        bool changed = !found.SequenceEqual(Windows);
+        var lost = Windows.Concat(Lost).Where(w => !seen.Contains(w.Handle) && Native.IsWindow(w.Handle) && !Native.IsWindowVisible(w.Handle) && Native.IsHungAppWindow(w.Handle)).ToList(); // only those that have just gone out of sight are asked about
+        bool changed = !found.SequenceEqual(Windows) || !lost.SequenceEqual(Lost); Lost = lost;
         Windows = found; var small = found.Where(w => w.Minimized).Select(w => w.Handle).ToList(); bool sizes = !small.SequenceEqual(_small); _small = small;
         var at = Workspace.Current(); Arrived = at != _workspace; if (Arrived) { if (_workspace != null) { Kept = found.Where(w => !w.Minimized).Select(w => w.Handle).ToHashSet(); _switched = Environment.TickCount64; } _workspace = at; }
         else if (Opening != null) foreach (var w in found) if (!before.Contains(w.Handle) && !w.Minimized) Opening(w);
         _used.RemoveAll(h => !Native.IsWindow(h)); UpdateForeground(); // first, so that nobody acts on a new window while the previous app still counts as active
-        if (changed) Changed?.Invoke(); else if (sizes) MinimizedChanged?.Invoke();
+        if (changed) Changed?.Invoke(); else if (sizes) MinimizedChanged?.Invoke(); Seek();
     }
+
+    /// <summary>Looks for dialogs that wait out of sight. Their own window is locked meanwhile, so it takes one short question for each window, at moments that come anyway.</summary>
+    internal void Seek()
+    {
+        var now = new HashSet<IntPtr>(); if (Seeks) foreach (var w in Windows) if (w.Blocked && Waits(w.Handle)) now.Add(w.Handle); if (now.SetEquals(Asking)) return; Asking = now; AskingChanged?.Invoke();
+    }
+    private static bool Waits(IntPtr h)
+    {
+        if (Native.IsIconic(h)) return Owns(h); // Windows hides the dialog with its window then, and no longer names it
+        var d = Native.GetWindow(h, 6); if (d == IntPtr.Zero || d == h) return false; if (d == Native.GetForegroundWindow() || !Native.IsWindowVisible(d) || Cloaked(d) || !Native.GetWindowRect(d, out var r)) return false;
+        int seen = 0; foreach (var (x, y) in new[] { (0.5, 0.5), (0.15, 0.2), (0.85, 0.2), (0.15, 0.8), (0.85, 0.8) }) if (Native.GetAncestor(Native.WindowFromPoint(new Native.POINT { X = r.Left + (int)(r.Width * x), Y = r.Top + (int)(r.Height * y) }), 2) == d) seen++; return seen < 2; // a corner that still looks out is easily missed
+    }
+
+    private static bool Owns(IntPtr h) { bool any = false; Native.EnumWindows((d, _) => { any = Native.GetWindow(d, 4) == h && ((long)Native.GetWindowLongPtrW(d, Native.GWL_STYLE) & 0x08C00000) == 0x00C00000; return !any; }, IntPtr.Zero); return any; } // a title bar, and not locked itself
 
     // Which windows were used last. Kept from the foreground events that come anyway.
     private readonly List<IntPtr> _used = new();

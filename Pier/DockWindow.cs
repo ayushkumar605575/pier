@@ -136,7 +136,7 @@ public sealed partial class DockWindow : Window
 
     /// <summary>Running apps that aren't pinned.</summary>
     private IEnumerable<AppEntry> Extra() => !_app.Settings.ShowRunning ? Enumerable.Empty<AppEntry>()
-        : (_app.Settings.DockEach && Small() is { Count: > 0 } small ? Mine().Where(w => !small.Contains(w)) : Mine()).Select(w => w.App).Distinct().Where(a => !_app.Settings.Pins.Contains(a.Id) && !_app.Settings.HiddenApps.Contains(a.Id));
+        : (_app.Settings.DockEach && Small() is { Count: > 0 } small ? Mine().Where(w => !small.Contains(w)) : Mine()).Concat(_app.Tracker.Lost).Select(w => w.App).Distinct().Where(a => !_app.Settings.Pins.Contains(a.Id) && !_app.Settings.HiddenApps.Contains(a.Id));
 
     /// <summary>The windows this dock is about: all, or only those of its screen. Those on a screen without a dock are shown by the main one.</summary>
     private IEnumerable<Win> Mine() => _app.DocksApart ? _app.Tracker.Windows.Where(Here) : _app.Tracker.Windows;
@@ -147,7 +147,15 @@ public sealed partial class DockWindow : Window
     private List<Win> Of(Slot x) => x.One != null ? new() { x.One } : x.App == null ? new() : Mine().Where(w => w.App == x.App).ToList();
     /// <summary>The same, or those on the other screens if there is none here.</summary>
     private List<Win> Reach(Slot x) => Of(x) is { Count: > 0 } here ? here : _app.Tracker.Windows.Where(w => w.App == x.App).ToList();
-    private static string Caption(Slot x) => x.One?.Title is { Length: > 0 } title ? title : x.Label;
+    private string Caption(Slot x)
+    {
+        string name = x.One?.Title is { Length: > 0 } title ? title : x.Label; if (x.App is not { IsProgram: true } && x.Win == null) return name;
+        return _app.Settings.HangNotices && Halted(x).Count > 0 ? name + "  ·  " + L.T("Not responding") : Asks(x) ? name + "  ·  " + L.T("A dialog is waiting") : name;
+    }
+    /// <summary>One of its dialogs waits behind other windows.</summary>
+    private bool Asks(Slot x) { var all = _app.Tracker.Asking; return all.Count > 0 && Of(x).Any(w => all.Contains(w.Handle)); }
+    /// <summary>The windows of it that don't answer, one for each program. Asked only when its name or its menu is about to be shown.</summary>
+    private List<Win> Halted(Slot x) => Frozen.Of(x.Win != null ? new[] { x.Win } : x.One != null ? new[] { x.One } : Of(x).Concat(_app.Tracker.Lost.Where(w => w.App == x.App)));
 
     private bool Mirrors => _app.Settings.Reflection && !Motion.Simple;
     /// <summary>In "Efficient" the icon under the pointer lights up instead of growing. Then nothing is drawn while the pointer moves within an icon, and the window needs no room for large ones.</summary>
@@ -221,8 +229,8 @@ public sealed partial class DockWindow : Window
         if (_hidden || !IsVisible) return;
         foreach (var x in _slots) if (x.Kind == Kind.App)
         {
-            var now = _app.MarkOf(x.App!.Id, x.One?.Handle ?? IntPtr.Zero); if (now == default) { if (x.Mark != null) { _stage.Children.Remove(x.Mark); x.Mark = null; } continue; }
-            if (x.Mark == null) _stage.Children.Insert(_stage.Children.IndexOf(x.Visual) + 1, x.Mark = new MarkView(_size, x.Visual.RenderTransform)); x.Mark.Set(now);
+            var now = _app.MarkOf(x.App!.Id, x.One?.Handle ?? IntPtr.Zero); bool asks = Asks(x), waits = _app.AwaitsApp(x.App.Id, x.One?.Handle ?? IntPtr.Zero); if (now == default && !asks && !waits) { if (x.Mark != null) { _stage.Children.Remove(x.Mark); x.Mark = null; } continue; }
+            if (x.Mark == null) _stage.Children.Insert(_stage.Children.IndexOf(x.Visual) + 1, x.Mark = new MarkView(_size, x.Visual.RenderTransform)); x.Mark.Set(now, asks, waits);
         }
     }
 
@@ -547,7 +555,7 @@ public sealed partial class DockWindow : Window
         if (x.Win != null) { _app.Restore(x.Win); return; }
         if (x.App!.IsFolder) { OpenFolder(x); return; }
         if (_ctrl && !_shift && _app.Settings.Stage && x.App.IsProgram) { _app.Beside(x.App, () => Launch(x), _app.DocksApart || x.One != null ? Of(x) : null); return; }
-        var wins = Of(x); if (wins.Count == 0 && _app.Settings.DockElsewhere == "go") wins = Reach(x); if (_shift && !_ctrl || wins.Count == 0) Launch(x); else _app.Use(x.App, wins);
+        var wins = Of(x); if (wins.Count == 0 && _app.Settings.DockElsewhere == "go") wins = Reach(x); if (_shift && !_ctrl || wins.Count == 0 && !_app.Tracker.Lost.Any(w => w.App == x.App)) Launch(x); else _app.Use(x.App, wins);
     }
     private void Launch(Slot x) { if (!x.App!.BuiltIn && _app.Settings.Bounce) { x.BounceAt = Stopwatch.GetTimestamp(); Wake(); } _app.Starting(x.App, _mon.Handle); x.App.Launch(); }
 
@@ -608,6 +616,12 @@ public sealed partial class DockWindow : Window
     private ContextMenu BuildMenu(Slot? x, Slot? separator)
     {
         var m = new ContextMenu(); void Add(object o) => m.Items.Add(o);
+        if (x != null && _app.Settings.HangNotices && (x.Win != null || x.App is { IsProgram: true }) && Halted(x) is { Count: > 0 } halted)
+        {
+            Add(new MenuItem { Header = L.T("Not responding"), IsEnabled = false });
+            foreach (var w in halted) { string t = w.Title; Add(Ui.Item(halted.Count == 1 ? "End this app…" : L.T("End this app…") + "  " + (t.Length > 40 ? t[..37] + "…" : t), () => Frozen.End(_app, w))); }
+            Add(new Separator());
+        }
         if (x?.Win is { } one) { Add(Ui.Item("Open", () => _app.Restore(one))); Add(Ui.Item("Close", one.Close)); }
         else if (x?.App is { } a)
         {
@@ -634,6 +648,8 @@ public sealed partial class DockWindow : Window
             if (_app.Settings.Stage && _app.Settings.StageGroups.Any(g => g.Contains(a.Id))) Add(Ui.Item("Leave Stage Manager group", () => StageManager.Leave(_app, a.Id)));
             if (a.IsProgram && _app.Settings.Minimize != "windows") Add(Ui.Item("Minimize without animation", () => { if (!_app.Settings.NoAnimation.Remove(a.Id)) _app.Settings.NoAnimation.Add(a.Id); _app.Settings.Save(); }, true, _app.Settings.NoAnimation.Contains(a.Id)));
             if (a.IsProgram && Sound(a) is { } sound) Add(Ui.Item("Mute", () => sound.Muted = !sound.Muted, true, sound.Muted));
+            if (wins.Count == 1) Add(Ui.Item("Tell me when it's done", () => _app.Waits.Toggle(wins[0]), true, _app.Awaits(wins[0].Handle)));
+            else if (wins.Count > 1) { var tell = new MenuItem { Header = L.T("Tell me when it's done") }; foreach (var w in wins) { string t = w.Title; tell.Items.Add(Ui.Item(t.Length > 60 ? t[..57] + "…" : t, () => _app.Waits.Toggle(w), true, _app.Awaits(w.Handle))); } Add(tell); }
             Add(Ui.Item("Edit icon…", () => new IconWindow(_app, a).Show()));
             if (wins.Count == 1) Add(Ui.Item("Keep on top", () => OnTop.Toggle(_app, wins[0]), true, OnTop.Is(wins[0].Handle)));
             else if (wins.Count > 1) { var top = new MenuItem { Header = L.T("Keep on top") }; foreach (var w in wins) { string t = w.Title; top.Items.Add(Ui.Item(t.Length > 60 ? t[..57] + "…" : t, () => OnTop.Toggle(_app, w), true, OnTop.Is(w.Handle))); } Add(top); }

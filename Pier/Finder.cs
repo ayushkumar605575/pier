@@ -115,6 +115,7 @@ internal sealed class Finder
         var box = new Border { Child = row, Padding = new Thickness(12, 7, 12, 7), CornerRadius = new CornerRadius(10), Background = Brushes.Transparent }; AutomationProperties.SetName(box, f.Title); int At() => _rows.IndexOf(box); // its place changes while the row stays
         box.MouseMove += (_, _) => { int i = At(); if (_moved && i >= 0 && _selected != i) { _selected = i; Mark(false); } }; box.MouseLeftButtonUp += (_, e) => { e.Handled = true; if (At() is >= 0 and var i) Choose(i, false); };
         if (f.App != null && f.Key != null) box.MouseRightButtonUp += (_, e) => { e.Handled = true; Menu(f.App); };
+        else if (f.Path is { } file) box.MouseRightButtonUp += (_, e) => { e.Handled = true; var m = Open(); m.Items.Add(Ui.Item("Open", () => { if (At() is >= 0 and var i) Choose(i, false); })); m.Items.Add(Ui.Item("Show in Explorer", () => { _host.Finish(); Downloads.Show(file); })); if (_app.Settings.WhoUses) m.Items.Add(Ui.Item("What is using it?", () => { _host.Finish(); Who.Tell(_app, file); })); m.IsOpen = true; };
         else if (f.Key != null) box.MouseRightButtonUp += (_, e) => { e.Handled = true; var m = Open(); m.Items.Add(Ui.Item("Open", () => { if (At() is >= 0 and var i) Choose(i, false); })); m.Items.Add(ShortName(f.Key, f.Title)); m.IsOpen = true; };
         return box;
     }

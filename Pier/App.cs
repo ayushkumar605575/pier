@@ -150,6 +150,7 @@ public sealed class App : Application
         _listener = new HwndSource(new HwndSourceParameters("Pier Listener") { Width = 0, Height = 0, WindowStyle = 0, ExtendedWindowStyle = (int)Native.WS_EX_TOOLWINDOW });
         _listener.AddHook((IntPtr h, int m, IntPtr w, IntPtr l, ref bool done) =>
         {
+            if (m == shell && (long)w == 0x8006 && _waits != null) { var flashed = l; Dispatcher.BeginInvoke(() => _waits?.Flashed(flashed)); }
             if (m is >= 0x400 and < 0x500 && _badges != null) { done = true; return _badges.Got(m, w, l); }
             if (m == restarted) { if (Tray?.Said(w) != true) Dispatcher.BeginInvoke(() => { AppBar.Forget(); Build(); Stay.Renew(); Tray?.Renew(); }); }
             else if (m == quit) Dispatcher.BeginInvoke(Shutdown);
@@ -174,6 +175,8 @@ public sealed class App : Application
         PowerMode.Apply(Settings, true); Notices(); if (!Posing) Appointments.Load();
         Tracker.Moved += () => { _bars.ForEach(b => b.Fit()); FitIsland(); Carry(); Remember(); if (DocksApart) _docks.ForEach(d => d.OnWindowsChanged()); else _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Reveal()); OtherScreen(); };
         Tracker.Changed += () => { _badges?.Clean(); Homes(); if (_later.Count > 0) BringLater(); _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); };
+        Tracker.Changed += () => Awake.Look(this); Tracker.FilledChanged += () => Awake.Look(this); Tracker.ForegroundChanged += () => Awake.Look(this); Status.Changed += () => Awake.Look(this); Status.Minute += () => Awake.Look(this);
+        Tracker.AskingChanged += () => _docks.ForEach(d => d.UpdateMarks());
         Tracker.MinimizedChanged += () => { Homes(); Fit(); InSight(); _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); }; // a window that took a moment to come back
         Tracker.ForegroundChanged += () => { Desk(); Fit(); InSight(); Remember(); _stands = (Tracker.Foreground, Native.MonitorFromWindow(Tracker.Foreground, 2)); _docks.ForEach(d => d.Alert(Tracker.ActiveApp?.Id, false)); if (Settings.Stage && Settings.StageDesktop && Native.Class(Tracker.Foreground) is "Progman" or "WorkerW") DesktopClicked(); Taskbar.Rehide(); _bars.ForEach(b => { b.OnActive(); b.Fit(); }); FitIsland(); Visibility(); Carry(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
         Tracker.Opening = Opening; Dropping(); Remembering(); Returning(); _ = System.Threading.Tasks.Task.Run(Shelf.Sweep); Clipping(); Hinting(); Offering(); Grabbing();
@@ -235,7 +238,7 @@ public sealed class App : Application
         AppBar.Rebuild(CloseAll, (screen, edge) => (edge == 1 ? screens : docks).Contains(screen) && (edge == 1 ? Settings.TopBar && !Settings.TopBarAutoHide && !(Settings.TopBarHideMaximized && Native.Monitors().Find(m => m.Device == screen) is { } on && Tracker.MaximizedOn(on.Handle)) : edge == side && Settings.DockMode == "reserve"));
         Genie.TakeOver(Settings, Settings.Minimize != "windows" && !Settings.Stage); Snapper.TakeOver(Settings, Settings.SnapDrag); Snap?.Dispose(); Snap = new Snapper(this, Snap); BindKeys(); _press?.Dispose(); _press = Settings.Stage ? new MinimizePress(Going, () => Genie.Hush(Settings, 1200)) : null;
         if (Settings.HideTaskbar) Taskbar.Hide(Settings); else Taskbar.Restore(Settings);
-        if (Settings.HideTaskbar && Settings.TaskBadges && _snapshot == null) (_badges ??= new Badges(this, _listener!.Handle)).Take(); else _badges?.Leave();
+        Tracker.Seeks = Settings.DialogSigns && !Posing; Tracker.Seek(); if (Settings.HideTaskbar && (Settings.TaskBadges || Settings.Island && Settings.IslandWork) && _snapshot == null) (_badges ??= new Badges(this, _listener!.Handle)).Take(); else _badges?.Leave();
         Traying(); Spacing();
         var mons = Native.Monitors(); foreach (var m in mons)
         {
@@ -316,7 +319,7 @@ public sealed class App : Application
         if (!_genie.Busy) done?.Invoke();
     }
     /// <summary>Brings a window to the front, with the reverse animation if it was minimized.</summary>
-    public void Restore(Win w) { if (w.Minimized && Animated && !Settings.Stage && !Settings.NoAnimation.Contains(w.App.Id)) Animate(w, true, w.Activate); else w.Activate(); }
+    public void Restore(Win w) { Frozen.Look(this, w); if (w.Minimized && Animated && !Settings.Stage && !Settings.NoAnimation.Contains(w.App.Id)) Animate(w, true, w.Activate); else w.Activate(); }
     private string? _guest; private long _guestUntil;
     /// <summary>With Stage Manager: brings an app to those in front instead of in their place, until another app is brought in. One that isn't open yet has half a minute to show its windows.</summary>
     /// <param name="only">The windows that were meant, if not all of the app.</param>
@@ -332,7 +335,7 @@ public sealed class App : Application
     /// <summary>Only pictures or measurements are being made: nothing of the user's is read.</summary>
     internal bool Posing => _snapshot != null || _bench != null;
     private Badges? _badges;
-    internal (int State, double Value, System.Windows.Media.Imaging.BitmapSource? Icon) MarkOf(string app, IntPtr one = default) => _badges?.For(app, one) ?? default;
+    internal (int State, double Value, System.Windows.Media.Imaging.BitmapSource? Icon) MarkOf(string app, IntPtr one = default) => Settings.TaskBadges ? _badges?.For(app, one) ?? default : default;
     internal void Marked() => _docks.ForEach(d => d.UpdateMarks());
     private Places? _places;
     /// <summary>Remembers where apps are, or stops and forgets it.</summary>
@@ -340,6 +343,8 @@ public sealed class App : Application
     internal Clips? Clips { get; private set; }
     /// <summary>Puts a text on the clipboard that the mirror read. It comes into the history like any other copy, if that is on.</summary>
     internal System.Threading.Tasks.Task<bool> Copy(string text) { var c = new Clip { Text = text, At = DateTime.Now, Read = true }; var h = _listener!.Handle; return Clips?.Take(c) ?? System.Threading.Tasks.Task.Run(() => Board.Write(h, Board.Shapes(c))); }
+    /// <summary>Puts a sign-in code on the clipboard, marked as secret, so that it comes into no history. The code stays there until the next copy, as any other.</summary>
+    internal System.Threading.Tasks.Task<bool> CopySecret(string text) { var h = _listener!.Handle; return System.Threading.Tasks.Task.Run(() => Board.Write(h, Board.Shapes(new Clip { Text = text }), true)); }
     internal Hints? Hints { get; private set; }
     private void Hinting() { if (Posing) return; if (Settings.Hints) Hints ??= new Hints(this); else { Hints?.Dispose(); Hints = null; if (Settings.HintNos.Count > 0) { Settings.HintNos.Clear(); Settings.Save(); } } }
     private void Clipping()
@@ -376,6 +381,15 @@ public sealed class App : Application
     /// <summary>Did Stage Manager minimize this window?</summary>
     /// <summary>Apps that want attention, for the red badge. Here, because docks are made again.</summary>
     internal HashSet<string> Alerts { get; } = new();
+    private Waits? _waits;
+    /// <summary>The windows that the user wants to be told about when they are done; made with the first.</summary>
+    internal Waits Waits { get { if (_waits == null) { _waits = new Waits(this); _waits.Changed += () => { Island.Told(); _docks.ForEach(d => d.UpdateMarks()); Awake.Look(this); }; } return _waits; } }
+    internal bool Awaits(IntPtr h) => _waits?.Has(h) == true; internal bool AwaitsApp(string app, IntPtr one) => _waits?.For(app, one) == true; internal bool AwaitsAny => _waits?.Any == true; internal IEnumerable<Signals.Item> Awaited => _waits?.Items ?? Enumerable.Empty<Signals.Item>();
+    /// <summary>What a window tells the taskbar about its progress: 0 nothing, 1 busy, 2 at work, 4 an error, 8 paused.</summary>
+    internal int Progress(IntPtr h) => _badges?.State(h) ?? 0;
+    internal void Worked(IntPtr h, int state) => _waits?.Got(h, state);
+    /// <summary>An app has something for the user: its icon jumps once and gets the red dot.</summary>
+    internal void Call(Win w) => _docks.ForEach(d => d.Bounce(w));
     internal bool PutAside(IntPtr h) => _stages.Any(s => s.PutAside.Contains(h));
     private Shift? _shift; private SideBySide? _beside; private Along? _along; private DropDown? _drop;
     internal Shift Shift => _shift ??= new(this); internal SideBySide SideBySide => _beside ??= new(this); internal Along Along => _along ??= new(this); internal DropDown? Drop => _drop;
@@ -427,7 +441,8 @@ public sealed class App : Application
     /// <param name="only">The windows that the icon stands for, if not all of the app.</param>
     public void Use(AppEntry a, List<Win>? only = null)
     {
-        var wins = only ?? Tracker.Windows.Where(w => w.App == a).ToList(); if (wins.Count == 0) { Starting(a); a.Launch(); return; }
+        var wins = only ?? Tracker.Windows.Where(w => w.App == a).ToList(); if (wins.Count == 0) { if (Tracker.Lost.Find(w => w.App == a) is { } lost) Frozen.Look(this, lost); else { Starting(a); a.Launch(); } return; }
+        if (Tracker.Asking.Count > 0 && wins.Find(w => Tracker.Asking.Contains(w.Handle)) is { } waits) { Restore(waits); return; } // the dialog that waits comes first
         if (wins.Count == 1 && wins[0].Handle == Native.GetForegroundWindow() && !wins[0].Minimized) { Going(wins[0].Handle); wins[0].Minimize(); } else Step(a, 1, wins);
     }
     /// <summary>Brings an app to the front, or its next or previous window if it is there already.</summary>
@@ -710,7 +725,7 @@ public sealed class App : Application
     {
         SystemEvents.DisplaySettingsChanged -= OnDisplay; SystemEvents.UserPreferenceChanged -= OnPreference;
         _grab?.Dispose(); Pinned?.Dispose(); _back?.Dispose(); _drop?.Dispose(); Stay?.Dispose(); _places?.Dispose(); /* before the windows at the side come back */ Offers?.Dispose(); Clips?.Dispose(); if (!Posing) Shelf.Sweep(); Hints?.Dispose(); _bluetooth?.Dispose(); _charge?.Dispose(); _stages.ForEach(s => s.BringBack(_later)); CloseAll(); _press?.Dispose(); Snap?.Dispose(); Genie.TakeOver(Settings, false); Snapper.TakeOver(Settings, false);
-        _badges?.Leave(); Tray?.Dispose(); Tray = null; Spaces?.Dispose(); OnTop.Restore(Settings); Monitors.Leave(); Awake.Dispose(); Well?.Dispose(); Island?.Dispose(); Focus?.Dispose(); Preview?.Close(); Tracker?.Dispose(); Status?.Dispose(); _listener?.Dispose();
+        _badges?.Leave(); Tray?.Dispose(); Tray = null; Spaces?.Dispose(); OnTop.Restore(Settings); Monitors.Leave(); _waits?.Dispose(); Awake.Dispose(); Well?.Dispose(); Island?.Dispose(); Focus?.Dispose(); Preview?.Close(); Tracker?.Dispose(); Status?.Dispose(); _listener?.Dispose();
         Taskbar.Restore(Settings); if (_later.Count > 0) BringAll();
         base.OnExit(e);
     }
@@ -774,11 +789,11 @@ public sealed class App : Application
         {
             Settings.FocusDim = false; Island.Demo(); void Take(string name, bool open = false) { island.Pose(open, true); Save(island, "island-" + name); }
             Take("music"); Take("player", true); Focus.Start(25); Take("two"); Take("timer", true); Osd.Level("\uE994", 0.6); Take("volume"); Osd.Message("\uE702", L.T("{0} connected", "Headphones"), null); Take("message"); Island.Suggest(new Hints.Hint("\uE769", L.T("Pause the music?"), L.T("{0} is using the microphone", "Teams"), new[] { (L.T("Pause"), (Action)(() => { })) }, _ => { })); Take("hint"); Island.DismissHint(); Island.DemoOffer(true); Take("offer"); Island.DemoOffer(false); island.Choose(null); Take("offer-small"); island.Choose("offer"); Take("offer-open", true); island.Choose(null); Island.DemoOffer(null); island.Pose(false, true); Osd.Stay("\uEA8F", "14:00  Call the dentist about the appointment next week, and ask whether the earlier one is still free"); Take("reminder"); Island.DismissStays(); var copies = Pier.Clips.Demo(this); Island.DemoClips(copies, true); Take("copied"); Island.DemoClips(copies); island.Choose("clips"); await System.Threading.Tasks.Task.Delay(50); Take("clips"); island.Pose(true, true); await System.Threading.Tasks.Task.Delay(700); Take("clips-open", true); Island.DemoOffer(false); island.Choose("offer"); island.Pose(true, true); await System.Threading.Tasks.Task.Delay(700); Take("offer-clips", true); Island.DemoOffer(null); island.Choose(null); Island.DemoClips(null); island.Pose(false, true); Focus.Stop();
-            Island.DemoMore(true); Watch.Toggle(); await System.Threading.Tasks.Task.Delay(1300); Watch.Lap(); await System.Threading.Tasks.Task.Delay(700); Watch.Lap(); Take("many"); foreach (var item in new[] { "watch", "job", "bell", "down", "meet", "next", "shelf" }) { island.Choose(item); await System.Threading.Tasks.Task.Delay(50); Take(item); island.Pose(true, true); await System.Threading.Tasks.Task.Delay(500); Take(item + "-open", true); }
+            Island.DemoMore(true); Watch.Toggle(); await System.Threading.Tasks.Task.Delay(1300); Watch.Lap(); await System.Threading.Tasks.Task.Delay(700); Watch.Lap(); Take("many"); Island.DemoCode(); Take("code"); Island.DismissHint(); foreach (var item in new[] { "mic", "watch", "job", "bell", "down", "meet", "next", "shelf" }) { island.Choose(item); await System.Threading.Tasks.Task.Delay(50); Take(item); island.Pose(true, true); await System.Threading.Tasks.Task.Delay(500); Take(item + "-open", true); }
             Island.BeginPrompt("Good morning, and thank you for coming.\n\nToday I would like to show you three things: what we planned, what we learned, and what comes next.\n\nLet us begin with the plan."); Island.Reading!.At = 0.12; Take("prompter"); Island.EndPrompt(); Island.DemoMirror(true); Take("mirror"); Island.DemoMirror(true, Uri.UriSchemeHttps + "://example.com/menu/table-12"); Take("mirror-link"); Island.DemoMirror(true, "5901234123457"); Take("mirror-code"); Island.DemoMirror(false);
             Island.Offer(true); Take("drop"); Island.Offer(false); Watch.Stop(); Island.DemoMore(false); Well.Rules.FocusTimes = new Schedule { On = true, From = "00:00", To = "23:59" }; Island.Refresh(); island.Choose("calm"); Take("calm"); island.Pose(true, true); Take("calm-open", true); Well.Rules.FocusTimes.On = false; island.Choose(null);
         }
-        ShowSettings(); await System.Threading.Tasks.Task.Delay(300); for (int i = 0; i < _settingsWindow!.PageCount; i++) { _settingsWindow.Open(i); await System.Threading.Tasks.Task.Delay(80); Save(_settingsWindow, "settings" + i); } _settingsWindow.Close();
+        ShowSettings(); await System.Threading.Tasks.Task.Delay(300); for (int i = 0; i < _settingsWindow!.PageCount; i++) { _settingsWindow.Open(i); await System.Threading.Tasks.Task.Delay(80); Save(_settingsWindow, "settings" + i); } _settingsWindow.PoseFind("dark", false); await System.Threading.Tasks.Task.Delay(80); Save(_settingsWindow, "settings-search"); _settingsWindow.PoseFind(L.T("Blur what is behind the dock and top bar"), true); await System.Threading.Tasks.Task.Delay(400); Save(_settingsWindow, "settings-found"); _settingsWindow.Close();
         var clip = ClipWindow.Demo(this); await System.Threading.Tasks.Task.Delay(100); Save(clip, "clipboard"); clip.Close();
         ToggleLaunchpad(Native.Monitors().First(m => m.Primary), true); var lp = _launchpad as Window; await System.Threading.Tasks.Task.Delay(900); if (lp != null) Save(lp, "launchpad");
         var box = new SmallLaunchpad(this, Native.Monitors().First(m => m.Primary)) { ShowActivated = false }; box.Show(); await System.Threading.Tasks.Task.Delay(300); Save(box, "launchpad-small"); box.Pose("set"); await System.Threading.Tasks.Task.Delay(500); Save(box, "launchpad-small-results"); box.Close();
