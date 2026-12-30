@@ -234,6 +234,8 @@ public sealed class WindowTracker : IDisposable
     }
 
     /// <summary>Is the window being worked in maximized on this screen?</summary>
+    /// <summary>Is there a maximized window on this screen, whether it is in use or not?</summary>
+    public bool AnyMaximized(IntPtr monitor) => MaximizedOn(monitor) || Windows.Any(w => ((long)Native.GetWindowLongPtrW(w.Handle, Native.GWL_STYLE) & 0x31000000) == 0x11000000 /* visible, maximized and not minimized */ && Native.MonitorFromWindow(w.Handle, 2) == monitor);
     public bool MaximizedOn(IntPtr monitor) => ActiveApp != null && ((long)Native.GetWindowLongPtrW(Foreground, Native.GWL_STYLE) & 0x21000000) == 0x01000000 && Native.MonitorFromWindow(Foreground, 2) == monitor;
 
     public void UpdateForeground()

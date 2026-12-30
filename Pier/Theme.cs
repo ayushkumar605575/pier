@@ -31,7 +31,8 @@ public static class Theme
             ? new Dictionary<string, string> { ["DockFill"] = "#C826282C", ["DockEdge"] = "#40FFFFFF", ["BarFill"] = "#FF1D1F22", ["Text"] = "#FFF2F2F2", ["SubText"] = "#FFA8ABB0", ["Panel"] = "#FF2A2C30", ["Hover"] = "#26FFFFFF", ["Accent"] = "#FF4C9BFF" }
             : new Dictionary<string, string> { ["DockFill"] = "#D0F4F5F7", ["DockEdge"] = "#50FFFFFF", ["BarFill"] = "#FFF1F2F4", ["Text"] = "#FF1B1C1E", ["SubText"] = "#FF5F6368", ["Panel"] = "#FFFFFFFF", ["Hover"] = "#18000000", ["Accent"] = "#FF0A66D8" };
         foreach (var (k, dark, light) in new[] { ("Page", "#FF1F2124", "#FFF3F4F6"), ("Card", "#FF2A2C30", "#FFFFFFFF"), ("Line", "#1FFFFFFF", "#1A000000"), ("Track", "#FF45484E", "#FFDDE0E4"), ("Off", "#FF5E626A", "#FF9A9FA8") }) c[k] = Dark ? dark : light;
-        Looks.Colour(s, c, Dark); _folder = null; _icons = new(StringComparer.OrdinalIgnoreCase);
+        if (s.Accent == "windows") { using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\DWM"); if (k?.GetValue("AccentColor") is int v) c["Accent"] = $"#FF{v & 0xFF:X2}{v >> 8 & 0xFF:X2}{v >> 16 & 0xFF:X2}"; }
+        Looks.Colour(s, c, Dark); c.TryAdd("Sheet", c["Panel"]); string mine = c["Accent"]; _folder = null; _icons = new(StringComparer.OrdinalIgnoreCase);
         // Compare against real folder names so a hand-edited setting can't point outside themes\.
         if (s.Theme.Length > 0 && Available().Contains(s.Theme))
         {
@@ -48,19 +49,21 @@ public static class Theme
         }
         if (c["DockFill"].Length == 9 && c["DockFill"][0] == '#') c["DockFill"] = "#" + ((int)((Glass.For(s) ? s.DockOpacity : Math.Max(0.8, s.DockOpacity)) * 255)).ToString("X2") + c["DockFill"][3..];
         if (Glass.For(s) && c["BarFill"].StartsWith("#FF")) c["BarFill"] = "#90" + c["BarFill"][3..];
-        if (s.Accent == "windows") { using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\DWM"); if (k?.GetValue("AccentColor") is int v) c["Accent"] = $"#FF{v & 0xFF:X2}{v >> 8 & 0xFF:X2}{v >> 16 & 0xFF:X2}"; }
-        else if (s.Accent.StartsWith('#')) c["Accent"] = s.Accent;
+        if (s.Look != Looks.Soft || !Glass.For(s)) c["Sheet"] = c["Panel"]; if (s.Accent.Length > 0) c["Accent"] = s.Accent.StartsWith('#') ? s.Accent : mine; // before that of a theme
+        var high = Read(c["Accent"]) ?? Colors.White; c["Soft"] = Write(Color.FromArgb(0x48, high.R, high.G, high.B)); c["OnAccent"] = s.Look == Looks.Soft ? Looks.Ink(high) : "#FFFFFFFF"; c["Island"] = s.Look == Looks.Soft ? Write(Looks.Night("Island", high)) : "#FF000000"; Looks.Round(s);
         c["Tile"] = Dark ? "#FF2B2C2F" : "#FFFFFFFF";
         foreach (var kv in c)
         {
-            Color col;
-            try { col = (Color)ColorConverter.ConvertFromString(kv.Value); } catch (Exception e) when (e is FormatException or NotSupportedException) { continue; }
+            if (Read(kv.Value) is not { } col) continue;
             if (Application.Current.Resources[kv.Key] is SolidColorBrush had && had.Color == col) continue; // each new brush makes every window look up all its colours again
             var b = new SolidColorBrush(col); b.Freeze();
             Application.Current.Resources[kv.Key] = b;
         }
     }
 
+    /// <summary>A colour from a text that may be anything.</summary>
+    internal static Color? Read(string v) { if (v.Length == 0 || !v.All(x => x == '#' || char.IsAsciiLetterOrDigit(x))) return null; try { return (Color)ColorConverter.ConvertFromString(v); } catch (Exception e) when (e is FormatException or NotSupportedException) { return null; } }
+    internal static string Write(Color c) => $"#{c.A:X2}{c.R:X2}{c.G:X2}{c.B:X2}";
     internal static bool SystemIsDark()
     {
         using var k = Registry.CurrentUser.OpenSubKey(@"Software\Microsoft\Windows\CurrentVersion\Themes\Personalize");

@@ -225,7 +225,7 @@ internal sealed class Snapper : IDisposable
         if (_hint == null)
         {
             _hint = new Window { Title = "Pier Snap", WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = Brushes.Transparent, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, ShowActivated = false, IsHitTestVisible = false };
-            _hint.Content = new Grid { Children = { new Border { CornerRadius = new CornerRadius(10), Opacity = 0.28 }.Themed(Border.BackgroundProperty, "Accent"), new Border { CornerRadius = new CornerRadius(10), BorderThickness = new Thickness(2) }.Themed(Border.BorderBrushProperty, "Accent") } };
+            _hint.Content = new Grid { Children = { new Border { CornerRadius = Looks.R(10), Opacity = 0.28 }.Themed(Border.BackgroundProperty, "Accent"), new Border { CornerRadius = Looks.R(10), BorderThickness = new Thickness(2) }.Themed(Border.BorderBrushProperty, "Accent") } };
             var own = Ui.Handle(_hint); Native.MakeOverlay(own); Native.SetWindowLongPtrW(own, Native.GWL_EXSTYLE, new IntPtr((long)Native.GetWindowLongPtrW(own, Native.GWL_EXSTYLE) | 0x20)); // clicks go through
         }
         var (_, x, y, w, t) = Places[_zone]; var a = Area(x, y, w, t, _zoneMon.Work, Gap(_zoneMon)); _hint.Show(); Ui.Put(Ui.Handle(_hint), a.Left, a.Top, a.Width, a.Height, after: _moving);

@@ -55,19 +55,28 @@ internal sealed class LaunchpadWindow : Window, ILaunchpad
     /// <summary>A half-transparent colour costs nothing, while Opacity makes Windows draw on an extra surface first.</summary>
     private static Brush White(double strength) => new SolidColorBrush(Color.FromArgb((byte)(strength * 255), 255, 255, 255));
     private static readonly Color Tint = Color.FromArgb(0x78, 0x10, 0x12, 0x18); private static ImageSource? _wall; private static string _wallOf = "";
+    private static (string Of, int Wide, int High, byte[] Bits)? _small; private static readonly object _one = new();
+    /// <summary>The wallpaper, 40 pixels wide. Windows has to read the whole picture for it, so it is kept (4 KB). Null for a desktop without one. From any thread.</summary>
+    internal static (string Of, int Wide, int High, byte[] Bits)? Small()
+    {
+        using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop"); if (k?.GetValue("WallPaper") is not string f || !File.Exists(f)) return null;
+        string of = f + "|" + File.GetLastWriteTimeUtc(f).Ticks;
+        lock (_one)
+        {
+            if (_small?.Of == of) return _small;
+            using var file = File.OpenRead(f); var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelWidth = 40; b.StreamSource = file; b.EndInit();
+            var plain = new FormatConvertedBitmap(b, PixelFormats.Bgr32, null, 0); int w = plain.PixelWidth, h = plain.PixelHeight; var bits = new byte[w * h * 4]; plain.CopyPixels(bits, w * 4, 0); _small = (of, w, h, bits); return _small;
+        }
+    }
     /// <summary>A tiny decode of the wallpaper, darkened and stretched: looks blurred and costs a few KB. It is kept, because Windows has to read the whole picture for it.</summary>
     internal static ImageSource? Wallpaper()
     {
         try
         {
-            using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop");
-            if (k?.GetValue("WallPaper") is not string f || !File.Exists(f)) return null;
-            string of = f + "|" + File.GetLastWriteTimeUtc(f).Ticks; if (of == _wallOf) return _wall;
-            using var file = File.OpenRead(f); var b = new BitmapImage(); b.BeginInit(); b.CacheOption = BitmapCacheOption.OnLoad; b.DecodePixelWidth = 40; b.StreamSource = file; b.EndInit();
-            var plain = new FormatConvertedBitmap(b, PixelFormats.Bgr32, null, 0); int w = plain.PixelWidth, h = plain.PixelHeight; var bits = new byte[w * h * 4]; plain.CopyPixels(bits, w * 4, 0);
+            if (Small() is not { } p) return null; if (p.Of == _wallOf) return _wall; var bits = (byte[])p.Bits.Clone(); int w = p.Wide, h = p.High;
             for (int i = 0; i < bits.Length; i += 4) { bits[i] = Mix(bits[i], Tint.B); bits[i + 1] = Mix(bits[i + 1], Tint.G); bits[i + 2] = Mix(bits[i + 2], Tint.R); }
             static byte Mix(byte under, byte over) => (byte)((under * (255 - Tint.A) + over * Tint.A) / 255);
-            _wall = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgr32, null, bits, w * 4); _wall.Freeze(); _wallOf = of; return _wall;
+            _wall = BitmapSource.Create(w, h, 96, 96, PixelFormats.Bgr32, null, bits, w * 4); _wall.Freeze(); _wallOf = p.Of; return _wall;
         }
         catch (Exception e) when (Board.Odd(e)) { return null; }
     }
@@ -122,11 +131,11 @@ internal sealed class LaunchpadWindow : Window, ILaunchpad
         {
             name = f.Name; var mini = new UniformGrid { Columns = 3, Rows = 3, Margin = new Thickness(7) };
             foreach (var id in f.Apps.Take(9)) if (Catalog.Find(id) is { } a) { var im = new Image { Margin = new Thickness(1.5) }; Load(im, a, 18); mini.Children.Add(im); }
-            pic = new Border { Width = IconDip, Height = IconDip, CornerRadius = new CornerRadius(16), Background = new SolidColorBrush(Color.FromArgb(0x40, 255, 255, 255)), Child = mini };
+            pic = new Border { Width = IconDip, Height = IconDip, CornerRadius = Looks.R(16), Background = new SolidColorBrush(Color.FromArgb(0x40, 255, 255, 255)), Child = mini };
         }
         else { var a = (AppEntry)item; name = a.Name; var im = new Image { Width = IconDip, Height = IconDip }; Load(im, a, IconDip); pic = im; }
         var label = new TextBlock { Text = name, Foreground = Brushes.White, FontSize = 12.5, TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis, MaxWidth = 120, Margin = new Thickness(0, 7, 0, 0) };
-        var t = new Border { Tag = item, Background = selected ? new SolidColorBrush(Color.FromArgb(0x38, 255, 255, 255)) : Brushes.Transparent, CornerRadius = new CornerRadius(12), Padding = new Thickness(8), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Child = new StackPanel { Children = { pic, label } } };
+        var t = new Border { Tag = item, Background = selected ? new SolidColorBrush(Color.FromArgb(0x38, 255, 255, 255)) : Brushes.Transparent, CornerRadius = Looks.R(12), Padding = new Thickness(8), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center, Child = new StackPanel { Children = { pic, label } } };
         t.MouseLeftButtonDown += (_, e) => { _press = item as AppEntry; _pressAt = e.GetPosition(_root); if (_press != null) t.CaptureMouse(); };
         t.MouseMove += (_, e) =>
         {
@@ -195,7 +204,7 @@ internal sealed class LaunchpadWindow : Window, ILaunchpad
         name.TextChanged += (_, _) => f.Name = name.Text.Trim().Length > 0 ? name.Text.Trim() : "Folder";
         var wrap = new WrapPanel { Width = 5 * 140 }; foreach (var id in f.Apps) if (Catalog.Find(id) is { } a) { var t = Tile(a, false, f); t.Width = 136; t.Margin = new Thickness(2, 6, 2, 6); wrap.Children.Add(t); }
         var box = new StackPanel { Children = { name, new ScrollViewer { MaxHeight = 460, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = wrap } } };
-        _overlay = new Border { Child = box, Padding = new Thickness(24), CornerRadius = new CornerRadius(26), Background = new SolidColorBrush(Color.FromArgb(0xF0, 0x3A, 0x40, 0x4C)), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
+        _overlay = new Border { Child = box, Padding = new Thickness(24), CornerRadius = new CornerRadius(26), Background = new SolidColorBrush(Looks.On ? Looks.Night("Panel", Looks.High(_app.Settings)) : Color.FromArgb(0xF0, 0x3A, 0x40, 0x4C)), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         _overlay.MouseLeftButtonUp += (_, e) => e.Handled = true;
         _root.Children.Add(_overlay);
     }

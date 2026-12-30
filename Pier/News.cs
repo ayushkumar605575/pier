@@ -205,7 +205,7 @@ internal sealed partial class IslandWindow
     private Border CodeButton(Func<News.Item?> which)
     {
         var words = Line(12.5, 150); words.FontWeight = FontWeights.SemiBold; var b = Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { Ui.Glyph("\uE8C8", 12), words } }, () => { if (which() is { } i) _state.CopyCode(i); }, new Thickness(11, 7, 12, 7), 14); words.Margin = new Thickness(7, 0, 0, 1); b.VerticalAlignment = VerticalAlignment.Center; b.HorizontalAlignment = HorizontalAlignment.Left; b.Tag = words;
-        b.BorderThickness = new Thickness(1); b.SetResourceReference(Border.BorderBrushProperty, "Track"); return b;
+        b.BorderThickness = new Thickness(1); b.SetResourceReference(Border.BorderBrushProperty, "Track"); return Full(b, true, words, (TextBlock)((StackPanel)b.Child).Children[0]);
     }
     private void Offer(Border b, News.Item i) { string? code = _state.Code(i); b.Visibility = code != null ? Visibility.Visible : Visibility.Collapsed; if (code == null) return; string say = _app.Settings.NotifyText ? L.T("Copy {0}", code) : L.T("Copy the code"); ((TextBlock)b.Tag).Text = say; AutomationProperties.SetName(b, say); }
     private View Waiting()

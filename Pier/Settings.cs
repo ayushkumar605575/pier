@@ -42,7 +42,7 @@ public sealed class Settings
     public List<string> TrayInBar { get; set; } = new(); // those that stand in the bar itself: apps, or "tray:" and one of Windows' own
     public Dictionary<string, string> TrayPlaces { get; set; } = new(); // others with a choice of their own: "news" for the bar while they have something new, or empty for the list
     public string TrayOthers { get; set; } = "";       // and all without one, also those of new apps: empty, news or bar
-    public string Look { get; set; } = "";             // empty for Pier's own, or violet (Looks.cs)
+    public string Look { get; set; } = "";             // empty for Pier's own, or "violet", which is "Soft" (Looks.cs)
     public bool PopSpring { get; set; } = true;        // the pop-ups of the top bar spring open
     public bool Guard { get; set; } = true;            // a tiny second program puts the taskbar back if Pier is ended by force (Guard.cs)
     public Dictionary<string, AppRule> AppRules { get; set; } = new(); // app -> where its windows open
@@ -50,7 +50,8 @@ public sealed class Settings
     public string PowerPlugged { get; set; } = "";     // power mode to use when plugged in; empty: leave alone
     public string PowerBattery { get; set; } = "";
     public string Language { get; set; } = "";         // empty: the Windows language
-    public string Accent { get; set; } = "";           // empty: built in, "windows": the Windows colour, or #RRGGBB
+    public string Accent { get; set; } = "";           // empty: built in, "windows": the Windows colour, "wallpaper", or #RRGGBB
+    public string WallColour { get; set; } = "";       // what Looks.Look found in the wallpaper, so that the next start has it at once
     public bool MinimizedInDock { get; set; }          // minimized windows stand in the dock as live pictures
     public double ShowDelay { get; set; }              // milliseconds the pointer must wait before a hidden dock appears
     public Dictionary<string, DockCommand> Commands { get; set; } = new();
@@ -333,7 +334,7 @@ public sealed class Settings
         IslandAway ??= new(); NotifyMuted ??= new(); AwakeApps ??= new(); if (IslandOpens is not ("slow" or "click")) IslandOpens = "point"; if (Schedule.Time(AwakeFrom) == null) AwakeFrom = "09:00"; if (Schedule.Time(AwakeTo) == null) AwakeTo = "18:00";
         SkipOutputs ??= new(); if (Schedule.Time(DarkFrom) == null) DarkFrom = "19:00"; if (Schedule.Time(LightFrom) == null) LightFrom = "07:00";
         Clocks ??= new(); Clocks.RemoveAll(string.IsNullOrWhiteSpace); if (Clocks.Count > 6) Clocks.RemoveRange(6, Clocks.Count - 6); Accent ??= ""; WeekStart ??= ""; Commands ??= new(); FolderView ??= new(); FolderSort ??= new(); NoAnimation ??= new(); ShowDelay = In(ShowDelay, 0, 1000, 0); PowerPlugged ??= ""; PowerBattery ??= ""; Language ??= ""; DockMode ??= "overlay"; DockEdge ??= "bottom"; Minimize ??= "genie";
-        if (Look != Looks.Violet) Look = ""; if (IconMiddle is not ("close" or "minimize")) IconMiddle = ""; static bool Tray(string? w) => w is "" or "news" or "bar"; if (!Tray(TrayOthers)) TrayOthers = ""; TrayPlaces ??= new(); foreach (var k in TrayPlaces.Where(x => !Tray(x.Value)).Select(x => x.Key).ToList()) TrayPlaces.Remove(k); TrayInBar ??= new(); AppRules ??= new(); Full(AppRules); foreach (var r in AppRules.Values) { r.Screen ??= ""; if (r.Place is not ("max" or "center") && !Snapper.Places.ContainsKey(r.Place ?? "") && !OwnPlaces.Exists(p => p.Id == r.Place)) r.Place = ""; }
+        if (Look != Looks.Soft) Look = ""; WallColour ??= ""; if (Pier.Theme.Read(WallColour) == null) WallColour = ""; if (IconMiddle is not ("close" or "minimize")) IconMiddle = ""; static bool Tray(string? w) => w is "" or "news" or "bar"; if (!Tray(TrayOthers)) TrayOthers = ""; TrayPlaces ??= new(); foreach (var k in TrayPlaces.Where(x => !Tray(x.Value)).Select(x => x.Key).ToList()) TrayPlaces.Remove(k); TrayInBar ??= new(); AppRules ??= new(); Full(AppRules); foreach (var r in AppRules.Values) { r.Screen ??= ""; if (r.Place is not ("max" or "center") && !Snapper.Places.ContainsKey(r.Place ?? "") && !OwnPlaces.Exists(p => p.Id == r.Place)) r.Place = ""; }
         if (OpenOn is not ("" or "work")) OpenOn = "click"; LowBattery = In(LowBattery, 10, 80, 30); if (BarSpaces is not ("" or "numbers")) BarSpaces = "dots"; if (!Motion.Modes.Any(m => m.Key == Mode)) Mode = Motion.Balanced; if (!Motion.Modes.Any(m => m.Key == ModeBattery)) ModeBattery = ""; BarNeeded ??= new(); BarOrder = BarSymbols.Kept(BarOrder ?? new()); BarDouble ??= ""; BarMiddle ??= ""; DockDouble ??= ""; DockMiddle ??= ""; DimStrength = In(DimStrength, 0.1, 0.8, 0.55); FocusMinutes = In(FocusMinutes, 1, 180, 25); Profile ??= ""; ProfileOne ??= ""; ProfileMany ??= ""; ProfileScreens = Math.Clamp(ProfileScreens, 0, 2); SnapGap = In(SnapGap, 0, 40, 8); Pins ??= new(); Folders ??= new(); Theme ??= ""; Appearance ??= "system";
         static void Full<T>(Dictionary<string, T> d) where T : class { foreach (var k in d.Where(x => x.Value == null).Select(x => x.Key).ToList()) d.Remove(k); } // a file edited by hand may hold empty entries
         foreach (var l in new[] { Pins, NoAnimation, HiddenApps, LaunchpadHidden, NotifySkip, ClipSkip, HintsOff, OffersOff, OfferSkip, GrabSkip, SkipOutputs, StageExcluded, SavedOnTop, SavedAside, BarNeeded, TrayInBar, IslandAway, AwakeApps }.Concat(StageGroups)) l.RemoveAll(x => x == null); StageGroups.RemoveAll(g => g.Count < 2);

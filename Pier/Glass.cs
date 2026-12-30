@@ -22,7 +22,7 @@ internal sealed class Glass : IDisposable
     public static bool For(Settings s) => s.Glass && !Motion.Simple && Works;
     public static bool Works => !_failed && Environment.OSVersion.Version.Build >= 22000;
 
-    private readonly HwndSource _src; private readonly DesktopWindowTarget _target; private readonly SpriteVisual _pane; private readonly CompositionRoundedRectangleGeometry _shape; private readonly IntPtr _owner;
+    private readonly HwndSource _src; private readonly DesktopWindowTarget _target; private readonly ContainerVisual _root; private readonly System.Collections.Generic.List<(SpriteVisual Pane, CompositionRoundedRectangleGeometry Shape)> _panes = new(); private readonly CompositionBrush _blur; private readonly IntPtr _owner;
 
     /// <summary>Returns null if this PC can't do it; the caller then uses a more solid colour.</summary>
     public static Glass? TryCreate(IntPtr owner)
@@ -51,22 +51,33 @@ internal sealed class Glass : IDisposable
         var c = Compositor(); _owner = owner;
         _src = new HwndSource(new HwndSourceParameters("Pier Glass") { Width = 1, Height = 1, WindowStyle = unchecked((int)0x80000000), ExtendedWindowStyle = (int)(Native.WS_EX_TOPMOST | Native.WS_EX_TOOLWINDOW | Native.WS_EX_NOACTIVATE | 0x200000) });
         Layer.ClickThrough(_src);
-        Native.SetWindowLongPtrW(owner, -8, _src.Handle); // an owned window always stays above its owner, so the glass can never cover it
+        if (owner != IntPtr.Zero) Native.SetWindowLongPtrW(owner, -8, _src.Handle); // an owned window always stays above its owner, so the glass can never cover it
         int on = 1; Native.DwmSetWindowAttribute(_src.Handle, 17 /* allow host backdrop */, ref on, 4);
         _target = Target(_src.Handle);
-        _pane = c.CreateSpriteVisual(); _pane.Brush = c.CreateHostBackdropBrush();
-        _shape = c.CreateRoundedRectangleGeometry(); _pane.Clip = c.CreateGeometricClip(_shape); _target.Root = _pane;
+        _blur = c.CreateHostBackdropBrush(); _target.Root = _root = c.CreateContainerVisual(); Panes(1);
+    }
+    /// <summary>How many pieces there are. Each has a shape of its own; Windows blurs what is behind all of them at once.</summary>
+    public void Panes(int n)
+    {
+        if (_gone) return; var c = Compositor();
+        while (_panes.Count < n) { var pane = c.CreateSpriteVisual(); pane.Brush = _blur; var shape = c.CreateRoundedRectangleGeometry(); pane.Clip = c.CreateGeometricClip(shape); _root.Children.InsertAtTop(pane); _panes.Add((pane, shape)); }
+        while (_panes.Count > n) { var (pane, shape) = _panes[^1]; _panes.RemoveAt(_panes.Count - 1); _root.Children.Remove(pane); pane.Dispose(); shape.Dispose(); }
     }
 
     internal IntPtr Handle => _src.Handle;
     /// <summary>Covers the same area as its owner, just beneath it.</summary>
-    public void Place(int x, int y, int w, int h) { if (!_gone) Native.SetWindowPos(_src.Handle, _owner, x, y, w, h, Native.SWP_NOACTIVATE | 0x40); }
-    public void Shape(double x, double y, double w, double h, double radius)
+    public void Place(int x, int y, int w, int h, IntPtr under = default) { if (!_gone) Native.SetWindowPos(_src.Handle, under == IntPtr.Zero ? _owner : under, x, y, w, h, Native.SWP_NOACTIVATE | 0x40); }
+    public void Shape(double x, double y, double w, double h, double radius, int which = 0)
     {
-        if (_gone) return;
-        _pane.Offset = new Vector3((float)x, (float)y, 0); _pane.Size = _shape.Size = new Vector2((float)w, (float)h); _shape.CornerRadius = new Vector2((float)radius);
+        if (_gone || which >= _panes.Count) return; var (pane, shape) = _panes[which];
+        pane.Offset = new Vector3((float)x, (float)y, 0); pane.Size = shape.Size = new Vector2((float)w, (float)h); shape.CornerRadius = new Vector2((float)radius);
     }
     public void Show(bool on) { if (!_gone) Native.ShowWindow(_src.Handle, on ? 8 : 0); }
+    /// <summary>Comes or goes in so many seconds. Windows does all of it.</summary>
+    public void Fade(bool on, double lasts)
+    {
+        if (_gone) return; if (on) _root.Opacity = 0; using var move = Compositor().CreateScalarKeyFrameAnimation(); move.InsertKeyFrame(1, on ? 1 : 0); move.Duration = TimeSpan.FromSeconds(lasts); _root.StartAnimation("Opacity", move);
+    }
     private bool _gone;
-    public void Dispose() { if (_gone) return; _gone = true; _pane.Dispose(); _target.Dispose(); _src.Dispose(); }
+    public void Dispose() { if (_gone) return; Panes(0); _gone = true; _root.Dispose(); _blur.Dispose(); _target.Dispose(); _src.Dispose(); }
 }

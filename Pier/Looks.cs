@@ -12,21 +12,108 @@ using System.Windows.Media.Imaging;
 namespace Pier;
 
 /// <summary>
-/// The look "Soft violet" (Settings.Look): its colours, rounder pop-ups, quick settings as tiles and a music card in the colour of the cover. And how pop-ups spring open, in any look.
+/// The look "Soft" (Settings.Look): all its colours come from one, the highlight colour, which can be that of the wallpaper; rounder corners, a dock in pills, a bar in groups, glass behind
+/// pop-ups and menus (Frost.cs), quick settings as tiles and a music card in the colour of the cover. And how pop-ups spring open, in any look.
 /// Colours and corners cost nothing. A movement lasts a third of a second and runs only once.
 /// </summary>
 internal static class Looks
 {
-    public const string Violet = "violet";
-    private static readonly (string Key, string Dark, string Light)[] Colours =
+    public const string Soft = "violet"; // its first name, which is in the settings of whoever chose it then
+    public const string Wall = "wallpaper";
+    public static bool On => ((App)Application.Current).Settings.Look == Soft;
+
+    // ---- colours ------------------------------------------------------------------------------------------------
+
+    // Hue comes from the highlight colour. Saturation and lightness, in percent, and how much of it covers what is behind are here.
+    private static readonly (string Key, (double S, double L, double A) Dark, (double S, double L, double A) Light)[] Shades =
     {
-        ("DockFill", "#C8201F33", "#D0F1EFFC"), ("DockEdge", "#38D9D2FF", "#60FFFFFF"), ("BarFill", "#FF1A1929", "#FFECEAF8"), ("Text", "#FFF3F2FA", "#FF1C1A2B"), ("SubText", "#FFABA9C6", "#FF625F7D"), ("Panel", "#FF201F33", "#FFF8F7FF"), ("Hover", "#24DCD6FF", "#164B3FA0"),
-        ("Accent", "#FF8B7BF0", "#FF6A55E0"), ("Page", "#FF191827", "#FFEFEDFA"), ("Card", "#FF262540", "#FFFFFFFF"), ("Line", "#22D9D2FF", "#1C3A2F80"), ("Track", "#FF3E3C5C", "#FFDAD7EC"), ("Off", "#FF6B688F", "#FF9995B8")
+        ("Page", (20, 12, 1), (45, 95.5, 1)), ("Panel", (24, 16, 1), (60, 98.5, 1)), ("Card", (24, 20, 1), (0, 100, 1)), ("Line", (60, 90, 0.13), (45, 30, 0.12)), ("Hover", (70, 92, 0.13), (45, 43, 0.1)), ("Track", (21, 30, 1), (35, 88, 1)), ("Off", (20, 48, 1), (20, 65, 1)),
+        ("Text", (30, 96, 1), (22, 14, 1)), ("SubText", (20, 74, 1), (14, 41, 1)), ("DockFill", (26, 16, 0.7), (60, 97, 0.8)), ("DockEdge", (60, 90, 0.2), (0, 100, 0.4)), ("BarFill", (24, 13, 1), (45, 94, 1)), ("Sheet", (26, 14, 0.72), (60, 97, 0.78)), ("Island", (22, 11.5, 1), (22, 11.5, 1))
     };
-    public static void Colour(Settings s, Dictionary<string, string> c, bool dark) { if (s.Look == Violet) foreach (var (k, d, l) in Colours) c[k] = dark ? d : l; }
+    private const double Violet = 250;
+    /// <summary>Puts the look's colours over the built-in ones. The highlight colour is the user's own, that of the wallpaper, or violet.</summary>
+    public static void Colour(Settings s, Dictionary<string, string> c, bool dark)
+    {
+        Color? from = Theme.Read(s.Accent == Wall ? s.WallColour : s.Accent == "windows" ? c["Accent"] : s.Accent); bool given = from != null && s.Accent != Wall;
+        if (s.Look != Soft) { if (s.Accent == Wall && from is { } w) c["Accent"] = Bright(w, dark); return; }
+        var (h, much) = Tone(from); foreach (var (k, d, l) in Shades) { var (sat, light, a) = dark ? d : l; c[k] = Hsl(h, sat * much, light, a); } if (!given) c["Accent"] = from is { } f ? Bright(f, dark) : Built(dark);
+    }
+    /// <summary>The colours of the look as they are on a dark ground, for the island, which is dark in the light theme, too.</summary>
+    public static Color Night(string key, Color accent) { var (h, much) = Tone(accent); var (_, (sat, light, a), _) = Array.Find(Shades, x => x.Key == key); return (Color)ColorConverter.ConvertFromString(Hsl(h, sat * much, light, a)); }
+    /// <summary>The highlight colour as it is on a dark ground.</summary>
+    public static Color High(Settings s) { var now = (Application.Current.Resources["Accent"] as SolidColorBrush)?.Color ?? Colors.White; return Theme.Dark || s.Accent is not ("" or Wall) ? now : Theme.Read(s.Accent == Wall && Theme.Read(s.WallColour) is { } w ? Bright(w, true) : Built(true)) ?? now; }
     /// <summary>Its own highlight colour.</summary>
-    public static string Built(bool dark) { var (_, d, l) = Array.Find(Colours, x => x.Key == "Accent"); return dark ? d : l; }
-    public static bool On => ((App)Application.Current).Settings.Look == Violet;
+    public static string Built(bool dark) => Bright(dark ? Color.FromRgb(0x8F, 0x7B, 0xEF) : Color.FromRgb(0x6A, 0x55, 0xE0), dark);
+    /// <summary>Hue, and how colourful the whole look is: a grey highlight colour gives a nearly grey look.</summary>
+    private static (double Hue, double Much) Tone(Color? c) { if (c is not { } x) return (Violet, 1); var (h, s, _) = Parts(x); return s < 0.03 ? (225, 0.25) : (h, Math.Clamp(0.25 + s * 1.9, 0.25, 1)); }
+    /// <summary>A colour of the same hue that stands out on the dark or the light ground.</summary>
+    private static string Bright(Color c, bool dark)
+    {
+        var (h, s, _) = Parts(c); double sat = Math.Min(dark ? 78 : 68, s * 160), light = dark ? 71 : 56; if (!dark) while (light > 30 && Weight((Color)ColorConverter.ConvertFromString(Hsl(h, sat, light, 1))) > 0.26) light -= 2; // yellow and green are far brighter than blue
+        return Hsl(h, sat, light, 1);
+    }
+    /// <summary>White or a very dark shade, whichever can be read on this colour.</summary>
+    public static string Ink(Color on) { if (Weight(on) < 0.34) return "#FFFFFFFF"; var (h, s, _) = Parts(on); return Hsl(h, Math.Min(45, s * 100), 10, 1); }
+    /// <summary>How bright it looks, from 0 to 1.</summary>
+    private static double Weight(Color c) { static double Line(byte v) { double x = v / 255.0; return x <= 0.04045 ? x / 12.92 : Math.Pow((x + 0.055) / 1.055, 2.4); } return 0.2126 * Line(c.R) + 0.7152 * Line(c.G) + 0.0722 * Line(c.B); }
+    private static (double H, double S, double L) Parts(Color c)
+    {
+        double r = c.R / 255.0, g = c.G / 255.0, b = c.B / 255.0, most = Math.Max(r, Math.Max(g, b)), least = Math.Min(r, Math.Min(g, b)), d = most - least, l = (most + least) / 2; if (d < 0.001) return (0, 0, l);
+        return ((most == r ? (g - b) / d + 6 : most == g ? (b - r) / d + 2 : (r - g) / d + 4) % 6 * 60, d / (1 - Math.Abs(2 * l - 1)), l);
+    }
+    private static string Hsl(double h, double s, double l, double a)
+    {
+        s = Math.Clamp(s / 100, 0, 1); l = Math.Clamp(l / 100, 0, 1); int At(double n) { double k = (n + h / 30) % 12; return (int)Math.Round(255 * (l - s * Math.Min(l, 1 - l) * Math.Clamp(Math.Min(k - 3, 9 - k), -1, 1))); } return $"#{(int)Math.Round(a * 255):X2}{At(0):X2}{At(8):X2}{At(4):X2}";
+    }
+
+    // ---- corners ------------------------------------------------------------------------------------------------
+
+    /// <summary>Every radius that Pier uses, and what it is in this look. As resources "R6" and so on, so an open window follows, too.</summary>
+    private static readonly (int Plain, double Soft)[] Corners = { (4, 7), (5, 8), (6, 10), (7, 13), (8, 13), (9, 14), (10, 18), (11, 16), (12, 16), (14, 18), (16, 22), (18, 24) };
+    /// <summary>For what is made anew each time it is shown.</summary>
+    internal static CornerRadius R(int plain) => Application.Current.Resources["R" + plain] is CornerRadius r ? r : new CornerRadius(plain);
+    internal static void Round(Settings s)
+    {
+        foreach (var (plain, soft) in Corners) { var want = new CornerRadius(s.Look == Soft ? soft : plain); if (Application.Current.Resources["R" + plain] is not CornerRadius had || had != want) Application.Current.Resources["R" + plain] = want; }
+        object key = SystemParameters.MenuPopupAnimationKey; if (s.Look == Soft) Application.Current.Resources[key] = System.Windows.Controls.Primitives.PopupAnimation.None; else Application.Current.Resources.Remove(key); // menus open like the pop-ups then
+    }
+
+    // ---- the colour of the wallpaper ------------------------------------------------------------------------------
+
+    /// <summary>
+    /// Works out the colour of the wallpaper, on another thread, and only when there is another one. The picture is read once, tiny, together with the one for Launchpad.
+    /// </summary>
+    internal static async void Look(App app)
+    {
+        try
+        {
+            string? now = await System.Threading.Tasks.Task.Run(static () => LaunchpadWindow.Small() is { } p ? Best(p.Bits) : Plain()); if (now == null || app.Settings.Accent != Wall || Alike(app.Settings.WallColour, now)) return;
+            app.Settings.WallColour = now; app.Settings.Save(); app.Recolour();
+        }
+        catch (Exception e) when (Board.Odd(e)) { }
+    }
+    /// <summary>Tools that look after OLED screens move the picture by a few pixels again and again, which gives nearly the same colour each time: not worth drawing everything anew.</summary>
+    internal static bool Alike(string had, string now) => Theme.Read(had) is { } a && Theme.Read(now) is { } b && Math.Abs(a.R - b.R) + Math.Abs(a.G - b.G) + Math.Abs(a.B - b.B) < 30;
+    /// <summary>A desktop without a picture has one colour.</summary>
+    private static string? Plain()
+    {
+        using var k = Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Control Panel\Colors"); var p = (k?.GetValue("Background") as string)?.Split(' '); return p is { Length: 3 } && byte.TryParse(p[0], out var r) && byte.TryParse(p[1], out var g) && byte.TryParse(p[2], out var b) ? Theme.Write(Color.FromRgb(r, g, b)) : null;
+    }
+    /// <summary>
+    /// The hue that most of the colourful pixels have, not the average of all, which for a blue sky over red rocks would be a violet that is nowhere in the picture. In blue, green, red and an empty one.
+    /// A picture without colours gives a grey.
+    /// </summary>
+    internal static string Best(byte[] p)
+    {
+        const int Parts24 = 24; var weight = new double[Parts24]; var red = new double[Parts24]; var green = new double[Parts24]; var blue = new double[Parts24]; double all = 0;
+        for (int i = 0; i + 3 < p.Length; i += 4)
+        {
+            var c = Color.FromRgb(p[i + 2], p[i + 1], p[i]); var (h, _, l) = Parts(c); double most = Math.Max(c.R, Math.Max(c.G, c.B)), n = (most - Math.Min(c.R, Math.Min(c.G, c.B))) / 255; n *= Math.Sqrt(n) * (l < 0.08 ? 0.2 : 1); // how colourful, with nearly black ones hardly counting
+            int at = (int)(h / 360 * Parts24) % Parts24; weight[at] += n; red[at] += c.R * n; green[at] += c.G * n; blue[at] += c.B * n; all += n;
+        }
+        if (all <= p.Length / 4 * 0.003) return "#FF8E9299"; double Near(double[] v, int i) => v[(i + Parts24 - 1) % Parts24] + v[i] + v[(i + 1) % Parts24]; int best = 0; for (int i = 1; i < Parts24; i++) if (Near(weight, i) > Near(weight, best)) best = i;
+        double sum = Near(weight, best); return Theme.Write(Color.FromRgb((byte)(Near(red, best) / sum), (byte)(Near(green, best) / sum), (byte)(Near(blue, best) / sum)));
+    }
 
     // ---- pop-ups ------------------------------------------------------------------------------------------------
 
@@ -36,14 +123,15 @@ internal static class Looks
     /// The pop-up fades in, drops into its place and swings a little. Windows moves the finished window, so only the few steps of the fade are drawn: moving or enlarging what is
     /// in it instead had to draw all of it for every frame, which took half a processor core. Call it right after the pop-up was opened.
     /// </summary>
-    public static void Spring(System.Windows.Controls.Primitives.Popup pop, UIElement inside)
+    /// <param name="up">It opens upwards, so it comes from below.</param>
+    public static void Spring(Func<bool> open, UIElement inside, bool up = false)
     {
         if (PresentationSource.FromVisual(inside) is not System.Windows.Interop.HwndSource src || !Native.GetWindowRect(src.Handle, out var at)) return; double scale = src.CompositionTarget?.TransformToDevice.M22 ?? 1, length = Lasts * Motion.Length; int drawn = 0, step = 0; long start = 0;
         IEasingFunction ease = Motion.Simple ? new CubicEase { EasingMode = EasingMode.EaseOut } : new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.7 }; Pacer pace = null!; pace = new Pacer(Frame) { Limit = Motion.Rate() }; inside.Opacity = 0; Move(0); pace.Start();
-        void Move(double t) { int y = (int)Math.Round((ease.Ease(t) - 1) * Way * scale); if (y == drawn) return; drawn = y; Native.SetWindowPos(src.Handle, IntPtr.Zero, at.Left, at.Top + y, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOZORDER | Native.SWP_NOACTIVATE); }
+        void Move(double t) { int y = (int)Math.Round((ease.Ease(t) - 1) * (up ? -Way : Way) * scale); if (y == drawn) return; drawn = y; Native.SetWindowPos(src.Handle, IntPtr.Zero, at.Left, at.Top + y, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOZORDER | Native.SWP_NOACTIVATE); }
         void Frame()
         {
-            if (!pop.IsOpen || src.IsDisposed) { pace.Stop(); return; } long now = System.Diagnostics.Stopwatch.GetTimestamp(); if (start == 0) start = now; double gone = (now - start) / (double)System.Diagnostics.Stopwatch.Frequency, t = Math.Min(1, gone / length); // counted from the first frame: opening took its time
+            if (!open() || src.IsDisposed) { pace.Stop(); return; } long now = System.Diagnostics.Stopwatch.GetTimestamp(); if (start == 0) start = now; double gone = (now - start) / (double)System.Diagnostics.Stopwatch.Frequency, t = Math.Min(1, gone / length); // counted from the first frame: opening took its time
             int s = Math.Min(Steps, 1 + (int)(gone / Fades * Steps)); if (s != step) { step = s; inside.Opacity = (double)s / Steps; } Move(t); if (t >= 1) pace.Stop();
         }
     }
@@ -53,14 +141,14 @@ internal static class Looks
     /// <summary>A wide tile: a round symbol, what it is and how it stands.</summary>
     public static Border Wide(string glyph, string name, string state, bool on, Action act)
     {
-        var icon = Ui.Glyph(glyph, 15); icon.HorizontalAlignment = HorizontalAlignment.Center; if (on) icon.Foreground = Brushes.White; var round = new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(17), Child = icon }.Themed(Border.BackgroundProperty, on ? "Accent" : "Track");
+        var icon = Ui.Glyph(glyph, 15); icon.HorizontalAlignment = HorizontalAlignment.Center; if (on) icon.Themed(TextBlock.ForegroundProperty, "OnAccent"); var round = new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(17), Child = icon }.Themed(Border.BackgroundProperty, on ? "Accent" : "Track");
         var title = Ui.Label(name, 12.5); title.FontWeight = FontWeights.SemiBold; title.TextTrimming = TextTrimming.CharacterEllipsis; var words = new StackPanel { Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Width = 88, Children = { title } };
         if (state.Length > 0) words.Children.Add(new TextBlock { Text = state, FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis }.Themed(TextBlock.ForegroundProperty, "SubText")); return Tile(new StackPanel { Orientation = Orientation.Horizontal, Children = { round, words } }, act, new Thickness(9, 9, 6, 9), state.Length > 0 ? L.T(name) + ", " + state : L.T(name));
     }
     /// <summary>A small tile, filled while the thing is on.</summary>
     public static Border Small(string glyph, string name, bool? on, Action act)
     {
-        var icon = Ui.Glyph(glyph, 17); icon.HorizontalAlignment = HorizontalAlignment.Center; var text = Ui.Label(name, 10.5, "SubText"); text.TextAlignment = TextAlignment.Center; text.TextWrapping = TextWrapping.Wrap; text.MaxHeight = 28; text.TextTrimming = TextTrimming.CharacterEllipsis; text.Margin = new Thickness(0, 5, 0, 0); if (on == true) icon.Foreground = text.Foreground = Brushes.White;
+        var icon = Ui.Glyph(glyph, 17); icon.HorizontalAlignment = HorizontalAlignment.Center; var text = Ui.Label(name, 10.5, "SubText"); text.TextAlignment = TextAlignment.Center; text.TextWrapping = TextWrapping.Wrap; text.MaxHeight = 28; text.TextTrimming = TextTrimming.CharacterEllipsis; text.Margin = new Thickness(0, 5, 0, 0); if (on == true) { icon.Themed(TextBlock.ForegroundProperty, "OnAccent"); text.Themed(TextBlock.ForegroundProperty, "OnAccent"); }
         var t = Tile(new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { icon, text } }, act, new Thickness(3), on == null ? L.T(name) : L.T(name) + ", " + L.T(on == true ? "On" : "Off"), on == true); t.Height = 68; return t;
     }
     private static Border Tile(UIElement inside, Action act, Thickness pad, string says, bool full = false)
@@ -72,7 +160,7 @@ internal static class Looks
     /// <summary>A thick slider with its symbol inside.</summary>
     public static FrameworkElement Thick(Slider s, string glyph)
     {
-        s.Style = (Style)Application.Current.FindResource("Thick"); s.Width = double.NaN; var icon = Ui.Glyph(glyph, 15); icon.Foreground = Brushes.White; icon.IsHitTestVisible = false; icon.HorizontalAlignment = HorizontalAlignment.Left; icon.VerticalAlignment = VerticalAlignment.Center; icon.Margin = new Thickness(10, 0, 0, 0); return new Grid { Margin = new Thickness(3, 5, 3, 3), Children = { s, icon } };
+        s.Style = (Style)Application.Current.FindResource("Thick"); s.Width = double.NaN; var icon = Ui.Glyph(glyph, 15); void Ink() => icon.SetResourceReference(TextBlock.ForegroundProperty, s.Value > s.Minimum + (s.Maximum - s.Minimum) * 0.07 ? "OnAccent" : "Text"); Ink(); s.ValueChanged += (_, _) => Ink(); /* nearly at the left the fill no longer reaches it */ icon.IsHitTestVisible = false; icon.HorizontalAlignment = HorizontalAlignment.Left; icon.VerticalAlignment = VerticalAlignment.Center; icon.Margin = new Thickness(10, 0, 0, 0); return new Grid { Margin = new Thickness(3, 5, 3, 3), Children = { s, icon } };
     }
 
     // ---- the colour of a cover ----------------------------------------------------------------------------------
