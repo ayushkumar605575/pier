@@ -33,16 +33,27 @@ internal sealed partial class IslandState : IDisposable
     public List<Downloads.Item>? Loads => _demoLoads ?? _downloads?.Items;
     public (DateTime At, DayNote Note)? Next { get; private set; }
     /// <summary>What the user's own programs report.</summary>
-    public List<Signals.Item>? Jobs => _demoJobs ?? _signals?.Items; private Signals? _signals; private List<Signals.Item>? _demoJobs;
-    public void OpenJob(Signals.Item i) => _signals?.Open(i);
-    public void DropJob(Signals.Item i) => _signals?.Drop(i);
+    public List<Signals.Item>? Jobs => _demoJobs ?? (_works is { Items.Count: > 0 } w ? (_signals?.Items ?? new()).Concat(w.Items).OrderBy(i => i.State switch { "wait" => 0, "fail" => 1, "done" => 2, "busy" => 3, _ => 4 }).ToList() : _signals?.Items); private Signals? _signals; private Works? _works; private List<Signals.Item>? _demoJobs;
+    public void OpenJob(Signals.Item i) { if (i.Name.StartsWith(Works.Key)) _works?.Open(i); else _signals?.Open(i); }
+    public void DropJob(Signals.Item i) { if (i.Name.StartsWith(Works.Key)) _works?.Drop(i); else _signals?.Drop(i); }
+    /// <summary>A program told the taskbar how far it is.</summary>
+    internal void Work(IntPtr h, int state, double value) => _works?.Got(h, state, value);
+    /// <summary>This program already tells more by itself, in a file of its own (Signals.cs).</summary>
+    internal bool Told(string exe) => _signals?.Items.Any(i => i.App.Equals(exe, StringComparison.OrdinalIgnoreCase)) == true;
     /// <summary>Other apps' notifications, if the user wants them here.</summary>
     public News? News { get; private set; } private List<News.Item>? _demoNews;
     public List<News.Item> Waiting => _demoNews ?? News?.Items ?? new(); public int Unread => _demoNews?.Count ?? News?.Count ?? 0;
     /// <summary>Do Not Disturb is on, and the user wants to see that here.</summary>
     public bool Quiet => News?.Quiet == true && _app.Settings.NotifyQuiet;
     /// <summary>Not over a full-screen app: it waits in the list then.</summary>
-    private void Arrived(News.Item i) { string text = i.Name.Length > 0 && i.Name != i.Title ? $"{i.Name}  ·  {i.Title}" : i.Title; Show(new Brief("\uEA8F", _app.Settings.NotifyText && i.Text.Length > 0 ? $"{text}: {i.Text}" : text, null, () => News?.Open(i), false, i), 6000); }
+    private void Arrived(News.Item i) { string text = i.Name.Length > 0 && i.Name != i.Title ? $"{i.Name}  ·  {i.Title}" : i.Title; Show(new Brief("\uEA8F", _app.Settings.NotifyText && i.Text.Length > 0 ? $"{text}: {i.Text}" : text, null, () => News?.Open(i), false, i), Code(i) != null ? 12000 : 6000); }
+    /// <summary>The sign-in code in a notification, if the user wants a button for it. It is looked for again each time and never kept.</summary>
+    public string? Code(News.Item i) => _app.Settings.NotifyCodes ? OneTime.Find(i.Title, i.Text) : null;
+    /// <summary>Copies it. It goes into no clipboard history, and the notification has done its work.</summary>
+    public async void CopyCode(News.Item i)
+    {
+        if (Code(i) is not { } code) return; bool done = _demoNews != null || await _app.CopySecret(code); if (done) News?.Drop(i); if (Now?.From == i) Dismiss(); Osd.Message(done ? "\uE8C8" : "\uE783", L.T(done ? "Copied. Paste it with Ctrl+V." : "Another program is using the clipboard. Try again."), null);
+    }
     /// <summary>Everything that is going on, the most pressing first.</summary>
     public List<string> Items()
     {
@@ -174,6 +185,7 @@ internal sealed partial class IslandState : IDisposable
         if (!_app.Settings.Island) { _brief.Stop(); Now = null; foreach (var (glyph, text) in Stays) Osd.StayBelow(glyph, text); Stays.Clear(); }
         bool watch = _app.Settings.Island && _app.Settings.IslandDownloads; if (watch) _downloads ??= new Downloads(Tell); else { _downloads?.Dispose(); _downloads = null; }
         if (_app.Settings.Island && _app.Settings.IslandSignals) _signals ??= new Signals(_app, Tell); else { _signals?.Dispose(); _signals = null; }
+        if (_app.Settings.Island && _app.Settings.IslandWork && _app.Settings.HideTaskbar && !_app.Posing) _works ??= new Works(_app, Tell); else { _works?.Dispose(); _works = null; }
         if (_app.Settings.Island && _app.Settings.IslandNotify && !_app.Posing) { if (News == null) News = new News(_app, Tell, Arrived); else News.Apply(); } else { News?.Dispose(); News = null; if (!_app.Posing) Banners.Restore(_app.Settings); }
         if (Reading != null && !Actions.On(_app.Settings, "prompter")) EndPrompt(); if (Mirror != null) if (Actions.On(_app.Settings, "mirror")) Mirror.Reads = _app.Settings.MirrorCodes; else EndMirror();
         if (!_app.Settings.Island) _app.Watch.Stop(); if (!_app.Settings.IslandNetwork || !_app.Settings.Island) { _settle.Stop(); } if (!_settle.IsEnabled) { _net = _app.Status.NetText; _vpn = _app.Status.Vpn; }
@@ -187,15 +199,17 @@ internal sealed partial class IslandState : IDisposable
         _demoPops = pops == true; _demoOffer = pops == null ? null : new Offers.Offer("clip", "\uE77F", L.T("Paste into {0}?", "Word"), "12 Harbour Street", new[] { (L.T("Paste"), (Action)(() => { })) }, new Clip { Text = "12 Harbour Street" }, true, ""); Tell();
     }
     internal void DismissHint() => Dismiss();
+    /// <summary>The made-up notification with a code, as if it had just come.</summary>
+    internal void DemoCode() => Arrived(_demoNews![0]);
     /// <summary>Made-up downloads, files and a reminder, for pictures only. Nothing of it is saved.</summary>
     internal void DemoMore(bool on)
     {
-        _demoJobs = on ? new() { new("a", "Claude is waiting for you", null, "wait", "", default), new("b", "Building the installer", 64, "busy", "", default) } : null;
-        _demoNews = on ? new() { new(1, "Microsoft.Windows.Explorer", "Mail", "Anna", "Are you coming on Friday? We start at seven.", DateTime.Today.AddHours(9)), new(2, "", "Calendar", "Team meeting", "In 15 minutes, room 4", DateTime.Today.AddHours(8.75)) } : null;
+        _demoJobs = on ? new() { new("a", "Claude is waiting for you", null, "wait", "", default), new("b", "Building the installer", 64, "busy", "", default), new(Works.Key + "1", "7-Zip", 38, "busy", "", default) } : null;
+        _demoNews = on ? new() { new(3, "", "Messages", "Example Bank", "482913 is your sign-in code. Never share it with anyone.", DateTime.Today.AddHours(9.1)), new(1, "Microsoft.Windows.Explorer", "Mail", "Anna", "Are you coming on Friday? We start at seven.", DateTime.Today.AddHours(9)), new(2, "", "Calendar", "Team meeting", "In 15 minutes, room 4", DateTime.Today.AddHours(8.75)) } : null;
         _demoLoads = on ? new() { new() { Name = "ubuntu-24.04.iso", Size = 1_834_000_000 }, new() { Name = "Holiday photos.zip", Size = 48_300_000 } } : null; Next = on ? (DateTime.Now.AddMinutes(10), new DayNote { Text = "Call the dentist" }) : null; Meet = on ? new Meeting("Weekly planning", DateTime.Now.AddMinutes(12.5), DateTime.Now.AddMinutes(42.5), false, "", Uri.UriSchemeHttps + "://teams.microsoft.com/l/demo") : null;
         string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows); Shelf.Demo(on ? new() { System.IO.Path.Combine(win, "notepad.exe"), System.IO.Path.Combine(win, "Web"), System.IO.Path.Combine(win, "win.ini"), System.IO.Path.Combine(win, "explorer.exe"), System.IO.Path.Combine(win, "regedit.exe") } : null, on && Splits ? Clips.Demo(_app).Items.Where(c => c.Text == null) : null); Tell();
     }
-    public void Dispose() { Mirror?.Dispose(); Mirror = null; Appointments.Changed -= Look; _settle.Stop(); _away.Stop(); _drag.Stop(); _downloads?.Dispose(); _signals?.Dispose(); News?.Dispose(); _app.Watch.Changed -= Tell; _app.Status.Minute -= Look; Notes.Changed -= Look; Shelf.Changed -= Tell; _brief.Stop(); _rest.Stop(); _gap.Stop(); _recent?.Stop(); _load++; _app.Status.Changed -= OnStatus; _app.Status.MediaChanged -= LoadSoon; _app.Focus.Changed -= Tell; _app.Well.Changed -= Tell; }
+    public void Dispose() { Mirror?.Dispose(); Mirror = null; Appointments.Changed -= Look; _settle.Stop(); _away.Stop(); _drag.Stop(); _downloads?.Dispose(); _signals?.Dispose(); _works?.Dispose(); News?.Dispose(); _app.Watch.Changed -= Tell; _app.Status.Minute -= Look; Notes.Changed -= Look; Shelf.Changed -= Tell; _brief.Stop(); _rest.Stop(); _gap.Stop(); _recent?.Stop(); _load++; _app.Status.Changed -= OnStatus; _app.Status.MediaChanged -= LoadSoon; _app.Focus.Changed -= Tell; _app.Well.Changed -= Tell; }
 }
 
 /// <summary>
@@ -335,7 +349,7 @@ internal sealed partial class IslandWindow : Window
         for (int i = 0; i < _spots.Length; i++)
         {
             var s = _spots[i]; string item = i < _others.Count ? _others[i] : ""; s.Size.To = item.Length > 0 ? 1 : 0; s.Box.IsHitTestVisible = item.Length > 0; if (item.Length == 0) continue;
-            object? look = s.Dot ? null : item switch { "music" => _state.Cover, "clips" => _state.Newest, "bell" => (_state.Unread, _state.Quiet), _ => Sign(item) }; if (s.Box.Child != null && s.Item == item && Equals(s.Look, look)) continue;
+            object? look = s.Dot ? null : item switch { "music" => _state.Cover, "clips" => _state.Newest, "bell" => (_state.Unread, _state.Quiet), "job" => (Sign(item), _state.Jobs?.FirstOrDefault()?.Progress), _ => Sign(item) }; if (s.Box.Child != null && s.Item == item && Equals(s.Look, look)) continue;
             if (!_open && _pick != null && _pick == s.Item && s.Box.IsMouseOver) _pick = item; /* it changed under the pointer, just before it opens */ s.Item = item; s.Look = look; AutomationProperties.SetName(s.Box, Called(item));
             s.Box.Child = s.Dot ? new Ellipse { Width = 4, Height = 4, Fill = Brushes.Black }
                 : Signed(_form, _low, item == "music" ? Picture(_low - (_form == "u" ? 6 : 7), _low / 2) : Mark(item, _form == "flower" ? 11 : 12));

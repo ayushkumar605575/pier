@@ -64,6 +64,7 @@ var allowedImports = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     "wlanapi!WlanQueryInterface", "wlanapi!WlanSetInterface", "wlanapi!WlanConnect", "wlanapi!WlanDisconnect",
     "advapi32!RegNotifyChangeKeyValue", // wakes Pier when Windows' own list of apps using the microphone or camera changes
     "user32!GetKeyboardLayoutList",
+    "user32!IsHungAppWindow", // whether a window still answers (Frozen.cs): asks Windows, not the program, and reads nothing of it
     "user32!SetWindowPlacement", // puts a minimized window back on its screen when that is plugged in again; reads nothing
     "user32!GetMessageExtraInfo", // tells whether a click in one of Pier's own windows came from a finger
     "user32!SendInput", // one empty mouse event (Native.TakeKeyboard), so that Launchpad gets the keyboard when a hot corner opens it; Ctrl+V (Native.PressPaste), only when the user clicks "Paste" in the island; and Ctrl+Win with an arrow key (Native.PressWorkspace), only when the user clicks a workspace in the top bar. Moving a window from anywhere in it (Grab.cs, off at first) hands on the user's own click if no window was moved, and sends one key that no program knows (0xE8). Pier never sends other keys, clicks or movement

@@ -67,7 +67,7 @@ internal static class Search
     internal static Found? Typed(App app, string q)
     {
         static Found Do(string title, string glyph, Action run, string detail = "") => new("Commands", title, detail, glyph, null, null, run);
-        var m = Regex.Match(q.Trim(), @"^(timer|awake|stopwatch|dark|light|mute|volume|vol|brightness|remind|break|bedtime|limit|extend|duplicate|main only|second only|now)(?:\s+(.+))?$", RegexOptions.IgnoreCase); if (!m.Success) return null; string word = m.Groups[1].Value.ToLowerInvariant(), rest = m.Groups[2].Value.Trim();
+        var m = Regex.Match(q.Trim(), @"^(timer|awake|stopwatch|dark|light|mute|volume|vol|brightness|remind|break|bedtime|limit|extend|duplicate|main only|second only|now|quit|end)(?:\s+(.+))?$", RegexOptions.IgnoreCase); if (!m.Success) return null; string word = m.Groups[1].Value.ToLowerInvariant(), rest = m.Groups[2].Value.Trim();
         int? percent = Regex.Match(rest, @"^(\d{1,3})\s*%?$") is { Success: true } p && Whole(p.Groups[1].Value) is var v and <= 100 ? v : null;
         switch (word)
         {
@@ -81,6 +81,9 @@ internal static class Search
             case "stopwatch": return rest.Length > 0 ? null : Do(L.T(Actions.Names["stopwatch"]), "\uE916", () => Actions.Run("stopwatch"));
             case "break": return rest.Length > 0 ? null : Do(L.T(Actions.Names["break"]), Wellbeing.MoveGlyph, () => Actions.Run("break"));
             case "bedtime": return rest.Length > 0 ? null : Do(L.T(app.Well.BedOn ? "Turn bedtime mode off" : "Turn bedtime mode on now"), Wellbeing.BedGlyph, app.Well.ToggleBed);
+            case "quit": case "end":
+                if (rest.Length == 0) return null; var open = app.Tracker.Windows.Concat(app.Tracker.Lost).ToList(); if (open.Select(w => w.App).DistinctBy(a => a.Id).Select(a => (App: a, Score: Score(a.Name, rest))).Where(x => x.Score >= 50).OrderByDescending(x => x.Score).FirstOrDefault().App is not { } which) return null; var its = open.Where(w => w.App.Id == which.Id).ToList();
+                return word == "quit" ? Do(L.T("Close all windows of {0}", which.Name), "\uE711", () => app.Close(its), its.Count > 1 ? its.Count.ToString() : "") : Do(L.T("End {0}…", which.Name), "\uE7BA", () => { var frozen = its.Find(Frozen.Is); Frozen.End(app, frozen ?? its[0], frozen == null); }, L.T("Unsaved work in it is lost."));
             case "limit": return Limit(app, rest) is { } l ? Do(l.Title, Wellbeing.Glyph, l.Set) : null;
             case "dark": case "light": return rest.Length > 0 || Theme.SystemIsDark() == (word == "dark") ? null : Do(L.T(word == "dark" ? "Switch Windows to dark" : "Switch Windows to light"), "\uE793", Actions.ToggleDark);
             case "extend": case "duplicate": case "main only": case "second only": { var how = Projection.First(x => x.Word == word); return rest.Length > 0 ? null : Do(Called(how.Name), "\uEBC6", () => Project(how.Switch)); }

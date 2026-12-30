@@ -135,9 +135,10 @@ internal static class Board
         catch (Exception e) when (Odd(e)) { }
         return all;
     }
-    public static bool Write(IntPtr owner, List<(uint Format, byte[] Data)> shapes)
+    /// <param name="secret">Marked as password managers do: no clipboard history keeps it, neither Pier's nor Windows' own.</param>
+    public static bool Write(IntPtr owner, List<(uint Format, byte[] Data)> shapes, bool secret = false)
     {
-        if (!Open(owner, 8)) return false; bool any = false; var large = new List<IntPtr>();
+        if (secret) shapes = shapes.Append((Secret[0], new byte[4])).Append((Allowed, new byte[4])).ToList(); if (!Open(owner, 8)) return false; bool any = false; var large = new List<IntPtr>();
         try
         {
             EmptyClipboard();
@@ -216,6 +217,10 @@ internal sealed class Clips : IDisposable
         var (clip, exe, id) = await Task.Run(() => { string? x = pid != 0 ? Native.ExePath(pid) : null; if (Vault(x) || Vault(active?.Exe)) return (null, x, null); var c = Board.Read(pictures, !Whole && !shelf, holds); if (c?.Picture != null) App.Tidy(); /* the raw picture may be 30 MB */ return (c, x, pid != 0 ? Native.PackagedId(pid) : null); });
         _reading = false; if (_closed) return; bool own = Board.GetClipboardSequenceNumber() == _own /* Pier copied something meanwhile */, old = _again || own; if (_again) { _again = false; _soon.Start(); } if (clip == null) { if (Shelf.Copied.Any(c => c.Cut)) Shelf.Prune(); /* Explorer empties the clipboard when it has moved what was cut */ return; }
         var from = exe != null ? Catalog.Match(id, exe) : null; var s = _app.Settings; if (from != null && s.ClipSkip.Contains(from.Id) || active != null && s.ClipSkip.Contains(active.Id)) return;
+        if (s.ClipSecrets && Secrets.Looks(clip.Text))
+        {
+            uint at = Board.GetClipboardSequenceNumber(); if (Whole && !old && s.IslandClipNews) Osd.Message("\uE72E", L.T("Not kept: it looks like a password or a key. Click to keep it."), () => { if (_closed) return; clip.App = active?.Id ?? ""; clip.At = DateTime.Now; Add(clip); if (Board.GetClipboardSequenceNumber() == at) Now(clip); }); return; // it is on the clipboard as always
+        }
         clip.App = (from != null && _app.Tracker.Windows.Any(w => w.App.Id == from.Id) ? from : active ?? from)?.Id ?? ""; clip.At = DateTime.Now; bool shelved = clip.Text == null && s.Shelves; if (shelved) Shelf.Put(clip); if (holds && !(Whole && clip.Picture != null && !s.ClipPictures)) { Add(clip); if (own && Current is { } c && Items.Remove(c)) { Items.Insert(0, c); Note(); } if (!old) Now(clip); } if (!old && (Whole || shelved)) _app.Island.Copied(clip, shelved); // Store apps copy through a helper of Windows
     }
     private static bool Vault(string? exe) => exe != null && Vaults.Contains(Path.GetFileNameWithoutExtension(exe));

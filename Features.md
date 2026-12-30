@@ -32,6 +32,8 @@ Settings > Dock, unless another place is given.
 
 - **Live previews.** *Use:* rest the pointer on an icon. Click a preview to open that window, middle-click it to close it. (Settings > Windows)
 - **Progress and badges**, such as a download or unread messages. *Use:* they appear on the icons while the Windows taskbar is hidden.
+- **Question mark when a dialog waits** behind other windows, or in a minimized one. *Use:* click the icon to bring the dialog to the front.
+- **Apps that don't respond.** Pier says so when a click on a frozen app brings nothing. *Use:* click the message, or right-click the icon > *End this app…*. Pier always asks before it ends one.
 - **Minimized windows as live pictures (off).** *Use:* click a picture to bring the window back.
 - **One icon for each window (off)** instead of one for each app.
 - **Running apps that aren't pinned.** *Use:* turn off *Show running apps that aren't pinned* to see only your own icons.
@@ -91,11 +93,13 @@ Settings > Top bar.
 - **Focus timer.** *Use:* pause, add five minutes or stop.
 - **Stopwatch with laps.** *Use:* type `stopwatch` in Launchpad, or set a key. It needs the island.
 - **Downloads.** Shows browser downloads in your Downloads folder, and says when one is done.
+- **Progress of other programs**, such as copying in Explorer: a ring with the percentage, red after an error, and a message when it is done. It needs the Windows taskbar to be hidden. *Use:* click it to go to the program.
 - **News.** Volume, brightness, charger, full battery, Bluetooth devices, disks, Wi-Fi and VPN, and apps that start using the microphone or camera.
 - **Next reminder**, 30 minutes before.
 - **File shelf.** *Use:* drop files on the island or the top bar, and drag them out later. The files themselves stay where they are. While Explorer copies a large one, Pier goes on as usual.
 - **Copied files, folders and pictures on the shelf.** On together with the clipboard history; without the history it is off at first. *Use:* copy something, point at the island and drag it out. The newest six stay until Pier closes; one that you drag out leaves the shelf when you drop it (Settings > Island turns that off). What you cut with Ctrl+X shows scissors and is moved instead of copied. The pin keeps one for good. *Clear all* leaves the kept ones. Settings > Island > *Put copied files and pictures on the shelf* turns it on or off.
 - **Notifications of all apps (off).** *Use:* click one to go to the app. Windows' own pop-ups stay away meanwhile, and Do Not Disturb is respected.
+- **Copy a sign-in code.** On with the notifications. *Use:* click *Copy 482913* on a notification that brings a code, then paste it. No clipboard history keeps it.
 - **Suggestions (off).** Asks, for example, whether to pause the music when a call starts. *Use:* *Never again* turns one off.
 - **What fits the app in front (off).** *Use:* copy something, go to an app for writing, and click *Paste*. In a music player it offers to play, in a video player to darken the rest.
 - **Messages from your own programs (off).** *Use:* a script writes a small file into `%LOCALAPPDATA%\Pier\island`, for example `{"text": "Building", "progress": 40}`. See the README for all fields, and for Claude Code.
@@ -197,6 +201,7 @@ Settings > Windows.
 - **Cards in the island.** *Use:* point at the island after copying. Click a card to copy it, or *Paste* to insert it. *Clear all* deletes everything except what you pinned. While the file shelf takes copied files and pictures, the cards show only texts, links and colours.
 - **Keep it after a restart (off).** Encrypted for your Windows account.
 - **Leave apps out.** *Use:* add them in Settings. What password managers mark as secret is never kept.
+- **Passwords and keys left out.** What looks like one isn't kept, though it can't recognise every password. *Use:* click the message to keep a text after all. Settings > Clipboard > *Leave out what looks like a password or a key* turns it off.
 - **Delete everything.** *Use:* the button in Settings, or turn the history off.
 
 ## Sound, brightness and power
@@ -254,6 +259,7 @@ Settings > Shortcuts.
 
 Settings > General.
 
+- **Search in Settings.** *Use:* type in the box above the pages, or press Ctrl+F. Enter or a click goes to the place.
 - **Start with Windows.**
 - **Seven languages:** English, German, Spanish, French, Hindi, Japanese and Chinese.
 - **Three modes for animations and resources.** *Use:* *Mode*. Balanced (the standard) has every animation. Efficient cuts animations, blur, reflections and memory: dock icons light up instead of growing. Performance lets the graphics card draw everything and keeps more ready for the search, for more memory.
@@ -304,4 +310,6 @@ Type one in Launchpad and press Enter.
 | `light`, `dark` | Theme of Windows |
 | `extend`, `duplicate`, `main only`, `second only` | Second screen |
 | `break`, `bedtime` | Takes a break, turns bedtime mode on or off |
+| `quit chrome` | Closes all windows of an app |
+| `end chrome` | Ends an app after a question; unsaved work in it is lost |
 | `limit chrome 45`, `limit chrome off` | Daily limit for an app (needs Screen time) |

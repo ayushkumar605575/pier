@@ -62,7 +62,7 @@ internal sealed class Badges
         if (!_marks.TryGetValue(h, out var x)) { if (_marks.Count >= Most || !Native.IsWindow(h)) return; x = new Mark(); }
         var n = to(x); if (n.State == x.State && n.Value == x.Value && n.Icon == x.Icon) return; (x.State, x.Value, x.Icon) = n;
         if (x.State == 0 && x.Icon == null) _marks.Remove(h); else _marks[h] = x;
-        if (!_wait.IsEnabled) { if (Environment.TickCount64 - _shown >= Pause) Show(); else _wait.Start(); } // however often a program reports, the dock is drawn at most twice a second
+        _app.Island?.Work(h, x.State, x.Value); if (!_wait.IsEnabled) { if (Environment.TickCount64 - _shown >= Pause) Show(); else _wait.Start(); } // however often a program reports, the dock is drawn at most twice a second
     }
     private void Show() { _wait.Stop(); _shown = Environment.TickCount64; _app.Marked(); }
     /// <summary>Forgets closed windows.</summary>
@@ -84,11 +84,12 @@ internal sealed class MarkView : FrameworkElement
 {
     private static readonly Brush Track = Fixed(0xB0, 0, 0, 0), Failed = Fixed(0xFF, 0xFF, 0x45, 0x3A), Paused = Fixed(0xFF, 0xFF, 0xCC, 0); private static readonly Pen Edge = Line();
     private static readonly DependencyProperty Ink = DependencyProperty.Register("Ink", typeof(Brush), typeof(MarkView), new FrameworkPropertyMetadata(Brushes.White, FrameworkPropertyMetadataOptions.AffectsRender));
-    private (int State, double Value, BitmapSource? Icon) _now;
+    private (int State, double Value, BitmapSource? Icon) _now; private bool _asks; private static readonly Brush Asks = Fixed(0xFF, 0xFF, 0x9F, 0x0A); private static readonly Pen Around = White(); private static Pen White() { var p = new Pen(Brushes.White, 1.2); p.Freeze(); return p; }
     public MarkView(double size, Transform moves) { Width = Height = size; IsHitTestVisible = false; RenderTransform = moves; RenderOptions.SetBitmapScalingMode(this, BitmapScalingMode.HighQuality); this.Themed(Ink, "Accent"); }
     private static Brush Fixed(byte a, byte r, byte g, byte b) { var x = new SolidColorBrush(Color.FromArgb(a, r, g, b)); x.Freeze(); return x; }
     private static Pen Line() { var p = new Pen(Fixed(0x90, 0xFF, 0xFF, 0xFF), 0.8); p.Freeze(); return p; }
-    public void Set((int State, double Value, BitmapSource? Icon) to) { if (_now == to) return; _now = to; InvalidateVisual(); }
+    /// <param name="asks">One of its dialogs waits behind other windows.</param>
+    public void Set((int State, double Value, BitmapSource? Icon) to, bool asks) { if (_now == to && _asks == asks) return; _now = to; _asks = asks; InvalidateVisual(); }
     protected override void OnRender(DrawingContext d)
     {
         double s = Width; if (_now.State != 0)
@@ -99,5 +100,7 @@ internal sealed class MarkView : FrameworkElement
             else if (_now.Value > 0) d.DrawRoundedRectangle(fill, null, new Rect(x, y, Math.Max(h, w * _now.Value), h), r, r);
         }
         if (_now.Icon != null) d.DrawImage(_now.Icon, new Rect(s * 0.62, s * 0.6, s * 0.4, s * 0.4));
+        if (!_asks) return; double q = Math.Max(7, s * 0.17), at = q * 0.8; d.DrawEllipse(Asks, Around, new Point(at, at), q, q); // on the left: the red dot is on the right
+        var mark = new FormattedText("?", System.Globalization.CultureInfo.InvariantCulture, FlowDirection.LeftToRight, new Typeface(new FontFamily("Segoe UI"), FontStyles.Normal, FontWeights.Bold, FontStretches.Normal), q * 1.5, Brushes.White, VisualTreeHelper.GetDpi(this).PixelsPerDip); d.DrawText(mark, new Point(at - mark.Width / 2, at - mark.Height / 2));
     }
 }

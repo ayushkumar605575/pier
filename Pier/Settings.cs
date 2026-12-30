@@ -34,6 +34,8 @@ public sealed class Settings
     public bool Tiles { get; set; } = true;            // put every icon on a rounded tile
     public bool Popups { get; set; } = true;           // Pier's own volume and brightness pop-up
     public bool TaskBadges { get; set; } = true;       // progress and badges of programs on their dock icons, while the taskbar is hidden
+    public bool HangNotices { get; set; } = true;      // says when an app doesn't respond, and offers to end it, after a question (Frozen.cs)
+    public bool DialogSigns { get; set; } = true;      // a question mark on the icon of an app whose dialog waits behind other windows
     public bool ReturnApps { get; set; } = true;       // after a restart, the first window of each app goes back to where the app was (places.json)
     public string OpenOn { get; set; } = "click";     // the screen for an app that is started (Arrivals.cs): click, work (the one in use), or empty: as the app wants
     public bool TrayIcons { get; set; } = true;        // the icons beside the clock of the hidden taskbar, in a list in the top bar (Tray.cs)
@@ -153,6 +155,7 @@ public sealed class Settings
     /// <summary>Copied files, folders and pictures go to the shelf, and the clipboard in the island shows only text.</summary>
     internal bool Shelves => Island && IslandShelf && (ShelfCopies ?? ClipHistory);
     public bool IslandDownloads { get; set; } = true;
+    public bool IslandWork { get; set; } = true;       // the progress of other programs, such as a copy in Explorer (Works.cs). Only while the taskbar is hidden
     public bool IslandNext { get; set; } = true;       // a note with a time, half an hour before
     public bool IslandNetwork { get; set; } = true;    // Wi-Fi and VPN coming and going
     public bool IslandCalm { get; set; } = true;       // focus at set times, and bedtime mode
@@ -171,6 +174,7 @@ public sealed class Settings
     public bool IslandFollows { get; set; } = true;    // with several screens, the island comes to the one in use
     public bool IslandNotify { get; set; }             // other apps' notifications in the island. Off at first: the user decides that Pier may read them
     public bool NotifyText { get; set; } = true;       // their text too, not only the title
+    public bool NotifyCodes { get; set; } = true;      // a button that copies the sign-in code in one (OneTime.cs)
     public bool NotifyAlone { get; set; } = true;      // Windows' own pop-ups stay away meanwhile
     public bool NotifyQuiet { get; set; } = true;      // a sign for Do Not Disturb, with the number of silent ones
     public List<string> NotifySkip { get; set; } = new() { "Microsoft.WindowsAlarms_8wekyb3d8bbwe!App" }; // apps that keep Windows' pop-up: alarms need its buttons
@@ -179,6 +183,7 @@ public sealed class Settings
     public bool IslandClips { get; set; } = true;      // the history also in the island, as cards. Only while it is on
     public bool IslandClipNews { get; set; } = true;   // shows for a moment what was copied
     public bool IslandClipKey { get; set; } = true;    // the shortcut key opens the cards rather than the list
+    public bool ClipSecrets { get; set; } = true;      // leaves out what looks like a password or an access key (Secrets.cs)
     public bool ClipPictures { get; set; } = true;
     public bool ClipKeep { get; set; }                 // also after a restart, encrypted in clips.dat
     public double ClipMost { get; set; } = 50;         // pinned ones don't count

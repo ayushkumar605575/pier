@@ -96,17 +96,17 @@ internal sealed class Signals : IDisposable
     public void Drop(Item i) { if (i.State == "busy") _hidden.Add(i.Name); else Delete(i.Name); if (Items.RemoveAll(x => x.Name == i.Name) > 0) _changed(); }
     private void Seen() { if (Items.Count == 0 || Items.All(i => i.State == "busy" || i.App.Length == 0)) return; string front = Program(_app.Tracker.Foreground); foreach (var i in Items.Where(i => i.State != "busy" && Same(i.App, front)).ToList()) Drop(i); }
     private void Expire() { if (Items.Any(i => DateTime.UtcNow - i.At > Old)) Read(); }
-    public static string Glyph(Item i) => i.State switch { "wait" => "\uE897", "done" => "\uE73E", _ => "\uE756" };
+    public static string Glyph(Item i) => i.State switch { "wait" => "\uE897", "done" => "\uE73E", "fail" => "\uE783", "hold" => "\uE769", _ => "\uE756" };
     public void Dispose() { _closed = true; _soon.Stop(); _watch?.Dispose(); _app.Status.Minute -= Expire; _app.Tracker.ForegroundChanged -= Seen; Items = new(); }
 }
 
 internal sealed partial class IslandWindow
 {
-    private static Brush Tone(Signals.Item i) => i.State switch { "wait" => Orange, "done" => Green, _ => Blue };
+    private static Brush Tone(Signals.Item i) => i.State switch { "wait" or "hold" => Orange, "done" => Green, "fail" => Red, _ => Blue };
     private View Job()
     {
-        var icon = Ui.Glyph("", 12); var text = Line(12, 170); text.Margin = new Thickness(6, 0, 0, 1); var more = Line(12, 40, "SubText"); more.Margin = new Thickness(7, 0, 0, 1);
-        return new View { Root = Row(_low, new Thickness(10, 0, 11, 0), icon, text, more), Fill = () => { if (_state.Jobs is not { Count: > 0 } all) return; var i = all[0]; Set(icon, Signals.Glyph(i)); icon.Foreground = Tone(i); Set(text, i.Text); Set(more, i.Progress is { } p ? $"{p}%" : ""); more.Visibility = more.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed; } };
+        var icon = Ui.Glyph("", 12); var ring = new Ring(13); var text = Line(12, 170); text.Margin = new Thickness(6, 0, 0, 1); var more = Line(12, 40, "SubText"); more.Margin = new Thickness(7, 0, 0, 1);
+        return new View { Root = Row(_low, new Thickness(10, 0, 11, 0), icon, ring, text, more), Fill = () => { if (_state.Jobs is not { Count: > 0 } all) return; var i = all[0]; Set(icon, Signals.Glyph(i)); icon.Foreground = Tone(i); ring.Set((i.Progress ?? 0) / 100, Tone(i)); ring.Visibility = i.Progress != null ? Visibility.Visible : Visibility.Collapsed; icon.Visibility = i.Progress != null ? Visibility.Collapsed : Visibility.Visible; Set(text, i.Text); Set(more, i.Progress is { } p ? $"{p}%" : ""); more.Visibility = more.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed; } };
     }
     private View JobOpen()
     {

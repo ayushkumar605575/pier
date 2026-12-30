@@ -183,12 +183,19 @@ internal sealed partial class IslandWindow
     /// <summary>One that has just arrived.</summary>
     private View Fresh()
     {
-        var face = Portrait(out var im, 26); var title = Line(13, 330); title.FontWeight = FontWeights.SemiBold; var from = Line(11.5, 330, "SubText"); var text = Line(12.5, 330); text.TextWrapping = TextWrapping.Wrap; text.MaxHeight = 34; text.LineHeight = 16.5; text.Margin = new Thickness(0, 2, 0, 0);
-        return new View { Root = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(16, 9, 20, 11), Children = { face, new StackPanel { Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Children = { from, title, text } } } }, Fill = () =>
+        var face = Portrait(out var im, 26); var title = Line(13, 330); title.FontWeight = FontWeights.SemiBold; var from = Line(11.5, 330, "SubText"); var text = Line(12.5, 330); text.TextWrapping = TextWrapping.Wrap; text.MaxHeight = 34; text.LineHeight = 16.5; text.Margin = new Thickness(0, 2, 0, 0); News.Item? had = null; var code = CodeButton(() => _state.Now?.From); code.Margin = new Thickness(14, 0, -6, 0);
+        return new View { Root = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(16, 9, 20, 11), Children = { face, new StackPanel { Margin = new Thickness(12, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Children = { from, title, text } }, code } }, Fill = () =>
         {
-            if (_state.Now?.From is not { } i) return; Face(im, i, _mon.Scale * 1.0); Set(title, i.Title); Set(from, i.Name); from.Visibility = i.Name.Length > 0 && i.Name != i.Title ? Visibility.Visible : Visibility.Collapsed; Set(text, _app.Settings.NotifyText ? i.Text : ""); text.Visibility = text.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
+            if (_state.Now?.From is not { } i) return; if (had != i) { had = i; Offer(code, i); code.Measure(new Size(double.PositiveInfinity, double.PositiveInfinity)); title.MaxWidth = from.MaxWidth = text.MaxWidth = code.Visibility == Visibility.Visible ? Math.Clamp(372 - code.DesiredSize.Width, 150, 250) : 330; /* the button is wider in some languages */ } Face(im, i, _mon.Scale * 1.0); Set(title, i.Title); Set(from, i.Name); from.Visibility = i.Name.Length > 0 && i.Name != i.Title ? Visibility.Visible : Visibility.Collapsed; Set(text, _app.Settings.NotifyText ? i.Text : ""); text.Visibility = text.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed;
         } };
     }
+    /// <summary>"Copy 482913". With the texts of notifications turned off, it doesn't say the code either.</summary>
+    private Border CodeButton(Func<News.Item?> which)
+    {
+        var words = Line(12.5, 150); words.FontWeight = FontWeights.SemiBold; var b = Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { Ui.Glyph("\uE8C8", 12), words } }, () => { if (which() is { } i) _state.CopyCode(i); }, new Thickness(11, 7, 12, 7), 14); words.Margin = new Thickness(7, 0, 0, 1); b.VerticalAlignment = VerticalAlignment.Center; b.HorizontalAlignment = HorizontalAlignment.Left; b.Tag = words;
+        b.BorderThickness = new Thickness(1); b.SetResourceReference(Border.BorderBrushProperty, "Track"); return b;
+    }
+    private void Offer(Border b, News.Item i) { string? code = _state.Code(i); b.Visibility = code != null ? Visibility.Visible : Visibility.Collapsed; if (code == null) return; string say = _app.Settings.NotifyText ? L.T("Copy {0}", code) : L.T("Copy the code"); ((TextBlock)b.Tag).Text = say; AutomationProperties.SetName(b, say); }
     private View Waiting()
     {
         var icon = Ui.Glyph("", 12); var text = Line(12, 90); text.FontWeight = FontWeights.SemiBold; text.Margin = new Thickness(6, 0, 0, 1);
@@ -209,8 +216,9 @@ internal sealed partial class IslandWindow
         {
             var face = Portrait(out var im, 24); face.Margin = new Thickness(0, 0, 11, 0); Face(im, i, _mon.Scale); var title = Line(13, 250); title.FontWeight = FontWeights.SemiBold; title.Text = i.Title; var from = Line(11.5, 250, "SubText"); from.Text = i.Name.Length > 0 ? $"{i.Name}  ·  {i.At:t}" : i.At.ToString("t");
             var words = new StackPanel { Children = { from, title } }; if (_app.Settings.NotifyText && i.Text.Length > 0) { var text = Line(12.5, 250); text.Text = i.Text; words.Children.Add(text); }
+            var code = CodeButton(() => i); Offer(code, i); code.Margin = new Thickness(43, 0, 0, 5);
             var line = new StackPanel { Orientation = Orientation.Horizontal, Children = { face, words } }; var open = Ui.Button(line, () => _state.News?.Open(i), new Thickness(8, 6, 8, 6), 12); open.Width = Long - 34; open.HorizontalAlignment = HorizontalAlignment.Left; AutomationProperties.SetName(open, $"{i.Name}: {i.Title}");
-            var shut = Do("\uE711", 10, "Hide", () => _state.News?.Drop(i)); shut.HorizontalAlignment = HorizontalAlignment.Right; shut.VerticalAlignment = VerticalAlignment.Center; return new Grid { Children = { open, shut } };
+            var shut = Do("\uE711", 10, "Hide", () => _state.News?.Drop(i)); shut.HorizontalAlignment = HorizontalAlignment.Right; shut.VerticalAlignment = VerticalAlignment.Center; var both = new Grid { Children = { open, shut } }; return code.Visibility == Visibility.Visible ? new StackPanel { Children = { both, code } } : both;
         }
     }
     private static readonly Brush Violet = Ink("#FF9D8CFF");

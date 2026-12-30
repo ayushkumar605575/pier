@@ -14,18 +14,18 @@ public sealed partial class SettingsWindow : Window
 {
     public static readonly (string, string)[] DockModes = { ("overlay", "Float over windows"), ("smart", "Hide when a window covers it"), ("autohide", "Hide until I point at the edge"), ("desktop", "Show only on the desktop"), ("reserve", "Keep windows clear of it") };
     private readonly App _app; private bool _ready; private StackPanel _page = null!; private StackPanel? _card; private readonly ScrollViewer _scroll; private readonly TextBlock _title = Ui.Label("", 22); private readonly List<(string Name, RadioButton Tab, StackPanel Page, Action Fill)> _pages = new();
-    private Settings S => _app.Settings;
+    private Settings S => _pretend ?? _app.Settings; // _pretend: only while the words for the search are gathered (SettingsSearch.cs)
 
     public SettingsWindow(App app)
     {
         _app = app; Title = L.T("Pier settings"); Width = 800; Height = 640; MinWidth = 640; MinHeight = 420; Ui.Centre(this); SetResourceReference(BackgroundProperty, "Page");
-        var tabs = new StackPanel { Width = 176, Margin = new Thickness(12, 14, 12, 12) }; var side = new Border { Child = tabs, BorderThickness = new Thickness(0, 0, 1, 0) }.Themed(Border.BorderBrushProperty, "Line").Themed(Border.BackgroundProperty, "Card");
+        var tabs = new StackPanel { Width = 176, Margin = new Thickness(12, 14, 12, 12), Children = { FindBox() } }; var side = new Border { Child = new ScrollViewer { Content = tabs, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false } /* for a low window */, BorderThickness = new Thickness(0, 0, 1, 0) }.Themed(Border.BorderBrushProperty, "Line").Themed(Border.BackgroundProperty, "Card");
         _title.FontWeight = FontWeights.SemiBold; _title.Margin = new Thickness(30, 20, 30, 12); _scroll = new ScrollViewer { VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false };
         var root = new DockPanel(); DockPanel.SetDock(side, Dock.Left); DockPanel.SetDock(_title, Dock.Top); root.Children.Add(side); root.Children.Add(_title); root.Children.Add(_scroll); Content = root;
         void Page(string name, string glyph, Action fill)
         {
             var page = new StackPanel { Margin = new Thickness(28, 0, 24, 24), MaxWidth = 720 }; int i = _pages.Count;
-            var tab = new RadioButton { Content = L.T(name), Tag = glyph, GroupName = "pages", FontSize = 13, Style = (Style)FindResource("Nav") }; tab.Checked += (_, _) => Open(i); tabs.Children.Add(tab); _pages.Add((name, tab, page, fill));
+            var tab = new RadioButton { Content = L.T(name), Tag = glyph, GroupName = "pages", FontSize = 13, Style = (Style)FindResource("Nav") }; tab.Checked += (_, _) => Open(i); tab.Click += (_, _) => { if (_find.Text.Length > 0) _find.Text = ""; /* back from the results, also to the page that was open */ }; tabs.Children.Add(tab); _pages.Add((name, tab, page, fill));
         }
         Page("Dock", "\uE75B", DockPage); Page("Windows", "\uE737", WindowsPage); Page("Stage Manager", "\uE7C4", StagePage); Page("Top bar", "\uE8FD", BarPage); Page("Island", "\uEC11", IslandPage); Page("Launchpad", "\uF0E2", LaunchpadPage); Page("Clipboard", "\uF0E3", ClipPage); Page("Look", "\uE790", LookPage); Page("Shortcuts", "\uE765", ShortcutsPage); Page("Screen time", "\uE9D9", ScreenTimePage); Page("Wellbeing", Wellbeing.Glyph, WellbeingPage); Page("Scenes", Scenes.Glyph, ScenesPage); Page("Profiles", "\uE77B", ProfilesPage); Page("General", "\uE713", GeneralPage);
         SourceInitialized += (_, _) => Frame(); Activated += (_, _) => Frame(); Closed += (_, _) => _app.ChooseKeys(false); Open(0);
@@ -38,7 +38,11 @@ public sealed partial class SettingsWindow : Window
     internal void Open(int i)
     {
         if (_pages[i].Tab.IsChecked != true) { _pages[i].Tab.IsChecked = true; return; } // comes back here
-        var page = _pages[i].Page; bool times = _pages[i].Fill == ScreenTimePage; if (_scroll.Content == page && !times) return; if (times) page.Children.Clear(); // what it shows has gone on since
+        _open = i; ShowPage();
+    }
+    private void ShowPage()
+    {
+        int i = _open; var page = _pages[i].Page; bool times = _pages[i].Fill == ScreenTimePage; if (_scroll.Content == page && !times) return; if (times) page.Children.Clear(); // what it shows has gone on since
         if (page.Children.Count == 0) { _ready = false; Again(page, _pages[i].Fill); _ready = true; }
         _scroll.Content = page; _scroll.ScrollToTop(); _title.Text = L.T(_pages[i].Name);
     }
@@ -53,10 +57,11 @@ public sealed partial class SettingsWindow : Window
         else _card.Children.Add(new Border { Height = 1, Margin = new Thickness(16, 0, 0, 0) }.Themed(Border.BackgroundProperty, "Line"));
         _card.Children.Add(e);
     }
-    private void Head(string t) { _card = null; var l = Ui.Label(t, 13.5); l.FontWeight = FontWeights.SemiBold; l.Margin = new Thickness(4, _page.Children.Count == 0 ? 0 : 16, 0, 8); _page.Children.Add(l); }
-    private void Note(string t) { _card = null; var l = Ui.Label(t, 12, "SubText"); l.TextWrapping = TextWrapping.Wrap; l.Margin = new Thickness(6, 2, 6, 8); _page.Children.Add(l); }
-    private void Row(string t, FrameworkElement c)
+    private void Head(string t) { Listed(t, head: true); _card = null; var l = Ui.Label(t, 13.5); l.FontWeight = FontWeights.SemiBold; l.Margin = new Thickness(4, _page.Children.Count == 0 ? 0 : 16, 0, 8); _page.Children.Add(l); }
+    private void Note(string t) { Listed(t, isLong: true); _card = null; var l = Ui.Label(t, 12, "SubText"); l.TextWrapping = TextWrapping.Wrap; l.Margin = new Thickness(6, 2, 6, 8); _page.Children.Add(l); }
+    private void Row(string t, FrameworkElement c, string more = "")
     {
+        Listed(t, more);
         var l = Ui.Label(t); l.TextWrapping = TextWrapping.Wrap; l.Margin = new Thickness(0, 0, 16, 0); c.VerticalAlignment = VerticalAlignment.Center; var g = new DockPanel { Margin = new Thickness(16, 8, 14, 8), MinHeight = 28 }; System.Windows.Automation.AutomationProperties.SetName(c, L.T(t));
         DockPanel.SetDock(c, Dock.Right); g.Children.Add(c); g.Children.Add(l); Line(g);
     }
@@ -69,7 +74,7 @@ public sealed partial class SettingsWindow : Window
     private void Pick(string t, (string Key, string Name)[] all, string v, Action<string> set, Action? then = null)
     {
         var c = new ComboBox { MinWidth = 230, MaxWidth = 330, ItemsSource = all.Select(a => L.T(a.Name)).ToList(), SelectedIndex = Math.Max(0, Array.FindIndex(all, a => a.Key == v)) };
-        c.SelectionChanged += (_, _) => { if (c.SelectedIndex >= 0) { set(all[c.SelectedIndex].Key); (then ?? Changed)(); } }; Row(t, c);
+        c.SelectionChanged += (_, _) => { if (c.SelectedIndex >= 0) { set(all[c.SelectedIndex].Key); (then ?? Changed)(); } }; Row(t, c, _listing ? string.Join(" ", all.Select(a => L.T(a.Name))) : "");
     }
     private void Colours(string t, (string Key, string Name)[] all, string v, Action<string> set)
     {
@@ -82,7 +87,7 @@ public sealed partial class SettingsWindow : Window
         Row(t, row);
     }
     private void Text(string t, string v, Action<string> set) { var c = new TextBox { Width = 230, Text = v }; c.LostFocus += (_, _) => { if (c.Text != v) { v = c.Text; set(v); Changed(); } }; Row(t, c); }
-    private Button Push(string t, Action a) { var b = new Button { Content = L.T(t), Style = (Style)FindResource("RowButton") }; b.Click += (_, _) => a(); Line(b); return b; }
+    private Button Push(string t, Action a) { Listed(t); var b = new Button { Content = L.T(t), Style = (Style)FindResource("RowButton") }; b.Click += (_, _) => a(); Line(b); return b; }
 
     // ---- pages ---------------------------------------------------------------------------------------------
 
@@ -98,6 +103,7 @@ public sealed partial class SettingsWindow : Window
         Slide("Icon size", 24, 96, 4, S.IconSize, v => S.IconSize = v); Slide("Magnification", 1, 2.2, 0.1, S.Magnify, v => S.Magnify = v); Slide("Space between icons", 0, 30, 2, S.Spacing, v => S.Spacing = v); Slide("Distance from the screen edge", 0, 40, 2, S.EdgeGap, v => S.EdgeGap = v);
         Check("Lock icons in place", S.LockIcons, v => S.LockIcons = v); Check("Show names", S.Labels, v => S.Labels = v); Check("Show a dot under running apps", S.Dots, v => S.Dots = v); Check("Show running apps that aren't pinned", S.ShowRunning, v => S.ShowRunning = v);
         Check("Show the progress and badges of programs on their icons", S.TaskBadges, v => S.TaskBadges = v); Note("Works while Pier hides the Windows taskbar. Programs that were open before Pier show them after their next start.");
+        Check("Say when an app doesn't respond, and offer to end it", S.HangNotices, v => S.HangNotices = v); Check("Question mark on an app whose dialog waits behind other windows", S.DialogSigns, v => S.DialogSigns = v); Note("A right-click on the icon of a frozen app then offers \"End this app\". Pier asks every time before it ends one, because unsaved work in it is lost. A click on an icon with a question mark brings the dialog to the front.");
         Check("Bounce icons when apps open or need attention", S.Bounce, v => S.Bounce = v); Check("List recent files in right-click menus", S.RecentFiles, v => S.RecentFiles = v);
         if (S.HiddenApps.Count > 0) { Button b = null!; b = Push(L.T("Show {0} hidden apps again", S.HiddenApps.Count), () => { S.HiddenApps.Clear(); b.IsEnabled = false; Changed(); }); }
         Check("One icon for each window instead of one for each app", S.DockEach, v => S.DockEach = v);
@@ -283,7 +289,8 @@ public sealed partial class SettingsWindow : Window
         Head("While nothing is going on"); Pictures("idle", IslandWindow.Idles, S.IslandIdle, v => S.IslandIdle = v, IslandWindow.SketchIdle); Note("With \"Nothing\", the island is gone until something happens. The others only mark its place at the top of the screen.");
         Head("Behaviour"); Check("Always in front, except in full screen", S.IslandTop, v => S.IslandTop = v); Check("With several screens, follow the one in use", S.IslandFollows, v => S.IslandFollows = v); Check("Up to five things side by side, music in the middle", S.IslandSides, v => S.IslandSides = v);
         Note("Drop files on the island or the top bar to put them on the shelf. Swipe sideways on it to change the song.");
-        Head("Show"); Check("Music", S.IslandMusic, v => S.IslandMusic = v); Check("Focus timer", S.IslandTimer, v => S.IslandTimer = v); Check("Downloads", S.IslandDownloads, v => S.IslandDownloads = v); Check("Next reminder, 30 minutes before", S.IslandNext, v => S.IslandNext = v);
+        Head("Show"); Check("Music", S.IslandMusic, v => S.IslandMusic = v); Check("Focus timer", S.IslandTimer, v => S.IslandTimer = v); Check("Downloads", S.IslandDownloads, v => S.IslandDownloads = v); Check("Progress of other programs, such as copying in Explorer", S.IslandWork, v => S.IslandWork = v); Check("Next reminder, 30 minutes before", S.IslandNext, v => S.IslandNext = v);
+        if (!S.HideTaskbar) Note("Progress of other programs needs the Windows taskbar to be hidden (Settings > Dock).");
         Check("Tell me when Wi-Fi or a VPN connects or drops", S.IslandNetwork, v => S.IslandNetwork = v); Check("Focus at set times and bedtime mode", S.IslandCalm, v => S.IslandCalm = v);
         Check("Messages from your scripts and programs", S.IslandSignals, v => S.IslandSignals = v); Note("Any program on this PC can then leave a short message or its progress in a folder, and the island shows it. Pier never runs anything from there. The README has examples, also for Claude Code.");
         Check("Let the bars beside a song follow the sound", S.IslandBeat, v => S.IslandBeat = v); Note("While music plays and the bars are in sight, Pier listens to what the speakers play, never to the microphone. It makes four numbers of it, 20 times a second, and keeps nothing. This uses a little more power; it stops on battery saver.");
@@ -309,10 +316,11 @@ public sealed partial class SettingsWindow : Window
         Note("Pier then reads the notifications that apps give Windows. They stay on this PC: they are kept in memory until you have seen them, never saved, and never sent anywhere.");
         if (S.IslandNotify)
         {
-            if (!News.Allowed) { Note("Windows doesn't let Pier read notifications. You can allow it in Windows' privacy settings."); Push("Notification access, in Windows' settings", () => Shell.Open("ms-settings:privacy-notifications")); }
-            Check("Show their text, not only the title", S.NotifyText, v => S.NotifyText = v); Check("Keep Windows' own pop-ups away", S.NotifyAlone, v => S.NotifyAlone = v); Check("Show when Do Not Disturb is on, and count silent notifications", S.NotifyQuiet, v => S.NotifyQuiet = v);
+            if (!_listing && !News.Allowed) { Note("Windows doesn't let Pier read notifications. You can allow it in Windows' privacy settings."); Push("Notification access, in Windows' settings", () => Shell.Open("ms-settings:privacy-notifications")); }
+            Check("Show their text, not only the title", S.NotifyText, v => S.NotifyText = v); Check("A button that copies a sign-in code", S.NotifyCodes, v => S.NotifyCodes = v); Check("Keep Windows' own pop-ups away", S.NotifyAlone, v => S.NotifyAlone = v); Check("Show when Do Not Disturb is on, and count silent notifications", S.NotifyQuiet, v => S.NotifyQuiet = v);
+            Note("Pier finds the code on this PC, keeps it nowhere, and marks it as secret when you copy it, so no clipboard history shows it.");
             Note("Buttons such as Reply or Answer are only in Windows' own pop-up and notification centre. Turn an app off below to keep its Windows pop-up instead.");
-            foreach (var a in Banners.Apps().OrderByDescending(a => a.At).Select(a => (Id: a.App, Entry: Catalog.Match(a.App, null))).Where(a => a.Entry != null).DistinctBy(a => a.Entry!.Id).Take(20)) Check(a.Entry!.Name, !S.NotifySkip.Contains(a.Id), v => { S.NotifySkip.Remove(a.Id); if (!v) S.NotifySkip.Add(a.Id); });
+            if (!_listing) foreach (var a in Banners.Apps().OrderByDescending(a => a.At).Select(a => (Id: a.App, Entry: Catalog.Match(a.App, null))).Where(a => a.Entry != null).DistinctBy(a => a.Entry!.Id).Take(20)) Check(a.Entry!.Name, !S.NotifySkip.Contains(a.Id), v => { S.NotifySkip.Remove(a.Id); if (!v) S.NotifySkip.Add(a.Id); });
         }
         Head("Suggestions"); Check("Suggest what fits the moment", S.Hints, v => S.Hints = v, Redo);
         Note("The island then asks, for example, whether to pause the music when a call begins. It follows a few fixed rules and learns nothing. Say \"Not now\" three times in a row, or \"Never again\" once, and that one stops coming.");
@@ -384,6 +392,7 @@ public sealed partial class SettingsWindow : Window
         if (S.IslandClips) { Check("Show each copy for a moment", S.IslandClipNews, v => S.IslandClipNews = v); if (S.IslandClipNews) Check("Show the copied text itself", S.OfferText, v => S.OfferText = v); Check("The shortcut key opens the cards", S.IslandClipKey, v => S.IslandClipKey = v); if (S.Shelves) Note("Copied files and pictures are on the file shelf instead (Settings > Island). The whole list has everything."); }
         Note("Point at the island after copying something: click a card to copy it again, or \"Paste\" on it to put it into the app in use. With the shortcut key, choose with the arrow keys and Enter; press the key again for the whole list.");
         Head("What to keep"); Slide("How many", 10, 200, 10, S.ClipMost, v => S.ClipMost = v); Check("Pictures too", S.ClipPictures, v => S.ClipPictures = v);
+        Check("Leave out what looks like a password or a key", S.ClipSecrets, v => S.ClipSecrets = v); Note("Also when the program it came from didn't mark it as secret. Pier knows the usual forms of access keys and random-looking passwords, but it can't recognise every password. You can still paste what was left out. Windows' own history (Win+V) decides for itself.");
         Check("Keep it after a restart", S.ClipKeep, v => S.ClipKeep = v); Note("Then the list is also saved in Pier's folder, encrypted so that only your Windows account can open it. Pictures are saved only if they are pinned.");
         Head("Apps to leave out"); foreach (var id in S.ClipSkip.ToList()) AppRow(id, null, () => { S.ClipSkip.Remove(id); Changed(); Redo(); });
         AddApp("Never keep anything from", S.ClipSkip, id => { S.ClipSkip.Add(id); Changed(); Redo(); }, () => Catalog.Apps.Select(a => (a.Id, a.Name)).ToList());
