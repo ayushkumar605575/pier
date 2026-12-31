@@ -221,18 +221,69 @@ internal sealed class LaunchpadWindow : Window, ILaunchpad
 
     // ---- folders -------------------------------------------------------------------------------------------
 
+    private Border? _hid; private AppFolder? _opened; private Rectangle? _shade; // the icon that a folder came out of, which isn't drawn meanwhile, and what darkens the rest
     private void OpenFolder(AppFolder f)
     {
-        CloseFolder();
+        var icon = _overlay == null && Looks.Lively(_app.Settings) ? IconOf(f) : null; CloseFolder(false);
         var name = new TextBox { Text = f.Name, FontSize = 20, Foreground = Brushes.White, CaretBrush = Brushes.White, Background = Brushes.Transparent, BorderThickness = new Thickness(0), HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 14) };
         name.TextChanged += (_, _) => f.Name = name.Text.Trim().Length > 0 ? name.Text.Trim() : "Folder";
         var wrap = new WrapPanel { Width = 5 * 140 }; foreach (var id in f.Apps) if (Catalog.Find(id) is { } a) { var t = Tile(a, false, f); t.Width = 136; t.Margin = new Thickness(2, 6, 2, 6); wrap.Children.Add(t); }
-        var box = new StackPanel { Children = { name, new ScrollViewer { MaxHeight = 460, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = wrap } } };
+        bool fits = (wrap.Children.Count + 4) / 5 * (IconDip + 54) <= 460; if (icon != null && fits) wrap.MaxHeight = 460; // a scroll box would cut off icons on their way
+        var box = new StackPanel { Children = { name, icon != null && fits ? wrap : new ScrollViewer { MaxHeight = 460, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Content = wrap } } };
         _overlay = new Border { Child = box, Padding = new Thickness(24), CornerRadius = new CornerRadius(26), Background = new SolidColorBrush(Looks.On ? Looks.Night("Panel", Looks.High(_app.Settings)) : Color.FromArgb(0xF0, 0x3A, 0x40, 0x4C)), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         _overlay.MouseLeftButtonUp += (_, e) => e.Handled = true;
-        _root.Children.Add(_overlay);
+        if (Looks.On) { _overlay.BorderThickness = new Thickness(1); _overlay.BorderBrush = new SolidColorBrush(Looks.Night("DockEdge", Looks.High(_app.Settings))); if (!Motion.Simple) _root.Children.Add(_shade = new Rectangle { Fill = new SolidColorBrush(Color.FromArgb(Dim, 0, 0, 0)), IsHitTestVisible = false }); }
+        _root.Children.Add(_overlay); _opened = f; if (icon != null) Unfold(icon, _overlay, wrap, name);
     }
-    private void CloseFolder() { if (_overlay == null) return; _root.Children.Remove(_overlay); _overlay = null; _app.Settings.Save(); Filter(); _search.Focus(); }
+    private void CloseFolder(bool folds = true)
+    {
+        if (_overlay is not { } over) return; _overlay = null; var f = _opened; _opened = null; var shade = _shade; _shade = null; _hid = null; _app.Settings.Save(); Filter(); _search.Focus();
+        if (folds && f != null && Looks.Lively(_app.Settings) && IconOf(f) is { } icon) Fold(icon, over, shade); else { _root.Children.Remove(over); _root.Children.Remove(shade); }
+    }
+
+    // ---- a folder comes out of its icon and goes back into it (Settings.Lively) ------------------------------
+    // The graphics card draws this window, and only what is written here moves: the ground, the first icons and the darkening.
+    private const byte Dim = 0x66; private const double Opens = 0.32, Shuts = 0.22;
+    private Border? IconOf(AppFolder f) { if (_grid.Visibility == Visibility.Visible) foreach (var t in _grid.Children) if (t is Border { Child: StackPanel { Children.Count: > 0 } s } b && b.Tag == f) return s.Children[0] as Border; return null; }
+    private Rect Where(FrameworkElement e) => e.TransformToAncestor(_root).TransformBounds(new Rect(0, 0, e.ActualWidth, e.ActualHeight));
+    /// <summary>The places of the small icons in the folder's icon, whether they have been read already or not.</summary>
+    private List<(Rect At, Image Of)> Minis(Border icon) { var l = new List<(Rect, Image)>(); if (icon.Child is UniformGrid g) foreach (Image im in g.Children) { var r = LayoutInformation.GetLayoutSlot(im); r.Inflate(-1.5, -1.5); l.Add((g.TransformToAncestor(_root).TransformBounds(r), im)); } return l; }
+    private static DoubleAnimation Go(double from, double to, double lasts, IEasingFunction? ease = null, double wait = 0) => new DoubleAnimation(from, to, TimeSpan.FromSeconds(lasts)) { EasingFunction = ease, BeginTime = TimeSpan.FromSeconds(wait), FillBehavior = FillBehavior.Stop }.Paced();
+    /// <summary>The ground on its way. The box itself is see-through meanwhile.</summary>
+    private System.Windows.Shapes.Path Ground(Border over, Rect from, Rect to, double round, double rounder, double lasts, IEasingFunction ease, Action done)
+    {
+        var shape = new RectangleGeometry(to, rounder, rounder); var ground = new System.Windows.Shapes.Path { Data = shape, Fill = over.Background, Stroke = over.BorderBrush, StrokeThickness = 1, IsHitTestVisible = false }; _root.Children.Insert(_root.Children.IndexOf(over), ground);
+        var way = new RectAnimation(from, to, TimeSpan.FromSeconds(lasts)) { EasingFunction = ease }.Paced(); way.Completed += (_, _) => { _root.Children.Remove(ground); done(); }; shape.BeginAnimation(RectangleGeometry.RectProperty, way); foreach (var p in new[] { RectangleGeometry.RadiusXProperty, RectangleGeometry.RadiusYProperty }) shape.BeginAnimation(p, Go(round, rounder, lasts)); return ground;
+    }
+    /// <summary>The icons between their places in the small picture and those in the box.</summary>
+    private void Fly(Border icon, WrapPanel wrap, bool opens, double lasts, IEasingFunction ease)
+    {
+        var small = Minis(icon); for (int i = 0; i < wrap.Children.Count; i++)
+        {
+            if (wrap.Children[i] is not Border { Child: StackPanel { Children: var parts } } tile || parts[0] is not Image im) continue; if (i >= small.Count) { tile.BeginAnimation(OpacityProperty, Hold(opens ? Go(0, 1, 0.14, null, opens ? 0.12 : 0) : Go(1, 0, 0.08), !opens)); continue; }
+            var (at, of) = small[i]; if (!opens) of.Source ??= im.Source; im.RenderTransform = Transform.Identity; var slot = LayoutInformation.GetLayoutSlot(im); /* one whose picture hasn't been read yet has no size */ var own = new Rect(VisualTreeHelper.GetParent(im) is UIElement holds ? holds.TranslatePoint(new Point(slot.X + (slot.Width - IconDip) / 2, slot.Y), _root) : default, new Size(IconDip, IconDip)); double size = at.Width / own.Width; var s = new ScaleTransform(1, 1); var m = new TranslateTransform(); im.RenderTransform = new TransformGroup { Children = { s, m } };
+            DoubleAnimation Way(double far, double near) => Hold(Go(opens ? far : near, opens ? near : far, lasts, ease), !opens); var last = Way(at.X - own.X, 0); if (opens) last.Completed += (_, _) => im.RenderTransform = Transform.Identity;
+            s.BeginAnimation(ScaleTransform.ScaleXProperty, Way(size, 1)); s.BeginAnimation(ScaleTransform.ScaleYProperty, Way(size, 1)); m.BeginAnimation(TranslateTransform.YProperty, Way(at.Y - own.Y, 0)); m.BeginAnimation(TranslateTransform.XProperty, last);
+            parts[1].BeginAnimation(OpacityProperty, Hold(opens ? Late(0.14, 0.14) : Go(1, 0, 0.07), !opens));
+        }
+        static DoubleAnimation Hold(DoubleAnimation a, bool on) { if (on) a.FillBehavior = FillBehavior.HoldEnd; return a; }
+    }
+    /// <summary>Appears after a while, and isn't there until then.</summary>
+    private static DoubleAnimation Late(double wait, double lasts) => Go(-wait / lasts, 1, wait + lasts);
+    private void Unfold(Border icon, Border over, WrapPanel wrap, FrameworkElement name)
+    {
+        var small = Minis(icon); for (int i = 0; i < Math.Min(small.Count, wrap.Children.Count); i++) if (Picture(wrap.Children[i]) is { } im) im.Source ??= small[i].Of.Source; /* the small one until the other has been read */ _root.UpdateLayout(); var ease = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.22 }; var (fill, edge) = (over.Background, over.BorderBrush); _hid = icon; Rect from = Where(icon), to = Where(over);
+        Ground(over, from, to, 16, 26, Opens, ease, () => { if (_closing) return; over.Background = fill; over.BorderBrush = edge; }); over.Background = over.BorderBrush = Brushes.Transparent; Fly(icon, wrap, true, Opens, ease); icon.Opacity = 0; name.BeginAnimation(OpacityProperty, Late(0.14, 0.14)); Darken(_shade, 0, Dim, 0.2);
+    }
+    /// <summary>By its colour: fading it as a whole took a surface as large as the screen, 21 MB that the graphics driver kept in Performance (measured).</summary>
+    private static void Darken(Rectangle? shade, byte from, byte to, double lasts) => (shade?.Fill as SolidColorBrush)?.BeginAnimation(SolidColorBrush.ColorProperty, new ColorAnimation(Color.FromArgb(from, 0, 0, 0), Color.FromArgb(to, 0, 0, 0), TimeSpan.FromSeconds(lasts)).Paced());
+    private void Fold(Border icon, Border over, Rectangle? shade)
+    {
+        over.IsHitTestVisible = false; _root.UpdateLayout(); foreach (var old in _root.Children.OfType<System.Windows.Shapes.Path>().ToList()) _root.Children.Remove(old); var ease = new CubicEase { EasingMode = EasingMode.EaseInOut }; var high = Looks.High(_app.Settings); over.Background = new SolidColorBrush(Looks.Night("Panel", high)); over.BorderBrush = new SolidColorBrush(Looks.Night("DockEdge", high));
+        Ground(over, Where(over), Where(icon), 26, 16, Shuts, ease, () => { _root.Children.Remove(over); _root.Children.Remove(shade); if (_hid != icon) icon.Opacity = 1; }); over.Background = over.BorderBrush = Brushes.Transparent; icon.Opacity = 0;
+        if (over.Child is StackPanel { Children: var parts }) { var gone = Go(1, 0, 0.07); gone.FillBehavior = FillBehavior.HoldEnd; if (parts[1] is WrapPanel w) Fly(icon, w, false, Shuts, ease); else parts[1].BeginAnimation(OpacityProperty, gone); parts[0].BeginAnimation(OpacityProperty, gone); }
+        Darken(shade, Dim, 0, Shuts);
+    }
 
     // ---- keyboard and wheel (only while this window is open and focused) ------------------------------------
 

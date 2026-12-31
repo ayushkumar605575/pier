@@ -66,7 +66,7 @@ internal sealed class StageManager : IDisposable
     private readonly List<Card> _cards = new(), _flying = new(); private readonly HashSet<IntPtr> _put = new(); private HashSet<IntPtr> _out = new(); private readonly Dictionary<IntPtr, long> _coming = new();
     private readonly DispatcherTimer _leave = new() { Interval = TimeSpan.FromMilliseconds(380) }, _enter = new() { Interval = TimeSpan.FromMilliseconds(200) }, _peek = new() { Interval = TimeSpan.FromMilliseconds(1100) }, _roll = new() { Interval = TimeSpan.FromMilliseconds(450) }, _snap = new() { Interval = TimeSpan.FromMilliseconds(170) };
     private Pacer? _pacer; private string? _front; private Card? _press, _drag; private Point _pressAt, _dragAt; private bool _ticking, _shown = true, _inside, _busy, _peeking, _closed, _menu, _missed, _saver; private long _last, _off; private Native.POINT _was;
-    private double _aim; private readonly (Border Box, TextBlock Text)[] _more = new (Border, TextBlock)[2]; // how far the wheel is turned, in pictures, and the arrows to those out of sight
+    private Halo? _light; private Card? _lit; private double _aim; private readonly (Border Box, TextBlock Text)[] _more = new (Border, TextBlock)[2]; // how far the wheel is turned, in pictures, and the arrows to those out of sight
 
     private readonly bool Right;
     private double K => _mon.Scale; private double Wide => _app.Settings.StageSize * K; private double High => Wide * 0.625; private double Step => High + Gap * K; private double Margin => 18 * K; private double Strip => Wide + 2 * Margin; private double Span => Strip + Bulge * K;
@@ -83,6 +83,7 @@ internal sealed class StageManager : IDisposable
         _edge = new Rectangle { Width = 2, Height = h, Fill = faint }; Canvas.SetLeft(_edge, Right ? w - 2 : 0);
         _pad = new Rectangle { Width = w, Fill = faint, Visibility = Visibility.Collapsed };
         _canvas.Children.Add(_edge); _canvas.Children.Add(_pad); // apart from the edge only the pictures can be clicked: everything between them belongs to the window behind, unless there is something to scroll
+        Recolour();
         for (int i = 0; i < 2; i++)
         {
             int by = i == 0 ? -1 : 1; var text = Ui.Label("", 11.5); text.Margin = new Thickness(5, 0, 0, 0);
@@ -103,6 +104,8 @@ internal sealed class StageManager : IDisposable
         if (Steady && _orders.TryGetValue(mon.Device, out var known)) _order.AddRange(known); Update();
     }
 
+    /// <summary>The light behind the picture pointed at, in the highlight colour.</summary>
+    internal void Recolour() { if (!Looks.On) return; if (_light != null) _canvas.Children.Remove(_light); _lit = null; _canvas.Children.Insert(2, _light = new Halo(Looks.High(_app.Settings), Looks.R(16).TopLeft, !Motion.Simple)); }
     public void Show(bool on) { if (on && !_input.IsVisible) { _input.Show(); Native.ShowWindow(_layer.Handle, 8); Update(); } else if (!on && _input.IsVisible) { _input.Hide(); Native.ShowWindow(_layer.Handle, 0); } }
 
     // ---- which windows stand where --------------------------------------------------------------------------
@@ -432,7 +435,7 @@ internal sealed class StageManager : IDisposable
     private Card NewCard(Win win, Rect from)
     {
         var c = new Card { Win = win, Now = from, Icon = new Image { Width = 34, Height = 34, IsHitTestVisible = false }, Name = Ui.Label("", 11.5) }; LoadIcon(c.Icon, win.App); c.Name.MaxWidth = _app.Settings.StageSize - 40;
-        c.Label = new Border { Child = c.Name, Padding = new Thickness(8, 2, 8, 3), CornerRadius = Looks.R(8), Opacity = 0, IsHitTestVisible = false }.Themed(Border.BackgroundProperty, "Panel");
+        c.Label = new Border { Child = c.Name, Padding = new Thickness(8, 2, 8, 3), CornerRadius = Looks.R(8), Opacity = 0, IsHitTestVisible = false }.Themed(Border.BackgroundProperty, Looks.On ? "Accent" : "Panel"); if (Looks.On) { c.Label.Padding = new Thickness(11, 3, 11, 4); c.Name.FontWeight = FontWeights.SemiBold; c.Name.SetResourceReference(TextBlock.ForegroundProperty, "OnAccent"); }
         c.Hit = new Border { Background = _edge.Fill }; c.Digit = Ui.Label("", 11.5); c.Digit.FontWeight = FontWeights.SemiBold;
         c.Number = new Border { Width = 18, Height = 18, CornerRadius = new CornerRadius(9), Opacity = 0, IsHitTestVisible = false, Visibility = Visibility.Collapsed, Child = Centred(c.Digit) }.Themed(Border.BackgroundProperty, "Panel");
         c.Shut = new Border { Width = 24, Height = 24, CornerRadius = new CornerRadius(12), Opacity = 0, Child = Ui.Button(Centred(Ui.Glyph("\uE711", 10)), () => { c.Hover = false; Shut(win); }, new Thickness(0), 12) }.Themed(Border.BackgroundProperty, "Panel");
@@ -496,10 +499,11 @@ internal sealed class StageManager : IDisposable
     private void Wake() { if (_ticking || _closed) return; _ticking = true; _saver = Power.Read().Saver; _last = Stopwatch.GetTimestamp(); _pacer ??= new Pacer(Tick); _pacer.Limit = Motion.Rate(); _pacer.Start(); }
     private void Tick()
     {
-        long now = Stopwatch.GetTimestamp(); double dt = (now - _last) / (double)Stopwatch.Frequency; _last = now; bool moving = false; var all = _cards.Concat(_flying).ToList();
+        if (_lit != null && !_cards.Contains(_lit)) { _light!.Put(null); _lit = null; } long now = Stopwatch.GetTimestamp(); double dt = (now - _last) / (double)Stopwatch.Frequency; _last = now; bool moving = false; var all = _cards.Concat(_flying).ToList();
         if (dt > 0.05) { long lost = now - (long)((dt - 0.011) * Stopwatch.Frequency); foreach (var c in all) c.Start += now - Math.Max(lost, Math.Min(now, c.Start)); dt = 0.011; } // Windows can stop drawing for a quarter of a second: go on from there, don't jump
         foreach (var c in all)
         {
+            if (c == _lit && (c.Flying || c.Bare)) { _light!.Put(null); _lit = null; }
             double t = c.Seconds <= 0 ? 1 : (now - c.Start) / (double)Stopwatch.Frequency / c.Seconds; bool turning = c.Rides && c != _drag && (c.At != c.Goal || c.Speed != 0); double goal = c.Hover && !c.Flying && !turning ? 1 : 0;
             bool done = t >= 1, lifted = Math.Abs(goal - c.Lift) < 0.004; c.Lift = lifted ? goal : c.Lift + (goal - c.Lift) * (1 - Math.Exp(-dt / 0.06));
             if (!c.Rides) c.Flat *= Math.Exp(-dt / 0.04);
@@ -557,6 +561,17 @@ internal sealed class StageManager : IDisposable
         c.Hit.Visibility = c.Icon.Visibility = c.Label.Visibility = usable ? Visibility.Visible : Visibility.Collapsed; double from = Right ? (last - off) / K : x, to = Right ? x + ww : (last - off) / K; c.Hit.Width = Math.Max(1, to - from) + 8; c.Hit.Height = hh + 20; Canvas.SetLeft(c.Hit, from - 4); Canvas.SetTop(c.Hit, y - 4);
         c.Icon.Opacity = seen; Canvas.SetLeft(c.Icon, Right ? x + ww - 28 : x - 6); Canvas.SetTop(c.Icon, y + hh - 20 + 4 * c.Lift);
         c.Number.Visibility = usable && Numbered && c.Digit.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed; c.Number.Opacity = seen; Canvas.SetLeft(c.Number, Right ? x + ww - 38 : x + 20); Canvas.SetTop(c.Number, y + hh - 30 + 4 * c.Lift);
+        if (_light != null && (c.Hover && c.Lift > 0 || c == _lit))
+        {
+            bool on = usable && c.Lift > 0.02 && _drag == null; if (!on) { if (c == _lit) { _light.Put(null); _lit = null; } }
+            else // the pictures lie beneath this window, so the ground leaves them free
+            {
+                _lit = c; double far1 = far / (far + w * sin); double Half(double dm) => h * dm / 2 / K; double midY = mid / K, lean = slant * w * cos * far1 / K, near = Right ? x + ww : x, end = (last - off) / K;
+                double top = Math.Min(midY - Half(1), midY + lean - Half(far1)), low = Math.Max(midY + Half(1), midY + lean + Half(far1)), l = Math.Min(near, end), r = Math.Max(near, end); l -= 11; double up = top - 11;
+                var hole = new StreamGeometry(); using (var g = hole.Open()) { g.BeginFigure(new Point(near - l, midY - Half(1) - up), true, true); g.LineTo(new Point(end - l, midY + lean - Half(far1) - up), false, false); g.LineTo(new Point(end - l, midY + lean + Half(far1) - up), false, false); g.LineTo(new Point(near - l, midY + Half(1) - up), false, false); } hole.Freeze();
+                _light.Hole = hole; _light.Opacity = c.Lift * seen; _light.Put(new Rect(new Point(l, up), new Point(r + 11, low + 15)));
+            }
+        }
         c.Label.Opacity = c.Lift * seen; Canvas.SetLeft(c.Label, Right ? x + 4 : x + 32); Canvas.SetTop(c.Label, y + hh + 2 + 4 * c.Lift);
         c.Shut.Visibility = usable && c.Lift > 0.05 && _drag == null ? Visibility.Visible : Visibility.Collapsed; c.Shut.Opacity = c.Lift * seen; Canvas.SetLeft(c.Shut, Right ? x + ww - 14 : x - 10); Canvas.SetTop(c.Shut, y + hh / 2 - hh * grow / 2 - 10);
     }

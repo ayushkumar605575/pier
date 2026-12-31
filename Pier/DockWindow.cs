@@ -427,7 +427,11 @@ public sealed partial class DockWindow : Window
     /// <summary>Screen position, in pixels, of an app's icon. Used by the minimize animation.</summary>
     internal Native.RECT? IconRect(Win w)
     {
-        var x = _slots.FirstOrDefault(s => s.Win?.Handle == w.Handle || s.One?.Handle == w.Handle) ?? (_app.Settings.MinimizedInDock ? _slots[^1] : _slots.FirstOrDefault(s => s.App == w.App)) ?? _slots[^1]; Native.GetWindowRect(_hwnd, out var r); double k = _mon.Scale, full = Math.Max(1, x.S); /* one that only just came is still growing */
+        var x = _slots.FirstOrDefault(s => s.Win?.Handle == w.Handle || s.One?.Handle == w.Handle) ?? (_app.Settings.MinimizedInDock ? _slots[^1] : _slots.FirstOrDefault(s => s.App == w.App)) ?? _slots[^1]; return IconAt(x);
+    }
+    private Native.RECT? IconAt(Slot x)
+    {
+        Native.GetWindowRect(_hwnd, out var r); double k = _mon.Scale, full = Math.Max(1, x.S); /* one that only just came is still growing */
         var p = Map(x.X + (x.W - _unit * full) / 2, _edgeGap + Pad + DotRoom, _unit * full); int s = (int)(_unit * full * k), l = r.Left + (int)(p.X * k), t = r.Top + (int)(p.Y * k);
         return IsVisible ? new Native.RECT { Left = l, Top = t, Right = l + s, Bottom = t + s } : null;
     }
@@ -611,7 +615,7 @@ public sealed partial class DockWindow : Window
         var wins = Of(_hover);
         if (wins.Count == 0) return;
         _tip.Visibility = Visibility.Collapsed;
-        var (x, y) = Anchor(_hover); _app.Preview.ShowFor(wins, x, y, _mon, _edge, _app.Settings.PreviewSize);
+        var (x, y) = Anchor(_hover); _app.Preview.ShowFor(wins, x, y, _mon, _edge, _app.Settings.PreviewSize, IconAt(_hover) ?? new Native.RECT { Left = x, Top = y, Right = x + 1, Bottom = y + 1 });
     }
 
     private void Click(Slot x)

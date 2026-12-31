@@ -273,7 +273,7 @@ public sealed partial class TopBarWindow : Window
         Put("battery", _batBox); Put("devices", _devBox = Ui.Button(_devices, DevicesPopup)); ShowDevices();
         if (_app.Settings.Launchpad) Put("search", Named(Ui.Button(Ui.Glyph("\uE721", 12), () => _app.ToggleLaunchpad(_mon)), L.T("Search")));
         Border quick = null!; quick = Ui.Button(Ui.Glyph("\uE9E9", 13), () => QuickPopup(quick)); Says(quick, "Quick settings"); Put("quick", quick);
-        Border clock = null!; clock = Ui.Button(_clock, () => Popup(clock, new StackPanel { Children = { new Month(int.TryParse(_app.Settings.WeekStart, out int day) && day is >= 0 and < 7 ? (DayOfWeek)day : System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek, _app.Settings.WeekNumbers), new WorldClocks(_app) } })); Put("clock", clock);
+        Border clock = null!; clock = Ui.Button(new Grid { Children = { _clock } }, () => Popup(clock, new StackPanel { Children = { new Month(int.TryParse(_app.Settings.WeekStart, out int day) && day is >= 0 and < 7 ? (DayOfWeek)day : System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek, _app.Settings.WeekNumbers), new WorldClocks(_app) } })); Put("clock", clock);
 
         var dock = new DockPanel(); DockPanel.SetDock(_right, Dock.Right); Arrange(); dock.Children.Add(_right); dock.Children.Add(left); Content = dock; Level(_micTime, _active, _title, _keys, _batText, _clock, _focusText, _timeText, _nowText);
         _hwnd = Ui.Handle(this); Native.MakeOverlay(_hwnd); _bar = new AppBar(_hwnd, _mon.Device); if (AllowsTransparency) _glass = Glass.TryCreate(_hwnd); if (_floats) { _left.Changed += Soon; _right.Changed += Soon; } if (AllowsTransparency && _app.Settings.TopBarTint) _tint = new BarTint(_glass?.Handle ?? _hwnd);
@@ -433,7 +433,7 @@ public sealed partial class TopBarWindow : Window
     private void Refresh()
     {
         var s = _app.Status; var p = Power.Read();
-        Set(_clock, Clock(_app.Settings)); if (_app.Settings.NowTime) ShowNow();
+        Rolls.To(_clock, Clock(_app.Settings), !_app.Settings.TimeFormat.Contains('s') && Looks.Lively(_app.Settings)); if (_app.Settings.NowTime) ShowNow();
         var opt = _app.Settings; Symbol(_meterBox, opt.ShowMeters, "meters", s.Busy); Symbol(_speed, opt.ShowNetSpeed, "speed", s.Flowing); if (opt.ShowNetSpeed) Set(_speed, s.Speed);
         _useBox.Visibility = s.UseGlyphs.Length > 0 ? Visibility.Visible : Visibility.Collapsed; Set(_use, s.UseGlyphs); _useBox.ToolTip = s.UseText;
         bool lamp = s.Lamp && !(_app.IslandShows && _app.Island.HasMic); _micBox.Visibility = lamp ? Visibility.Visible : Visibility.Collapsed;

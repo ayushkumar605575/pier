@@ -47,7 +47,7 @@ internal sealed class Snapper : IDisposable
     private readonly Native.WinEventProc _cb; private IntPtr _hook; private readonly DispatcherTimer _drag = new(DispatcherPriority.Input) { Interval = TimeSpan.FromMilliseconds(20) };
     /// <summary>A window is being dragged. Pier hears of that only while snapping is on.</summary>
     internal bool Dragging => _moving != IntPtr.Zero;
-    private IntPtr _moving; private Native.RECT _start; private bool _wasMax, _moved; private double _scale = 1; private string? _zone; private Native.MonitorInfo? _zoneMon; private Window? _hint; private List<Native.MonitorInfo> _mons = new();
+    private IntPtr _moving; private Native.RECT _start; private bool _wasMax, _moved; private double _scale = 1; private string? _zone; private Native.MonitorInfo? _zoneMon; private Window? _hint; private Glider? _sheet; private List<Native.MonitorInfo> _mons = new();
 
     /// <param name="old">The one before a rebuild: the new one goes on with the old places of the windows.</param>
     public Snapper(App app, Snapper? old = null)
@@ -209,7 +209,7 @@ internal sealed class Snapper : IDisposable
     /// <summary>True if the window goes to one of the places.</summary>
     internal bool Drop(Native.POINT p)
     {
-        if (_moving == IntPtr.Zero) return false; Follow(p); _drag.Stop(); var h = _moving; var zone = _zone; var mon = _zoneMon; _zone = null; Hint(); Native.GetWindowRect(h, out var now);
+        if (_moving == IntPtr.Zero) return false; Follow(p); _drag.Stop(); var h = _moving; var zone = _zone; var mon = _zoneMon; _sheet?.Leave(null); /* the window comes to where it is */ _zone = null; Hint(); Native.GetWindowRect(h, out var now);
         if (zone != null && mon != null) { Place(h, zone, mon); Halves.Offer(_app, h, zone, 0, mon); }
         else if (_windows.TryGetValue(h, out var m) && (Same(now, m.Placed) || _moved && Same(_start, m.Placed)) && !Near(now, m.Placed)) // pulled away: back to its old size under the pointer
         {
@@ -221,14 +221,19 @@ internal sealed class Snapper : IDisposable
     /// <summary>Shows where the window would go, just behind the window being dragged.</summary>
     private void Hint()
     {
-        if (_zone == null || _zoneMon == null) { _hint?.Hide(); return; }
+        if (_zone == null || _zoneMon == null) { _hint?.Hide(); _sheet?.Leave(_moving == IntPtr.Zero ? null : Frame(_moving)); return; }
+        var (_, x, y, w, t) = Places[_zone]; var a = Area(x, y, w, t, _zoneMon.Work, Gap(_zoneMon));
+        if (Looks.On) // glass that comes out of the window and goes from place to place
+        {
+            var high = Looks.High(_app.Settings); Color Of(byte strong) => Color.FromArgb(strong, high.R, high.G, high.B); if ((_sheet ??= new()).Go(_app.Settings, _zoneMon, Frame(_moving), a, Looks.R(10).TopLeft * _zoneMon.Scale, _moving, Of(0x40), Of(0xC0), 1.5 * _zoneMon.Scale)) { _hint?.Hide(); return; }
+        }
         if (_hint == null)
         {
             _hint = new Window { Title = "Pier Snap", WindowStyle = WindowStyle.None, AllowsTransparency = true, Background = Brushes.Transparent, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, ShowActivated = false, IsHitTestVisible = false };
             _hint.Content = new Grid { Children = { new Border { CornerRadius = Looks.R(10), Opacity = 0.28 }.Themed(Border.BackgroundProperty, "Accent"), new Border { CornerRadius = Looks.R(10), BorderThickness = new Thickness(2) }.Themed(Border.BorderBrushProperty, "Accent") } };
             var own = Ui.Handle(_hint); Native.MakeOverlay(own); Native.SetWindowLongPtrW(own, Native.GWL_EXSTYLE, new IntPtr((long)Native.GetWindowLongPtrW(own, Native.GWL_EXSTYLE) | 0x20)); // clicks go through
         }
-        var (_, x, y, w, t) = Places[_zone]; var a = Area(x, y, w, t, _zoneMon.Work, Gap(_zoneMon)); _hint.Show(); Ui.Put(Ui.Handle(_hint), a.Left, a.Top, a.Width, a.Height, after: _moving);
+        _hint.Show(); Ui.Put(Ui.Handle(_hint), a.Left, a.Top, a.Width, a.Height, after: _moving);
     }
-    public void Dispose() { if (_hook != IntPtr.Zero) Native.UnhookWinEvent(_hook); _hook = IntPtr.Zero; _drag.Stop(); _hint?.Close(); _hint = null; }
+    public void Dispose() { if (_hook != IntPtr.Zero) Native.UnhookWinEvent(_hook); _hook = IntPtr.Zero; _drag.Stop(); _hint?.Close(); _hint = null; _sheet?.End(); }
 }

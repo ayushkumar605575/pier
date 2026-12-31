@@ -131,7 +131,7 @@ internal abstract class KeySwitcher : Window
     }
 
     private void Move(int by) { int n = _seen.Count; if (n > 0) Pick(_seen[((_seen.IndexOf(At) + by) % n + n) % n]); }
-    protected void Pick(int i) { if (i == At || Done) return; int was = At; if (Soft) { if (was >= 0) Mark(was, false); if (i >= 0) Mark(i, true); } if (At >= 0) Tiles[At].BorderBrush = Brushes.Transparent; At = i; if (was >= 0) Frame(was); _glow?.Under(i < 0 ? null : Tiles[i]); if (i < 0) { None(); return; } if (Soft) Frame(i); else Tiles[i].SetResourceReference(Border.BorderBrushProperty, "Accent"); Picked(); }
+    protected void Pick(int i) { if (i == At || Done) return; int was = At; if (Soft) { if (was >= 0) Mark(was, false); if (i >= 0) Mark(i, true); } if (At >= 0) Tiles[At].BorderBrush = Brushes.Transparent; At = i; if (was >= 0) Frame(was); _glow?.Under(i < 0 ? null : Tiles[i], _ready ? Frames : null); if (i < 0) { None(); return; } if (Soft) Frame(i); else Tiles[i].SetResourceReference(Border.BorderBrushProperty, "Accent"); Picked(); }
     /// <summary>Pier is quitting with this open.</summary>
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e) { base.OnClosing(e); End(); }
     private bool End() { if (Done) return false; Done = true; if (_now == this) _now = null; Pier.Tracker.Changed -= Look; Clean(); foreach (var t in Small) if (t != IntPtr.Zero) Native.DwmUnregisterThumbnail(t); Frames?.Dispose(); return true; }
