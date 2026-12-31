@@ -29,6 +29,8 @@ public sealed class Clip
     internal bool Read;
     /// <summary>Files that were cut, not copied: dragging them out moves them.</summary>
     internal bool Cut;
+    /// <summary>A new screenshot, which nobody copied (Shots.cs).</summary>
+    internal bool Shot;
     internal bool IsLink => Text is { Length: < 2000 } t && !t.Any(char.IsWhiteSpace) && Uri.TryCreate(t, UriKind.Absolute, out var u) && u.Scheme is "http" or "https";
     internal bool Holds(string s) => Name.Contains(s, StringComparison.CurrentCultureIgnoreCase) || (Text != null ? Text.Contains(s, StringComparison.CurrentCultureIgnoreCase) : Files?.Any(f => f.Contains(s, StringComparison.CurrentCultureIgnoreCase)) == true);
 }

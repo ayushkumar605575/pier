@@ -152,10 +152,10 @@ internal sealed partial class IslandWindow
     private View ShelfBoth()
     {
         Shelf.Prune(); string had = ""; int wide = 0; var name = Line(13.5, 200); name.FontWeight = FontWeights.SemiBold; name.Text = L.T("Shelf"); var many = Line(12, 60, "SubText"); many.Margin = new Thickness(8, 1, 0, 0); many.HorizontalAlignment = HorizontalAlignment.Left;
-        var clear = Ui.Button(Ui.Label("Clear all", 12), () => { Unpoint(); Shelf.Forget(); }, new Thickness(9, 5, 9, 6), 13); string told = L.T("Take what I copied off the shelf. What is kept stays."); clear.ToolTip = told; AutomationProperties.SetName(clear, told);
+        var clear = Ui.Button(Ui.Label("Clear all", 12), () => { Unpoint(); Shelf.Forget(); }, new Thickness(9, 5, 9, 6), 13); string told = L.T(_state.Splits ? "Take what I copied off the shelf. What is kept stays." : "Take the screenshots off the shelf. The files stay where they are."); clear.ToolTip = told; AutomationProperties.SetName(clear, told);
         var top = new DockPanel { Margin = new Thickness(5, 0, TileGap, 1), MinHeight = 28 }; DockPanel.SetDock(clear, Dock.Right); top.Children.Add(clear); top.Children.Add(name); top.Children.Add(many);
         (TextBlock Head, WrapPanel Row) Part(string t) { var h = Line(11, 300, "SubText"); h.Text = L.T(t); h.Margin = new Thickness(5, 2, 0, 3); h.HorizontalAlignment = HorizontalAlignment.Left; return (h, new WrapPanel { ItemWidth = TileWide + TileGap, HorizontalAlignment = HorizontalAlignment.Left }); }
-        var copied = Part("Just copied"); var kept = Part("Kept");
+        var copied = Part(_state.Splits ? "Just copied" : "New screenshots"); var kept = Part("Kept");
         void Fill()
         {
             string now = string.Join("|", Shelf.Copied.Select(c => System.Runtime.CompilerServices.RuntimeHelpers.GetHashCode(c) + (c.Cut ? "x" : ""))) + "||" + string.Join("|", Shelf.All); if (now == had) return; had = now; Set(many, (Shelf.Copied.Count + Shelf.All.Count).ToString()); clear.Visibility = Shelf.Copied.Count > 0 ? Visibility.Visible : Visibility.Collapsed;
@@ -166,7 +166,7 @@ internal sealed partial class IslandWindow
     }
     private View ShelfOpen()
     {
-        if (_state.Splits) return ShelfBoth();
+        if (_state.Both) return ShelfBoth();
         Shelf.Prune(); var tiles = new WrapPanel { ItemWidth = 66, HorizontalAlignment = HorizontalAlignment.Center }; string had = "";
         var hint = Ui.Label(_app.Settings.ShelfJobs ? "Drag a file out, or right-click for more" : "Drag a file out, or right-click to remove it", 11, "SubText"); hint.TextTrimming = TextTrimming.CharacterEllipsis; var clear = Ui.Button(Ui.Label("Clear", 11.5), Shelf.Clear, new Thickness(9, 4, 9, 4)); AutomationProperties.SetName(clear, L.T("Clear the shelf"));
         var foot = new DockPanel { Margin = new Thickness(6, 4, 0, 0) }; DockPanel.SetDock(clear, Dock.Right); foot.Children.Add(clear); foot.Children.Add(hint);
@@ -179,7 +179,7 @@ internal sealed partial class IslandWindow
     /// <summary>A kept file, or one copy: a picture, or one or more files.</summary>
     private Border Tile(string? kept, Clip? copy)
     {
-        var files = kept != null ? new List<string> { kept } : copy!.Files; string path = files?[0] ?? $"?{copy!.At.Ticks}", name = files == null || kept != null && Shelf.Saved(kept) ? L.T("Picture") : files.Count > 1 ? L.T("{0} files", files.Count) : Path.GetFileName(path.TrimEnd('\\')); if (name.Length == 0) name = path; bool both = _state.Splits; Task<string?>? made = null; if (both) return Both();
+        var files = kept != null ? new List<string> { kept } : copy!.Files; string path = files?[0] ?? $"?{copy!.At.Ticks}", name = files == null || kept != null && Shelf.Saved(kept) ? L.T("Picture") : files.Count > 1 ? L.T("{0} files", files.Count) : Path.GetFileName(path.TrimEnd('\\')); if (name.Length == 0) name = path; bool both = _state.Both; Task<string?>? made = null; if (both) return Both();
         var text = Name(5); var b = Ui.Button(new StackPanel { Children = { Face(40), text } }, Open, new Thickness(2, 6, 2, 5), 8); Handle(b); return b;
 
         FrameworkElement Face(double size)
