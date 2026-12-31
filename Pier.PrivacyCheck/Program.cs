@@ -66,7 +66,10 @@ var allowedImports = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     // WlanScan, WlanGetAvailableNetworkList, WlanGetNetworkBssList. WlanQueryInterface is only asked for the switch's state.
     "wlanapi!WlanOpenHandle", "wlanapi!WlanCloseHandle", "wlanapi!WlanFreeMemory", "wlanapi!WlanEnumInterfaces", "wlanapi!WlanGetProfileList",
     "wlanapi!WlanQueryInterface", "wlanapi!WlanSetInterface", "wlanapi!WlanConnect", "wlanapi!WlanDisconnect",
-    "advapi32!RegNotifyChangeKeyValue", // wakes Pier when Windows' own list of apps using the microphone or camera changes
+    "advapi32!RegNotifyChangeKeyValue", // wakes Pier when Windows' own list of apps using the location changes, and for other settings of Windows
+    // Which programs a camera is sending pictures to right now (InUse.cs): numbers of programs from Windows' camera service. The first two only start and stop the library that has the list.
+    // Left out on purpose: everything else of it, which could open a camera or a microphone.
+    "mfplat!MFStartup", "mfplat!MFShutdown", "mfsensorgroup!MFCreateSensorActivityMonitor",
     "user32!GetKeyboardLayoutList",
     "user32!IsHungAppWindow", // whether a window still answers (Frozen.cs): asks Windows, not the program, and reads nothing of it
     "user32!SetWindowPlacement", // puts a minimized window back on its screen when that is plugged in again; reads nothing

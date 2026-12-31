@@ -17,59 +17,6 @@ using Windows.Devices.Enumeration;
 
 namespace Pier;
 
-/// <summary>
-/// Which apps are using the microphone, camera or location right now. Windows keeps this list for its own privacy page;
-/// Pier waits for it to change and reads it. Nothing is recorded.
-/// </summary>
-internal sealed class InUse : IDisposable
-{
-    private const string Store = @"Software\Microsoft\Windows\CurrentVersion\CapabilityAccessManager\ConsentStore\";
-    public static readonly (string Key, string Glyph, string Name)[] Kinds = { ("microphone", "\uE720", "Microphone"), ("webcam", "\uE722", "Camera"), ("location", "\uE81D", "Location") };
-    private readonly List<(RegistryKey Key, AutoResetEvent Signal, RegisteredWaitHandle Wait)> _watch = new(); private readonly Action _changed; private bool _closed;
-
-    public InUse(Action<Action> post, Action changed)
-    {
-        _changed = changed;
-        foreach (var kind in Kinds)
-        {
-            var key = Registry.CurrentUser.OpenSubKey(Store + kind.Key); if (key == null) continue;
-            var signal = new AutoResetEvent(false); Arm(key, signal);
-            _watch.Add((key, signal, ThreadPool.RegisterWaitForSingleObject(signal, (_, _) => post(() => { if (_closed) return; Arm(key, signal); _changed(); }), null, -1, false)));
-        }
-    }
-    private static void Arm(RegistryKey k, AutoResetEvent e) => Native.RegNotifyChangeKeyValue(k.Handle.DangerousGetHandle(), true, 0x10000005, e.SafeWaitHandle.DangerousGetHandle(), true);
-
-    /// <summary>When the first of the apps using it now began to.</summary>
-    public static DateTime? Since(string kind)
-    {
-        long first = 0; try { using var root = Registry.CurrentUser.OpenSubKey(Store + kind); if (root != null) Look(root); } catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { } return first > 0 && first < DateTime.MaxValue.ToFileTimeUtc() ? DateTime.FromFileTimeUtc(first).ToLocalTime() : null;
-        void Look(RegistryKey k) { foreach (var n in k.GetSubKeyNames()) { using var x = k.OpenSubKey(n); if (x == null) continue; if (n == "NonPackaged") Look(x); else if (x.GetValue("LastUsedTimeStart") is long a && a > 0 && x.GetValue("LastUsedTimeStop") is 0L && (first == 0 || a < first)) first = a; } }
-    }
-    /// <summary>Names of the apps using one device now.</summary>
-    public static List<string> Read(string kind)
-    {
-        var names = new List<string>();
-        try
-        {
-            using var root = Registry.CurrentUser.OpenSubKey(Store + kind); if (root == null) return names;
-            void Look(RegistryKey parent, bool desktop)
-            {
-                foreach (var n in parent.GetSubKeyNames())
-                {
-                    if (n == "NonPackaged") { using var inner = parent.OpenSubKey(n); if (inner != null) Look(inner, true); continue; }
-                    using var k = parent.OpenSubKey(n);
-                    if (k?.GetValue("LastUsedTimeStart") is long a && a > 0 && k.GetValue("LastUsedTimeStop") is long b && b == 0)
-                        names.Add(desktop ? Path.GetFileNameWithoutExtension(n.Replace('#', '\\')) : Catalog.Apps.FirstOrDefault(x => x.Id.StartsWith(n + "!", StringComparison.OrdinalIgnoreCase))?.Name ?? n.Split('_')[0]);
-                }
-            }
-            Look(root, false);
-        }
-        catch (Exception e) when (e is IOException or UnauthorizedAccessException or System.Security.SecurityException) { }
-        return names.Distinct().ToList();
-    }
-    public void Dispose() { _closed = true; foreach (var (k, s, w) in _watch) { w.Unregister(null); k.Dispose(); s.Dispose(); } _watch.Clear(); }
-}
-
 /// <summary>Says when a paired Bluetooth device connects or leaves. Windows raises the events; Pier never scans.</summary>
 internal sealed class BluetoothNotice : IDisposable
 {

@@ -202,8 +202,9 @@ public sealed class Settings
     public bool WhoUses { get; set; } = true;          // drop a file on the island to see which program uses it (Who.cs)
     public bool ShelfJobs { get; set; } = true;        // right-click a file on the shelf for small jobs (FileJobs.cs); off: it takes the file off at once
     public bool WhereWas { get; set; }                 // back after ten minutes: which apps were in use, and the note left for then (WhereWas.cs)
-    public bool MicLamp { get; set; } = true;          // green or red while an app uses the microphone (Talk.cs)
-    public bool MicTime { get; set; } = true;          // and for how long
+    public bool MicTime { get; set; } = true;          // for how long an app has used the camera or microphone (Privacy.cs)
+    public bool UseOff { get; set; } = true;           // a red sign while one of them is off
+    public bool UseHistory { get; set; }               // which app used what in the last 24 hours (UseLog). Off at first: it is private
     public Dictionary<string, DateTime> NotifyMuted { get; set; } = new(); // apps whose notifications stay away until then
     public List<string> AwakeApps { get; set; } = new(); // the PC doesn't go to sleep while one of these has a window (Awake.cs)
     public bool AwakeFull { get; set; }                // or a full-screen app is open

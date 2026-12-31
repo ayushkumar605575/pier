@@ -51,37 +51,20 @@ public sealed partial class Audio
     }
 }
 
-/// <summary>The lamp for the microphone: whether it can be heard, who uses it, and for how long.</summary>
+/// <summary>Turns the microphones off and on for all apps, and says for how long something has been in use.</summary>
 internal static class Talk
 {
     public const string On = "\uE720", Off = "\uF781";
     /// <summary>For the shortcut key and the menus, also while no app uses one.</summary>
-    public static void Toggle(App app)
+    /// <param name="seen">The place that was clicked shows the result itself.</param>
+    public static void Toggle(App app, bool seen = false)
     {
-        if (app.Status.Mics is { } now) { Turn(now); app.Status.Told(); return; } using var once = new Audio.Mics(_ => { }, () => { }); if (once.Any) Turn(once);
+        if (app.Status.Mics is { } now) { Turn(now, seen); app.Status.Told(); return; } using var once = new Audio.Mics(_ => { }, () => { }); if (once.Any) Turn(once);
     }
-    private static void Turn(Audio.Mics m)
+    private static void Turn(Audio.Mics m, bool seen = false)
     {
-        if (!m.Any) return; bool off = !m.Off, done = m.Set(off); Osd.Message(done ? off ? Off : On : "\uE783", L.T(!done ? "Windows didn't allow this" : off ? "Microphone off" : "Microphone on"), null, !done);
+        if (!m.Any) return; bool off = !m.Off, done = m.Set(off); if (!done || !seen) Osd.Message(done ? off ? Off : On : "\uE783", L.T(!done ? "Windows didn't allow this" : off ? "Microphone off" : "Microphone on"), null, !done);
     }
     /// <summary>"24 min", or nothing in the first minute.</summary>
-    public static string Time(Status s) => s.MicSince is { } from && DateTime.Now - from is { TotalMinutes: >= 1 } t ? Wellbeing.Text(t.TotalSeconds) : "";
-}
-
-internal sealed partial class IslandWindow
-{
-    private View Mic()
-    {
-        var icon = Ui.Glyph("", 12); var text = Line(12, 90); text.FontWeight = FontWeights.SemiBold; text.Margin = new Thickness(6, 0, 0, 1);
-        return new View { Root = Row(_low, new Thickness(10, 0, 11, 0), icon, text), Fill = () => { var (glyph, ink) = Sign("mic"); Set(icon, glyph); icon.Foreground = ink; Set(text, _app.Settings.MicTime ? Talk.Time(_app.Status) : ""); text.Visibility = text.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed; } };
-    }
-    private View MicOpen()
-    {
-        var icon = Ui.Glyph("", 20); var title = Line(14, 230); title.FontWeight = FontWeights.SemiBold; var state = Line(12.5, 230, "SubText"); var word = Ui.Label("", 13); var turn = Full(Ui.Button(word, () => Talk.Toggle(_app), new Thickness(12, 8, 12, 8), 17), true, word); if (Looks.On) turn.VerticalAlignment = VerticalAlignment.Center;
-        return new View { Root = new StackPanel { Orientation = Orientation.Horizontal, Margin = new Thickness(18, 11, 10, 12), Children = { Chip(icon, 40), new StackPanel { Margin = new Thickness(13, 0, 18, 0), VerticalAlignment = VerticalAlignment.Center, Children = { title, state } }, turn } }, Fill = () =>
-        {
-            var s = _app.Status; bool off = s.MicOff; var (glyph, ink) = Sign("mic"); Set(icon, glyph); icon.Foreground = ink; Set(title, s.Mic); string time = _app.Settings.MicTime ? Talk.Time(s) : ""; Set(state, L.T(off ? "Windows microphone: off" : "Windows microphone: on") + (time.Length > 0 ? "  \u00B7  " + time : ""));
-            Set(word, L.T(off ? "Turn on" : "Turn off")); AutomationProperties.SetName(turn, L.T(off ? "Microphone on" : "Microphone off"));
-        } };
-    }
+    public static string Time(Status s) => s.UseSince is { } from && DateTime.Now - from is { TotalMinutes: >= 1 } t ? Wellbeing.Text(t.TotalSeconds) : "";
 }

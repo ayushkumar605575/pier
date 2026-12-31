@@ -82,8 +82,7 @@ Settings > Top bar.
 - **Quick settings of your own.** *Use:* Settings > Top bar > *Quick settings*: drag a line or use its arrows, turn off what you don't need, add an action or an app, then click *Apply*. The picture beside the list shows the result.
 - **Bluetooth and the hotspot, on and off.** *Use:* click them in the quick settings. Pier asks before the hotspot goes on, and before Bluetooth goes off while a device is connected.
 - **Keyboard language (off).** *Use:* click it to switch.
-- **Microphone lamp.** *Use:* green while an app uses the microphone, with the length of the call; click it to turn the microphone off in Windows (red). The button in Teams or Zoom is separate.
-- **Microphone, camera or location in use.** *Use:* an orange symbol shows it; point at it to see which app.
+- **Camera, microphone or location in use.** *Use:* green symbols show it while the island is off, red ones that the camera or microphone is off; click them for the app and the switches. See *Privacy*.
 - **What I'm doing now.** *Use:* type `now Finish the report` in Launchpad. The line stays in the bar until you click the circle beside it.
 - **Symbols only when needed.** *Use:* set battery, network, volume, meters or speed to *always*, *never* or *only when needed*.
 - **Hide the bar (off).** *Use:* always, or only while a window is maximized. Point at the top edge to bring it back.
@@ -106,7 +105,7 @@ Settings > Top bar.
 - **Stopwatch with laps.** *Use:* type `stopwatch` in Launchpad, or set a key. It needs the island.
 - **Downloads.** Shows browser downloads in your Downloads folder, and says when one is done.
 - **Progress of other programs**, such as copying in Explorer: a ring with the percentage, red after an error, and a message when it is done. It needs the Windows taskbar to be hidden. *Use:* click it to go to the program.
-- **News.** Volume, brightness, charger, full battery, Bluetooth devices, disks, Wi-Fi and VPN, and apps that start using the microphone or camera.
+- **News.** Volume, brightness, charger, full battery, Bluetooth devices, disks, Wi-Fi and VPN.
 - **Next reminder**, 30 minutes before.
 - **File shelf.** *Use:* drop files on the island or the top bar, and drag them out later. The files themselves stay where they are. While Explorer copies a large one, Pier goes on as usual.
 - **Small jobs for a file on the shelf.** *Use:* right-click it: save a picture as JPG, make it smaller, remove its place and camera data, make a ZIP, copy its checksum, or take it off the shelf. The result is a new file; yours stays as it is. Settings > Island > *Right-click a file for small jobs* turns it off.
@@ -245,7 +244,7 @@ Settings > Windows.
 - **Volume and brightness by key.** *Use:* set keys in Settings > Shortcuts. Pier shows its own pop-up instead of Windows'.
 - **Volume of one app.** *Use:* hold Ctrl and turn the wheel over its dock icon. Right-click it > *Mute*.
 - **Next sound output.** *Use:* a key goes from headphones to speakers. Settings > General chooses which ones take part.
-- **Mute the microphone.** *Use:* a key, or the lamp while an app uses it.
+- **Mute the microphone.** *Use:* a key, or the tile *Microphone* under the green dot.
 - **Brightness of external monitors (off).** *Use:* Settings > General, then the sliders in the quick settings. Save your work before the first try: a few monitors react badly.
 - **Keep the PC awake.** *Use:* quick settings, a key, or type `awake 60`.
 - **Keep the PC awake by rule (off).** While an app is open, something plays, an app fills the screen, at certain times, or while Pier waits for a job. *Use:* Settings > General, or type `awake while blender` for one time.
@@ -281,6 +280,15 @@ Settings > Look.
 - **A note for when I'm back.** *Use:* turn on *When I come back*, then type `next check table 3` or set a key for *Leave a note for when I'm back*. It waits when you unlock the PC.
 
 Apps are only minimized, never closed. File Explorer, Windows' settings and Task Manager are never held back.
+
+## Privacy
+
+- **An app begins to use the camera or microphone.** The island names it, then a green dot stays while it is used. *Use:* point at the dot for the app and for how long.
+- **Turn all microphones off.** *Use:* click the tile *Microphone* under the dot or in Settings > Privacy, or press the key for it. The button in Teams or Zoom is separate.
+- **Turn the camera off.** *Use:* the tile *Camera* opens Windows' page for it, because only Windows can do it. Pier then shows a red sign for as long as it is off.
+- **Location in use.** The dot shows it after five seconds, if your Windows notes it.
+- **The last 24 hours (off).** *Use:* turn on *Keep a list of which app used what* in Settings > Privacy. Timelines show when each app used what; *Clear the list* empties it. It stays on this PC.
+- **Access of each app.** *Use:* the links at the end of Settings > Privacy open Windows' pages.
 
 ## Scenes and profiles
 
