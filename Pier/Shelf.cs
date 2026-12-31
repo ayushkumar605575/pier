@@ -168,7 +168,7 @@ internal sealed partial class IslandWindow
     {
         if (_state.Splits) return ShelfBoth();
         Shelf.Prune(); var tiles = new WrapPanel { ItemWidth = 66, HorizontalAlignment = HorizontalAlignment.Center }; string had = "";
-        var hint = Ui.Label("Drag a file out, or right-click to remove it", 11, "SubText"); hint.TextTrimming = TextTrimming.CharacterEllipsis; var clear = Ui.Button(Ui.Label("Clear", 11.5), Shelf.Clear, new Thickness(9, 4, 9, 4)); AutomationProperties.SetName(clear, L.T("Clear the shelf"));
+        var hint = Ui.Label(_app.Settings.ShelfJobs ? "Drag a file out, or right-click for more" : "Drag a file out, or right-click to remove it", 11, "SubText"); hint.TextTrimming = TextTrimming.CharacterEllipsis; var clear = Ui.Button(Ui.Label("Clear", 11.5), Shelf.Clear, new Thickness(9, 4, 9, 4)); AutomationProperties.SetName(clear, L.T("Clear the shelf"));
         var foot = new DockPanel { Margin = new Thickness(6, 4, 0, 0) }; DockPanel.SetDock(clear, Dock.Right); foot.Children.Add(clear); foot.Children.Add(hint);
         void Fill()
         {
@@ -199,11 +199,18 @@ internal sealed partial class IslandWindow
         {
             if (_taking) return; Unpoint(); if (files is { Count: > 1 }) Downloads.Show(path); else if (files != null) Shell.Open(path); else if (await Shelf.FileOf(copy!) is { } f) Shell.Open(f); else Osd.Message("\uE783", L.T("The picture couldn't be saved"), null);
         }
+        void Off() { if (kept != null) Shelf.Remove(kept); else Shelf.Leave(c => c == copy); }
+        async void Jobs()
+        {
+            bool folder = false, gone = false; if (files != null) (folder, gone) = await Task.Run(() => (files.Any(Directory.Exists), !files.All(f => File.Exists(f) || Directory.Exists(f)))); if (_closed) return; // the drive may be asleep
+            var m = _menu = new ContextMenu(); if (!gone) { foreach (var i in FileJobs.For(_app, (IReadOnlyList<string>?)files ?? new[] { "?.png" }, folder, async () => files?.ToArray() ?? (await Shelf.FileOf(copy!) is { } f ? new[] { f } : null))) m.Items.Add(i); m.Items.Add(new Separator()); }
+            m.Items.Add(Ui.Item("Take it off the shelf", Off)); Ui.Open(this, m);
+        }
         void Handle(Border b)
         {
-            Point? press = null; string tip = files == null ? copy!.At.ToString("t") : string.Join("\n", files.Take(8)); if (_app.Settings.Peek) tip += "\n" + L.T("Space bar: preview"); if (both) tip += "\n" + L.T("Drag a file out, or right-click to remove it"); if (copy?.Cut == true) { string cut = L.T("Cut: dragging it out moves it"); tip += "\n" + cut; AutomationProperties.SetHelpText(b, cut); } b.ToolTip = tip; AutomationProperties.SetName(b, name);
+            Point? press = null; string tip = files == null ? copy!.At.ToString("t") : string.Join("\n", files.Take(8)); if (_app.Settings.Peek) tip += "\n" + L.T("Space bar: preview"); if (both) tip += "\n" + L.T(_app.Settings.ShelfJobs ? "Drag a file out, or right-click for more" : "Drag a file out, or right-click to remove it"); if (copy?.Cut == true) { string cut = L.T("Cut: dragging it out moves it"); tip += "\n" + cut; AutomationProperties.SetHelpText(b, cut); } b.ToolTip = tip; AutomationProperties.SetName(b, name);
             b.MouseEnter += (_, _) => Point(path, files == null ? copy : null); b.MouseLeave += (_, _) => { if (!Peek.IsOpen) Unpoint(); };
-            b.MouseLeftButtonDown += (_, e) => { press = e.GetPosition(this); e.Handled = true; b.CaptureMouse(); if (files == null) made = Shelf.FileOf(copy!); }; b.PreviewMouseLeftButtonUp += (_, _) => b.ReleaseMouseCapture(); b.MouseRightButtonUp += (_, e) => { e.Handled = true; Unpoint(); if (kept != null) Shelf.Remove(kept); else Shelf.Leave(c => c == copy); };
+            b.MouseLeftButtonDown += (_, e) => { press = e.GetPosition(this); e.Handled = true; b.CaptureMouse(); if (files == null) made = Shelf.FileOf(copy!); }; b.PreviewMouseLeftButtonUp += (_, _) => b.ReleaseMouseCapture(); b.MouseRightButtonUp += (_, e) => { e.Handled = true; Unpoint(); if (_app.Settings.ShelfJobs) Jobs(); else Off(); };
             b.MouseMove += (_, e) =>
             {
                 if (e.LeftButton != MouseButtonState.Pressed) { press = null; return; } if (press is not { } from || _taking || (e.GetPosition(this) - from).Length < 8) return;

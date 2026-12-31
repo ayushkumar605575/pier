@@ -36,7 +36,7 @@ internal sealed class Osd : Window
     /// <summary>Where the user is looking (App.PopupOn). The island shows these instead if it is there, too, and has room; over a full-screen app it never is.</summary>
     private static (Native.MonitorInfo? At, IslandState? Island) Where(bool sound) { if (Application.Current is not App app) return default; var at = app.PopupOn(sound); return (at, app.IslandOn == at.Handle ? app.Island : null); }
     public static void Level(string glyph, double value, bool sound = false) { var (at, island) = Where(sound); if (island?.Level(glyph, value) == true) return; var o = Open(glyph, $"{Math.Round(value * 100)}%", 1400, null, at); o._track.Visibility = Visibility.Visible; o._fill.Width = 190 * Math.Clamp(value, 0, 1); }
-    public static void Message(string glyph, string text, Action? click, bool warn = false) { var (at, island) = Where(false); if (island?.Message(glyph, text, click, warn) == true) return; var o = Open(glyph, text, 4500, click, at); o._track.Visibility = Visibility.Collapsed; o._text.Margin = new Thickness(12, 0, 0, 0); }
+    public static void Message(string glyph, string text, Action? click, bool warn = false, int ms = 4500) { var (at, island) = Where(false); if (island?.Message(glyph, text, click, warn, ms) == true) return; var o = Open(glyph, text, ms, click, at); o._track.Visibility = Visibility.Collapsed; o._text.Margin = new Thickness(12, 0, 0, 0); }
 
     /// <summary>A reminder. It waits at the top of the screen until it is clicked; another one is added below it.</summary>
     public static void Stay(string glyph, string text) { if (_note != null || Where(false).Island?.Stay(glyph, text) != true) StayBelow(glyph, text); }

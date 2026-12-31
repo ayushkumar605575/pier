@@ -20,9 +20,9 @@ namespace Pier;
 /// </summary>
 internal sealed class Signals : IDisposable
 {
-    /// <summary>State: "busy" (it is at work), "wait" (it needs the user) or "done".</summary>
-    internal sealed record Item(string Name, string Text, double? Progress, string State, string App, DateTime At);
-    private const int Most = 6, Longest = 120, Largest = 4096; private static readonly TimeSpan Old = TimeSpan.FromHours(2);
+    /// <summary>State: "busy" (it is at work), "wait" (it needs the user), "done", or "info": a level that only informs, such as how much of a plan is used. Until: when that starts again, or null.</summary>
+    internal sealed record Item(string Name, string Text, double? Progress, string State, string App, DateTime At, DateTime? Until = null);
+    private const int Most = 6, Longest = 120, Largest = 4096; private static readonly TimeSpan Old = TimeSpan.FromHours(2), Stale = TimeSpan.FromMinutes(30);
     public static string Folder => Path.Combine(Settings.Dir, "island");
 
     private readonly App _app; private readonly Action _changed; private readonly FileSystemWatcher? _watch; private readonly DispatcherTimer _soon = new(DispatcherPriority.Background) { Interval = TimeSpan.FromMilliseconds(250) };
@@ -46,13 +46,13 @@ internal sealed class Signals : IDisposable
     private async void Read()
     {
         if (_reading) { _again = true; return; } _reading = true; string dir = Folder; var all = await Task.Run(() => Files(dir)); _reading = false; if (_closed) return; if (_again) { _again = false; _soon.Start(); }
-        _hidden.RemoveWhere(n => all.Find(i => Same(i.Name, n)) is not { State: "busy" }); var before = Items; var now = all.Where(i => !_hidden.Contains(i.Name)).ToList();
-        string? front = null; foreach (var i in now.Where(i => i.State != "busy" && before.All(b => b.Name != i.Name || b.State != i.State || b.Text != i.Text)).ToList())
+        _hidden.RemoveWhere(n => !all.Any(i => i.State is "busy" or "info" && Same(Hidden(i), n))); var before = Items; var now = all.Where(i => !_hidden.Contains(Hidden(i))).ToList();
+        string? front = null; foreach (var i in now.Where(i => i.State is not ("busy" or "info") && before.All(b => b.Name != i.Name || b.State != i.State || b.Text != i.Text)).ToList())
         {
             if (DateTime.UtcNow - i.At < TimeSpan.FromMinutes(1)) Osd.Message(Glyph(i), i.Text, () => Open(i)); // not those left from before Pier was started
             if (i.App.Length == 0 && i.State == "done" || Same(i.App, front ??= Program(_app.Tracker.Foreground))) { now.Remove(i); Delete(i.Name); } // it was seen
         }
-        Items = now.OrderBy(i => i.State switch { "wait" => 0, "done" => 1, _ => 2 }).ThenBy(i => i.Name, StringComparer.OrdinalIgnoreCase).Take(Most).ToList(); if (!Items.SequenceEqual(before)) _changed();
+        Items = now.OrderBy(i => i.State switch { "wait" => 0, "done" => 1, "busy" => 2, _ => 3 }).ThenBy(i => i.Name, StringComparer.OrdinalIgnoreCase).Take(Most).ToList(); if (!Items.Select(i => i with { At = default }).SequenceEqual(before.Select(i => i with { At = default }))) _changed(); // written again without a change: nothing to draw
     }
     private static List<Item> Files(string dir)
     {
@@ -62,7 +62,7 @@ internal sealed class Signals : IDisposable
             foreach (var f in new DirectoryInfo(dir).EnumerateFiles("*.json").Take(50))
             {
                 if ((f.Attributes & FileAttributes.ReparsePoint) != 0 || f.Length > Largest) continue; if (DateTime.UtcNow - f.LastWriteTimeUtc > Old) { Delete(f.Name); continue; }
-                if (Parse(f) is { } i) all.Add(i);
+                if (Parse(f) is { } i && !Over(i)) all.Add(i);
             }
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException) { }
@@ -77,10 +77,16 @@ internal sealed class Signals : IDisposable
             using var d = JsonDocument.Parse(part.AsMemory(0, n), new JsonDocumentOptions { AllowTrailingCommas = true, MaxDepth = 4 }); var o = d.RootElement; if (o.ValueKind != JsonValueKind.Object) return null;
             string Get(string key) => o.TryGetProperty(key, out var v) && v.ValueKind == JsonValueKind.String ? v.GetString()! : ""; string text = Plain(Get("text")); if (text.Length == 0) return null;
             double? at = o.TryGetProperty("progress", out var p) && p.ValueKind == JsonValueKind.Number && p.TryGetDouble(out double v) && double.IsFinite(v) ? Math.Round(Math.Clamp(v, 0, 100)) : null;
-            return new Item(f.Name, text, at, Get("state") is "wait" or "done" ? Get("state") : "busy", Path.GetFileNameWithoutExtension(Plain(Get("app"))), f.LastWriteTimeUtc);
+            DateTime? until = o.TryGetProperty("until", out var u) && u.ValueKind == JsonValueKind.Number && u.TryGetInt64(out long sec) && sec is > 0 and < 253402300800 ? DateTimeOffset.FromUnixTimeSeconds(sec).LocalDateTime : null;
+            return new Item(f.Name, text, at, Get("state") is "wait" or "done" or "info" ? Get("state") : "busy", Path.GetFileNameWithoutExtension(Plain(Get("app"))), f.LastWriteTimeUtc, until);
         }
         catch (Exception e) when (e is IOException or UnauthorizedAccessException or JsonException or ArgumentException or InvalidOperationException) { return null; }
     }
+    /// <summary>A level counts only while the program that tells it is in use, and until it starts again.</summary>
+    private static bool Over(Item i) => i.State == "info" && (DateTime.UtcNow - i.At > Stale || i.Until <= DateTime.Now);
+    /// <summary>What stays hidden: a job as long as it is at work, a level until it starts again.</summary>
+    private static string Hidden(Item i) => i.State == "info" ? $"{i.Name}|{i.Until?.Ticks}" : i.Name;
+    internal static string Say(Item i) => i.Until is { } t ? $"{i.Text}  ·  {L.T("resets {0}", Search.When(t))}" : i.Text;
     /// <summary>One line, without characters that can't be seen or that turn the writing direction.</summary>
     internal static string Plain(string s)
     {
@@ -91,41 +97,41 @@ internal sealed class Signals : IDisposable
     private static void Delete(string name) { try { File.Delete(Path.Combine(Folder, name)); } catch (Exception e) when (e is IOException or UnauthorizedAccessException) { } }
 
     /// <summary>Brings the program's window forward, the one used last. If it has none, only the message goes.</summary>
-    public void Open(Item i) { if (i.App.Length > 0 && _app.Tracker.ByUse().Find(w => Same(i.App, Program(w.Handle))) is { } w) _app.Restore(w); if (i.State != "busy") Drop(i); }
+    public void Open(Item i) { if (i.App.Length > 0 && _app.Tracker.ByUse().Find(w => Same(i.App, Program(w.Handle))) is { } w) _app.Restore(w); if (i.State is not ("busy" or "info")) Drop(i); }
     /// <summary>One that is still at work stays hidden until it has something else to say.</summary>
-    public void Drop(Item i) { if (i.State == "busy") _hidden.Add(i.Name); else Delete(i.Name); if (Items.RemoveAll(x => x.Name == i.Name) > 0) _changed(); }
-    private void Seen() { if (Items.Count == 0 || Items.All(i => i.State == "busy" || i.App.Length == 0)) return; string front = Program(_app.Tracker.Foreground); foreach (var i in Items.Where(i => i.State != "busy" && Same(i.App, front)).ToList()) Drop(i); }
-    private void Expire() { if (Items.Any(i => DateTime.UtcNow - i.At > Old)) Read(); }
-    public static string Glyph(Item i) => i.State switch { "wait" => "\uE897", "done" => "\uE73E", "fail" => "\uE783", "hold" => "\uE769", _ => "\uE756" };
+    public void Drop(Item i) { if (i.State is "busy" or "info") _hidden.Add(Hidden(i)); else Delete(i.Name); if (Items.RemoveAll(x => x.Name == i.Name) > 0) _changed(); }
+    private void Seen() { if (Items.Count == 0 || Items.All(i => i.State is "busy" or "info" || i.App.Length == 0)) return; string front = Program(_app.Tracker.Foreground); foreach (var i in Items.Where(i => i.State is not ("busy" or "info") && Same(i.App, front)).ToList()) Drop(i); }
+    private void Expire() { if (Items.Any(i => DateTime.UtcNow - i.At > Old || Over(i))) Read(); }
+    public static string Glyph(Item i) => i.State switch { "wait" => "\uE897", "done" => "\uE73E", "fail" => "\uE783", "hold" => "\uE769", "info" => "\uE9D9", _ => "\uE756" };
     public void Dispose() { _closed = true; _soon.Stop(); _watch?.Dispose(); _app.Status.Minute -= Expire; _app.Tracker.ForegroundChanged -= Seen; Items = new(); }
 }
 
 internal sealed partial class IslandWindow
 {
-    private static Brush Tone(Signals.Item i) => i.State switch { "wait" or "hold" => Orange, "done" => Green, "fail" => Red, _ => Blue };
-    private View Job()
+    private static Brush Tone(Signals.Item i) => i.State switch { "wait" or "hold" => Orange, "done" => Green, "fail" => Red, "info" => i.Progress switch { >= 95 => Red, >= 80 => Orange, _ => Blue }, _ => Blue };
+    private View Job(bool level = false)
     {
         var icon = Ui.Glyph("", 12); var ring = new Ring(13); var text = Line(12, 170); text.Margin = new Thickness(6, 0, 0, 1); var more = Line(12, 40, "SubText"); more.Margin = new Thickness(7, 0, 0, 1);
-        return new View { Root = Row(_low, new Thickness(10, 0, 11, 0), icon, ring, text, more), Fill = () => { if (_state.Jobs is not { Count: > 0 } all) return; var i = all[0]; Set(icon, Signals.Glyph(i)); icon.Foreground = Tone(i); ring.Set((i.Progress ?? 0) / 100, Tone(i)); ring.Visibility = i.Progress != null ? Visibility.Visible : Visibility.Collapsed; icon.Visibility = i.Progress != null ? Visibility.Collapsed : Visibility.Visible; Set(text, i.Text); Set(more, i.Progress is { } p ? $"{p}%" : ""); more.Visibility = more.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed; } };
+        return new View { Root = Row(_low, new Thickness(10, 0, 11, 0), icon, ring, text, more), Fill = () => { if ((level ? _state.Fullest : _state.Jobs?.FirstOrDefault()) is not { } i) return; Set(icon, Signals.Glyph(i)); icon.Foreground = Tone(i); ring.Set((i.Progress ?? 0) / 100, Tone(i)); ring.Visibility = i.Progress != null ? Visibility.Visible : Visibility.Collapsed; icon.Visibility = i.Progress != null ? Visibility.Collapsed : Visibility.Visible; Set(text, i.Text); Set(more, i.Progress is { } p ? $"{p}%" : ""); more.Visibility = more.Text.Length > 0 ? Visibility.Visible : Visibility.Collapsed; } };
     }
-    private View JobOpen()
+    private View JobOpen(bool level = false)
     {
-        const double Long = 330; var rows = new StackPanel { Width = Long, Margin = new Thickness(12, 11, 12, 9) }; string had = ""; var fills = new List<Action<Signals.Item>>();
+        List<Signals.Item> Told() => (level ? _state.Levels : _state.Jobs) ?? new(); const double Long = 330; var rows = new StackPanel { Width = Long, Margin = new Thickness(12, 11, 12, 9) }; string had = ""; var fills = new List<Action<Signals.Item>>();
         return new View { Root = rows, Fill = () =>
         {
-            var all = (_state.Jobs ?? new()).Take(4).ToList(); string now = string.Join("|", all.Select(i => i.Name)); // the rows stay while only their contents change, or a click could miss
+            var all = Told().Take(4).ToList(); string now = string.Join("|", all.Select(i => i.Name)); // the rows stay while only their contents change, or a click could miss
             if (now != had) { had = now; rows.Children.Clear(); fills.Clear(); foreach (var i in all) rows.Children.Add(One(i.Name)); }
             for (int n = 0; n < all.Count; n++) fills[n](all[n]);
         } };
         UIElement One(string name)
         {
-            Signals.Item? Now() => _state.Jobs?.Find(i => i.Name == name);
+            Signals.Item? Now() => Told().Find(i => i.Name == name);
             var icon = Ui.Glyph("", 14); icon.Margin = new Thickness(0, 0, 10, 0); var text = Line(13, 200); text.HorizontalAlignment = HorizontalAlignment.Left; var part = Line(12, 44, "SubText"); part.Margin = new Thickness(8, 0, 0, 0);
             var fill = new Border { CornerRadius = new CornerRadius(1.5), HorizontalAlignment = HorizontalAlignment.Left }; var track = new Border { Height = 3, CornerRadius = new CornerRadius(1.5), Child = fill, Margin = new Thickness(24, 5, 0, 1) }.Themed(Border.BackgroundProperty, "Track");
             var line = new DockPanel(); DockPanel.SetDock(icon, Dock.Left); DockPanel.SetDock(part, Dock.Right); line.Children.Add(icon); line.Children.Add(part); line.Children.Add(text);
             var open = Ui.Button(new StackPanel { Children = { line, track } }, () => { if (Now() is { } i) _state.OpenJob(i); }, new Thickness(8, 6, 8, 6), 12); open.Width = Long - 34; open.HorizontalAlignment = HorizontalAlignment.Left;
             var shut = Do("\uE711", 10, "Hide", () => { if (Now() is { } i) _state.DropJob(i); }); shut.HorizontalAlignment = HorizontalAlignment.Right; shut.VerticalAlignment = VerticalAlignment.Center;
-            fills.Add(i => { Set(icon, Signals.Glyph(i)); icon.Foreground = fill.Background = Tone(i); Set(text, i.Text); AutomationProperties.SetName(open, i.Text); Set(part, i.Progress is { } p ? $"{p}%" : ""); track.Visibility = i.Progress != null ? Visibility.Visible : Visibility.Collapsed; fill.Width = (Long - 34 - 16 - 24) * (i.Progress ?? 0) / 100; });
+            fills.Add(i => { Set(icon, Signals.Glyph(i)); icon.Foreground = fill.Background = Tone(i); string say = Signals.Say(i); Set(text, say); AutomationProperties.SetName(open, say); Set(part, i.Progress is { } p ? $"{p}%" : ""); track.Visibility = i.Progress != null ? Visibility.Visible : Visibility.Collapsed; fill.Width = (Long - 34 - 16 - 24) * (i.Progress ?? 0) / 100; });
             return new Grid { Children = { open, shut } };
         }
     }

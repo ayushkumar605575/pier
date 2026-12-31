@@ -175,6 +175,8 @@ public sealed partial class SettingsWindow
         Head("Think first"); Note("Pier waits 10 seconds and asks before it lets you use these apps."); AppList("Add an app", r.Slow, Redo);
         Head("Breaks"); Check("Rest my eyes for 20 seconds", r.EyeBreaks, v => r.EyeBreaks = v, W.Edited); Slide("Minutes between eye breaks", 5, 60, 5, r.EyeEvery, v => r.EyeEvery = (int)v, W.Edited);
         Check("Stand up and move for 5 minutes", r.MoveBreaks, v => r.MoveBreaks = v, W.Edited); Slide("Minutes between moving", 30, 180, 15, r.MoveEvery, v => r.MoveEvery = (int)v, W.Edited); Note("Only time at the PC counts. Pier waits while something is full screen or the microphone or camera is in use.");
+        Head("When I come back"); Check("After ten minutes away, show which apps I used last", S.WhereWas, v => S.WhereWas = v, () => { Changed(); Redo(); }); if (S.WhereWas) Row("Leave a note for when I'm back", KeyBox("next"));
+        Note("For example \"Before you left: Word, Chrome\". Click it to go to the first one. Pier keeps only the names of the apps, in memory. You can also type in Launchpad: next check table 3. That line waits for you when you unlock the PC, until you click it.");
         Head("Bedtime mode"); Times("Turn on by itself", r.Bedtime, Redo);
         if (r.Bedtime.On) Pick("Remind me before", new[] { ("0", "Never") }.Concat(With(new[] { 5, 15, 30, 60 }.Select(m => (m.ToString(), Wellbeing.Text(m * 60))).ToArray(), Math.Max(5, r.BedRemind))).ToArray(), r.BedRemind.ToString(), v => r.BedRemind = int.Parse(v), W.Edited);
         Check("Use the dark Windows theme", r.BedDark, v => r.BedDark = v, W.Edited); Check("Make the screen black and white", r.BedGrey, v => r.BedGrey = v, W.Edited);
