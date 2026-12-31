@@ -37,16 +37,18 @@ internal sealed class Calm : IDisposable
     });
 
     /// <summary>Now, whether it is time or not.</summary>
-    public void Show()
+    /// <param name="asked">The user clicked for it, so the hand is still on the mouse for a moment.</param>
+    public void Show(bool asked = false)
     {
-        if (On || _closed) return; _due.Stop(); _before = Native.GetForegroundWindow(); Native.GetCursorPos(out _at); _since = Environment.TickCount64; var wall = Soft(LaunchpadWindow.Wallpaper()); IntPtr main = default;
+        if (On || _closed) return; _due.Stop(); Mouse.Capture(null); /* a pop-up that was left open would keep the mouse for itself */ _before = Native.GetForegroundWindow(); Native.GetCursorPos(out _at); _since = asked ? Environment.TickCount64 : 0; var wall = Soft(LaunchpadWindow.Wallpaper()); IntPtr main = default;
         foreach (var m in Native.Monitors().OrderBy(m => m.Primary)) // the main one last, because it gets the keyboard
         {
             var root = new Grid(); if (wall != null) root.Children.Add(new Image { Source = wall, Stretch = Stretch.UniformToFill }); if (m.Primary) root.Children.Add(_clock = Clock(m));
             var w = new Window { Title = "Pier Calm", WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, ShowActivated = false, Topmost = true, Cursor = Cursors.None, Background = new SolidColorBrush(Color.FromRgb(0x20, 0x24, 0x2C)), Content = root }; _over.Add(w);
             var h = Ui.Handle(w); Native.MakeOverlay(h, !m.Primary); Native.SetWindowLongPtrW(h, Native.GWL_EXSTYLE, new IntPtr((long)Native.GetWindowLongPtrW(h, Native.GWL_EXSTYLE) | 0x80000 /* layered */)); Native.SetLayeredWindowAttributes(h, 0, 0, 2); if (m.Primary) main = h;
             Ui.Put(h, m.Bounds.Left, m.Bounds.Top, m.Bounds.Width, m.Bounds.Height, 0);
-            w.PreviewKeyDown += (_, e) => { e.Handled = true; Leave(); }; w.PreviewMouseDown += (_, e) => { e.Handled = true; Leave(); }; w.PreviewMouseWheel += (_, _) => Leave(); w.PreviewTouchDown += (_, e) => { e.Handled = true; Leave(); }; w.MouseMove += (_, _) => Moved();
+            w.PreviewKeyDown += (_, e) => { e.Handled = true; Leave(); }; w.PreviewMouseDown += (_, e) => e.Handled = true; w.PreviewMouseUp += (_, e) => { e.Handled = true; Leave(); }; // not on the press: letting go would then reach what lies beneath
+            w.PreviewMouseWheel += (_, _) => Leave(); w.PreviewTouchDown += (_, e) => e.Handled = true; w.PreviewTouchUp += (_, e) => { e.Handled = true; Leave(); }; w.MouseMove += (_, _) => Moved();
             w.Closing += (_, _) => { if (_over.Remove(w)) Leave(); }; w.Show();
         }
         _app.Status.Minute += Tell; Tell(); if (main == default) return; Native.TakeKeyboard(main); _over[^1].Activate(); _over[^1].Deactivated += (w, _) => Lost((Window)w!, main); Fade();
@@ -56,17 +58,17 @@ internal sealed class Calm : IDisposable
     {
         await Task.Delay(150); var front = Native.GetForegroundWindow(); if (!_over.Contains(w) || front == h) return; Native.GetWindowThreadProcessId(front, out uint pid); if (front == IntPtr.Zero || pid == Environment.ProcessId) Native.TakeKeyboard(h); else Leave(false);
     }
-    /// <summary>Windows also reports a movement when a window comes under a pointer that rests. After "Show it now" the hand is still on the mouse for a moment.</summary>
+    /// <summary>Windows also reports a movement when a window comes under a pointer that rests.</summary>
     private void Moved()
     {
-        if (!Native.GetCursorPos(out var p)) return; if (Environment.TickCount64 - _since < 900) { _at = p; return; } if (Math.Abs(p.X - _at.X) + Math.Abs(p.Y - _at.Y) > 4) Leave();
+        if (Mouse.LeftButton == MouseButtonState.Pressed || Mouse.RightButton == MouseButtonState.Pressed || !Native.GetCursorPos(out var p)) return; if (Environment.TickCount64 - _since < 900) { _at = p; return; } if (Math.Abs(p.X - _at.X) + Math.Abs(p.Y - _at.Y) > 4) Leave();
     }
     /// <summary>Windows itself fades the finished windows, so nothing is drawn for it.</summary>
     private void Fade()
     {
         long start = 0; int shown = 0; _fade = new Pacer(() =>
         {
-            long now = Environment.TickCount64; if (start == 0) start = now; double t = Math.Min(1, (now - start) / (900 * Motion.Length)); int a = (int)Math.Round(255 * t * (2 - t)); if (a != shown) { shown = a; foreach (var w in _over) if (Ui.Live(w) is var h && h != IntPtr.Zero) Native.SetLayeredWindowAttributes(h, 0, (byte)a, 2); } if (t >= 1) _fade?.Stop();
+            long now = Environment.TickCount64; if (start == 0) start = now; double t = Math.Min(1, (now - start) / (900 * Motion.Length)); int a = (int)Math.Round(255 * t * (2 - t)); if (a != shown) { shown = a; foreach (var w in _over) if (Ui.Live(w) is var h && h != IntPtr.Zero) Native.SetLayeredWindowAttributes(h, 0, (byte)a, 2); } if (t >= 1) { _fade?.Stop(); Moved(); } // a nudge just before the windows were there
         }) { Limit = 30 }; _fade.Start();
     }
 
