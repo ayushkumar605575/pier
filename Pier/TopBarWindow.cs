@@ -278,7 +278,7 @@ public sealed partial class TopBarWindow : Window
         Border clock = null!; clock = Ui.Button(new Grid { Children = { _clock } }, () => Popup(clock, new StackPanel { Children = { new Month(int.TryParse(_app.Settings.WeekStart, out int day) && day is >= 0 and < 7 ? (DayOfWeek)day : System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek, _app.Settings.WeekNumbers), new WorldClocks(_app) } })); Put("clock", clock);
 
         var dock = new DockPanel(); DockPanel.SetDock(_right, Dock.Right); Arrange(); dock.Children.Add(_right); dock.Children.Add(left); Content = dock; Level(_micTime, _active, _title, _keys, _batText, _clock, _focusText, _timeText, _nowText);
-        _hwnd = Ui.Handle(this); Native.MakeOverlay(_hwnd); _bar = new AppBar(_hwnd, _mon.Device); if (AllowsTransparency) _glass = Glass.TryCreate(_hwnd); if (_floats) { _left.Changed += Soon; _right.Changed += Soon; } if (AllowsTransparency && _app.Settings.TopBarTint) _tint = new BarTint(_glass?.Handle ?? _hwnd);
+        _hwnd = Ui.Handle(this); Native.MakeOverlay(_hwnd); _bar = new AppBar(_hwnd, _mon.Device); if (AllowsTransparency) _glass = Glass.TryCreate(_hwnd); if (_floats) { _left.Changed += Soon; _right.Changed += Soon; } _left.Changed += Moved; _right.Changed += Moved; if (AllowsTransparency && _app.Settings.TopBarTint) _tint = new BarTint(_glass?.Handle ?? _hwnd);
         HwndSource.FromHwnd(_hwnd)!.AddHook(Hook);
         _hide.Tick += (_, _) => { _hide.Stop(); Place(); };
         _app.Status.Changed += Refresh; _app.Status.Metered += Meter; _app.Focus.Changed += ShowFocus; _app.Well.Changed += ShowTime; _app.Awake.Changed += ShowAwake; ShowTime(); ShowFocus(); Refresh(); if (_app.Settings.ShowMeters) Meter(); OnActive(); Place(); Shelf.Accept(this, _app);
@@ -416,8 +416,8 @@ public sealed partial class TopBarWindow : Window
     private void Lift()
     {
         if (_glass == null) return; double k = _mon.Scale; if (_strip != false) { _glass.Panes(1); _glass.Shape(0, 0, _mon.Bounds.Width, Math.Max(0, (int)Math.Round((BarHeight + _rise.Y) * k)), 0); return; }
-        int n = 0; var all = new[] { _left, _right }.Where(IsAncestorOf).SelectMany(r => { var at = r.TranslatePoint(default, (UIElement)Content); return r.Grounds.Select((g, i) => new Rect(g.X + at.X, at.Y + r.Lifted(i), g.Width, g.Height)); }).Where(g => g.Height > 4).ToList();
-        _glass.Panes(all.Count); foreach (var g in all) _glass.Shape(Math.Round(g.X * k), Math.Round((g.Y + _rise.Y) * k), Math.Round(g.Width * k), Math.Round(g.Height * k), g.Height / 2 * k, n++);
+        int n = 0; var all = new[] { _left, _right }.Where(IsAncestorOf).SelectMany(r => { var at = r.TranslatePoint(default, (UIElement)Content); return r.Grounds.Select((g, i) => (At: new Rect(g.X + at.X + r.Moved(i), at.Y + r.Lifted(i), g.Width, g.Height), Seen: r.Seen(i))); }).Where(g => g.At.Height > 4).ToList();
+        _glass.Panes(all.Count); foreach (var (g, seen) in all) _glass.Shape(Math.Round(g.X * k), Math.Round((g.Y + _rise.Y) * k), Math.Round(g.Width * k), Math.Round(g.Height * k), g.Height / 2 * k, n++, seen);
     }
     private bool _open;
     protected override void OnMouseEnter(MouseEventArgs e) { _hide.Stop(); if (_hides) Place(); }
@@ -562,7 +562,7 @@ public sealed partial class TopBarWindow : Window
     private Native.RECT? Around(UIElement at)
     {
         if (!Native.GetWindowRect(_hwnd, out var w) || !at.IsVisible) return null; double k = _mon.Scale; var spot = new Rect(at.TranslatePoint(default, this), at.RenderSize);
-        if (_strip == false) foreach (var r in Rows) if (r.IsAncestorOf(at)) { var o = r.TranslatePoint(default, this); double x = at.TranslatePoint(new Point(at.RenderSize.Width / 2, 0), r).X; foreach (var g in r.Grounds) if (x >= g.Left && x <= g.Right) spot = new Rect(g.X + o.X, o.Y, g.Width, g.Height); }
+        if (_strip == false) foreach (var r in Rows) if (r.IsAncestorOf(at)) { var o = r.TranslatePoint(default, this); double x = at.TranslatePoint(new Point(at.RenderSize.Width / 2, 0), r).X; int i = 0; foreach (var g in r.Grounds) { double by = r.Moved(i++); if (x >= g.Left + by && x <= g.Right + by) spot = new Rect(g.X + o.X + by, o.Y, g.Width, g.Height); } }
         return new Native.RECT { Left = w.Left + (int)Math.Round(spot.Left * k), Top = w.Top + (int)Math.Round(spot.Top * k), Right = w.Left + (int)Math.Round(spot.Right * k), Bottom = w.Top + (int)Math.Round(spot.Bottom * k) };
     }
     private void VolumePopup()

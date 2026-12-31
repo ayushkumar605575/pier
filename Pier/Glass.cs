@@ -67,10 +67,10 @@ internal sealed class Glass : IDisposable
     internal IntPtr Handle => _src.Handle;
     /// <summary>Covers the same area as its owner, just beneath it.</summary>
     public void Place(int x, int y, int w, int h, IntPtr under = default) { if (!_gone) Native.SetWindowPos(_src.Handle, under == IntPtr.Zero ? _owner : under, x, y, w, h, Native.SWP_NOACTIVATE | 0x40); }
-    public void Shape(double x, double y, double w, double h, double radius, int which = 0)
+    public void Shape(double x, double y, double w, double h, double radius, int which = 0, double seen = 1)
     {
         if (_gone || which >= _panes.Count) return; if (which == 0) Still(); var (pane, shape) = _panes[which];
-        pane.Offset = new Vector3((float)x, (float)y, 0); pane.Size = shape.Size = new Vector2((float)w, (float)h); shape.CornerRadius = new Vector2((float)radius); if (which == 0) _round = (float)radius;
+        pane.Offset = new Vector3((float)x, (float)y, 0); pane.Opacity = (float)seen; pane.Size = shape.Size = new Vector2((float)w, (float)h); shape.CornerRadius = new Vector2((float)radius); if (which == 0) _round = (float)radius;
     }
     private float _round;
     // ---- growing out of something (Frost.From) ----------------------------------------------------------------

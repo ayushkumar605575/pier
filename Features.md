@@ -73,6 +73,7 @@ Settings > Top bar.
 - **Focus timer.** *Use:* click the stopwatch symbol, choose the minutes and start.
 - **Workspaces.** *Use:* click a dot to go to that virtual desktop. The dots show once there is more than one; point at one for its name. Settings > Top bar > *Workspaces* changes them to numbers or hides them.
 - **Order of the symbols on the right.** *Use:* Settings > Top bar > *Order of the symbols*: drag a line or use its arrows, then click *Apply*. It counts for every screen; *Standard order* brings back the original.
+- **Room for the island.** Symbols that the island would cover glide to the other side of the bar and come back afterwards; without room there, they fade out meanwhile. *Use:* works by itself; *Make room for the island* in Settings > Top bar turns it off.
 - **Drives.** *Use:* click the drive symbol to open a disk or eject a USB stick.
 - **Tray icons of other apps.** *Use:* click the small arrow. Left, right and double click work as on the taskbar. The button beside an icon keeps it in the bar.
 - **Tray icons that show themselves when they change (off).** *Use:* click that button twice, or choose it for all others in Settings > Top bar. The icon then stays in the bar for 20 seconds after each change. Launchpad finds tray icons by name.

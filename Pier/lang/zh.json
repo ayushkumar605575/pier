@@ -970,6 +970,8 @@
  "Thin line": "细线",
  "With \"Nothing\", the island is gone until something happens. The others only mark its place at the top of the screen.": "选择“无”时，在有事发生之前灵动岛会消失。其他选项只在屏幕顶部标出它的位置。",
  "Order of the symbols": "图标顺序",
+ "Make room for the island": "为灵动岛让出位置",
+ "Symbols that the island would cover go to the other side of the bar until it is smaller again. Without room there, they fade out meanwhile.": "会被灵动岛遮住的图标会移到顶栏的另一侧，等它变小后再回来。如果那边没有位置，图标会暂时隐去。",
  "From left to right in the bar, on every screen. Drag a line or use its arrows, then click \"Apply\". What isn't in the bar now keeps its place for later.": "在栏中从左到右，每个屏幕都一样。拖动一行或使用其箭头，然后点击“应用”。当前不在栏中的图标会保留其位置。",
  "Apply": "应用",
  "Standard order": "标准顺序",

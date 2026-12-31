@@ -236,7 +236,7 @@ internal sealed partial class IslandState : IDisposable
 /// </summary>
 internal sealed partial class IslandWindow : Window
 {
-    private sealed class View { public string Key = ""; /* how it arrives, if it is news (Arriving.cs) */ public Arriving? Enter; public FrameworkElement Root = null!; public Action Fill = () => { }; public Action? Second; public Size Size; public readonly ScaleTransform Zoom = new(); }
+    private sealed class View { public string Key = ""; /* how it arrives, if it is news (Arriving.cs) */ public Arriving? Enter; public FrameworkElement Root = null!; /* behind all of it, also behind the row that Switched adds */ public Border? Behind; public Action Fill = () => { }; public Action? Second; public Size Size; public readonly ScaleTransform Zoom = new(); }
 
     /// <summary>One of the other things that are going on, beside the pill: a sign, or further out only a black dot. Pointing at it opens it.</summary>
     private sealed class Spot
@@ -324,6 +324,14 @@ internal sealed partial class IslandWindow : Window
         }
     }
 
+    /// <summary>How far it reaches to each side of the middle, with what is beside it, or where it is about to: the bar makes room for that (MakeRoom.cs). Not while it is only opened for a look, or the bar would move each time the pointer rests here.</summary>
+    internal (double Left, double Right)? Takes { get; private set; }
+    private void Take()
+    {
+        bool there = _allowed && _next == null && _h.To > 0; if (there && _open) return; double Side(int side) => _w.To / 2 + _spots.Where(s => s.Side == side && s.Size.To > 0).Select(s => 5 + (s.Dot ? _low + 4 : 0) + s.Wide).DefaultIfEmpty().Max();
+        (double, double)? now = there ? (Side(-1), Side(1)) : null; if (now == Takes) return; Takes = now; _app.MakeRoom();
+    }
+
     private (Native.MonitorInfo Mon, TopBarWindow? Bar)? _next;
     /// <summary>The island goes on at another screen: it shrinks away here and grows there. The window is kept, because a new one for each change would cost far more.</summary>
     internal void MoveTo(Native.MonitorInfo mon, TopBarWindow? bar) { if (_closed) return; _next = (mon, bar); Leave(); Decide(); if (!IsVisible) Arrive(); }
@@ -331,7 +339,7 @@ internal sealed partial class IslandWindow : Window
     {
         if (_next is not { } to || _closed) return; _next = null; _mon = to.Mon; Belong(to.Bar); _tall = _low + 12; _w.To = _low * 2; _w.Rest(); _h.To = 0; _h.Rest(); foreach (var s in _spots) { s.Size.To = 0; s.Size.Rest(); } Place(); Place(); /* unseen; twice, because of the other scale */ Decide();
     }
-    public void SetVisible(bool on) { if (on == _allowed) return; _allowed = on; if (on) Decide(); else { Stop(); Deaf(); _w.Rest(); _h.At = 0; _h.V = 0; Leave(); Hide(); Later(); Arrive(); } }
+    public void SetVisible(bool on) { if (on == _allowed) return; _allowed = on; if (on) Decide(); else { Take(); Stop(); Deaf(); _w.Rest(); _h.At = 0; _h.V = 0; Leave(); Hide(); Later(); Arrive(); } }
     private double _tall;
     /// <summary>Makes the window just high enough. Its picture in memory is as large as the window, so a resting island shouldn't keep a tall one.</summary>
     private void Fit(bool shrink) { double need = Math.Min(Tall, Math.Ceiling(Math.Max(shrink ? 0 : _h.At, _h.To) * 1.06 + 12)); if (need > _tall || shrink && need < _tall) { _tall = need; Place(); } }
@@ -386,6 +394,7 @@ internal sealed partial class IslandWindow : Window
             Fit(false); Pace();
             Beside();
         }
+        Take();
         if (_starts != _state.Starts) { _starts = _state.Starts; if (key == "music" && !plain) _beatUntil = Stopwatch.GetTimestamp() + 4 * Stopwatch.Frequency; }
         Listen(key == "music" && !plain);
         if (plain) { _w.Rest(); _h.Rest(); _lift.Rest(); _nap.Rest(); foreach (var s in _spots) s.Size.Rest(); _side.Rest(); _belt.Rest(); }
@@ -471,9 +480,9 @@ internal sealed partial class IslandWindow : Window
             more.Look(); var p = s.MediaPosition(); time.Visibility = p == null ? Visibility.Collapsed : Visibility.Visible; if (p is not { } x || bar.IsMouseCaptureWithin) return;
             static string Text(double t) => t >= 3600 ? $"{(int)t / 3600}:{(int)t / 60 % 60:00}:{(int)t % 60:00}" : $"{(int)t / 60}:{(int)t % 60:00}"; bar.Maximum = x.Length; bar.Value = x.At; Set(at, Text(x.At)); Set(end, Text(x.Length));
         }
-        FrameworkElement card = new StackPanel { Width = 312, Margin = new Thickness(14, 14, 14, violet ? 14 : 8), Children = { head, time, keys } }; var glow = new Border { Margin = new Thickness(-24) }; if (violet) card = new Grid { Children = { glow, card } }; // behind it all, in the colour of the cover
+        FrameworkElement card = new StackPanel { Width = 312, Margin = new Thickness(14, 14, 14, violet ? 14 : 8), Children = { head, time, keys } }; var glow = new Border { Margin = new Thickness(-24) }; // in the colour of the cover; larger than the island, which springs a little too far
         void Glow() { if (violet) glow.Background = _state.Tint is { } c ? new LinearGradientBrush(Color.FromArgb(0x8C, c.R, c.G, c.B), Color.FromArgb(0x14, c.R, c.G, c.B), new Point(0.06, 0.1), new Point(0.75, 0.95)) : null; }
-        return new View { Root = card, Second = Tell, Fill = () => { Paint(pic); Glow(); Set(title, _state.Title); Set(artist, _state.Artist); Set(play, _state.Playing ? "\uE769" : "\uE768"); AutomationProperties.SetName(bar, _state.Title); AutomationProperties.SetName(open, L.T("Open {0}", s.MediaName)); Tell(); } };
+        return new View { Root = card, Behind = glow, Second = Tell, Fill = () => { Paint(pic); Glow(); Set(title, _state.Title); Set(artist, _state.Artist); Set(play, _state.Playing ? "\uE769" : "\uE768"); AutomationProperties.SetName(bar, _state.Title); AutomationProperties.SetName(open, L.T("Open {0}", s.MediaName)); Tell(); } };
     }
     private View Resting()
     {
