@@ -201,7 +201,7 @@ internal sealed partial class IslandWindow
     private async void PasteNow(Clip c) { if (!Fits(c, await Into())) Again(c); else if (_app.Offers is { } o) o.Paste(c); else if (_state.Clips is { } all) await all.Paste(c); }
     private void More(Clip c)
     {
-        if (_state.Clips is not { } all) return; var m = _menu = new ContextMenu(); m.Items.Add(Ui.Item("Copy again", () => Again(c))); if (c.IsLink) m.Items.Add(Ui.Item("Open", () => Shell.Open(c.Text!)));
+        if (_state.Clips is not { } all) return; var m = _menu = new ContextMenu(); m.Items.Add(Ui.Item("Copy again", () => Again(c))); if (Clips.Words(c) is { } words) m.Items.Add(all.As(words)); if (c.IsLink) m.Items.Add(Ui.Item("Open", () => Shell.Open(c.Text!)));
         if (_app.Settings.IslandShelf && (c.Files != null || c.Picture != null)) m.Items.Add(Ui.Item("Put it on the shelf", () => Offers.Shelve(c)));
         m.Items.Add(Ui.Item(c.Pinned ? "Unpin" : "Pin", () => all.Pin(c))); m.Items.Add(Ui.Item("Name…", () => all.AskName(c))); m.Items.Add(Ui.Item("Delete", () => all.Remove(c)));
         string app = c.App.Length > 0 ? Wellbeing.NameOf(c.App) : ""; if (app.Length > 0) { m.Items.Add(new Separator()); m.Items.Add(Ui.Item(L.T("Never keep anything from {0}", app), () => all.Skip(c.App))); } Ui.Open(this, m);

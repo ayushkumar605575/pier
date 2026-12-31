@@ -189,6 +189,8 @@ public sealed class Settings
     public string IslandOpens { get; set; } = "point";  // when it opens: pointed at, "slow" (after a moment) or "click"
     public bool IslandLively { get; set; } = true;     // what arrives springs up (Arriving.cs)
     public bool WhoUses { get; set; } = true;          // drop a file on the island to see which program uses it (Who.cs)
+    public bool ShelfJobs { get; set; } = true;        // right-click a file on the shelf for small jobs (FileJobs.cs); off: it takes the file off at once
+    public bool WhereWas { get; set; }                 // back after ten minutes: which apps were in use, and the note left for then (WhereWas.cs)
     public bool MicLamp { get; set; } = true;          // green or red while an app uses the microphone (Talk.cs)
     public bool MicTime { get; set; } = true;          // and for how long
     public Dictionary<string, DateTime> NotifyMuted { get; set; } = new(); // apps whose notifications stay away until then

@@ -102,6 +102,7 @@ Settings > Top bar.
 - **News.** Volume, brightness, charger, full battery, Bluetooth devices, disks, Wi-Fi and VPN, and apps that start using the microphone or camera.
 - **Next reminder**, 30 minutes before.
 - **File shelf.** *Use:* drop files on the island or the top bar, and drag them out later. The files themselves stay where they are. While Explorer copies a large one, Pier goes on as usual.
+- **Small jobs for a file on the shelf.** *Use:* right-click it: save a picture as JPG, make it smaller, remove its place and camera data, make a ZIP, copy its checksum, or take it off the shelf. The result is a new file; yours stays as it is. Settings > Island > *Right-click a file for small jobs* turns it off.
 - **What is using it?** *Use:* drop a file or folder on the right half of the island, right-click a file in Launchpad, or type `who uses`. Pier says which program has it open and goes there. Ejecting a stick that is still in use says so, too.
 - **Copied files, folders and pictures on the shelf.** On together with the clipboard history; without the history it is off at first. *Use:* copy something, point at the island and drag it out. The newest six stay until Pier closes; one that you drag out leaves the shelf when you drop it (Settings > Island turns that off). What you cut with Ctrl+X shows scissors and is moved instead of copied. The pin keeps one for good. *Clear all* leaves the kept ones. Settings > Island > *Put copied files and pictures on the shelf* turns it on or off.
 - **Notifications of all apps (off).** *Use:* click one to go to the app. Windows' own pop-ups stay away meanwhile, and Do Not Disturb is respected.
@@ -113,6 +114,7 @@ Settings > Top bar.
 - **Suggestions (off).** Asks, for example, whether to pause the music when a call starts. *Use:* *Never again* turns one off.
 - **What fits the app in front (off).** *Use:* copy something, go to an app for writing, and click *Paste*. In a music player it offers to play, in a video player to darken the rest.
 - **Messages from your own programs (off).** *Use:* a script writes a small file into `%LOCALAPPDATA%\Pier\island`, for example `{"text": "Building", "progress": 40}`. See the README for all fields, and for Claude Code.
+- **How much of your Claude plan is used (off).** *Use:* save the small script from the README and add one line to Claude Code's settings. The island shows a ring with the percentage and when it starts again, orange from 80, red from 95. Only with a paid plan.
 - **Next appointment.** *Use:* export your calendar as an `.ics` file, then *Import a calendar file…*. It appears 30 minutes before it begins, and in the calendar under the clock. *Join* opens the meeting in your browser. Import the file again when something changed.
 - **Teleprompter.** *Use:* *Write the text…*, then start it with a key or from Launchpad. Click to pause, turn the wheel to move it, plus and minus for the pace. It is left out of shared and recorded screens.
 - **Camera mirror (off).** *Use:* turn it on, then open it with a key or from Launchpad to see yourself before a call. Nothing is recorded.
@@ -174,6 +176,8 @@ Settings > Windows.
 - **Two windows that share the screen.** *Use:* place two windows side by side with Pier, then change the size of one: the other fills the rest when you let go.
 - **They come to the front together.** *Use:* click one of the two, or its picture in Stage Manager. Move one away to part them.
 - **Move a window to the next screen.** *Use:* set a key for *Move to the next screen* in Settings > Shortcuts.
+- **Go to the window on the left, right, above or below.** *Use:* Ctrl+Alt+Shift+arrow keys (suggested), or choose keys in Settings > Windows. Also to another screen.
+- **Minimize all other windows.** *Use:* set a key, or a hot corner. Again brings them back.
 - **Your own places.** *Use:* put a window where you like it, click the app's name in the top bar > *Your own places* > *Save this window's place*, and give it a key in Settings > Windows. The key brings any window there. Also in Launchpad and for rules.
 - **Sixths and ninths (off)** for large screens. *Use:* switch them on in Settings > Windows, then choose keys in Shortcuts.
 - **Move a window from anywhere in it (off).** *Use:* hold Alt and drag. Another key can be chosen, and apps can be left out.
@@ -214,6 +218,8 @@ Settings > Windows.
 
 - **History of texts, links, files and pictures.** *Use:* open the list with a key. Type to search, Enter copies the entry again, then paste as usual.
 - **Pin and name entries.** *Use:* Ctrl+P pins, F2 gives a name. The name also finds it in Launchpad.
+- **Several entries as one text.** *Use:* in the list, mark them with Shift+Down, Ctrl+Space or Ctrl+click, then Enter. Esc takes the marks away.
+- **Copy in another form.** *Use:* right-click an entry > *Copy as*: plain text, UPPER CASE, lower case, one line.
 - **Cards in the island.** *Use:* point at the island after copying. Click a card to copy it, or *Paste* to insert it. *Clear all* deletes everything except what you pinned. While the file shelf takes copied files and pictures, the cards show only texts, links and colours.
 - **Keep it after a restart (off).** Encrypted for your Windows account.
 - **Leave apps out.** *Use:* add them in Settings. What password managers mark as secret is never kept.
@@ -258,6 +264,8 @@ Settings > Look.
 - **Think first.** *Use:* choose apps that wait ten seconds before they open.
 - **Breaks for eyes and moving (off).** *Use:* choose how often, or type `break`.
 - **Bedtime mode (off).** *Use:* set the times, or type `bedtime`. Dark theme and a black and white screen.
+- **When I come back (off).** *Use:* Settings > Wellbeing. After ten minutes away a message says which apps you used last; click it to go to the first.
+- **A note for when I'm back.** *Use:* turn on *When I come back*, then type `next check table 3` or set a key for *Leave a note for when I'm back*. It waits when you unlock the PC.
 
 Apps are only minimized, never closed. File Explorer, Windows' settings and Task Manager are never held back.
 
@@ -307,6 +315,7 @@ Settings > Shortcuts > *Use the suggested keys* sets these at once. Keys you cho
 | Ctrl+Alt+Home, PageUp | Top left, top right quarter |
 | Ctrl+Alt+End, PageDown | Bottom left, bottom right quarter |
 | Ctrl+Alt+Backspace | Back to its old place |
+| Ctrl+Alt+Shift+Left, Right, Up, Down | Go to the window in that direction |
 | Ctrl+Alt+Enter | Switch windows |
 | Ctrl+Alt+Space | Switch apps in Stage Manager |
 | Ctrl+Alt+M | Minimize the active window |
@@ -329,6 +338,7 @@ Type one in Launchpad and press Enter.
 | `remind 14:30 Call the dentist` | Reminds you at that time |
 | `remind in 20 min Tea` | Reminds you in 20 minutes |
 | `now Finish the report` | Puts the line in the top bar |
+| `next Check table 3` | Shows you that when you come back (needs *When I come back*) |
 | `awake 60`, `awake 2 h`, `awake off` | Keeps the PC awake, or stops it |
 | `awake while blender` | Keeps the PC awake until that app is closed |
 | `who uses` | Says which program has a file open; add its path, or choose it |

@@ -37,13 +37,15 @@ internal sealed partial class IslandState : IDisposable
     public List<Downloads.Item>? Loads => _demoLoads ?? _downloads?.Items;
     public (DateTime At, DayNote Note)? Next { get; private set; }
     /// <summary>What the user's own programs report.</summary>
-    public List<Signals.Item>? Jobs => _demoJobs ?? ((_works is { Items.Count: > 0 } || _app.Awaited.Any()) && (_works?.Items ?? new()) is var w ? (_signals?.Items ?? new()).Concat(w).Concat(_app.Awaited).OrderBy(i => i.State switch { "wait" => 0, "fail" => 1, "done" => 2, "busy" => 3, _ => 4 }).ToList() : _signals?.Items); private Signals? _signals; private Works? _works; private List<Signals.Item>? _demoJobs;
+    public List<Signals.Item>? Jobs => _demoJobs ?? ((_works is { Items.Count: > 0 } || _app.Awaited.Any()) && (_works?.Items ?? new()) is var w ? (_signals?.Items ?? new()).Concat(w).Concat(_app.Awaited).Where(i => i.State != "info").OrderBy(i => i.State switch { "wait" => 0, "fail" => 1, "done" => 2, "busy" => 3, _ => 4 }).ToList() : _signals?.Items.Where(i => i.State != "info").ToList()); private Signals? _signals; private Works? _works; private List<Signals.Item>? _demoJobs;
+    /// <summary>What only informs, such as how much of a plan is used. Its sign shows the one that is fullest.</summary>
+    public List<Signals.Item> Levels => _demoLevels ?? _signals?.Items.Where(i => i.State == "info").ToList() ?? new(); public Signals.Item? Fullest => Levels.MaxBy(i => i.Progress ?? 0); private List<Signals.Item>? _demoLevels;
     public void OpenJob(Signals.Item i) { if (i.Name.StartsWith(Waits.Key)) _app.Waits.Open(i); else if (i.Name.StartsWith(Works.Key)) _works?.Open(i); else _signals?.Open(i); }
     public void DropJob(Signals.Item i) { if (i.Name.StartsWith(Waits.Key)) _app.Waits.Hide(i); else if (i.Name.StartsWith(Works.Key)) _works?.Drop(i); else _signals?.Drop(i); }
     /// <summary>A program told the taskbar how far it is.</summary>
     internal void Work(IntPtr h, int state, double value) => _works?.Got(h, state, value);
     /// <summary>This program already tells more by itself, in a file of its own (Signals.cs).</summary>
-    internal bool Told(string exe) => _signals?.Items.Any(i => i.App.Equals(exe, StringComparison.OrdinalIgnoreCase)) == true;
+    internal bool Told(string exe) => _signals?.Items.Any(i => i.State != "info" && i.App.Equals(exe, StringComparison.OrdinalIgnoreCase)) == true;
     /// <summary>Other apps' notifications, if the user wants them here.</summary>
     public News? News { get; private set; } private List<News.Item>? _demoNews;
     public List<News.Item> Waiting => _demoNews ?? News?.Items ?? new(); public int Unread => _demoNews?.Count ?? News?.Count ?? 0;
@@ -61,7 +63,7 @@ internal sealed partial class IslandState : IDisposable
     /// <summary>Everything that is going on, the most pressing first.</summary>
     public List<string> Items()
     {
-        var all = new List<string>(); bool job = Jobs is { Count: > 0 }, asks = job && Jobs![0].State != "busy"; if (asks) all.Add("job"); if (HasMic) all.Add("mic"); if (HasTimer) all.Add("timer"); if (Calm != null) all.Add("calm"); if (_app.Watch.On) all.Add("watch"); if (job && !asks) all.Add("job"); if (Loads is { Count: > 0 }) all.Add("down"); if (Meet is { } meet) { if (meet.Start - DateTime.Now < TimeSpan.FromMinutes(5)) all.Insert(0, "meet"); else all.Add("meet"); } if (Next != null) all.Add("next"); bool bell = Quiet || Unread > 0, first = Quiet && Unread > 0; if (first) all.Add("bell"); if (HasMusic && !Rests) all.Add("music"); if (bell && !first) all.Add("bell"); if (HasClips && (Asked || Recent && !ClipOffered)) all.Add("clips"); if (_app.Settings.IslandShelf && Shelf.Any) all.Add("shelf"); if (HasMusic && Rests) all.Add("music");
+        var all = new List<string>(); bool job = Jobs is { Count: > 0 }, asks = job && Jobs![0].State != "busy"; if (asks) all.Add("job"); if (HasMic) all.Add("mic"); if (HasTimer) all.Add("timer"); if (Calm != null) all.Add("calm"); if (_app.Watch.On) all.Add("watch"); if (job && !asks) all.Add("job"); if (Loads is { Count: > 0 }) all.Add("down"); if (Meet is { } meet) { if (meet.Start - DateTime.Now < TimeSpan.FromMinutes(5)) all.Insert(0, "meet"); else all.Add("meet"); } if (Next != null) all.Add("next"); bool bell = Quiet || Unread > 0, first = Quiet && Unread > 0; if (first) all.Add("bell"); if (HasMusic && !Rests) all.Add("music"); if (bell && !first) all.Add("bell"); if (HasClips && (Asked || Recent && !ClipOffered)) all.Add("clips"); if (_app.Settings.IslandShelf && Shelf.Any) all.Add("shelf"); if (HasMusic && Rests) all.Add("music"); if (Levels.Count > 0) all.Add("used");
         if (Fitting is { } f && (f.Clip != null ? !Asked : !HasMusic)) all.Insert(Math.Min(1, all.Count), "offer"); return all; // a player that is known already has its own place
     }
     /// <summary>A break from focus, focus at set times, or bedtime mode: what the pill says, what it is, and how to end it.</summary>
@@ -99,7 +101,7 @@ internal sealed partial class IslandState : IDisposable
 
     /// <summary>These return false if the island can't show it now; the caller then uses the ordinary pop-up.</summary>
     public bool Level(string glyph, double value) => Show(new Brief(glyph, $"{Math.Round(Math.Clamp(value, 0, 1) * 100)}%", Math.Clamp(value, 0, 1), null, false), 1400);
-    public bool Message(string glyph, string text, Action? click, bool warn = false) => Show(new Brief(glyph, text, null, click, warn), 4500);
+    public bool Message(string glyph, string text, Action? click, bool warn = false, int ms = 4500) => Show(new Brief(glyph, text, null, click, warn), ms);
     /// <summary>A suggestion with buttons (Hints.cs). An open island doesn't change under the pointer: there it is a line that means its first button.</summary>
     public bool Suggest(Hints.Hint h) => Show(new Brief(h.Glyph, h.Text, null, h.Yes[0].Do, false, null, h), 12000);
     private bool Show(Brief b, int ms)
@@ -218,7 +220,7 @@ internal sealed partial class IslandState : IDisposable
     /// <summary>Made-up downloads, files and a reminder, for pictures only. Nothing of it is saved.</summary>
     internal void DemoMore(bool on)
     {
-        _demoMic = on; _app.Status.DemoMic(on); _demoJobs = on ? new() { new("a", "Claude is waiting for you", null, "wait", "", default), new("b", "Building the installer", 64, "busy", "", default), new(Works.Key + "1", "7-Zip", 38, "busy", "", default) } : null;
+        _demoMic = on; _app.Status.DemoMic(on); _demoJobs = on ? new() { new("a", "Claude is waiting for you", null, "wait", "", default), new("b", "Building the installer", 64, "busy", "", default), new(Works.Key + "1", "7-Zip", 38, "busy", "", default) } : null; _demoLevels = on ? new() { new("c", "Claude, 5 h", 62, "info", "", default, DateTime.Today.AddHours(15)), new("d", "Claude, 7 d", 41, "info", "", default, DateTime.Today.AddDays(3).AddHours(9)) } : null;
         _demoNews = on ? new() { new(3, "", "Messages", "Example Bank", "482913 is your sign-in code. Never share it with anyone.", DateTime.Today.AddHours(9.1)), new(1, "Microsoft.Windows.Explorer", "Mail", "Anna", "Are you coming on Friday? We start at seven.", DateTime.Today.AddHours(9)), new(2, "", "Calendar", "Team meeting", "In 15 minutes, room 4", DateTime.Today.AddHours(8.75)) } : null;
         _demoLoads = on ? new() { new() { Name = "ubuntu-24.04.iso", Size = 1_834_000_000 }, new() { Name = "Holiday photos.zip", Size = 48_300_000 } } : null; Next = on ? (DateTime.Now.AddMinutes(10), new DayNote { Text = "Call the dentist" }) : null; Meet = on ? new Meeting("Weekly planning", DateTime.Now.AddMinutes(12.5), DateTime.Now.AddMinutes(42.5), false, "", Uri.UriSchemeHttps + "://teams.microsoft.com/l/demo") : null;
         string win = Environment.GetFolderPath(Environment.SpecialFolder.Windows); Shelf.Demo(on ? new() { System.IO.Path.Combine(win, "notepad.exe"), System.IO.Path.Combine(win, "Web"), System.IO.Path.Combine(win, "win.ini"), System.IO.Path.Combine(win, "explorer.exe"), System.IO.Path.Combine(win, "regedit.exe") } : null, on && Splits ? Clips.Demo(_app).Items.Where(c => c.Text == null) : null); Tell();
@@ -352,7 +354,7 @@ internal sealed partial class IslandWindow : Window
         for (int i = 0; i < _spots.Length; i++)
         {
             var s = _spots[i]; string item = i < _others.Count ? _others[i] : ""; s.Size.To = item.Length > 0 ? 1 : 0; s.Box.IsHitTestVisible = item.Length > 0; if (item.Length == 0) continue;
-            object? look = s.Dot ? null : item switch { "music" => _state.Cover, "clips" => _state.Newest, "bell" => (_state.Unread, _state.Quiet), "job" => (Sign(item), _state.Jobs?.FirstOrDefault()?.Progress), _ => Sign(item) }; if (s.Box.Child != null && s.Item == item && Equals(s.Look, look)) continue; if (s.Item == item && item == "bell" && s.Look is ValueTuple<int, bool> had && _state.Unread > had.Item1 && _app.Settings.IslandLively) s.Size.V = 7; /* one more: it jumps a little */
+            object? look = s.Dot ? null : item switch { "music" => _state.Cover, "clips" => _state.Newest, "bell" => (_state.Unread, _state.Quiet), "job" => (Sign(item), _state.Jobs?.FirstOrDefault()?.Progress), "used" => (Sign(item), _state.Fullest?.Progress), _ => Sign(item) }; if (s.Box.Child != null && s.Item == item && Equals(s.Look, look)) continue; if (s.Item == item && item == "bell" && s.Look is ValueTuple<int, bool> had && _state.Unread > had.Item1 && _app.Settings.IslandLively) s.Size.V = 7; /* one more: it jumps a little */
             if (!_open && _pick != null && _pick == s.Item && s.Box.IsMouseOver) _pick = item; /* it changed under the pointer, just before it opens */ s.Item = item; s.Look = look; AutomationProperties.SetName(s.Box, Called(item));
             s.Box.Child = s.Dot ? new Ellipse { Width = 4, Height = 4 }.Themed(System.Windows.Shapes.Shape.FillProperty, "Island")
                 : Signed(_form, _low, item == "music" ? Picture(_low - (_form == "u" ? 6 : 7), _low / 2) : Mark(item, _form == "flower" ? 11 : 12));
@@ -447,7 +449,7 @@ internal sealed partial class IslandWindow : Window
         else { b.Background = Grey; var note = Ui.Glyph("\uE8D6", b.Width * 0.5); note.HorizontalAlignment = HorizontalAlignment.Center; b.Child = note; }
     }
 
-    private View Make(string key) => key switch { "music" => Song(), "music+" => Switched(Player()), "timer" => Resting(), "timer+" => Switched(Timer()), "calm" => Calm(), "calm+" => Switched(CalmOpen()), "level" => Level(), "stay" => Reminder(), "watch" => Watch(), "watch+" => Switched(WatchOpen()), "down" => Loading(), "down+" => Switched(LoadingOpen()), "mic" => Mic(), "mic+" => Switched(MicOpen()), "job" => Job(), "job+" => Switched(JobOpen()), "news" => Fresh(), "hint" => Suggestion(), "offer!" => OfferCard(false), "prompt" => Prompting(), "mirror" => Mirroring(), "meet" => MeetSmall(), "meet+" => Switched(MeetOpen()), "offer" => OfferSmall(), "offer+" => Switched(OfferCard(true)), "clip" => JustNow(), "clips" => ClipSmall(), "clips+" => Switched(ClipsOpen()), "bell" => Waiting(), "bell+" => Switched(WaitingOpen()), "next" => Soon(), "next+" => Switched(SoonOpen()), "shelf" => Files(), "shelf+" => Switched(ShelfOpen()), "drop" => Dropping(), "idle" => new View { Root = new Grid { Width = _low, Height = _low } }, _ => Note() };
+    private View Make(string key) => key switch { "music" => Song(), "music+" => Switched(Player()), "timer" => Resting(), "timer+" => Switched(Timer()), "calm" => Calm(), "calm+" => Switched(CalmOpen()), "level" => Level(), "stay" => Reminder(), "watch" => Watch(), "watch+" => Switched(WatchOpen()), "down" => Loading(), "down+" => Switched(LoadingOpen()), "mic" => Mic(), "mic+" => Switched(MicOpen()), "job" => Job(), "job+" => Switched(JobOpen()), "used" => Job(true), "used+" => Switched(JobOpen(true)), "news" => Fresh(), "hint" => Suggestion(), "offer!" => OfferCard(false), "prompt" => Prompting(), "mirror" => Mirroring(), "meet" => MeetSmall(), "meet+" => Switched(MeetOpen()), "offer" => OfferSmall(), "offer+" => Switched(OfferCard(true)), "clip" => JustNow(), "clips" => ClipSmall(), "clips+" => Switched(ClipsOpen()), "bell" => Waiting(), "bell+" => Switched(WaitingOpen()), "next" => Soon(), "next+" => Switched(SoonOpen()), "shelf" => Files(), "shelf+" => Switched(ShelfOpen()), "drop" => Dropping(), "idle" => new View { Root = new Grid { Width = _low, Height = _low } }, _ => Note() };
 
     private View Song()
     {

@@ -15,7 +15,7 @@ public static class Actions
     {
         ["launchpad"] = "Launchpad", ["tasks"] = "Show all windows", ["taskshere"] = "Show all windows on this screen", ["tasksapp"] = "Show all windows of this app", ["desktop"] = "Show desktop", ["desktophere"] = "Show desktop on this screen", ["start"] = "Start menu", ["lock"] = "Lock screen",
         ["screenoff"] = "Turn screen off", ["taskbar"] = "Show or hide taskbar", ["dock"] = "Show or hide dock", ["dockkeys"] = "Use the dock with the keyboard", ["bar"] = "Show or hide top bar", ["island"] = "Show or hide the island", ["stage"] = "Stage Manager", ["stagenext"] = "Next app in Stage Manager", ["switch"] = "Switch windows", ["switchhere"] = "Switch windows on this screen", ["stageswitch"] = "Switch apps in Stage Manager", ["minimize"] = "Minimize the active window", ["focus"] = "Start or stop the focus timer", ["stopwatch"] = "Start or pause the stopwatch", ["break"] = "Take a break", ["bedtime"] = "Turn bedtime mode on or off", ["calendar"] = "Calendar", ["clock"] = "Clock", ["icons"] = "Show or hide desktop icons",
-        ["ontop"] = "Keep the active window on top", ["pin"] = "Pin a small picture of the active window", ["pinsaway"] = "Remove all pinned pictures", ["tell"] = "Tell me when the active window is done", ["everystage"] = "Keep the active window in every stage", ["nextwindow"] = "Next window of the same app", ["swapscreens"] = "Swap the two screens", ["gather"] = "Bring all windows to this screen", ["pointer"] = "Move the pointer to the other screen", ["tidy"] = "Place this screen's windows side by side", ["tidyback"] = "Put the windows placed side by side back", ["drop"] = "Drop-down app", ["now"] = "Write what I'm doing now", ["prompter"] = "Start or pause the teleprompter", ["mirror"] = "Camera mirror", ["awake"] = "Keep the PC awake", ["tray"] = "Show the tray icons", ["clipboard"] = "Clipboard history", ["dim"] = "Darken what I'm not using",
+        ["ontop"] = "Keep the active window on top", ["pin"] = "Pin a small picture of the active window", ["pinsaway"] = "Remove all pinned pictures", ["tell"] = "Tell me when the active window is done", ["everystage"] = "Keep the active window in every stage", ["nextwindow"] = "Next window of the same app", ["goleft"] = "Go to the window on the left", ["goright"] = "Go to the window on the right", ["goup"] = "Go to the window above", ["godown"] = "Go to the window below", ["only"] = "Minimize all other windows", ["swapscreens"] = "Swap the two screens", ["gather"] = "Bring all windows to this screen", ["pointer"] = "Move the pointer to the other screen", ["tidy"] = "Place this screen's windows side by side", ["tidyback"] = "Put the windows placed side by side back", ["drop"] = "Drop-down app", ["now"] = "Write what I'm doing now", ["next"] = "Leave a note for when I'm back", ["prompter"] = "Start or pause the teleprompter", ["mirror"] = "Camera mirror", ["awake"] = "Keep the PC awake", ["tray"] = "Show the tray icons", ["clipboard"] = "Clipboard history", ["dim"] = "Darken what I'm not using",
         ["volup"] = "Volume up", ["voldown"] = "Volume down", ["mute"] = "Mute", ["output"] = "Next sound output", ["micmute"] = "Mute microphone", ["brightup"] = "Brightness up", ["brightdown"] = "Brightness down", ["profile"] = "Next profile"
     };
     static Actions()
@@ -27,7 +27,7 @@ public static class Actions
     public const string AppKey = "app:";
     public static bool Exists(string a) => Names.ContainsKey(a) || a.StartsWith(AppKey) || a.StartsWith(Layouts.Key) || a.StartsWith(Scenes.Key) || a.StartsWith(StageSets.Key) || a.StartsWith(OwnPlaces.Key);
     /// <summary>Is what this action belongs to turned on? If not, its key stays free for other programs.</summary>
-    public static bool On(Settings s, string a) => a switch { "swapscreens" or "gather" => s.SwapScreens, "tidy" or "tidyback" => s.Tidy, "drop" => DropDown.Wanted(s), "now" => s.NowLine && s.TopBar, "prompter" => s.Island && s.IslandPrompt, "mirror" => s.Island && s.IslandMirror, _ => s.SnapFine || !a.StartsWith("snap:") || !Snapper.Fine(a[5..]) };
+    public static bool On(Settings s, string a) => a switch { "swapscreens" or "gather" => s.SwapScreens, "tidy" or "tidyback" => s.Tidy, "drop" => DropDown.Wanted(s), "now" => s.NowLine && s.TopBar, "next" => s.WhereWas, "prompter" => s.Island && s.IslandPrompt, "mirror" => s.Island && s.IslandMirror, _ => s.SnapFine || !a.StartsWith("snap:") || !Snapper.Fine(a[5..]) };
     private static readonly List<IntPtr> _minimized = new();
 
     public static void Run(string a)
@@ -80,13 +80,15 @@ public static class Actions
             case "ontop": if (app.Tracker.Windows.FirstOrDefault(w => w.Handle == app.Tracker.Foreground) is { Minimized: false } top) OnTop.Toggle(app, top); break;
             case "everystage": if (!app.Settings.Stage) Osd.Message("\uE7C4", L.T("This needs Stage Manager, which is off."), null); else if (app.Tracker.Windows.FirstOrDefault(w => w.Handle == app.Tracker.Foreground) is { Minimized: false } keep) app.Stay.Toggle(keep); break;
             case "nextwindow": if (app.Tracker.ActiveApp is { } active) app.Step(active, 1); break;
+            case "goleft": Toward.Go(app, -1, 0); break; case "goright": Toward.Go(app, 1, 0); break; case "goup": Toward.Go(app, 0, -1); break; case "godown": Toward.Go(app, 0, 1); break;
+            case "only": Toward.Only(app); break;
             case "swapscreens": app.Shift.Swap(); break;
             case "gather": app.Shift.Gather(); break;
             case "pointer": app.Along.Next(); break;
             case "tidy": app.SideBySide.Run(); break;
             case "tidyback": app.SideBySide.Undo(); break;
             case "drop": app.Drop?.Toggle(); break;
-            case "now": NowLine.Ask(); break;
+            case "now": NowLine.Ask(); break; case "next": WhereWas.Ask(); break;
             case "prompter": app.Island.Prompt(); break; case "mirror": app.Island.Reflect(); break;
             case "awake": app.Awake.Toggle(); break;
             case "tray": app.ShowTray(); break;
@@ -109,7 +111,7 @@ public static class Actions
     }
 
     /// <summary>Actions that make sense for a screen corner.</summary>
-    public static readonly string[] CornerActions = { "launchpad", "tasks", "taskshere", "tasksapp", "switch", "switchhere", "desktop", "desktophere", "start", "lock", "screenoff", "taskbar", "dock", "bar", "stage", "icons", "clipboard", "swapscreens", "gather", "tidy", "drop" };
+    public static readonly string[] CornerActions = { "launchpad", "tasks", "taskshere", "tasksapp", "switch", "switchhere", "desktop", "desktophere", "only", "start", "lock", "screenoff", "taskbar", "dock", "bar", "stage", "icons", "clipboard", "swapscreens", "gather", "tidy", "drop" };
     /// <summary>And for the empty part of the top bar.</summary>
     public static readonly string[] BarActions = CornerActions.Concat(new[] { "mute", "micmute", "output", "awake", "focus", "dim", "minimize", "now", "prompter", "mirror" }).ToArray();
 

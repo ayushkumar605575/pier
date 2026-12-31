@@ -244,9 +244,14 @@ internal sealed class Clips : IDisposable
         bool done = await Task.Run(() => { bool ok = Board.Write(_hwnd, Board.Shapes(c)); if (ok) _own = Board.GetClipboardSequenceNumber(); if (c.Picture != null) App.Tidy(); return ok; }); if (_closed) return false; if (done && Items.Remove(c)) { Items.Insert(0, c); Note(); }
         if (done) { c.Cut = false; /* from now on it is a copy */ Now(c); } return done;
     }
+    /// <summary>A new text made of entries. It becomes an entry too, so it can be had again.</summary>
+    public async void Make(string text) { bool done = await Take(new Clip { Text = text, At = DateTime.Now }); if (!_closed) Say(done); }
     public async void Use(Clip c)
     {
-        bool done = await Put(c); if (_closed) return; if (done && !_app.Island.Shelved(c)) _app.Island.Copied();
+        bool done = await Put(c); if (_closed) return; if (done && !_app.Island.Shelved(c)) _app.Island.Copied(); Say(done);
+    }
+    private static void Say(bool done)
+    {
         Osd.Message(done ? "\uE8C8" : "\uE783", L.T(done ? "Copied. Paste it with Ctrl+V." : "Another program is using the clipboard. Try again."), null);
     }
     /// <summary>Presses Ctrl+V in the app that is in use, because the user clicked "Paste". The island never takes the keyboard, so the text cursor is still where it was.</summary>
@@ -256,6 +261,16 @@ internal sealed class Clips : IDisposable
         if (Current != c && !await Put(c)) { Osd.Message("\uE783", L.T("Another program is using the clipboard. Try again."), null); return; }
         if (Native.GetForegroundWindow() != h) return; if (!Native.Reachable(h)) { Osd.Message("\uE8C8", L.T("This app runs as administrator. Paste with Ctrl+V."), null); return; }
         Native.PressPaste();
+    }
+    /// <summary>An entry as text: that of a file is its place. Null for a picture.</summary>
+    internal static string? Words(Clip c) => c.Text ?? (c.Files != null ? string.Join(Environment.NewLine, c.Files) : null);
+    /// <summary>Several entries as one text, each on a line of its own.</summary>
+    internal static string Join(IEnumerable<Clip> all) => string.Join(Environment.NewLine, all.Select(Words).OfType<string>().Select(t => t.TrimEnd('\r', '\n')));
+    /// <summary>The menu that copies this text in another form.</summary>
+    internal MenuItem As(string text, Action? first = null)
+    {
+        var m = new MenuItem { Header = L.T("Copy as") }; void Put(string name, Func<string> how) => m.Items.Add(Ui.Item(name, () => { string made = how(); first?.Invoke(); Make(made); }));
+        Put("Plain text", () => text); Put("UPPER CASE", () => text.ToUpper()); Put("lower case", () => text.ToLower()); Put("One line", () => string.Join(' ', text.Split((char[]?)null, StringSplitOptions.RemoveEmptyEntries))); return m;
     }
     public void Remove(Clip c) { if (Items.Remove(c)) { Shelf.Leave(c.Same); Drop(); Note(); Wipe(); } }
     public void Pin(Clip c) { c.Pinned = !c.Pinned; Note(); }
@@ -315,7 +330,8 @@ internal sealed class ClipWindow : Window
 {
     private const double Wide = 440, High = 560; private const int Most = 60;
     private static ClipWindow? _now; private readonly App _app; private readonly Clips _clips; private readonly IntPtr _before; private readonly double _k; private bool _done, _ready;
-    private readonly bool _soft = Looks.On; private readonly TextBox _find = new() { Width = double.NaN, FontSize = 14 }; private readonly StackPanel _list = new(); private readonly ScrollViewer _scroll; private readonly TextBlock _none; private readonly List<(Border Row, Clip Clip)> _rows = new(); private int _at;
+    private readonly bool _soft = Looks.On; private readonly TextBox _find = new() { Width = double.NaN, FontSize = 14 }; private readonly StackPanel _list = new(); private readonly ScrollViewer _scroll; private readonly TextBlock _none, _help; private readonly List<(Border Row, Clip Clip)> _rows = new(); private int _at;
+    private readonly List<Clip> _marked = new(); private readonly Dictionary<Clip, Border> _numbers = new(); private const string Help = "Enter copies, Shift+Down marks several, Delete removes, Ctrl+P pins, F2 names"; // in the order in which they were marked
 
     public static void Toggle(App app)
     {
@@ -331,7 +347,7 @@ internal sealed class ClipWindow : Window
         _app = app; _clips = clips; _k = mon.Scale; _before = Native.GetForegroundWindow(); Title = "Pier Clipboard"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; Topmost = true; UseLayoutRounding = true; SetResourceReference(BackgroundProperty, "Panel"); AutomationProperties.SetName(this, L.T("Clipboard history"));
         var clear = Ui.Button(Ui.Glyph("\uE74D", 14), () => _clips.Clear(false), new Thickness(9, 7, 9, 7), 7); clear.ToolTip = L.T("Delete all except pinned"); clear.Margin = new Thickness(8, 0, 0, 0); AutomationProperties.SetName(clear, L.T("Delete all except pinned")); AutomationProperties.SetName(_find, L.T("Search"));
         var top = new DockPanel { Margin = new Thickness(14, 14, 14, 10) }; DockPanel.SetDock(clear, Dock.Right); top.Children.Add(clear); top.Children.Add(_find);
-        var help = Ui.Label("Enter copies, Delete removes, Ctrl+P pins, F2 names", 11.5, "SubText"); help.Margin = new Thickness(18, 7, 18, 11); _none = Ui.Label("", 13, "SubText"); _none.TextWrapping = TextWrapping.Wrap; _none.TextAlignment = TextAlignment.Center; _none.Margin = new Thickness(40, 60, 40, 0); _none.VerticalAlignment = VerticalAlignment.Top;
+        var help = _help = Ui.Label(Help, 11.5, "SubText"); help.TextTrimming = TextTrimming.CharacterEllipsis; help.Margin = new Thickness(18, 7, 18, 11); _none = Ui.Label("", 13, "SubText"); _none.TextWrapping = TextWrapping.Wrap; _none.TextAlignment = TextAlignment.Center; _none.Margin = new Thickness(40, 60, 40, 0); _none.VerticalAlignment = VerticalAlignment.Top;
         _scroll = new ScrollViewer { Content = _list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Padding = new Thickness(8, 0, 2, 0) }; var all = new DockPanel(); DockPanel.SetDock(top, Dock.Top); DockPanel.SetDock(help, Dock.Bottom); all.Children.Add(top); all.Children.Add(help); all.Children.Add(new Grid { Children = { _scroll, _none } }); Content = all;
         if (_soft)
         {
@@ -353,8 +369,10 @@ internal sealed class ClipWindow : Window
         bool ctrl = Keyboard.Modifiers == ModifierKeys.Control; var now = _at < _rows.Count ? _rows[_at].Clip : null; e.Handled = true;
         switch (e.Key)
         {
+            case Key.Down or Key.Up when Keyboard.Modifiers == ModifierKeys.Shift && now != null: Mark(now, true); Pick(_at + (e.Key == Key.Down ? 1 : -1)); Mark(_rows[_at].Clip, true); break;
+            case Key.Space when ctrl: if (now != null) Mark(now); break;
             case Key.Down: Pick(_at + 1); break; case Key.Up: Pick(_at - 1); break; case Key.PageDown: Pick(_at + 6); break; case Key.PageUp: Pick(_at - 6); break;
-            case Key.Enter: if (now != null) Choose(now); break; case Key.Escape: if (_find.Text.Length > 0) _find.Clear(); else Finish(true); break;
+            case Key.Enter: if (_marked.Count > 0) Together(); else if (now != null) Choose(now); break; case Key.Escape: if (_marked.Count > 0) { _marked.Clear(); Number(); } else if (_find.Text.Length > 0) _find.Clear(); else Finish(true); break;
             case Key.P when ctrl: if (now != null) _clips.Pin(now); break;
             case Key.F2: if (now != null) { Finish(false); _clips.AskName(now); } break;
             case Key.Delete when _find.SelectionLength == 0 && _find.CaretIndex == _find.Text.Length: if (now != null) _clips.Remove(now); break;
@@ -362,6 +380,18 @@ internal sealed class ClipWindow : Window
         }
     }
     private void Choose(Clip c) { Finish(true); _clips.Use(c); }
+
+    /// <summary>Marks an entry, or takes the mark away. All that are marked are copied as one text.</summary>
+    private void Mark(Clip c, bool on = false)
+    {
+        if (_marked.Contains(c)) { if (!on) _marked.Remove(c); } else if (Clips.Words(c) != null) _marked.Add(c); else { _help.Text = L.T("Pictures can't be joined with other entries"); return; } Number();
+    }
+    private void Number()
+    {
+        foreach (var (c, n) in _numbers) { int i = _marked.IndexOf(c); n.Visibility = i < 0 ? Visibility.Collapsed : Visibility.Visible; ((TextBlock)n.Child).Text = (i + 1).ToString(); AutomationProperties.SetHelpText((Border)n.Tag, i < 0 ? "" : L.T("Marked: {0}", i + 1)); }
+        _help.Text = _marked.Count == 0 ? L.T(Help) : L.T("{0} marked. Enter copies them as one text, Esc takes the marks away.", _marked.Count);
+    }
+    private void Together() { if (_marked.Count == 1) { Choose(_marked[0]); return; } string all = Clips.Join(_marked); Finish(true); _clips.Make(all); }
     /// <summary>In "Soft" each row has a ground of its own, and that of the chosen one is lit.</summary>
     private static void Light(Border row, bool on)
     {
@@ -377,7 +407,7 @@ internal sealed class ClipWindow : Window
     private void Fill()
     {
         if (_done) return; string s = _find.Text.Trim(); var chosen = _at < _rows.Count ? _rows[_at].Clip : null; var fit = _clips.Items.Where(c => s.Length == 0 || c.Holds(s) || Wellbeing.NameOf(c.App).Contains(s, StringComparison.CurrentCultureIgnoreCase)).OrderByDescending(c => s.Length > 0 && c.Name.Equals(s, StringComparison.CurrentCultureIgnoreCase)).ThenByDescending(c => c.Pinned).Take(Most).ToList();
-        _rows.Clear(); _list.Children.Clear(); foreach (var c in fit) { var r = Row(c); _rows.Add((r, c)); _list.Children.Add(r); }
+        _rows.Clear(); _numbers.Clear(); _list.Children.Clear(); foreach (var c in fit) { var r = Row(c); _rows.Add((r, c)); _list.Children.Add(r); } _marked.RemoveAll(c => !_clips.Items.Contains(c)); if (_marked.Count > 0 || _help.Text != L.T(Help)) Number();
         _none.Text = fit.Count > 0 ? "" : L.T(s.Length > 0 ? "Nothing found" : "Copy something, and it appears here."); int same = _rows.FindIndex(r => r.Clip == chosen); Pick(same >= 0 ? same : _at);
     }
     private Border Row(Clip c)
@@ -394,12 +424,13 @@ internal sealed class ClipWindow : Window
         var pin = Ui.Button(Ui.Glyph(c.Pinned ? "\uE841" : "\uE718", 13), () => _clips.Pin(c), new Thickness(7, 6, 7, 6), 7); pin.VerticalAlignment = VerticalAlignment.Top; pin.Opacity = c.Pinned ? 1 : 0.45; pin.ToolTip = L.T(c.Pinned ? "Unpin" : "Pin"); AutomationProperties.SetName(pin, L.T(c.Pinned ? "Unpin" : "Pin"));
         var named = Ui.Label("", 13); named.Text = c.Name; named.FontWeight = FontWeights.SemiBold; named.TextTrimming = TextTrimming.CharacterEllipsis; if (c.Name.Length == 0) named.Visibility = Visibility.Collapsed; else name = c.Name + ": " + name;
         FrameworkElement sign = icon; if (_soft) { icon.Margin = new Thickness(0); icon.Opacity = 1; icon.HorizontalAlignment = HorizontalAlignment.Center; icon.VerticalAlignment = VerticalAlignment.Center; sign = new Border { Width = 34, Height = 34, Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Top, Child = icon }.Themed(Border.CornerRadiusProperty, "R6"); if (what is Image shot) shot.Loaded += (_, _) => shot.Clip = new RectangleGeometry(new Rect(shot.RenderSize), 9, 9); if (what is Image later) later.SizeChanged += (_, _) => later.Clip = new RectangleGeometry(new Rect(later.RenderSize), 9, 9); }
-        var row = new DockPanel(); DockPanel.SetDock(sign, Dock.Left); DockPanel.SetDock(pin, Dock.Right); row.Children.Add(sign); row.Children.Add(pin); row.Children.Add(new StackPanel { Children = { named, what, about } });
-        var b = Ui.Button(row, () => Choose(c), new Thickness(9, 8, 5, 8), 9); b.BorderThickness = new Thickness(1.5); b.BorderBrush = Brushes.Transparent; b.Margin = new Thickness(0, 0, 6, _soft ? 7 : 2); AutomationProperties.SetName(b, name);
+        var row = new DockPanel(); DockPanel.SetDock(sign, Dock.Left); DockPanel.SetDock(pin, Dock.Right); row.Children.Add(sign); row.Children.Add(pin);
+        var digit = Ui.Label("", 11, "OnAccent"); digit.HorizontalAlignment = HorizontalAlignment.Center; digit.VerticalAlignment = VerticalAlignment.Center; var number = _numbers[c] = new Border { Child = digit, MinWidth = 20, Height = 20, CornerRadius = new CornerRadius(10), Margin = new Thickness(6, 3, 3, 0), VerticalAlignment = VerticalAlignment.Top, Visibility = Visibility.Collapsed }.Themed(Border.BackgroundProperty, "Accent"); DockPanel.SetDock(number, Dock.Right); row.Children.Add(number); row.Children.Add(new StackPanel { Children = { named, what, about } });
+        var b = Ui.Button(row, () => { if (Keyboard.Modifiers == ModifierKeys.Control) { Mark(c); Pick(_rows.FindIndex(r => r.Clip == c)); } else Choose(c); }, new Thickness(9, 8, 5, 8), 9); number.Tag = b; b.BorderThickness = new Thickness(1.5); b.BorderBrush = Brushes.Transparent; b.Margin = new Thickness(0, 0, 6, _soft ? 7 : 2); AutomationProperties.SetName(b, name);
         if (_soft) { b.CornerRadius = new CornerRadius(18); b.Padding = new Thickness(9, 8, 6, 8); b.BorderThickness = new Thickness(1); b.Tag = sign; Light(b, false); b.MouseEnter += (_, _) => Light(b, _at < _rows.Count && _rows[_at].Row == b); b.MouseLeave += (_, _) => Light(b, _at < _rows.Count && _rows[_at].Row == b); }
         b.MouseRightButtonUp += (_, e) =>
         {
-            e.Handled = true; var m = new ContextMenu(); m.Items.Add(Ui.Item("Copy again", () => Choose(c))); m.Items.Add(Ui.Item(c.Pinned ? "Unpin" : "Pin", () => _clips.Pin(c))); m.Items.Add(Ui.Item("Name…", () => { Finish(false); _clips.AskName(c); })); m.Items.Add(Ui.Item("Delete", () => _clips.Remove(c)));
+            e.Handled = true; var m = new ContextMenu(); bool many = _marked.Count > 1 && _marked.Contains(c); m.Items.Add(many ? Ui.Item(L.T("Copy {0} entries as one text", _marked.Count), Together) : Ui.Item("Copy again", () => Choose(c))); if ((many ? Clips.Join(_marked) : Clips.Words(c)) is { } words) m.Items.Add(_clips.As(words, () => Finish(true))); if (c.Picture == null) m.Items.Add(Ui.Item(_marked.Contains(c) ? "Take the mark away" : "Mark", () => Mark(c))); m.Items.Add(Ui.Item(c.Pinned ? "Unpin" : "Pin", () => _clips.Pin(c))); m.Items.Add(Ui.Item("Name…", () => { Finish(false); _clips.AskName(c); })); m.Items.Add(Ui.Item("Delete", () => _clips.Remove(c)));
             if (app.Length > 0) { m.Items.Add(new Separator()); m.Items.Add(Ui.Item(L.T("Never keep anything from {0}", app), () => _clips.Skip(c.App))); } Ui.Open(this, m);
         };
         return b;

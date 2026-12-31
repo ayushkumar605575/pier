@@ -41,7 +41,7 @@ internal static class Search
 
     /// <summary>Everything Launchpad can do by name.</summary>
     private static IEnumerable<(string Name, Action Do, string Key)> Commands(App app) =>
-        Actions.CornerActions.Where(a => a is not ("launchpad" or "start") && (a is not ("taskshere" or "switchhere" or "desktophere" or "swapscreens" or "gather") || Native.Monitors().Count > 1)).Concat(new[] { "mute", "micmute", "stopwatch", "break", "bedtime", "awake", "ontop", "tidyback", "now", "prompter", "mirror", "pin", "pinsaway", "tell", "saveplace" }).Where(a => Actions.On(app.Settings, a)).Concat(Actions.Names.Keys.Where(k => k.StartsWith("snap:") && Actions.On(app.Settings, k))).Select(a => (Actions.Names[a], (Action)(() => Actions.Run(a)), "do:" + a))
+        Actions.CornerActions.Where(a => a is not ("launchpad" or "start") && (a is not ("taskshere" or "switchhere" or "desktophere" or "swapscreens" or "gather") || Native.Monitors().Count > 1)).Concat(new[] { "mute", "micmute", "stopwatch", "break", "bedtime", "awake", "ontop", "tidyback", "now", "next", "prompter", "mirror", "pin", "pinsaway", "tell", "saveplace" }).Where(a => Actions.On(app.Settings, a)).Concat(Actions.Names.Keys.Where(k => k.StartsWith("snap:") && Actions.On(app.Settings, k))).Select(a => (Actions.Names[a], (Action)(() => Actions.Run(a)), "do:" + a))
         .Concat(new (string, Action, string)[] { (Theme.Dark ? "Switch Windows to light" : "Switch Windows to dark", Actions.ToggleDark, "do:theme"), ("Sleep", () => Native.SetSuspendState(false, false, false), "do:sleep"), ("Pier settings", app.ShowSettings, "do:settings"), ("What is using a file…", () => Who.Pick(app), "do:who"), ("Save the windows open now…", () => Layouts.Ask(app), "do:savelayout") })
         .Concat(Projection.Select(p => (Called(p.Name), (Action)(() => Project(p.Switch)), "do:project" + p.Switch)))
         .Concat(app.Settings.Layouts.Select(l => (L.T("Layout: {0}", l.Name), (Action)(() => Layouts.Open(app, l)), l.Id)))
@@ -68,7 +68,7 @@ internal static class Search
     internal static Found? Typed(App app, string q)
     {
         static Found Do(string title, string glyph, Action run, string detail = "") => new("Commands", title, detail, glyph, null, null, run);
-        var m = Regex.Match(q.Trim(), @"^(timer|awake|stopwatch|dark|light|mute|volume|vol|brightness|remind|break|bedtime|limit|extend|duplicate|main only|second only|now|quit|end|who uses)(?:\s+(.+))?$", RegexOptions.IgnoreCase); if (!m.Success) return null; string word = m.Groups[1].Value.ToLowerInvariant(), rest = m.Groups[2].Value.Trim();
+        var m = Regex.Match(q.Trim(), @"^(timer|awake|stopwatch|dark|light|mute|volume|vol|brightness|remind|break|bedtime|limit|extend|duplicate|main only|second only|now|next|quit|end|who uses)(?:\s+(.+))?$", RegexOptions.IgnoreCase); if (!m.Success) return null; string word = m.Groups[1].Value.ToLowerInvariant(), rest = m.Groups[2].Value.Trim();
         int? percent = Regex.Match(rest, @"^(\d{1,3})\s*%?$") is { Success: true } p && Whole(p.Groups[1].Value) is var v and <= 100 ? v : null;
         switch (word)
         {
@@ -91,6 +91,7 @@ internal static class Search
             case "dark": case "light": return rest.Length > 0 || Theme.SystemIsDark() == (word == "dark") ? null : Do(L.T(word == "dark" ? "Switch Windows to dark" : "Switch Windows to light"), "\uE793", Actions.ToggleDark);
             case "extend": case "duplicate": case "main only": case "second only": { var how = Projection.First(x => x.Word == word); return rest.Length > 0 ? null : Do(Called(how.Name), "\uEBC6", () => Project(how.Switch)); }
             case "now": return !Actions.On(app.Settings, "now") ? null : rest.Length > 0 ? Do(L.T("In the top bar: {0}", rest), NowLine.Glyph, () => NowLine.Set(rest)) : NowLine.Text.Length > 0 ? Do(L.T("Tick off: {0}", NowLine.Text), NowLine.Glyph, NowLine.Done) : null;
+            case "next": return !app.Settings.WhereWas || rest.Length == 0 ? null : Do(L.T("Show when I'm back: {0}", rest), WhereWas.Glyph, () => { WhereWas.Set(rest); Osd.Message(WhereWas.Glyph, L.T("Pier shows it when you come back"), null); });
             case "mute": return rest.Length > 0 ? null : Do(L.T("Mute"), "\uE74F", () => Actions.Run("mute"));
             case "volume": case "vol": return percent == null || !app.Status.Audio.Available ? null : Do(L.T("Volume: {0}%", percent), "\uE995", () => { var a = app.Status.Audio; if (a.Muted && percent > 0) a.Muted = false; a.Level = percent.Value / 100.0; });
             case "brightness" when percent != null && app.MonitorInUse() is { } d: return Do(L.T("Brightness: {0}%", percent), "\uE706", async () => { if (await Monitors.Set(d, percent.Value / 100.0)) Osd.Level("\uE706", percent.Value / 100.0); else App.NoAnswer(d); }, d.Name);
@@ -108,7 +109,7 @@ internal static class Search
         if (!r.Record) return (L.T("Limits need Screen time, which is off."), () => { app.ShowSettings(); app.OpenSettings("Screen time"); }); // recording is never turned on by the way
         return (L.T("Limit {0} to {1} a day", a.Name).Replace("{1}", Wellbeing.Text(minutes * 60)), () => { r.Limits[a.Id] = minutes; app.Well.Edited(); });
     }
-    private static string When(DateTime t) => t.Date == DateTime.Today ? t.ToString("t") : t.ToString("ddd") + " " + t.ToString("t");
+    internal static string When(DateTime t) => t.Date == DateTime.Today ? t.ToString("t") : t.ToString("ddd") + " " + t.ToString("t");
     /// <summary>"14:30 text", "2 pm text" or "in 20 min text". A time that has passed today means tomorrow.</summary>
     internal static (DateTime At, string Text)? Reminder(string s, DateTime now)
     {
