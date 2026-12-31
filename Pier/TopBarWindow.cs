@@ -419,7 +419,7 @@ public sealed partial class TopBarWindow : Window
         int n = 0; var all = new[] { _left, _right }.Where(IsAncestorOf).SelectMany(r => { var at = r.TranslatePoint(default, (UIElement)Content); return r.Grounds.Select((g, i) => (At: new Rect(g.X + at.X + r.Moved(i), at.Y + r.Lifted(i), g.Width, g.Height), Seen: r.Seen(i))); }).Where(g => g.At.Height > 4).ToList();
         _glass.Panes(all.Count); foreach (var (g, seen) in all) _glass.Shape(Math.Round(g.X * k), Math.Round((g.Y + _rise.Y) * k), Math.Round(g.Width * k), Math.Round(g.Height * k), g.Height / 2 * k, n++, seen);
     }
-    private bool _open;
+    private bool _open; private Popup? _pop; // the last one: an earlier one may report its end only after this has opened
     protected override void OnMouseEnter(MouseEventArgs e) { _hide.Stop(); if (_hides) Place(); }
     protected override void OnMouseLeave(MouseEventArgs e) { if (_hides) _hide.Start(); }
     public void OnActive() { Set(_active, _app.Tracker.ActiveApp?.Name ?? "Desktop"); if (_app.Settings.ShowKeyboard) Refresh(); }
@@ -550,11 +550,13 @@ public sealed partial class TopBarWindow : Window
     /// <param name="done">Stops what runs only while the pop-up is open. It is called in every case: also if the pop-up doesn't open, and if the bar is closed under it.</param>
     private Popup? Popup(UIElement at, UIElement child, Action? done = null)
     {
+        Ui.CloseOwned(_hwnd); // a click elsewhere closes the one before, but Narrator presses without a click
         if (Ui.JustShut(at) || Ui.Place(at) is not var (root, spot)) { done?.Invoke(); return null; } // without its symbol there is no place for it: the song may have gone to the island while its picture was read
         var back = Ui.Borrow(_hwnd);
         var box = new Border { Child = child, Padding = new Thickness(12), CornerRadius = new CornerRadius(Looks.On ? 22 : 8), BorderThickness = new Thickness(1) }.Glassy().Themed(Border.BorderBrushProperty, Looks.On ? "DockEdge" : "Hover");
         bool grows = Looks.On && Frost.From(box, Around(at), _app.Settings); _open = true; var pop = new Popup { PlacementTarget = root, PlacementRectangle = spot, Placement = PlacementMode.Bottom, StaysOpen = false, AllowsTransparency = true, VerticalOffset = 4, Child = Looks.On ? new Border { Padding = new Thickness(8, 0, 8, 0), Child = box } : box, HorizontalOffset = Looks.On ? -8 : 0 }; // its round corners stay away from the edge of the screen
-        pop.Closed += (_, _) => { done?.Invoke(); done = null; back(null); _open = false; Ui.Shut(at); Refresh(); _app.Used(); if (_hides) _hide.Start(); }; bool springs = !grows && Looks.Springs(_app.Settings); if (grows || springs) box.Opacity = 0; /* before it opens, or Windows shows it whole for a frame or two, without its glass */ pop.IsOpen = true; if (grows) Looks.Appear(() => pop.IsOpen, box); else if (springs) Looks.Spring(() => pop.IsOpen, box); Ui.Opened(at, () => pop.IsOpen); Ui.Owned(_hwnd, () => pop.IsOpen = false);
+        _pop = pop;
+        pop.Closed += (_, _) => { done?.Invoke(); done = null; back(null); if (_pop == pop) { _pop = null; _open = false; } Ui.Shut(at); Refresh(); _app.Used(); if (_hides) _hide.Start(); }; bool springs = !grows && Looks.Springs(_app.Settings); if (grows || springs) box.Opacity = 0; /* before it opens, or Windows shows it whole for a frame or two, without its glass */ pop.IsOpen = true; if (grows) Looks.Appear(() => pop.IsOpen, box); else if (springs) Looks.Spring(() => pop.IsOpen, box); Ui.Opened(at, () => pop.IsOpen); Ui.Owned(_hwnd, () => pop.IsOpen = false);
         box.Focusable = true; box.FocusVisualStyle = null; box.KeyDown += (_, e) => { if (e.Key != Key.Escape) return; e.Handled = true; if (e.OriginalSource is TextBox { Text.Length: > 0 } t) t.Clear(); else pop.IsOpen = false; };
         Dispatcher.BeginInvoke(DispatcherPriority.Input, () => { if (pop.IsOpen && !box.IsKeyboardFocusWithin) Keyboard.Focus(box); }); return pop;
     }
