@@ -32,7 +32,21 @@ internal sealed class BarRow : Panel
     }
     /// <summary>Another place or number of grounds.</summary>
     public event Action? Changed;
+    internal int Count => _grounds.Count;
     internal IEnumerable<Rect> Grounds => _grounds.Select(g => new Rect(g.From, 0, g.To - g.From, RenderSize.Height));
+    // ---- while the bar comes or goes (TopBarWindow.Sweep) -----------------------------------------------------
+    private List<TranslateTransform>? _lifts;
+    /// <summary>Each ground, with what is on it, can now be moved up and down by itself. Drawn once: afterwards only the places change.</summary>
+    internal void Loose()
+    {
+        if (_lifts?.Count == _grounds.Count) return; _lifts = _grounds.Select(_ => new TranslateTransform()).ToList(); InvalidateVisual();
+        foreach (UIElement e in InternalChildren) { double x = VisualTreeHelper.GetOffset(e).X; int i = _grounds.FindIndex(g => x >= g.From && x < g.To); e.RenderTransform = i < 0 || e.DesiredSize.Width == 0 ? Transform.Identity : _lifts[i]; }
+    }
+    internal void Lift(int ground, double y) { if (_lifts != null && ground < _lifts.Count) _lifts[ground].Y = y; }
+    internal double Lifted(int ground) => _lifts != null && ground < _lifts.Count ? _lifts[ground].Y : 0;
+    /// <summary>All in one piece again.</summary>
+    internal void Fixed() { if (_lifts == null) return; _lifts = null; foreach (UIElement e in InternalChildren) e.RenderTransform = Transform.Identity; InvalidateVisual(); }
+
     /// <summary>What this belongs to; two of the same kind beside each other share their ground.</summary>
     public void Kind(UIElement e, string key) => _kinds[e] = Kinds.GetValueOrDefault(key);
     private int Of(UIElement e) => _kinds.GetValueOrDefault(e);
@@ -57,6 +71,10 @@ internal sealed class BarRow : Panel
     protected override void OnRender(DrawingContext dc)
     {
         double high = RenderSize.Height, round = high / 2; var edge = GetValue(EdgeProperty) is Brush b && high > 2 ? new Pen(b, 1) : null; double half = edge != null ? 0.5 : 0; // the line lies within the pill
-        foreach (var (from, to, kind) in _grounds) dc.DrawRoundedRectangle((Brush?)GetValue(kind == 8 ? HighProperty : FillProperty), edge, new Rect(from + half, half, to - from - 2 * half, high - 2 * half), round, round);
+        for (int i = 0; i < _grounds.Count; i++)
+        {
+            var (from, to, kind) = _grounds[i]; bool loose = _lifts != null && i < _lifts.Count; if (loose) dc.PushTransform(_lifts![i]);
+            dc.DrawRoundedRectangle((Brush?)GetValue(kind == 8 ? HighProperty : FillProperty), edge, new Rect(from + half, half, to - from - 2 * half, high - 2 * half), round, round); if (loose) dc.Pop();
+        }
     }
 }

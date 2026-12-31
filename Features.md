@@ -237,7 +237,8 @@ Settings > Windows.
 Settings > Look.
 
 - **Light, dark or as in Windows.**
-- **Soft, a second look (off).** *Use:* *Look*. The dock in separate parts with a glow behind the icon you point at, groups in the top bar that float until a window is maximized, an island in the colour of the look with buttons as pills, pop-ups and menus of glass (Windows 11, not in Efficient), quick settings as tiles with thick sliders, and a music card in the colour of the cover.
+- **Soft, a second look (off).** *Use:* *Look*. The dock in separate parts with a glow behind the icon you point at, groups in the top bar that float until a window is maximized, an island in the colour of the look with buttons as pills, pop-ups and menus of glass (Windows 11, not in Efficient), quick settings as tiles with thick sliders, and a music card in the colour of the cover. The window switcher, the overview, the choice for the other half and the clipboard list have the same shapes, with round frames around the live pictures.
+- **Livelier movement in Soft.** *Use:* the switch in *Look*. Pop-ups of the top bar grow out of their symbol and shrink back, the dock makes room for a new or dragged icon, a top bar that hides itself comes and goes in parts, and the full-screen Launchpad opens in a wave. Not in Efficient or with Windows' battery saver.
 - **Pop-ups that spring open.** *Use:* the switch below it. Not with Windows' battery saver.
 - **The cover turns over at the next song**, in the island. *Use:* it follows *Messages and notifications spring in* in Settings > Island.
 - **Highlight colour.** *Use:* pick one, or use the colour of Windows or of your wallpaper. With the wallpaper's it changes along with the picture.

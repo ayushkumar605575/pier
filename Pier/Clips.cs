@@ -315,7 +315,7 @@ internal sealed class ClipWindow : Window
 {
     private const double Wide = 440, High = 560; private const int Most = 60;
     private static ClipWindow? _now; private readonly App _app; private readonly Clips _clips; private readonly IntPtr _before; private readonly double _k; private bool _done, _ready;
-    private readonly TextBox _find = new() { Width = double.NaN, FontSize = 14 }; private readonly StackPanel _list = new(); private readonly ScrollViewer _scroll; private readonly TextBlock _none; private readonly List<(Border Row, Clip Clip)> _rows = new(); private int _at;
+    private readonly bool _soft = Looks.On; private readonly TextBox _find = new() { Width = double.NaN, FontSize = 14 }; private readonly StackPanel _list = new(); private readonly ScrollViewer _scroll; private readonly TextBlock _none; private readonly List<(Border Row, Clip Clip)> _rows = new(); private int _at;
 
     public static void Toggle(App app)
     {
@@ -333,7 +333,14 @@ internal sealed class ClipWindow : Window
         var top = new DockPanel { Margin = new Thickness(14, 14, 14, 10) }; DockPanel.SetDock(clear, Dock.Right); top.Children.Add(clear); top.Children.Add(_find);
         var help = Ui.Label("Enter copies, Delete removes, Ctrl+P pins, F2 names", 11.5, "SubText"); help.Margin = new Thickness(18, 7, 18, 11); _none = Ui.Label("", 13, "SubText"); _none.TextWrapping = TextWrapping.Wrap; _none.TextAlignment = TextAlignment.Center; _none.Margin = new Thickness(40, 60, 40, 0); _none.VerticalAlignment = VerticalAlignment.Top;
         _scroll = new ScrollViewer { Content = _list, VerticalScrollBarVisibility = ScrollBarVisibility.Auto, Focusable = false, Padding = new Thickness(8, 0, 2, 0) }; var all = new DockPanel(); DockPanel.SetDock(top, Dock.Top); DockPanel.SetDock(help, Dock.Bottom); all.Children.Add(top); all.Children.Add(help); all.Children.Add(new Grid { Children = { _scroll, _none } }); Content = all;
-        var h = Ui.Handle(this); Native.MakeOverlay(h, false); int round = 2; Native.DwmSetWindowAttribute(h, 33, ref round, 4); int w = (int)(Wide * _k), high = Math.Min((int)(High * _k), mon.Work.Height); Ui.Put(h, mon.Work.Left + (mon.Work.Width - w) / 2, mon.Work.Top + (mon.Work.Height - high) / 2, w, high);
+        if (_soft)
+        {
+            Content = null; AllowsTransparency = true; Background = Brushes.Transparent; top.Children.Clear(); clear.Margin = new Thickness(2, 0, 4, 0); clear.CornerRadius = new CornerRadius(15); _find.Style = (Style)FindResource("OnlyText"); // the pill around it is the field
+            var glass = Ui.Glyph("\uE721", 14); glass.Margin = new Thickness(14, 0, 9, 0); glass.Themed(TextBlock.ForegroundProperty, "SubText"); var hint = Ui.Label("Search", 14, "SubText"); hint.IsHitTestVisible = false; hint.VerticalAlignment = VerticalAlignment.Center; _find.TextChanged += (_, _) => hint.Visibility = _find.Text.Length == 0 ? Visibility.Visible : Visibility.Collapsed;
+            DockPanel.SetDock(glass, Dock.Left); DockPanel.SetDock(clear, Dock.Right); clear.VerticalAlignment = VerticalAlignment.Center; var field = new Border { Height = 38, CornerRadius = new CornerRadius(19), Child = new DockPanel { Children = { glass, clear, new Grid { Children = { hint, _find } } } } }.Themed(Border.BackgroundProperty, "Hover"); top.Children.Add(field); help.TextAlignment = TextAlignment.Center; help.Margin = new Thickness(18, 8, 18, 14); _scroll.Padding = new Thickness(14, 0, 8, 0);
+            var sheet = new Border { BorderThickness = new Thickness(1) }.Glassy().Themed(Border.CornerRadiusProperty, "R18").Themed(Border.BorderBrushProperty, "DockEdge"); Content = new Grid { Children = { sheet, all } };
+        }
+        var h = Ui.Handle(this); Native.MakeOverlay(h, false); int round = _soft ? 1 : 2; Native.DwmSetWindowAttribute(h, 33, ref round, 4); int w = (int)(Wide * _k), high = Math.Min((int)(High * _k), mon.Work.Height); Ui.Put(h, mon.Work.Left + (mon.Work.Width - w) / 2, mon.Work.Top + (mon.Work.Height - high) / 2, w, high);
         _find.TextChanged += (_, _) => { _rows.Clear(); _at = 0; Fill(); }; PreviewKeyDown += Press; Deactivated += (_, _) => { if (_ready) Finish(false); }; _clips.Changed += Fill; Fill();
     }
     private void Start() { _now = this; Show(); Native.TakeKeyboard(Ui.Handle(this)); Activate(); _find.Focus(); _ready = true; }
@@ -355,9 +362,16 @@ internal sealed class ClipWindow : Window
         }
     }
     private void Choose(Clip c) { Finish(true); _clips.Use(c); }
+    /// <summary>In "Soft" each row has a ground of its own, and that of the chosen one is lit.</summary>
+    private static void Light(Border row, bool on)
+    {
+        row.SetResourceReference(Border.BackgroundProperty, on ? "Soft" : "Hover"); if (on) row.SetResourceReference(Border.BorderBrushProperty, "Accent"); else row.BorderBrush = Brushes.Transparent;
+        if (row.Tag is Border { Child: TextBlock sign } chip) { chip.SetResourceReference(Border.BackgroundProperty, on ? "Accent" : "Hover"); sign.SetResourceReference(TextBlock.ForegroundProperty, on ? "OnAccent" : "Accent"); }
+    }
     private void Pick(int i)
     {
-        if (_rows.Count == 0) return; if (_at < _rows.Count) _rows[_at].Row.BorderBrush = Brushes.Transparent; _at = Math.Clamp(i, 0, _rows.Count - 1); _rows[_at].Row.SetResourceReference(Border.BorderBrushProperty, "Accent"); _rows[_at].Row.BringIntoView();
+        if (_rows.Count == 0) return; if (_soft) { if (_at < _rows.Count) Light(_rows[_at].Row, false); _at = Math.Clamp(i, 0, _rows.Count - 1); Light(_rows[_at].Row, true); _rows[_at].Row.BringIntoView(); return; }
+        if (_at < _rows.Count) _rows[_at].Row.BorderBrush = Brushes.Transparent; _at = Math.Clamp(i, 0, _rows.Count - 1); _rows[_at].Row.SetResourceReference(Border.BorderBrushProperty, "Accent"); _rows[_at].Row.BringIntoView();
     }
 
     private void Fill()
@@ -379,8 +393,10 @@ internal sealed class ClipWindow : Window
         var icon = Ui.Glyph(c.Picture != null ? "\uE91B" : c.Files != null ? "\uE8B7" : c.IsLink ? "\uE71B" : "\uE8D2", 15); icon.Margin = new Thickness(2, 1, 12, 0); icon.VerticalAlignment = VerticalAlignment.Top; icon.Opacity = 0.7;
         var pin = Ui.Button(Ui.Glyph(c.Pinned ? "\uE841" : "\uE718", 13), () => _clips.Pin(c), new Thickness(7, 6, 7, 6), 7); pin.VerticalAlignment = VerticalAlignment.Top; pin.Opacity = c.Pinned ? 1 : 0.45; pin.ToolTip = L.T(c.Pinned ? "Unpin" : "Pin"); AutomationProperties.SetName(pin, L.T(c.Pinned ? "Unpin" : "Pin"));
         var named = Ui.Label("", 13); named.Text = c.Name; named.FontWeight = FontWeights.SemiBold; named.TextTrimming = TextTrimming.CharacterEllipsis; if (c.Name.Length == 0) named.Visibility = Visibility.Collapsed; else name = c.Name + ": " + name;
-        var row = new DockPanel(); DockPanel.SetDock(icon, Dock.Left); DockPanel.SetDock(pin, Dock.Right); row.Children.Add(icon); row.Children.Add(pin); row.Children.Add(new StackPanel { Children = { named, what, about } });
-        var b = Ui.Button(row, () => Choose(c), new Thickness(9, 8, 5, 8), 9); b.BorderThickness = new Thickness(1.5); b.BorderBrush = Brushes.Transparent; b.Margin = new Thickness(0, 0, 6, 2); AutomationProperties.SetName(b, name);
+        FrameworkElement sign = icon; if (_soft) { icon.Margin = new Thickness(0); icon.Opacity = 1; icon.HorizontalAlignment = HorizontalAlignment.Center; icon.VerticalAlignment = VerticalAlignment.Center; sign = new Border { Width = 34, Height = 34, Margin = new Thickness(0, 0, 12, 0), VerticalAlignment = VerticalAlignment.Top, Child = icon }.Themed(Border.CornerRadiusProperty, "R6"); if (what is Image shot) shot.Loaded += (_, _) => shot.Clip = new RectangleGeometry(new Rect(shot.RenderSize), 9, 9); if (what is Image later) later.SizeChanged += (_, _) => later.Clip = new RectangleGeometry(new Rect(later.RenderSize), 9, 9); }
+        var row = new DockPanel(); DockPanel.SetDock(sign, Dock.Left); DockPanel.SetDock(pin, Dock.Right); row.Children.Add(sign); row.Children.Add(pin); row.Children.Add(new StackPanel { Children = { named, what, about } });
+        var b = Ui.Button(row, () => Choose(c), new Thickness(9, 8, 5, 8), 9); b.BorderThickness = new Thickness(1.5); b.BorderBrush = Brushes.Transparent; b.Margin = new Thickness(0, 0, 6, _soft ? 7 : 2); AutomationProperties.SetName(b, name);
+        if (_soft) { b.CornerRadius = new CornerRadius(18); b.Padding = new Thickness(9, 8, 6, 8); b.BorderThickness = new Thickness(1); b.Tag = sign; Light(b, false); b.MouseEnter += (_, _) => Light(b, _at < _rows.Count && _rows[_at].Row == b); b.MouseLeave += (_, _) => Light(b, _at < _rows.Count && _rows[_at].Row == b); }
         b.MouseRightButtonUp += (_, e) =>
         {
             e.Handled = true; var m = new ContextMenu(); m.Items.Add(Ui.Item("Copy again", () => Choose(c))); m.Items.Add(Ui.Item(c.Pinned ? "Unpin" : "Pin", () => _clips.Pin(c))); m.Items.Add(Ui.Item("Name…", () => { Finish(false); _clips.AskName(c); })); m.Items.Add(Ui.Item("Delete", () => _clips.Remove(c)));

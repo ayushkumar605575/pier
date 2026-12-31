@@ -20,11 +20,11 @@ internal sealed class Overview
     private sealed class Tile
     {
         public Win Win = null!; public Pane On = null!; public IntPtr Thumb; public Size Real; public Rect From, To, Now; public double FromFade, ToFade = 1, Fade; public bool Gone, Seen = true;
-        public Border Box = null!, Shut = null!; public TextBlock Name = null!; public string Words = "";
+        public Border Box = null!, Shut = null!; public Border? Pill; public TextBlock Name = null!; public string Words = "";
     }
     private sealed class Pane : Window
     {
-        public readonly Native.MonitorInfo Mon; public readonly IntPtr Hwnd; public readonly Canvas Names = new() { Visibility = Visibility.Hidden }; public readonly List<Tile> Tiles = new(); public IntPtr Desk; public bool Shutting; private Native.RECT _part;
+        public readonly Native.MonitorInfo Mon; public readonly IntPtr Hwnd; public readonly Canvas Names = new() { Visibility = Visibility.Hidden }; public readonly List<Tile> Tiles = new(); public IntPtr Desk; public bool Shutting; private Native.RECT _part; public Halo? Glow; public Rims? Rings;
         public double K => Mon.Scale;
         public Pane(Native.MonitorInfo mon, bool keys)
         {
@@ -43,6 +43,7 @@ internal sealed class Overview
     private static Overview? _now;
     private readonly App _app; private readonly List<Pane> _panes = new(); private readonly List<Tile> _tiles; private readonly IntPtr _before = Native.GetForegroundWindow(); private readonly Pacer _pacer; private readonly Stopwatch _clock = new();
     private readonly TextBlock _line = new() { FontSize = 13, Foreground = White(0.7), TextAlignment = TextAlignment.Center, TextTrimming = TextTrimming.CharacterEllipsis }; private string _text = ""; private Tile? _at; private bool _closing, _ended, _ready; private double _length, _desk = 1, _deskFrom = 1, _deskTo; private Native.POINT _pointer; private Action? _landed;
+    private readonly bool _soft = Looks.On; private readonly Color _high, _ink;
     private bool Finds => _app.Settings.SwitchFind; private bool Acts => _app.Settings.SwitchActs; private Pane Main => _panes[0];
     private static Brush White(double strength) => new SolidColorBrush(Color.FromArgb((byte)(strength * 255), 255, 255, 255));
 
@@ -65,8 +66,9 @@ internal sealed class Overview
 
     private Overview(App app, Native.MonitorInfo use, Func<Win, Native.MonitorInfo> home, List<Win> all)
     {
-        _app = app; _pacer = new Pacer(Frame); Native.GetCursorPos(out _pointer); var homes = all.Select(home).ToList(); var first = homes.Find(m => m.Handle == use.Handle) ?? homes[0]; // the keyboard goes to the screen in use, if it has windows
+        _app = app; _pacer = new Pacer(Frame); if (_soft) { _high = Looks.High(app.Settings); _ink = Looks.Night("Panel", _high); } Native.GetCursorPos(out _pointer); var homes = all.Select(home).ToList(); var first = homes.Find(m => m.Handle == use.Handle) ?? homes[0]; // the keyboard goes to the screen in use, if it has windows
         foreach (var m in homes.OrderByDescending(m => m == first).DistinctBy(m => m.Handle)) _panes.Add(new Pane(m, _panes.Count == 0));
+        if (_soft) foreach (var p in _panes) p.Names.Children.Add(p.Glow = new Halo(_high, Looks.R(16).TopLeft, !Motion.Simple));
         _tiles = all.Select((w, i) => Make(w, _panes.Find(p => p.Mon.Handle == homes[i].Handle)!)).ToList();
         // What was registered last lies on top. So the pictures come in the order in which the windows lie, from the back to the front: they start exactly like the screen before.
         var stack = new List<IntPtr>(); Native.EnumWindows((h, _) => { stack.Add(h); return true; }, IntPtr.Zero); foreach (var t in _tiles.OrderBy(t => t.Win.Minimized ? 0 : 1).ThenByDescending(t => stack.IndexOf(t.Win.Handle))) Register(t);
@@ -88,7 +90,17 @@ internal sealed class Overview
     /// <summary>The user went on to another window. A click on another pane takes the keyboard from this one, too, and isn't that.</summary>
     private void Left() { if (_ready && !_closing && Native.GetForegroundWindow() is var h && _panes.TrueForAll(p => p.Hwnd != h)) Finish(null, false, true); }
     /// <summary>The pictures have arrived, and their names appear.</summary>
-    private void Land() { foreach (var p in _panes) p.Names.Visibility = Visibility.Visible; }
+    private void Land() { foreach (var p in _panes) p.Names.Visibility = Visibility.Visible; Ring(); }
+    /// <summary>Round frames around the pictures, in the look "Soft": only while they stand still.</summary>
+    private void Ring()
+    {
+        if (!_soft || _closing) return; foreach (var p in _panes)
+        {
+            if (p.Rings == null) { p.Rings = Rims.Over(p.Hwnd, p.Mon.Bounds, p.K, false); if (p.Rings == null) return; p.Rings.Fade(false); p.Rings.Show(); }
+            foreach (var t in p.Tiles) Ring(t); p.Rings.Fade(true);
+        }
+    }
+    private void Ring(Tile t) { int i = t.On.Tiles.IndexOf(t); if (t.Seen && t.Thumb != IntPtr.Zero) t.On.Rings?.Put(i, Math.Round(t.To.X), Math.Round(t.To.Y), Math.Round(t.To.Right) - Math.Round(t.To.X), Math.Round(t.To.Bottom) - Math.Round(t.To.Y), t == _at ? _high : _ink); else t.On.Rings?.Hide(i); }
 
     private Tile Make(Win win, Pane on)
     {
@@ -96,7 +108,8 @@ internal sealed class Overview
         var icon = new Image { Width = 18, Height = 18, Margin = new Thickness(0, 0, 7, 0) }; Load(icon, win.App, on.K); t.Name = new TextBlock { Text = title, FontSize = 12.5, Foreground = Brushes.White, TextTrimming = TextTrimming.CharacterEllipsis, VerticalAlignment = VerticalAlignment.Center };
         t.Shut = Ui.Button(new TextBlock { Text = "\uE711", FontFamily = Ui.Glyphs, FontSize = 10, Foreground = Brushes.White }, () => Shut(t), new Thickness(6)); t.Shut.ToolTip = L.T("Close"); t.Shut.Visibility = Visibility.Hidden; t.Shut.VerticalAlignment = VerticalAlignment.Center;
         var row = new Grid { Height = Label - 6, VerticalAlignment = VerticalAlignment.Bottom, Margin = new Thickness(4, 0, 0, 0), ColumnDefinitions = { new ColumnDefinition { Width = GridLength.Auto }, new ColumnDefinition(), new ColumnDefinition { Width = GridLength.Auto } }, Children = { icon, t.Name, t.Shut } }; Grid.SetColumn(t.Name, 1); Grid.SetColumn(t.Shut, 2);
-        t.Box = Ui.Button(row, () => { _clicked = true; Finish(t); }, new Thickness(0), 9); t.Box.BorderThickness = new Thickness(2.5); t.Box.BorderBrush = Brushes.Transparent; AutomationProperties.SetName(t.Box, t.Words);
+        FrameworkElement line = row; if (_soft) { row.Children.Clear(); t.Shut.Visibility = Visibility.Collapsed; t.Shut.Margin = new Thickness(5, 0, -7, 0); DockPanel.SetDock(t.Shut, Dock.Right); line = t.Pill = Looks.Named(_app.Settings, new DockPanel { Children = { icon, t.Shut, t.Name } }); line.Height = Label - 5; line.VerticalAlignment = VerticalAlignment.Bottom; line.Margin = new Thickness(0, 0, 0, 5); }
+        t.Box = Ui.Button(line, () => { _clicked = true; Finish(t); }, new Thickness(0), _soft ? 22 : 9); t.Box.BorderThickness = new Thickness(2.5); t.Box.BorderBrush = Brushes.Transparent; AutomationProperties.SetName(t.Box, t.Words);
         t.Box.MouseUp += (_, e) => { if (e.ChangedButton == MouseButton.Middle) { e.Handled = true; Shut(t); } }; t.Box.MouseRightButtonUp += (_, e) => e.Handled = true;
         on.Names.Children.Add(t.Box); on.Tiles.Add(t); if (win.Minimized && !_app.PutAside(win.Handle)) Faint(t); return t;
     }
@@ -152,21 +165,21 @@ internal sealed class Overview
             for (int i = 0; i < shown.Count; i++)
             {
                 var (t, (pic, slot)) = (shown[i], spots[i]); t.From = t.Now; t.FromFade = t.Fade; t.To = pic; t.ToFade = 1; if (t.Fade == 0) t.From = Smaller(pic); double x = pic.Left + pic.Width / 2 - slot / 2;
-                t.Box.Width = slot / k + 14; t.Box.Height = pic.Height / k + Label + 9; Canvas.SetLeft(t.Box, x / k - 7); Canvas.SetTop(t.Box, pic.Top / k - 7);
+                t.Box.Width = slot / k + 14; t.Box.Height = pic.Height / k + Label + 9; Canvas.SetLeft(t.Box, x / k - 7); Canvas.SetTop(t.Box, pic.Top / k - 7); if (_soft) { t.Box.Width += 6; t.Box.Height += 12; Canvas.SetLeft(t.Box, x / k - 10); Canvas.SetTop(t.Box, pic.Top / k - 10); }
             }
             foreach (var t in p.Tiles.Where(t => !t.Seen)) { t.From = t.To = t.Now; t.FromFade = t.ToFade = t.Fade = 0; }
         }
-        if (_at is not { Seen: true }) Pick(_tiles.Find(t => t.Seen));
+        if (_at is not { Seen: true }) Pick(_tiles.Find(t => t.Seen)); else _at.On.Glow?.Under(_at.Box);
     }
 
     // ---- movement ---------------------------------------------------------------------------------------------
 
     private void Run(double seconds, Action? landed)
     {
-        _landed = landed; _length = seconds * Motion.Length / _app.Settings.AnimationSpeed; if (Power.Read().Saver) { Arrive(); return; } _clock.Restart(); _pacer.Limit = Motion.Rate(); _pacer.Start();
+        foreach (var p in _panes) p.Rings?.Fade(false); _landed = landed; _length = seconds * Motion.Length / _app.Settings.AnimationSpeed; if (Power.Read().Saver) { Arrive(); return; } _clock.Restart(); _pacer.Limit = Motion.Rate(); _pacer.Start();
     }
     private void Frame() { double t = _clock.Elapsed.TotalSeconds / _length; if (t >= 1) Arrive(); else Draw(1 - Math.Pow(1 - t, 3)); }
-    private void Arrive() { _pacer.Stop(); Draw(1); foreach (var t in _tiles) { t.From = t.To; t.FromFade = t.ToFade; } _deskFrom = _deskTo; var next = _landed; _landed = null; next?.Invoke(); }
+    private void Arrive() { _pacer.Stop(); Draw(1); foreach (var t in _tiles) { t.From = t.To; t.FromFade = t.ToFade; } _deskFrom = _deskTo; var next = _landed; _landed = null; next?.Invoke(); if (next == null) Ring(); }
     private void Draw(double t)
     {
         if (_ended) return; _desk = _deskFrom + (_deskTo - _deskFrom) * t; foreach (var p in _panes) p.Desktop(_desk);
@@ -182,7 +195,13 @@ internal sealed class Overview
     private bool _clicked; // then the pointer is where the user wants it
     private void Pick(Tile? t)
     {
-        if (t == _at || _closing) return; if (_at != null) { _at.Box.BorderBrush = Brushes.Transparent; _at.Shut.Visibility = Visibility.Hidden; } _at = t; if (t == null) return; t.Box.SetResourceReference(Border.BorderBrushProperty, "Accent"); t.Shut.Visibility = Visibility.Visible;
+        if (t == _at || _closing) return; if (_soft) { var was = _at; _at = t; foreach (var p in _panes) p.Glow?.Under(t?.On == p ? t.Box : null); if (was != null) Light(was, false); if (t != null) Light(t, true); return; }
+        if (_at != null) { _at.Box.BorderBrush = Brushes.Transparent; _at.Shut.Visibility = Visibility.Hidden; } _at = t; if (t == null) return; t.Box.SetResourceReference(Border.BorderBrushProperty, "Accent"); t.Shut.Visibility = Visibility.Visible;
+    }
+    private void Light(Tile t, bool on)
+    {
+        var ink = new SolidColorBrush(on ? (Color)ColorConverter.ConvertFromString(Looks.Ink(_high)) : Colors.White); t.Name.Foreground = ink; ((TextBlock)t.Shut.Child).Foreground = ink; t.Shut.Visibility = on ? Visibility.Visible : Visibility.Collapsed; if (_landed == null && _ready) Ring(t);
+        var p = _ink; p.A = 0xB4; t.Pill!.Background = new SolidColorBrush(on ? _high : p);
     }
     /// <summary>The window under the pointer is the chosen one, but only once the pointer has moved: pictures that come to rest under it don't count.</summary>
     private void Moved() { if (!Native.GetCursorPos(out var p) || Math.Abs(p.X - _pointer.X) + Math.Abs(p.Y - _pointer.Y) < 3) return; _pointer = p; if (_tiles.Find(t => t.Seen && t.Box.IsMouseOver) is { } over) Pick(over); }
@@ -242,7 +261,7 @@ internal sealed class Overview
     private void End()
     {
         if (_ended) return; _ended = true; if (_now == this) _now = null; _pacer.Stop(); foreach (var t in _tiles) if (t.Thumb != IntPtr.Zero) Native.DwmUnregisterThumbnail(t.Thumb);
-        foreach (var p in _panes) { if (p.Desk != IntPtr.Zero) Native.DwmUnregisterThumbnail(p.Desk); Close(p); } _app.BindKeys(); _app.Used();
+        foreach (var p in _panes) { p.Rings?.Dispose(); if (p.Desk != IntPtr.Zero) Native.DwmUnregisterThumbnail(p.Desk); Close(p); } _app.BindKeys(); _app.Used();
     }
     private static async void Close(Pane p)
     {

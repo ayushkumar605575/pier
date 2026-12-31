@@ -23,6 +23,8 @@ internal abstract class KeySwitcher : Window
     protected readonly List<Win> All; protected readonly List<IntPtr> Small = new(); protected readonly Canvas Room = new(); protected int Cols = 1, Most = int.MaxValue; // a tile and a picture for each window; how many tiles stand in a row, and how many fit in all
     private readonly List<TextBlock> _names = new(); private readonly List<string> _words = new(); private readonly HashSet<int> _gone = new(); private List<int> _seen = new(); private readonly TextBlock _line = Ui.Label("", 12.5, "SubText"); private string _text = ""; private bool _finding, _free;
     private bool Finds => Pier.Settings.SwitchFind; private bool Acts => Pier.Settings.SwitchActs;
+    // In the look "Soft" it is glass, and each picture has a round frame. A window that Windows blends can't hold live pictures reliably, so they are in one of their own just above.
+    protected readonly bool Soft = Looks.On; protected Rims? Frames; protected IntPtr Shots => Frames is { } f && f.Pictures != IntPtr.Zero ? f.Pictures : Hwnd; private readonly Dictionary<int, Native.RECT> _spots = new(); private readonly Halo? _glow; private Color _ink, _high;
 
     /// <summary>Moves on if one is open.</summary>
     protected static bool Again() { if (_now is not { } w) return false; w.Move(1); return true; }
@@ -31,8 +33,14 @@ internal abstract class KeySwitcher : Window
     {
         Pier = app; Mon = mon; K = mon.Scale; _action = action; _before = Native.GetForegroundWindow();
         _held = byKey && Actions.Parse(app.Settings.Hotkeys.GetValueOrDefault(action, ""), out var m, out _) ? (ModifierKeys)m : ModifierKeys.None; Content = Room; All = all; // the same numbers in Windows and WPF
-        Title = "Pier Switcher"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; Topmost = true; UseLayoutRounding = true; SetResourceReference(BackgroundProperty, "Panel"); AutomationProperties.SetName(this, L.T(name));
-        Hwnd = Ui.Handle(this); Native.MakeOverlay(Hwnd, false); int round = 2; Native.DwmSetWindowAttribute(Hwnd, 33, ref round, 4);
+        Title = "Pier Switcher"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; Topmost = true; UseLayoutRounding = true; AutomationProperties.SetName(this, L.T(name));
+        if (Soft)
+        {
+            Content = null; AllowsTransparency = true; Background = Brushes.Transparent; Content = new Grid { Children = { new Border { BorderThickness = new Thickness(1) }.Glassy().Themed(Border.CornerRadiusProperty, "R18").Themed(Border.BorderBrushProperty, "DockEdge"), Room } }; 
+            _high = (TryFindResource("Accent") as SolidColorBrush)?.Color ?? Colors.White; Room.Children.Add(_glow = new Halo(_high, Looks.R(16).TopLeft, !Motion.Simple)); _ink = (TryFindResource("Panel") as SolidColorBrush)?.Color ?? Colors.Black;
+        }
+        else SetResourceReference(BackgroundProperty, "Panel");
+        Hwnd = Ui.Handle(this); Native.MakeOverlay(Hwnd, false); int round = Soft ? 1 : 2; Native.DwmSetWindowAttribute(Hwnd, 33, ref round, 4); if (Soft) Frames = Rims.Over(Hwnd, new Native.RECT { Left = mon.Bounds.Left, Top = mon.Bounds.Top, Right = mon.Bounds.Left + 1, Bottom = mon.Bounds.Top + 1 }, K, true);
         PreviewKeyDown += (_, e) => { e.Handled = true; Press(e, e.Key == Key.System ? e.SystemKey : e.Key); }; PreviewKeyUp += (_, _) => Released(); Deactivated += (_, _) => { if (_ready) Finish(false, false); };
         MouseWheel += (_, e) => Move(e.Delta > 0 ? -1 : 1); app.Tracker.Changed += Look;
     }
@@ -48,22 +56,31 @@ internal abstract class KeySwitcher : Window
 
     protected void Centre(double w, double h)
     {
-        if (Finds || Acts) { _line.Width = w - 40; _line.TextAlignment = TextAlignment.Center; _line.TextTrimming = TextTrimming.CharacterEllipsis; Canvas.SetLeft(_line, 20); Canvas.SetTop(_line, h - 8); Room.Children.Add(_line); AutomationProperties.SetLiveSetting(_line, AutomationLiveSetting.Polite); h += 22; Tell(); }
-        Seek(); int pw = (int)(w * K), ph = (int)(h * K); Ui.Put(Hwnd, Mon.Bounds.Left + (Mon.Bounds.Width - pw) / 2, Mon.Bounds.Top + (Mon.Bounds.Height - ph) / 2, pw, ph);
+        if ((Finds || Acts) && Soft)
+        {
+            var pill = new Border { Child = new StackPanel { Orientation = Orientation.Horizontal, Children = { new TextBlock { Text = "\uE721", FontFamily = Ui.Glyphs, FontSize = 12, Margin = new Thickness(0, 0, 8, 0), VerticalAlignment = VerticalAlignment.Center }.Themed(TextBlock.ForegroundProperty, "SubText"), _line } }, Height = 30, CornerRadius = new CornerRadius(15), Padding = new Thickness(14, 0, 16, 0), HorizontalAlignment = HorizontalAlignment.Center }.Themed(Border.BackgroundProperty, "Hover");
+            _line.VerticalAlignment = VerticalAlignment.Center; _line.MaxWidth = Math.Max(40, w - 90); _line.TextTrimming = TextTrimming.CharacterEllipsis; AutomationProperties.SetLiveSetting(_line, AutomationLiveSetting.Polite); var row = new Grid { Width = w, Children = { pill } }; Canvas.SetTop(row, h - 6); Room.Children.Add(row); h += 40; Tell();
+        }
+        else if (Finds || Acts) { _line.Width = w - 40; _line.TextAlignment = TextAlignment.Center; _line.TextTrimming = TextTrimming.CharacterEllipsis; Canvas.SetLeft(_line, 20); Canvas.SetTop(_line, h - 8); Room.Children.Add(_line); AutomationProperties.SetLiveSetting(_line, AutomationLiveSetting.Polite); h += 22; Tell(); }
+        Seek(); int pw = (int)(w * K), ph = (int)(h * K); Ui.Put(Hwnd, Mon.Bounds.Left + (Mon.Bounds.Width - pw) / 2, Mon.Bounds.Top + (Mon.Bounds.Height - ph) / 2, pw, ph); Frames?.Place(Mon.Bounds.Left + (Mon.Bounds.Width - pw) / 2, Mon.Bounds.Top + (Mon.Bounds.Height - ph) / 2, pw, ph);
     }
+    /// <summary>Shows the picture of a window in a box, with its frame.</summary>
+    protected void Fit(int i, double x, double y, double w, double h) { if (Small[i] == IntPtr.Zero) return; _spots[i] = PreviewWindow.Fit(Small[i], x, y, w, h); Frame(i); }
+    private void Frame(int i) { if (Frames != null && _spots.TryGetValue(i, out var r)) Frames.Put(i, r.Left, r.Top, r.Width, r.Height, i == At ? _high : _ink); }
     protected async void Load(Image im, AppEntry a) => im.Source = await Icons.GetAsync(a.ShellPath, a.Name, (int)(im.Width * K));
     protected void AddTile(UIElement content, TextBlock label, Win win, string title, double w, double h)
     {
-        int n = Tiles.Count; string name = title + ", " + win.App.Name; var tile = Ui.Button(content, () => { Pick(n); _clicked = true; Finish(true); }, new Thickness(0), 9); tile.Width = w; tile.Height = h; tile.BorderThickness = new Thickness(2); tile.BorderBrush = Brushes.Transparent;
-        AutomationProperties.SetName(tile, name); Room.Children.Add(tile); Tiles.Add(tile); _names.Add(label); _words.Add(name); Small.Add(Native.DwmRegisterThumbnail(Hwnd, win.Handle, out var t) == 0 ? t : IntPtr.Zero);
+        int n = Tiles.Count; string name = title + ", " + win.App.Name; var tile = Ui.Button(content, () => { Pick(n); _clicked = true; Finish(true); }, new Thickness(0), Soft ? 16 : 9); tile.Width = w; tile.Height = h; tile.BorderThickness = new Thickness(2); tile.BorderBrush = Brushes.Transparent;
+        AutomationProperties.SetName(tile, name); Room.Children.Add(tile); Tiles.Add(tile); _names.Add(label); if (Soft) Mark(n, false); _words.Add(name); Small.Add(Native.DwmRegisterThumbnail(Shots, win.Handle, out var t) == 0 ? t : IntPtr.Zero);
         if (win.Minimized && !Pier.PutAside(win.Handle)) Faint(n);
     }
+    private void Mark(int i, bool chosen) { _names[i].SetResourceReference(TextBlock.ForegroundProperty, chosen ? "Text" : "SubText"); _names[i].FontWeight = chosen ? FontWeights.SemiBold : FontWeights.Normal; }
     /// <summary>A minimized window: its name is paler. Those that Stage Manager put aside aren't meant.</summary>
     private void Faint(int i) { _names[i].Opacity = 0.5; AutomationProperties.SetName(Tiles[i], _words[i] + ", " + L.T("minimized")); }
     protected async void Start(int first)
     {
         _now = this; Pier.BindKeys(_action); // the arrow keys may belong to other shortcuts; those wait until this window is gone
-        Pick(first); Show(); Native.TakeKeyboard(Hwnd); Activate(); Focus(); _ready = true;
+        Pick(first); Show(); Frames?.Show(); Native.TakeKeyboard(Hwnd); Activate(); Focus(); _ready = true;
         await System.Threading.Tasks.Task.Delay(60); if (!Done && Native.GetForegroundWindow() != Hwnd) { Finish(false); return; } Released(); // a quick tap: the keys are up already
     }
     private void Released() { if (Done || !_ready || _free || _held == ModifierKeys.None || (Ui.Held & _held) == _held) return; if (_finding) { _free = true; Tell(); } else Finish(true); }
@@ -94,7 +111,8 @@ internal abstract class KeySwitcher : Window
     private void Seek()
     {
         int at = Math.Max(0, _seen.IndexOf(At)); _seen = Enumerable.Range(0, Tiles.Count).Where(i => !_gone.Contains(i) && Matches(_words[i], _text)).Take(Most).ToList();
-        for (int i = 0; i < Tiles.Count; i++) { int place = _seen.IndexOf(i); Tiles[i].Visibility = place < 0 ? Visibility.Collapsed : Visibility.Visible; if (place >= 0) Put(i, place, _seen.Count); else if (Small[i] != IntPtr.Zero) PreviewWindow.Hide(Small[i]); }
+        for (int i = 0; i < Tiles.Count; i++) { int place = _seen.IndexOf(i); Tiles[i].Visibility = place < 0 ? Visibility.Collapsed : Visibility.Visible; if (place >= 0) Put(i, place, _seen.Count); else if (Small[i] != IntPtr.Zero) { PreviewWindow.Hide(Small[i]); Frames?.Hide(i); } }
+        if (At >= 0 && _seen.Contains(At)) _glow?.Under(Tiles[At]);
         if (At >= 0 && !_seen.Contains(At)) Pick(_seen.Count == 0 ? -1 : _text.Length > 0 ? _seen[0] : _seen[Math.Min(at, _seen.Count - 1)]); else if (At < 0 && _finding && _seen.Count > 0) Pick(_seen[0]);
     }
     private void Tell()
@@ -113,10 +131,10 @@ internal abstract class KeySwitcher : Window
     }
 
     private void Move(int by) { int n = _seen.Count; if (n > 0) Pick(_seen[((_seen.IndexOf(At) + by) % n + n) % n]); }
-    protected void Pick(int i) { if (i == At || Done) return; if (At >= 0) Tiles[At].BorderBrush = Brushes.Transparent; At = i; if (i < 0) { None(); return; } Tiles[i].SetResourceReference(Border.BorderBrushProperty, "Accent"); Picked(); }
+    protected void Pick(int i) { if (i == At || Done) return; int was = At; if (Soft) { if (was >= 0) Mark(was, false); if (i >= 0) Mark(i, true); } if (At >= 0) Tiles[At].BorderBrush = Brushes.Transparent; At = i; if (was >= 0) Frame(was); _glow?.Under(i < 0 ? null : Tiles[i]); if (i < 0) { None(); return; } if (Soft) Frame(i); else Tiles[i].SetResourceReference(Border.BorderBrushProperty, "Accent"); Picked(); }
     /// <summary>Pier is quitting with this open.</summary>
     protected override void OnClosing(System.ComponentModel.CancelEventArgs e) { base.OnClosing(e); End(); }
-    private bool End() { if (Done) return false; Done = true; if (_now == this) _now = null; Pier.Tracker.Changed -= Look; Clean(); foreach (var t in Small) if (t != IntPtr.Zero) Native.DwmUnregisterThumbnail(t); return true; }
+    private bool End() { if (Done) return false; Done = true; if (_now == this) _now = null; Pier.Tracker.Changed -= Look; Clean(); foreach (var t in Small) if (t != IntPtr.Zero) Native.DwmUnregisterThumbnail(t); Frames?.Dispose(); return true; }
     private bool _clicked; // then the pointer is where the user wants it
     private void Finish(bool choose, bool back = true)
     {
@@ -129,7 +147,7 @@ internal abstract class KeySwitcher : Window
 /// <summary>All open windows side by side, the one used last first. Works with and without Stage Manager.</summary>
 internal sealed class WindowSwitcher : KeySwitcher
 {
-    private const double Gap = 14, Edge = 20, Head = 28; private readonly double _pic, _high;
+    private const double Gap = 14, Edge = 20, Head = 28; private readonly double _pic, _high, _in = Looks.On ? 4 : 0 /* the ring around a picture needs room */;
 
     /// <param name="screen">Only the windows of this screen, or all if there is none.</param>
     public static void Open(App app, bool byKey, string action = "switch", IntPtr screen = default)
@@ -158,7 +176,7 @@ internal sealed class WindowSwitcher : KeySwitcher
             string text = win.Title;
             var icon = new Image { Width = 16, Height = 16, Margin = new Thickness(6, 0, 7, 0) }; Load(icon, win.App); var name = Ui.Label("", 12); name.Text = text; name.Width = pic - 34; name.TextTrimming = TextTrimming.CharacterEllipsis;
             var large = new Image { Width = 40, Height = 40 }; Load(large, win.App); // behind the picture, for windows without one
-            var top = new StackPanel { Orientation = Orientation.Horizontal, Height = Head - 2, Children = { icon, name } }; DockPanel.SetDock(top, Dock.Top); name.VerticalAlignment = icon.VerticalAlignment = VerticalAlignment.Center;
+            var top = new StackPanel { Orientation = Orientation.Horizontal, Height = Head - 2, Children = { icon, name } }; DockPanel.SetDock(top, Soft ? Dock.Bottom : Dock.Top); if (Soft) { name.Width = double.NaN; name.MaxWidth = pic - 34; top.HorizontalAlignment = HorizontalAlignment.Center; } name.VerticalAlignment = icon.VerticalAlignment = VerticalAlignment.Center;
             AddTile(new DockPanel { Children = { top, large } }, name, win, text, pic + 10, high + Head + 10);
         }
         Centre(cols * (pic + Gap) - Gap + 2 * Edge, rows * (high + Head + Gap) - Gap + 2 * Edge);
@@ -166,7 +184,7 @@ internal sealed class WindowSwitcher : KeySwitcher
     protected override void Put(int i, int place, int of)
     {
         double x = Edge + (place % Cols + Math.Max(0, Cols - of) / 2.0) * (_pic + Gap), y = Edge + place / Cols * (_high + Head + Gap); Canvas.SetLeft(Tiles[i], x - 5); Canvas.SetTop(Tiles[i], y - 5);
-        if (Small[i] != IntPtr.Zero) PreviewWindow.Fit(Small[i], x * K, (y + Head) * K, _pic * K, _high * K);
+        Fit(i, (x + _in) * K, (y + (Soft ? _in : Head)) * K, (_pic - 2 * _in) * K, (_high - 2 * _in) * K);
     }
     protected override void Choose() { var w = All[At]; if (Native.IsWindow(w.Handle)) Pier.Restore(w); }
 }
@@ -203,18 +221,18 @@ internal sealed class Switcher : KeySwitcher
     protected override void Put(int i, int place, int of)
     {
         int line = place / Cols, inLine = Math.Min(Cols, of - line * Cols); double x = (_wide - (inLine * (Tile + Gap) - Gap)) / 2 + place % Cols * (Tile + Gap), y = _top + line * Line; Canvas.SetLeft(Tiles[i], x - 4); Canvas.SetTop(Tiles[i], y - 4);
-        if (Small[i] != IntPtr.Zero) PreviewWindow.Fit(Small[i], (x + 3) * K, (y + 3) * K, (Tile - 6) * K, (High - 4) * K);
+        double own = Soft ? 4 : 0; Fit(i, (x + 3 + own) * K, (y + 3 + own) * K, (Tile - 6 - 2 * own) * K, (High - 4 - own) * K);
     }
     protected override void None() { _title.Text = ""; Clean(); }
     protected override void Picked()
     {
-        var win = All[At]; _title.Text = win.Title; var old = _big; if (Native.DwmRegisterThumbnail(Hwnd, win.Handle, out _big) != 0) _big = IntPtr.Zero;
+        var win = All[At]; _title.Text = win.Title; var old = _big; if (Native.DwmRegisterThumbnail(Shots, win.Handle, out _big) != 0) _big = IntPtr.Zero;
         _clock.Restart(); if (Power.Read().Saver) Draw(1); else { Draw(0); _pacer.Limit = Motion.Rate(); _pacer.Start(); } if (old != IntPtr.Zero) Native.DwmUnregisterThumbnail(old);
     }
     /// <summary>The large picture comes a little towards the viewer.</summary>
     private void Grow() { double t = Math.Min(1, _clock.Elapsed.TotalSeconds * Pier.Settings.AnimationSpeed / (0.16 * Motion.Length)); if (Done || t >= 1) _pacer.Stop(); if (!Done) Draw(t); }
-    private void Draw(double t) { double f = 0.93 + 0.07 * (1 - Math.Pow(1 - t, 3)), w = _view.Width * f, h = _view.Height * f; if (_big != IntPtr.Zero) PreviewWindow.Fit(_big, _view.X + (_view.Width - w) / 2, _view.Y + (_view.Height - h) / 2, w, h); }
+    private void Draw(double t) { double f = 0.93 + 0.07 * (1 - Math.Pow(1 - t, 3)), w = _view.Width * f, h = _view.Height * f; if (_big == IntPtr.Zero) return; var r = PreviewWindow.Fit(_big, _view.X + (_view.Width - w) / 2, _view.Y + (_view.Height - h) / 2, w, h); if (Soft) Frames?.Put(-1, r.Left, r.Top, r.Width, r.Height, ((SolidColorBrush)FindResource("Track")).Color); }
 
-    protected override void Clean() { _pacer.Stop(); if (_big != IntPtr.Zero) Native.DwmUnregisterThumbnail(_big); _big = IntPtr.Zero; }
+    protected override void Clean() { _pacer.Stop(); if (_big != IntPtr.Zero) Native.DwmUnregisterThumbnail(_big); _big = IntPtr.Zero; Frames?.Hide(-1); }
     protected override void Choose() => _stage.Choose(All[At]);
 }

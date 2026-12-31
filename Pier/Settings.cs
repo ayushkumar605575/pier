@@ -44,6 +44,7 @@ public sealed class Settings
     public string TrayOthers { get; set; } = "";       // and all without one, also those of new apps: empty, news or bar
     public string Look { get; set; } = "";             // empty for Pier's own, or "violet", which is "Soft" (Looks.cs)
     public bool PopSpring { get; set; } = true;        // the pop-ups of the top bar spring open
+    public bool Lively { get; set; } = true;           // in the look "Soft": the dock makes room, the bar slides, Launchpad opens in a wave
     public bool Guard { get; set; } = true;            // a tiny second program puts the taskbar back if Pier is ended by force (Guard.cs)
     public Dictionary<string, AppRule> AppRules { get; set; } = new(); // app -> where its windows open
     public bool DiskNotices { get; set; } = true;
