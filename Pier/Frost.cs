@@ -21,6 +21,15 @@ public static class Frost
     /// <summary>For boxes made in code: glass, or solid.</summary>
     internal static Border Glassy(this Border b) { SetBehind(b, true); return b.Themed(Border.BackgroundProperty, "Sheet"); }
 
+    // ---- growing (Settings.Lively) ----------------------------------------------------------------------------
+    /// <summary>Where a pop-up comes from, in pixels of the screen: its glass grows out of that place and shrinks back into it.</summary>
+    private static readonly DependencyProperty FromProperty = DependencyProperty.RegisterAttached("From", typeof(object), typeof(Frost));
+    /// <summary>To be called before the pop-up opens. False if there is no glass that could grow; then it opens as usual.</summary>
+    internal static bool From(Border box, Native.RECT? place, Settings s)
+    {
+        if (place is not { } p || p.Width < 2 || !Looks.Lively(s) || !Looks.Springs(s) || !Glass.For(s)) return false; box.SetValue(FromProperty, p); box.Background = new SolidColorBrush(Color.FromArgb(1, 0, 0, 0)); return true; // not quite see-through, or clicks would go through it
+    }
+
     private static readonly List<Pane> _all = new(); private static Glass? _spare;
     private static void Put(Border box)
     {
@@ -34,25 +43,34 @@ public static class Frost
 
     private sealed class Pane
     {
-        public readonly Border Box; public readonly HwndSource Src; public readonly Glass Glass; private bool _shown, _over;
+        public readonly Border Box; public readonly HwndSource Src; public readonly Glass Glass; private bool _shown, _over; private readonly Native.RECT? _from; private Native.RECT _whole; private Rect _is;
         public Pane(Border box, HwndSource src, Glass glass)
         {
-            Box = box; Src = src; Glass = glass; src.AddHook(Hook); src.Disposed += End; box.SizeChanged += Sized; Follow();
+            Box = box; Src = src; Glass = glass; _from = box.GetValue(FromProperty) as Native.RECT?; if (_from != null) glass.Tint(((SolidColorBrush)box.FindResource("Sheet")).Color); src.AddHook(Hook); src.Disposed += End; box.SizeChanged += Sized; Follow();
         }
         private IntPtr Hook(IntPtr h, int m, IntPtr w, IntPtr l, ref bool done)
         {
-            if (m == 0x47 /* WM_WINDOWPOSCHANGED */) { if ((System.Runtime.InteropServices.Marshal.ReadInt32(l, 32) & 0x80 /* hidden */) != 0) Hide(); else Follow(); } return IntPtr.Zero;
+            if (m == 0x47 /* WM_WINDOWPOSCHANGED */) { if ((System.Runtime.InteropServices.Marshal.ReadInt32(l, 32) & 0x80 /* hidden */) != 0) { if (_from == null) Hide(); } else Follow(); } return IntPtr.Zero;
         }
         private void Sized(object s, SizeChangedEventArgs e) => Follow();
         private void Hide() { if (_shown) { _shown = false; Glass.Show(false); } }
         private void Follow()
         {
             if (_over || Src.IsDisposed || !Native.IsWindowVisible(Src.Handle) || !Native.GetWindowRect(Src.Handle, out var r) || Src.RootVisual is not Visual root || !root.IsAncestorOf(Box) || Box.ActualWidth < 1) return; double k = Src.CompositionTarget?.TransformToDevice.M11 ?? 1;
-            var at = Box.TransformToAncestor(root).TransformBounds(new Rect(Box.RenderSize)); Glass.Place(r.Left, r.Top, r.Width, r.Height, Src.Handle); Glass.Shape(Math.Round(at.X * k), Math.Round(at.Y * k), Math.Round(at.Width * k), Math.Round(at.Height * k), Box.CornerRadius.TopLeft * k); if (!_shown) { _shown = true; Glass.Fade(true, 0.12); }
+            var at = Box.TransformToAncestor(root).TransformBounds(new Rect(Box.RenderSize)); if (_from is { } f) { Grow(f, new Rect(r.Left + Math.Round(at.X * k), r.Top + Math.Round(at.Y * k), Math.Round(at.Width * k), Math.Round(at.Height * k)), Box.CornerRadius.TopLeft * k); return; } Glass.Place(r.Left, r.Top, r.Width, r.Height, Src.Handle); Glass.Shape(Math.Round(at.X * k), Math.Round(at.Y * k), Math.Round(at.Width * k), Math.Round(at.Height * k), Box.CornerRadius.TopLeft * k); if (!_shown) { _shown = true; Glass.Fade(true, 0.12); }
         }
+        private void Grow(Native.RECT f, Rect to, double radius)
+        {
+            if (to == _is) return; bool first = !_shown; _is = to; int room = (int)Math.Max(12, to.Height * 0.06); /* it swings a little too far */ var all = new Native.RECT { Left = (int)Math.Min(f.Left, to.Left) - room, Top = (int)Math.Min(f.Top, to.Top), Right = (int)Math.Max(f.Right, to.Right) + room, Bottom = (int)Math.Max(f.Bottom, to.Bottom) + room };
+            if (first) { _whole = all; Glass.Place(all.Left, all.Top, all.Width, all.Height, Src.Handle); Glass.Shape(f.Left - all.Left, f.Top - all.Top, f.Width, f.Height, f.Height / 2.0); _shown = true; Glass.Fade(true, 0.05); Glass.Spring(to.X - all.Left, to.Y - all.Top, to.Width, to.Height, radius, true); return; }
+            _whole = all; Glass.Place(all.Left, all.Top, all.Width, all.Height, Src.Handle); Glass.Shape(to.X - all.Left, to.Y - all.Top, to.Width, to.Height, radius); // what is in it has another size now
+        }
+        /// <summary>Back into where it came from. The pop-up is closed already, and nothing waits for this.</summary>
+        private async void Shrink(Native.RECT f) { Glass.Spring(f.Left - _whole.Left, f.Top - _whole.Top, f.Width, f.Height, f.Height / 2.0, false); Glass.Fade(false, 0.2 * Motion.Length); await System.Threading.Tasks.Task.Delay((int)(210 * Motion.Length)); Glass.Show(false); Glass.Tint(null); Keep(); }
+        private void Keep() { if (_spare == null) _spare = Glass; else Glass.Dispose(); ((App)Application.Current).Used(); }
         private void End(object? s, EventArgs e)
         {
-            if (_over) return; _over = true; Src.Disposed -= End; Box.SizeChanged -= Sized; _all.Remove(this); Hide(); if (_spare == null) _spare = Glass; else Glass.Dispose(); ((App)Application.Current).Used();
+            if (_over) return; _over = true; Src.Disposed -= End; Box.SizeChanged -= Sized; _all.Remove(this); if (_from is { } f && _is.Width > 0 && !Application.Current.Dispatcher.HasShutdownStarted) { Shrink(f); return; } Hide(); Glass.Tint(null); if (_spare == null) _spare = Glass; else Glass.Dispose(); ((App)Application.Current).Used();
         }
     }
 }

@@ -55,12 +55,13 @@ public sealed class PreviewWindow : Window
     }
 
     /// <summary>Shows a thumbnail centred in a box, keeping its shape.</summary>
-    internal static void Fit(IntPtr t, double x, double y, double w, double h)
+    /// <returns>Where it is, in the same pixels.</returns>
+    internal static Native.RECT Fit(IntPtr t, double x, double y, double w, double h)
     {
         Native.DwmQueryThumbnailSourceSize(t, out var src);
         double f = src.W > 0 && src.H > 0 ? Math.Min(w / src.W, h / src.H) : 1, tw = src.W * f, th = src.H * f; int l = (int)(x + (w - tw) / 2), top = (int)(y + (h - th) / 2);
         var p = new Native.THUMBPROPS { Flags = 1 | 4 | 8, Opacity = 255, Visible = true, Dest = new Native.RECT { Left = l, Top = top, Right = l + (int)tw, Bottom = top + (int)th } };
-        Native.DwmUpdateThumbnailProperties(t, ref p);
+        Native.DwmUpdateThumbnailProperties(t, ref p); return p.Dest;
     }
 
     internal static void Hide(IntPtr t) { var p = new Native.THUMBPROPS { Flags = 8, Visible = false }; Native.DwmUpdateThumbnailProperties(t, ref p); }

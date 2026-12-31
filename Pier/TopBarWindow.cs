@@ -348,12 +348,40 @@ public sealed partial class TopBarWindow : Window
     {
         if (_leaving || Ui.Live(this) == IntPtr.Zero) return; // asked for just before the bar was closed: it would take the room from the new one
         if (_sliding) { _again = true; return; } // asking Explorer for the room takes up to 0.1 s while it is making room
-        int px = (int)Math.Round(BarHeight * _mon.Scale); var r = _mon.Bounds; r.Bottom = r.Top + px;
+        int px = (int)Math.Round(BarHeight * _mon.Scale); var r = _mon.Bounds; r.Bottom = r.Top + px; bool sweeps = _floats && IsVisible && Looks.Lively(_app.Settings);
         _hides = Hides; if (_hides) { _bar.Release(); if (!IsMouseOver && !_open && !_app.IslandNeedsBar) r.Bottom = r.Top + 2; } // hidden: a two-pixel strip that brings it back
-        else r = _bar.Reserve(1, _mon.Bounds, px);
+        bool goes = _hides && r.Height <= 2; if (goes && !_up && sweeps) { Sweep(true, Place); return; } // first out of sight, and only then small
+        bool comes = _up && !goes; if (comes) { Ground(); if (sweeps) Raise(); else Down(); }
+        if (!_hides) r = _bar.Reserve(1, _mon.Bounds, px);
         Native.SetWindowPos(_hwnd, Native.HWND_TOPMOST, r.Left, r.Top, r.Width, r.Height, Native.SWP_NOACTIVATE);
         if (_glass != null) { _glass.Place(r.Left, r.Top, r.Width, r.Height); if (!_floats) _glass.Shape(0, 0, r.Width, r.Height, 0); _glass.Show(IsVisible && r.Height > 2); }
         Ground(); if (_rise.Y < 0 || _floats) Lift(); if (_rise.Y >= 0) Tint(); bool away = _hides && r.Height <= 2; if (away != Away) { Away = away; _app.FitIsland(); }
+        if (goes) _up = _floats; else if (comes && sweeps) Sweep(false, Tint);
+    }
+    // ---- hiding itself, and coming back (Settings.Lively) ---------------------------------------------------
+    // The pills go up one after another, and come back beginning where the pointer is. The strip over a maximized window moves as a whole.
+    private bool _up; private Pacer? _sweep; private System.Collections.Generic.IEnumerable<BarRow> Rows => new[] { _left, _right }.Where(IsAncestorOf);
+    /// <summary>All of it above the edge, before the window gets its height back.</summary>
+    private void Raise()
+    {
+        if (_strip != false) { foreach (var r in Rows) r.Fixed(); _rise.Y = -BarHeight; Hang(); return; }
+        _rise.BeginAnimation(TranslateTransform.YProperty, null); _rise.Y = 0; foreach (var r in Rows) { r.Loose(); for (int i = 0; i < r.Count; i++) r.Lift(i, -BarHeight - 2); }
+    }
+    /// <summary>At its place, without movement.</summary>
+    private void Down() { _up = false; _sweep?.Stop(); foreach (var r in Rows) r.Fixed(); _rise.BeginAnimation(TranslateTransform.YProperty, null); _rise.Y = 0; }
+    private void Sweep(bool up, Action done)
+    {
+        if (_strip != false) { _up = up; if (up) foreach (var r in Rows) r.Fixed(); Run(up, () => { if (!up) _rise.BeginAnimation(TranslateTransform.YProperty, null); if (!up) _rise.Y = 0; done(); }); return; }
+        double wide = Math.Max(1, ActualWidth), from = Native.GetCursorPos(out var p) ? Math.Clamp((p.X - _mon.Bounds.Left) / _mon.Scale, 0, wide) : wide / 2, high = BarHeight + 2, speed = 1 / Motion.Length, most = 0; long start = 0;
+        var all = new System.Collections.Generic.List<(BarRow Row, int At, double Wait, double Y)>(); foreach (var r in Rows) { r.Loose(); double at = r.TranslatePoint(default, (UIElement)Content).X; int i = 0; foreach (var g in r.Grounds) { double wait = Math.Abs(at + g.X + g.Width / 2 - from) / wide * (up ? 0.16 : 0.22); most = Math.Max(most, wait); all.Add((r, i, wait, r.Lifted(i))); i++; } }
+        _sliding = _up = true; Pacer pace = null!; pace = _sweep = new Pacer(Frame) { Limit = Motion.Rate() }; pace.Start();
+        void Frame()
+        {
+            if (Ui.Live(this) == IntPtr.Zero || pace != _sweep) { pace.Stop(); return; } long now = System.Diagnostics.Stopwatch.GetTimestamp(); if (start == 0) start = now; double t = (now - start) / (double)System.Diagnostics.Stopwatch.Frequency * speed; bool over = t >= most + (up ? 0.18 : 0.42);
+            foreach (var (row, i, wait, y) in all) { double own = t - wait; row.Lift(i, up ? y + (-high - y) * Math.Pow(Math.Clamp(own / 0.18, 0, 1), 2) : over ? 0 : y * Swing(own)); }
+            if (over) { pace.Stop(); _sliding = false; if (!up) { _up = false; foreach (var r in Rows) r.Fixed(); } } Lift(); if (!over) return; if (_again) { _again = false; Place(); } if (_up == up) done();
+        }
+        static double Swing(double t) { if (t <= 0) return 1; const double W = 19, Z = 0.66; double d = W * Math.Sqrt(1 - Z * Z); return Math.Exp(-Z * W * t) * (Math.Cos(d * t) + Z * W / d * Math.Sin(d * t)); }
     }
     // ---- from screen to screen ----------------------------------------------------------------------------
     // The bar that follows the user (Settings.BarWhere) isn't moved: the screens may have other scales. A new one slides in there, while the old one slides out, gives its room back and closes.
@@ -386,7 +414,7 @@ public sealed partial class TopBarWindow : Window
     private void Lift()
     {
         if (_glass == null) return; double k = _mon.Scale; if (_strip != false) { _glass.Panes(1); _glass.Shape(0, 0, _mon.Bounds.Width, Math.Max(0, (int)Math.Round((BarHeight + _rise.Y) * k)), 0); return; }
-        int n = 0; var all = new[] { _left, _right }.Where(IsAncestorOf).SelectMany(r => { var at = r.TranslatePoint(default, (UIElement)Content); return r.Grounds.Select(g => new Rect(g.X + at.X, at.Y, g.Width, g.Height)); }).Where(g => g.Height > 4).ToList();
+        int n = 0; var all = new[] { _left, _right }.Where(IsAncestorOf).SelectMany(r => { var at = r.TranslatePoint(default, (UIElement)Content); return r.Grounds.Select((g, i) => new Rect(g.X + at.X, at.Y + r.Lifted(i), g.Width, g.Height)); }).Where(g => g.Height > 4).ToList();
         _glass.Panes(all.Count); foreach (var g in all) _glass.Shape(Math.Round(g.X * k), Math.Round((g.Y + _rise.Y) * k), Math.Round(g.Width * k), Math.Round(g.Height * k), g.Height / 2 * k, n++);
     }
     private bool _open;
@@ -523,10 +551,17 @@ public sealed partial class TopBarWindow : Window
         if (Ui.JustShut(at) || Ui.Place(at) is not var (root, spot)) { done?.Invoke(); return null; } // without its symbol there is no place for it: the song may have gone to the island while its picture was read
         var back = Ui.Borrow(_hwnd);
         var box = new Border { Child = child, Padding = new Thickness(12), CornerRadius = new CornerRadius(Looks.On ? 22 : 8), BorderThickness = new Thickness(1) }.Glassy().Themed(Border.BorderBrushProperty, Looks.On ? "DockEdge" : "Hover");
-        _open = true; var pop = new Popup { PlacementTarget = root, PlacementRectangle = spot, Placement = PlacementMode.Bottom, StaysOpen = false, AllowsTransparency = true, VerticalOffset = 4, Child = Looks.On ? new Border { Padding = new Thickness(8, 0, 8, 0), Child = box } : box, HorizontalOffset = Looks.On ? -8 : 0 }; // its round corners stay away from the edge of the screen
-        pop.Closed += (_, _) => { done?.Invoke(); done = null; back(null); _open = false; Ui.Shut(at); Refresh(); _app.Used(); if (_hides) _hide.Start(); }; pop.IsOpen = true; if (Looks.Springs(_app.Settings)) Looks.Spring(() => pop.IsOpen, box); Ui.Opened(at, () => pop.IsOpen); Ui.Owned(_hwnd, () => pop.IsOpen = false);
+        bool grows = Looks.On && Frost.From(box, Around(at), _app.Settings); _open = true; var pop = new Popup { PlacementTarget = root, PlacementRectangle = spot, Placement = PlacementMode.Bottom, StaysOpen = false, AllowsTransparency = true, VerticalOffset = 4, Child = Looks.On ? new Border { Padding = new Thickness(8, 0, 8, 0), Child = box } : box, HorizontalOffset = Looks.On ? -8 : 0 }; // its round corners stay away from the edge of the screen
+        pop.Closed += (_, _) => { done?.Invoke(); done = null; back(null); _open = false; Ui.Shut(at); Refresh(); _app.Used(); if (_hides) _hide.Start(); }; pop.IsOpen = true; if (grows) Looks.Appear(() => pop.IsOpen, box); else if (Looks.Springs(_app.Settings)) Looks.Spring(() => pop.IsOpen, box); Ui.Opened(at, () => pop.IsOpen); Ui.Owned(_hwnd, () => pop.IsOpen = false);
         box.Focusable = true; box.FocusVisualStyle = null; box.KeyDown += (_, e) => { if (e.Key != Key.Escape) return; e.Handled = true; if (e.OriginalSource is TextBox { Text.Length: > 0 } t) t.Clear(); else pop.IsOpen = false; };
         Dispatcher.BeginInvoke(DispatcherPriority.Input, () => { if (pop.IsOpen && !box.IsKeyboardFocusWithin) Keyboard.Focus(box); }); return pop;
+    }
+    /// <summary>The pill that a symbol stands on, in pixels of the screen; with the strip behind it, the symbol itself.</summary>
+    private Native.RECT? Around(UIElement at)
+    {
+        if (!Native.GetWindowRect(_hwnd, out var w) || !at.IsVisible) return null; double k = _mon.Scale; var spot = new Rect(at.TranslatePoint(default, this), at.RenderSize);
+        if (_strip == false) foreach (var r in Rows) if (r.IsAncestorOf(at)) { var o = r.TranslatePoint(default, this); double x = at.TranslatePoint(new Point(at.RenderSize.Width / 2, 0), r).X; foreach (var g in r.Grounds) if (x >= g.Left && x <= g.Right) spot = new Rect(g.X + o.X, o.Y, g.Width, g.Height); }
+        return new Native.RECT { Left = w.Left + (int)Math.Round(spot.Left * k), Top = w.Top + (int)Math.Round(spot.Top * k), Right = w.Left + (int)Math.Round(spot.Right * k), Bottom = w.Top + (int)Math.Round(spot.Bottom * k) };
     }
     private void VolumePopup()
     {

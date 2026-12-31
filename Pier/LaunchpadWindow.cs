@@ -7,6 +7,7 @@ using System.Windows.Controls;
 using System.Windows.Controls.Primitives;
 using System.Windows.Input;
 using System.Windows.Media;
+using System.Windows.Media.Animation;
 using System.Windows.Media.Imaging;
 using System.Windows.Shapes;
 
@@ -49,7 +50,30 @@ internal sealed class LaunchpadWindow : Window, ILaunchpad
         Loaded += (_, _) => { Native.TakeKeyboard(h); Activate(); _search.Focus(); if (app.Settings.Suggested) Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => _find.Suggest(_next)); };
         Deactivated += (_, _) => { if (!_find.Busy) Finish(); };
         MouseLeftButtonUp += (_, _) => { if (!_dragging && _press == null) { if (_overlay != null) CloseFolder(); else Finish(); } };
-        Filter();
+        Filter(); if (Looks.Lively(app.Settings) && _grid.Visibility == Visibility.Visible) { foreach (UIElement t in _grid.Children) t.Opacity = 0; _dots.Opacity = 0; ContentRendered += Wave; }
+    }
+
+    // ---- the wave (Settings.Lively) --------------------------------------------------------------------------
+    // The icons come up from the middle of the screen outwards. It begins when the first picture of the window is really there, and leaves nothing behind.
+    /// <summary>Tiles whose icon is still being read, which happens the first time: each starts when it has come, or its name would come up alone.</summary>
+    private Dictionary<Image, Action>? _late;
+    private void Wave(object? sender, EventArgs e)
+    {
+        ContentRendered -= Wave; if (_closing) return; double length = Motion.Length; var clock = System.Diagnostics.Stopwatch.StartNew(); var tiles = _grid.Children.Cast<FrameworkElement>().ToList(); int rows = (tiles.Count + Cols - 1) / Cols; _late = new(); _dots.Opacity = 1;
+        for (int i = 0; i < tiles.Count; i++)
+        {
+            var t = tiles[i]; double x = i % Cols - (Cols - 1) / 2.0, y = i / Cols - (rows - 1) / 2.0, due = Math.Sqrt(x * x + y * y) * 0.035 * length; void Go() => Rise(t, Math.Max(0, due - clock.Elapsed.TotalSeconds), length);
+            if (t is Border { Tag: AppEntry } && Picture(t) is { Source: null } im) _late[im] = Go; else Go();
+        }
+        if (_late.Count == 0) { _late = null; return; } var most = new System.Windows.Threading.DispatcherTimer { Interval = TimeSpan.FromSeconds(0.6) }; most.Tick += (_, _) => { most.Stop(); var rest = _late; _late = null; if (rest != null && !_closing) foreach (var go in rest.Values) go(); }; most.Start(); // a drive that is asleep holds up nobody
+    }
+    private static Image? Picture(DependencyObject o) { if (o is Image im) return im; for (int i = 0; i < VisualTreeHelper.GetChildrenCount(o); i++) if (Picture(VisualTreeHelper.GetChild(o, i)) is { } found) return found; return null; }
+    private static void Rise(FrameworkElement t, double wait, double length)
+    {
+        var size = new ScaleTransform(1, 1); var move = new TranslateTransform(); t.RenderTransformOrigin = new Point(0.5, 0.5); t.RenderTransform = new TransformGroup { Children = { size, move } }; t.Opacity = 1; var soft = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.45 };
+        AnimationTimeline To(double from, double to, double lasts, bool swings = true) { var a = new DoubleAnimationUsingKeyFrames { FillBehavior = FillBehavior.Stop }; a.KeyFrames.Add(new DiscreteDoubleKeyFrame(from, TimeSpan.Zero)); a.KeyFrames.Add(new DiscreteDoubleKeyFrame(from, TimeSpan.FromSeconds(wait))); a.KeyFrames.Add(new EasingDoubleKeyFrame(to, TimeSpan.FromSeconds(wait + lasts * length), swings ? soft : null)); return a.Paced(); }
+        size.BeginAnimation(ScaleTransform.ScaleXProperty, To(0.8, 1, 0.34)); size.BeginAnimation(ScaleTransform.ScaleYProperty, To(0.8, 1, 0.34)); t.BeginAnimation(OpacityProperty, To(0, 1, 0.12, false));
+        var last = To(22, 0, 0.34); last.Completed += (_, _) => t.RenderTransform = Transform.Identity; move.BeginAnimation(TranslateTransform.YProperty, last);
     }
 
     /// <summary>A half-transparent colour costs nothing, while Opacity makes Windows draw on an extra surface first.</summary>
@@ -156,7 +180,7 @@ internal sealed class LaunchpadWindow : Window, ILaunchpad
         return t;
     }
 
-    private async void Load(Image im, AppEntry a, double dip) { var s = await Icons.GetAsync(a.ShellPath, a.Name, (int)Math.Ceiling(dip * _mon.Scale)); if (_closing) return; im.Source = s; if (s != null && dip == IconDip && _kept.Count < 80) _kept.Add(s); }
+    private async void Load(Image im, AppEntry a, double dip) { var s = await Icons.GetAsync(a.ShellPath, a.Name, (int)Math.Ceiling(dip * _mon.Scale)); if (_closing) return; im.Source = s; if (_late?.Remove(im, out var go) == true) go(); if (s != null && dip == IconDip && _kept.Count < 80) _kept.Add(s); }
     // The icons of the grid (about 3 MB a page) stay for a while after closing (in "Performance" for good), because loading them is most of the work of opening Launchpad.
     private static readonly HashSet<ImageSource> _kept = new(); private static System.Windows.Threading.DispatcherTimer? _drop;
     internal static void DropLater()

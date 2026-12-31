@@ -69,9 +69,29 @@ internal sealed class Glass : IDisposable
     public void Place(int x, int y, int w, int h, IntPtr under = default) { if (!_gone) Native.SetWindowPos(_src.Handle, under == IntPtr.Zero ? _owner : under, x, y, w, h, Native.SWP_NOACTIVATE | 0x40); }
     public void Shape(double x, double y, double w, double h, double radius, int which = 0)
     {
-        if (_gone || which >= _panes.Count) return; var (pane, shape) = _panes[which];
+        if (_gone || which >= _panes.Count) return; if (which == 0) Still(); var (pane, shape) = _panes[which];
         pane.Offset = new Vector3((float)x, (float)y, 0); pane.Size = shape.Size = new Vector2((float)w, (float)h); shape.CornerRadius = new Vector2((float)radius);
     }
+    // ---- growing out of something (Frost.From) ----------------------------------------------------------------
+    // Windows moves it from here on, as a spring: nothing is drawn by Pier meanwhile.
+    private SpriteVisual? _tint; private bool _moves;
+    /// <summary>A colour over the blur, or none. Usually the window above has the colour, but while this grows that one must stay see-through.</summary>
+    public void Tint(System.Windows.Media.Color? c)
+    {
+        if (_gone) return; if (_tint != null) { _panes[0].Pane.Children.Remove(_tint); _tint.Brush?.Dispose(); _tint.Dispose(); _tint = null; } if (c is not { } x) return;
+        _tint = Compositor().CreateSpriteVisual(); _tint.RelativeSizeAdjustment = Vector2.One; _tint.Brush = Compositor().CreateColorBrush(Windows.UI.Color.FromArgb(x.A, x.R, x.G, x.B)); _panes[0].Pane.Children.InsertAtTop(_tint);
+    }
+    /// <summary>From the shape it has now to another one.</summary>
+    /// <param name="swings">It goes a little too far and back. Otherwise it only slows down.</param>
+    public void Spring(double x, double y, double w, double h, double radius, bool swings)
+    {
+        if (_gone) return; var c = Compositor(); var (pane, shape) = _panes[0]; var period = TimeSpan.FromSeconds((swings ? 0.052 : 0.036) * Motion.Length); float damp = swings ? 0.8f : 1; _moves = true; var size = new Vector2((float)w, (float)h);
+        using var to = c.CreateSpringVector3Animation(); to.FinalValue = new Vector3((float)x, (float)y, 0); to.Period = period; to.DampingRatio = damp; pane.StartAnimation("Offset", to);
+        using var big = c.CreateSpringVector2Animation(); big.FinalValue = size; big.Period = period; big.DampingRatio = damp; pane.StartAnimation("Size", big); shape.StartAnimation("Size", big);
+        using var round = c.CreateSpringVector2Animation(); round.FinalValue = new Vector2((float)radius); round.Period = period; round.DampingRatio = 1; shape.StartAnimation("CornerRadius", round);
+    }
+    /// <summary>Where it is now is where it stays.</summary>
+    private void Still() { if (!_moves) return; _moves = false; var (pane, shape) = _panes[0]; pane.StopAnimation("Offset"); pane.StopAnimation("Size"); shape.StopAnimation("Size"); shape.StopAnimation("CornerRadius"); }
     public void Show(bool on) { if (!_gone) Native.ShowWindow(_src.Handle, on ? 8 : 0); }
     /// <summary>Comes or goes in so many seconds. Windows does all of it.</summary>
     public void Fade(bool on, double lasts)
@@ -79,5 +99,5 @@ internal sealed class Glass : IDisposable
         if (_gone) return; if (on) _root.Opacity = 0; using var move = Compositor().CreateScalarKeyFrameAnimation(); move.InsertKeyFrame(1, on ? 1 : 0); move.Duration = TimeSpan.FromSeconds(lasts); _root.StartAnimation("Opacity", move);
     }
     private bool _gone;
-    public void Dispose() { if (_gone) return; Panes(0); _gone = true; _root.Dispose(); _blur.Dispose(); _target.Dispose(); _src.Dispose(); }
+    public void Dispose() { if (_gone) return; Still(); Tint(null); Panes(0); _gone = true; _root.Dispose(); _blur.Dispose(); _target.Dispose(); _src.Dispose(); }
 }

@@ -115,10 +115,22 @@ internal static class Looks
         double sum = Near(weight, best); return Theme.Write(Color.FromRgb((byte)(Near(red, best) / sum), (byte)(Near(green, best) / sum), (byte)(Near(blue, best) / sum)));
     }
 
+    // ---- live pictures ------------------------------------------------------------------------------------------
+
+    /// <summary>Behind this element of the same canvas, with the same size. Nowhere without one.</summary>
+    public static void Under(this Halo halo, FrameworkElement? e)
+    {
+        halo.Visibility = e == null ? Visibility.Collapsed : Visibility.Visible; if (e == null) return; halo.Width = e.Width; halo.Height = e.Height; System.Windows.Controls.Canvas.SetLeft(halo, System.Windows.Controls.Canvas.GetLeft(e)); System.Windows.Controls.Canvas.SetTop(halo, System.Windows.Controls.Canvas.GetTop(e));
+    }
+    /// <summary>The icon and name of a window as a pill, for a dark ground.</summary>
+    public static Border Named(Settings s, UIElement inside) { var p = Night("Panel", High(s)); p.A = 0xB4; return new Border { Child = inside, CornerRadius = new CornerRadius(13), BorderThickness = new Thickness(1), BorderBrush = new SolidColorBrush(Color.FromArgb(0x33, 255, 255, 255)), Background = new SolidColorBrush(p), Padding = new Thickness(8, 0, 11, 0), HorizontalAlignment = HorizontalAlignment.Center }; }
+
     // ---- pop-ups ------------------------------------------------------------------------------------------------
 
     private const double Way = 16, Lasts = 0.3, Fades = 0.12; private const int Steps = 5;
     public static bool Springs(Settings s) => s.PopSpring && !Power.Read().Saver;
+    /// <summary>Whether what comes and goes in this look moves: icons of the dock, the top bar, Launchpad.</summary>
+    public static bool Lively(Settings s) => On && s.Lively && !Motion.Simple && !Power.Read().Saver;
     /// <summary>
     /// The pop-up fades in, drops into its place and swings a little. Windows moves the finished window, so only the few steps of the fade are drawn: moving or enlarging what is
     /// in it instead had to draw all of it for every frame, which took half a processor core. Call it right after the pop-up was opened.
@@ -134,6 +146,13 @@ internal static class Looks
             if (!open() || src.IsDisposed) { pace.Stop(); return; } long now = System.Diagnostics.Stopwatch.GetTimestamp(); if (start == 0) start = now; double gone = (now - start) / (double)System.Diagnostics.Stopwatch.Frequency, t = Math.Min(1, gone / length); // counted from the first frame: opening took its time
             int s = Math.Min(Steps, 1 + (int)(gone / Fades * Steps)); if (s != step) { step = s; inside.Opacity = (double)s / Steps; } Move(t); if (t >= 1) pace.Stop();
         }
+    }
+
+    /// <summary>What is in a pop-up whose glass grows (Frost.From) appears once there is room for it, in as few steps as Spring takes.</summary>
+    public static void Appear(Func<bool> open, UIElement inside)
+    {
+        int step = 0; inside.Opacity = 0; var t = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Render) { Interval = TimeSpan.FromSeconds(0.17 * Motion.Length) }; // before that the glass isn't there yet, and it would stand beside it
+        t.Tick += (_, _) => { if (!open()) { t.Stop(); return; } t.Interval = TimeSpan.FromSeconds(Fades / Steps); inside.Opacity = (double)++step / Steps; if (step == Steps) t.Stop(); }; t.Start();
     }
 
     // ---- tiles --------------------------------------------------------------------------------------------------
@@ -186,5 +205,21 @@ internal static class Looks
     {
         var t = new ScaleTransform(1, 1); b.RenderTransformOrigin = new Point(0.5, 0.5); b.RenderTransform = t; var half = TimeSpan.FromMilliseconds(170); var away = new DoubleAnimation(1, 0, half) { EasingFunction = new QuadraticEase { EasingMode = EasingMode.EaseIn } }.Paced();
         away.Completed += (_, _) => { change(); t.BeginAnimation(ScaleTransform.ScaleXProperty, new DoubleAnimation(0, 1, half) { EasingFunction = new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.4 }, FillBehavior = FillBehavior.Stop }.Paced()); t.ScaleX = 1; }; t.BeginAnimation(ScaleTransform.ScaleXProperty, away);
+    }
+}
+
+/// <summary>What lies behind the chosen picture or row: a tinted ground that glows a little. The glow is some fine lines, each fainter than the last, because the processor would blur a real one again for each choice.</summary>
+internal sealed class Halo : FrameworkElement
+{
+    private const int Lines = 9; private const double Step = 1.8; private readonly Brush _fill; private readonly Pen _edge; private readonly Pen[] _glow; private readonly double _round;
+    public Halo(Color high, double round, bool glows = true)
+    {
+        _round = round; IsHitTestVisible = false; Visibility = Visibility.Collapsed; Brush Of(double a) { var b = new SolidColorBrush(Color.FromArgb((byte)a, high.R, high.G, high.B)); b.Freeze(); return b; }
+        _fill = Of(0x3C); _edge = new Pen(Of(0x78), 1); _edge.Freeze(); _glow = Enumerable.Range(0, glows ? Lines : 0).Select(i => { var p = new Pen(Of(0x30 * Math.Pow(1 - (i + 0.5) / Lines, 2)), Step + 0.1); p.Freeze(); return p; }).ToArray();
+    }
+    protected override void OnRender(DrawingContext dc)
+    {
+        double w = ActualWidth, h = ActualHeight; if (w < 4 || h < 4) return; for (int i = 0; i < _glow.Length; i++) { double by = (i + 0.5) * Step; dc.DrawRoundedRectangle(null, _glow[i], new Rect(-by, -by, w + 2 * by, h + 2 * by), _round + by, _round + by); }
+        dc.DrawRoundedRectangle(_fill, _edge, new Rect(0.5, 0.5, w - 1, h - 1), _round, _round);
     }
 }

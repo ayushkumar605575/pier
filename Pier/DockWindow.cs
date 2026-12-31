@@ -29,6 +29,8 @@ public sealed partial class DockWindow : Window
         public FrameworkElement Visual = null!; public bool Split /* the gap between two pills */, Used; public double Down /* 1: held down */; public Win? Win /* a minimized window, shown as a picture */, One /* the window this app icon stands for, if there is one icon for each */; public FrameworkElement? Dot; public Ellipse? Badge; public readonly TranslateTransform BadgeMove = new(); public Image? Image, Mirror; public MarkView? Mark; public DockStop? Stop;
         public readonly ScaleTransform Scale = new(), MirrorScale = new(); public readonly TranslateTransform Move = new(), DotMove = new(), MirrorMove = new();
         public double RestX, RestW, X, W, S = 1; public long BounceAt;
+        /// <summary>How much of its place it has: it grows when it is new and shrinks when it goes. And how far it still is from where it belongs.</summary>
+        public Spring Room = new() { At = 1, To = 1 }, Slip; public double Full; public bool Going;
     }
 
     private const double DotRoom = 8, Apart = 10; private readonly bool _soft; private double Pad => _soft ? 10 : 8; private double Round => _soft ? 24 : 18;
@@ -37,7 +39,7 @@ public sealed partial class DockWindow : Window
     private readonly Canvas _stage = new(), _mirrors = new() { IsHitTestVisible = false }; private readonly RectangleGeometry _mirrorClip = new(); private readonly TranslateTransform _slide = new();
     private readonly List<Pill> _pills = new(); /* one, or in the look "Soft" one for each part of the dock */ private readonly Border _tip; private readonly TextBlock _tipText; private readonly Rectangle _strip;
     private readonly DispatcherTimer _hoverTimer, _hideTimer;
-    private List<Slot> _slots = new();
+    private List<Slot> _slots = new(), _row = new() /* the same, and those that are on their way out */; private bool _flows; private double _roomy;
     private double _size, _mag, _gap, _edgeGap, _width, _depth, _margin, _unit, _amount, _mouse = double.NaN;
     private string _edge = "", _look = ""; private int _day;
     private Pacer? _pacer; private bool _ticking, _hidden, _over, _menuOpen, _saver, _forced; private long _last; private readonly Glass? _glass;
@@ -105,16 +107,17 @@ public sealed partial class DockWindow : Window
         if (_drag != null) return;
         var s = _app.Settings; string look = $"{s.IconSize} {(Plain ? 1 : s.Magnify)} {Mirrors}"; bool fresh = look != _look;
         _look = look; _size = s.IconSize; _mag = Plain ? 1 : s.Magnify; _gap = s.Spacing; _edgeGap = s.EdgeGap;
-        var old = fresh ? new() : _slots.Where(x => x.App != null).ToList(); var small = Small(); var each = Each(small);
+        bool lively = !fresh && _slots.Count > 0 && IsVisible && !_hidden && Looks.Lively(s); var before = fresh ? new() : _row; if (fresh) _roomy = 0; if (!lively) Settle(); int split = 0;
+        var old = before.Where(x => x.App != null).ToList(); var small = Small(); var each = Each(small);
         var list = new List<Slot>(); if (s.Launchpad) list.Add(_slots.Find(x => !fresh && x.Kind == Kind.Launchpad) ?? Make(Kind.Launchpad, null)); if (_soft) Divide();
         foreach (var id in s.Pins) if (Catalog.Find(id) is { } a) Put(a, true);
         var extra = Extra().ToList();
-        if (extra.Count > 0) { if (!_soft) Divide(); else if (list.Count > 0 && !list[^1].Split) list.Add(Make(Kind.Separator, null)); foreach (var a in extra) Put(a, false); }
+        if (extra.Count > 0) { if (!_soft) Divide(); else if (list.Count > 0 && !list[^1].Split) list.Add(before.Find(x => x.Kind == Kind.Separator && !x.Split && x.App == null) ?? Make(Kind.Separator, null)); foreach (var a in extra) Put(a, false); }
         Divide();
-        foreach (var w in small) { var x = _slots.FirstOrDefault(o => !fresh && o.Win?.Handle == w.Handle) ?? Make(Kind.Window, null); x.Win = w; x.Label = w.Title; list.Add(x); }
+        foreach (var w in small) { var x = before.Find(o => o.Win?.Handle == w.Handle) ?? Make(Kind.Window, null); x.Win = w; x.Label = w.Title; list.Add(x); }
         if (small.Count > 0) { _shots ??= new DockShots(_hwnd, _mon); _shots.Keep(small.Select(w => w.Handle)); _shots.Show(IsVisible && !_hidden); } else { _shots?.Dispose(); _shots = null; }
         list.Add(!fresh && _slots.Count > 0 ? _slots[^1] : Make(Kind.Trash, null));
-        void Divide() { if (list.Count > 0 && !list[^1].Split) list.Add(Make(Kind.Separator, null, _soft)); }
+        void Divide() { if (list.Count > 0 && !list[^1].Split) list.Add((_soft ? before.Where(x => x.Split).ElementAtOrDefault(split++) : null) ?? Make(Kind.Separator, null, _soft)); }
         void Put(AppEntry a, bool pinned) { var own = each.Where(w => w.App == a).ToList(); if (own.Count == 0) list.Add(Take(a, pinned, null)); else foreach (var w in own) list.Add(Take(a, pinned, w)); }
         Slot Take(AppEntry a, bool pinned, Win? one)
         {
@@ -122,13 +125,38 @@ public sealed partial class DockWindow : Window
             if (x.Label == x.App?.Name) x.Label = a.Name; x.App = a; /* its name or program may have changed */ x.Pinned = pinned; x.One = one; return x;
         }
 
-        var was = _chosen; int at = was == null ? 0 : Stops().IndexOf(was); _slots = list; _press = null; SetHover(null);
+        var was = _chosen; int at = was == null ? 0 : Stops().IndexOf(was); _slots = list; _row = lively ? Flow(before, list) : new(list); _press = null; SetHover(null);
         _stage.Children.Clear(); _mirrors.Children.Clear(); int parts = 1 + _slots.Count(x => x.Split); while (_pills.Count < parts) _pills.Add(new Pill(Round).Themed(Pill.FillProperty, "DockFill").Themed(Pill.EdgeProperty, "DockEdge")); _pills.RemoveRange(parts, _pills.Count - parts); _glass?.Panes(parts);
         foreach (var p in _pills) _stage.Children.Add(p); if (_soft && !Plain) _stage.Children.Add(_glow ??= new Pill(20) { IsHitTestVisible = false, Opacity = 0 }.Themed(Pill.FillProperty, "Hover").Themed(Pill.EdgeProperty, "Line")); _stage.Children.Add(_mirrors);
-        foreach (var x in _slots) { if (x.Mirror != null) _mirrors.Children.Add(x.Mirror); _stage.Children.Add(x.Visual); if (x.Mark != null) _stage.Children.Add(x.Mark); if (x.Dot != null) _stage.Children.Add(x.Dot); if (x.Badge != null) _stage.Children.Add(x.Badge); if (x.Stop != null) _stage.Children.Add(x.Stop); }
+        foreach (var x in _row) { if (x.Mirror != null) _mirrors.Children.Add(x.Mirror); _stage.Children.Add(x.Visual); if (x.Going) continue; if (x.Mark != null) _stage.Children.Add(x.Mark); if (x.Dot != null) _stage.Children.Add(x.Dot); if (x.Badge != null) _stage.Children.Add(x.Badge); if (x.Stop != null) _stage.Children.Add(x.Stop); }
         _stage.Children.Add(_tip);
         Arrange(); UpdateDots();
-        if (IsVisible) Place(); if (_keys) ChooseAgain(was, at);
+        if (IsVisible) Place(); if (_flows) Wake(); if (_keys) ChooseAgain(was, at);
+    }
+
+    // ---- making room (Settings.Lively) ------------------------------------------------------------------------
+
+    /// <summary>What is new begins without any room, and what is gone keeps its place in the row until it has shrunk away.</summary>
+    private List<Slot> Flow(List<Slot> before, List<Slot> now)
+    {
+        var row = new List<Slot>(now); foreach (var x in now) { if (!before.Contains(x) && !x.Split) x.Room.At = 0; if (x.Going || x.Room.At < 1) { x.Going = false; x.Room.To = 1; _flows = true; } }
+        for (int i = 0; i < before.Count; i++)
+        {
+            var x = before[i]; if (x.Split || x.Room.At < 0.02 || row.Contains(x)) continue; int at = -1; for (int n = i - 1; n >= 0 && at < 0; n--) at = row.IndexOf(before[n]);
+            x.Going = _flows = true; x.Room.To = 0; x.BounceAt = 0; row.Insert(at + 1, x);
+        }
+        return row;
+    }
+    /// <summary>One step of all of them. True while one is on its way.</summary>
+    private bool Flow(double dt)
+    {
+        if (!_flows) return false; bool rests = true; foreach (var x in _row) { rests &= x.Room.Step(dt, x.Going ? 1 : 0.74, 0.004, x.Going ? 20 : 17); rests &= x.Slip.Step(dt, 1, 0.3, 20); }
+        if (!rests) return true; bool any = _row.Exists(x => x.Going); Settle(); if (any) { Arrange(); Place(); } return true;
+    }
+    /// <summary>All of them at their places, and what was going is gone.</summary>
+    private void Settle()
+    {
+        _flows = false; foreach (var x in _row) { x.Room.To = 1; x.Room.Rest(); x.Slip.To = 0; x.Slip.Rest(); if (x.Going) { x.Going = false; _stage.Children.Remove(x.Visual); if (x.Mirror != null) _mirrors.Children.Remove(x.Mirror); } } if (_row.Count != _slots.Count) _row = new(_slots);
     }
 
     /// <summary>Minimized windows to show as pictures. Stage Manager has its own place for them.</summary>
@@ -304,12 +332,17 @@ public sealed partial class DockWindow : Window
         int splits = _slots.Count(x => x.Split); double split = 2 * Pad + Apart, fixedPart = 2 * Pad + (_slots.Count - icons - splits) * sep + splits * split + icons * _gap;
         _unit = Math.Min(_size, Math.Max(16, (max - fixedPart) / icons));
         _margin = (_mag - 1) * _unit * 2.6 + (Side ? 20 : 90); // room for magnified icons and long labels at the ends
-        _margin = Math.Min(_margin, Math.Max(0, ((Side ? _mon.Bounds.Height : _mon.Bounds.Width) / k - fixedPart - icons * _unit) / 2)); // Windows cuts off a window longer than the screen, and with it the end of the dock
-        double at = _margin + Pad;
-        foreach (var x in _slots) { x.RestW = x.Split ? split : x.Kind == Kind.Separator ? sep : _unit + _gap; x.RestX = at; at += x.RestW; }
-        _width = at + Pad + _margin; _depth = _unit * _mag + DotRoom + 2 * Pad + _edgeGap + (Side ? 240 : 34);
+        double most = (Side ? _mon.Bounds.Height : _mon.Bounds.Width) / k; _margin = Math.Min(_margin, Math.Max(0, (most - fixedPart - icons * _unit) / 2)); // Windows cuts off a window longer than the screen, and with it the end of the dock
+        double at = _margin + Pad, had = _width;
+        foreach (var x in _row) x.RestW = x.Full = x.Split ? split : x.Kind == Kind.Separator ? sep : _unit + _gap;
+        if (_soft) // room to spare: another icon then changes nothing about the window, which would show for a frame with the old picture at the new place
+        {
+            double run = _row.Sum(x => x.Full) + 2 * Pad, want = run + 2 * _margin, step = 3 * (_unit + _gap); if (want > _roomy || want < _roomy - 3 * step) _roomy = Math.Max(want, Math.Min(want + step, most)); _margin = (_roomy - run) / 2; at = _margin + Pad;
+        }
+        foreach (var x in _row) { x.RestX = at; at += x.RestW; }
+        _width = at + Pad + _margin; if (_soft && had > 0 && !double.IsNaN(_mouse)) _mouse += (_width - had) / 2; /* the middle stays where it is */ _depth = _unit * _mag + DotRoom + 2 * Pad + _edgeGap + (Side ? 240 : 34);
         _stage.Width = Side ? _depth : _width; _stage.Height = Side ? _width : _depth;
-        foreach (var x in _slots) if (x.Split) { double thick = _unit + DotRoom + 2 * Pad; x.Visual.Width = Side ? thick : Apart + 2; x.Visual.Height = Side ? Apart + 2 : thick; } double run = _width - 2 * _margin; _strip.Width = Side ? 2 : run; _strip.Height = Side ? run : 2;
+        foreach (var x in _slots) if (x.Split) { double thick = _unit + DotRoom + 2 * Pad; x.Visual.Width = Side ? thick : Apart + 2; x.Visual.Height = Side ? Apart + 2 : thick; } double length = _width - 2 * _margin; _strip.Width = Side ? 2 : length; _strip.Height = Side ? length : 2;
         LayoutIcons();
     }
 
@@ -333,25 +366,26 @@ public sealed partial class DockWindow : Window
 
     private void LayoutIcons()
     {
+        if (_flows) { double to = (_width - _row.Sum(x => x.Full * Math.Max(0, x.Room.At))) / 2; foreach (var x in _row) { x.RestW = x.Full * Math.Max(0, x.Room.At); x.RestX = to; to += x.RestW; } } // the whole dock stays in the middle
         double range = _unit * 2.6, grow = (_mag - 1) * _amount, total = 0;
-        double lo = _slots[0].RestX, hi = _slots[^1].RestX + _slots[^1].RestW, m = double.IsNaN(_mouse) ? (lo + hi) / 2 : Math.Clamp(_mouse, lo, hi), at = 0;
-        foreach (var x in _slots)
+        double lo = _row[0].RestX, hi = _row[^1].RestX + _row[^1].RestW, m = double.IsNaN(_mouse) ? (lo + hi) / 2 : Math.Clamp(_mouse, lo, hi), at = 0;
+        foreach (var x in _row)
         {
-            double d = Math.Abs(x.RestX + x.RestW / 2 - m), c = d >= range ? 0 : Math.Cos(d / range * Math.PI / 2);
-            x.S = x.Kind == Kind.Separator ? 1 : 1 + grow * c * c;
-            x.W = x.Kind == Kind.Separator ? x.RestW : _unit * x.S + _gap;
-            if (m >= x.RestX) at = total + Math.Min(1, (m - x.RestX) / x.RestW) * x.W;
+            double d = Math.Abs(x.RestX + x.RestW / 2 - m), room = Math.Max(0, x.Room.At), c = d >= range ? 0 : Math.Cos(d / range * Math.PI / 2);
+            x.S = x.Kind == Kind.Separator ? 1 : (1 + grow * c * c) * room;
+            x.W = x.Kind == Kind.Separator ? x.RestW : _unit * x.S + _gap * room;
+            if (m >= x.RestX) at = total + (x.RestW > 0 ? Math.Min(1, (m - x.RestX) / x.RestW) : 1) * x.W;
             total += x.W;
         }
         double left = m - at, floor = _edgeGap + Pad + DotRoom, fit = _unit / _size; // the point under the pointer stays put
         double pillAt = left - Pad, thick = _unit + DotRoom + 2 * Pad, from = pillAt, k = _mon.Scale; int part = 0; long now = Stopwatch.GetTimestamp();
-        foreach (var x in _slots)
+        foreach (var x in _row)
         {
-            x.X = left; left += x.W;
+            x.X = left; left += x.W; double seen = x.X + x.Slip.At;
             if (x.Split) { Pill(x.X + Pad); from = left - Pad; var g = Map(x.X + Pad - 1, _edgeGap, thick); x.Move.X = g.X; x.Move.Y = g.Y; continue; }
             if (x.Kind == Kind.Separator)
             {
-                var s = Map(x.X + x.W / 2, floor + _unit * 0.125, _unit * 0.75); x.Move.X = s.X; x.Move.Y = s.Y;
+                var s = Map(seen + x.W / 2, floor + _unit * 0.125, _unit * 0.75); x.Move.X = s.X; x.Move.Y = s.Y;
                 if (Side) x.Scale.ScaleX = fit; else x.Scale.ScaleY = fit;
                 continue;
             }
@@ -362,11 +396,11 @@ public sealed partial class DockWindow : Window
                 if (t >= 1) x.BounceAt = 0; else lift = Math.Abs(Math.Sin(t * 2 * Math.PI)) * _unit * 0.35 * (1 - t);
             }
             double full = _unit * x.S, px = full * x.Zoom * (1 - 0.09 * x.Down), inset = (full - px) / 2;
-            var p = Map((x == _drag ? _mouse - full / 2 : x.X + _gap / 2) + inset, floor + lift + inset, px);
-            x.Scale.ScaleX = x.Scale.ScaleY = px / full * x.S * fit; x.Move.X = p.X; x.Move.Y = p.Y;
+            var p = Map((x == _drag ? _mouse - full / 2 : seen + (x.W - full) / 2) + inset, floor + lift + inset, px);
+            x.Scale.ScaleX = x.Scale.ScaleY = full > 0 ? px / full * x.S * fit : 0; x.Move.X = p.X; x.Move.Y = p.Y;
             if (x.Mirror != null) { x.MirrorScale.ScaleX = x.Scale.ScaleX; x.MirrorScale.ScaleY = -x.Scale.ScaleY; x.MirrorMove.X = p.X; x.MirrorMove.Y = p.Y + 2 * px + 2 * lift - (1 - Drawn.Seen) * px; }
             if (x.Badge != null) { x.BadgeMove.X = p.X + px - 11; x.BadgeMove.Y = p.Y + 1; }
-            var dot = _soft ? Map(x.X + x.W / 2 - 8, floor - 8, 4) : Map(x.X + x.W / 2 - 2, floor - 7, 4); x.DotMove.X = dot.X; x.DotMove.Y = dot.Y;
+            var dot = _soft ? Map(seen + x.W / 2 - 8, floor - 8, 4) : Map(seen + x.W / 2 - 2, floor - 7, 4); x.DotMove.X = dot.X; x.DotMove.Y = dot.Y;
         }
         PlaceFrame(floor); PlaceGlow(floor); double length = left + Pad - pillAt; var o = Map(pillAt, _edgeGap, thick); Pill(left + Pad);
         if (_mirrors.Children.Count > 0) _mirrorClip.Rect = new Rect(o.X, o.Y, length, thick - 1);
@@ -393,8 +427,8 @@ public sealed partial class DockWindow : Window
     /// <summary>Screen position, in pixels, of an app's icon. Used by the minimize animation.</summary>
     internal Native.RECT? IconRect(Win w)
     {
-        var x = _slots.FirstOrDefault(s => s.Win?.Handle == w.Handle || s.One?.Handle == w.Handle) ?? (_app.Settings.MinimizedInDock ? _slots[^1] : _slots.FirstOrDefault(s => s.App == w.App)) ?? _slots[^1]; Native.GetWindowRect(_hwnd, out var r); double k = _mon.Scale;
-        var p = Map(x.X + _gap / 2, _edgeGap + Pad + DotRoom, _unit * x.S); int s = (int)(_unit * x.S * k), l = r.Left + (int)(p.X * k), t = r.Top + (int)(p.Y * k);
+        var x = _slots.FirstOrDefault(s => s.Win?.Handle == w.Handle || s.One?.Handle == w.Handle) ?? (_app.Settings.MinimizedInDock ? _slots[^1] : _slots.FirstOrDefault(s => s.App == w.App)) ?? _slots[^1]; Native.GetWindowRect(_hwnd, out var r); double k = _mon.Scale, full = Math.Max(1, x.S); /* one that only just came is still growing */
+        var p = Map(x.X + (x.W - _unit * full) / 2, _edgeGap + Pad + DotRoom, _unit * full); int s = (int)(_unit * full * k), l = r.Left + (int)(p.X * k), t = r.Top + (int)(p.Y * k);
         return IsVisible ? new Native.RECT { Left = l, Top = t, Right = l + s, Bottom = t + s } : null;
     }
     internal string Edge => _edge;
@@ -411,7 +445,7 @@ public sealed partial class DockWindow : Window
     {
         long now = Stopwatch.GetTimestamp(); double dt = (now - _last) / (double)Stopwatch.Frequency;
         _last = now; Follow();
-        if (Glide(dt)) _due = true; if (_soft && Shine(dt)) _due = true; double goal = (_over || _keys) && _drag == null && _mag > 1 && !_saver ? 1 : 0;
+        if (Glide(dt) | Flow(dt)) _due = true; if (_soft && Shine(dt)) _due = true; double goal = (_over || _keys) && _drag == null && _mag > 1 && !_saver ? 1 : 0;
         bool settled; if (_soft) { _grown.To = goal; settled = _grown.Step(Math.Min(dt, 0.05), goal > 0 ? 0.62 : 0.85, 0.004, 19); _amount = _grown.At; } // the icons grow a little too far and come back
         else { _amount += (goal - _amount) * (1 - Math.Exp(-dt / 0.055)); settled = Math.Abs(goal - _amount) < 0.004; }
         bool still = settled && _amount == goal && !_due && !_slots.Exists(x => x.BounceAt != 0);
@@ -508,7 +542,7 @@ public sealed partial class DockWindow : Window
         var p = e.GetPosition(_stage); var hit = _press; _press = null; if (_soft) Wake();
         if (_drag != null)
         {
-            var d = _drag; _drag = null; ReleaseMouseCapture();
+            var d = _drag; _drag = null; ReleaseMouseCapture(); if (Looks.Lively(_app.Settings)) { d.Slip.At = _mouse - (d.X + d.W / 2); d.Slip.V = 0; _flows = true; }
             var pins = _slots.Where(x => x.Pinned && (x == d || x.App != d.App)).Select(x => x.App!.Id).Distinct().ToList(); // where the dragged one is, the other windows of its app follow
             if (Depth(p) > _unit * 2.2 + _edgeGap) pins.Remove(d.App!.Id); // dragged well away from the dock: unpin
             // Pins for apps that aren't installed right now stay in the list.
@@ -528,8 +562,9 @@ public sealed partial class DockWindow : Window
     {
         double u = Along(p); int from = _slots.IndexOf(_drag!), to = _slots.FindIndex(x => x.Pinned && u >= x.X && u < x.X + x.W);
         if (to < 0 || to == from) return;
-        double x0 = _slots[0].RestX; _slots.RemoveAt(from); _slots.Insert(to, _drag!);
-        foreach (var x in _slots) { x.RestX = x0; x0 += x.RestW; }
+        bool lively = Looks.Lively(_app.Settings); if (_row.Exists(x => x.Going)) { Settle(); Arrange(); }
+        double x0 = _slots[0].RestX; _slots.RemoveAt(from); _slots.Insert(to, _drag!); _row = new(_slots);
+        foreach (var x in _slots) { if (lively && x != _drag && x.RestX != x0) { x.Slip.At += x.RestX - x0; _flows = true; } x.RestX = x0; x0 += x.RestW; } // the others slide aside
     }
 
     // Files dragged from Explorer: onto an app opens them with it, anywhere else pins them.
