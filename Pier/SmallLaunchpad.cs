@@ -17,7 +17,7 @@ internal sealed class SmallLaunchpad : Window, ILaunchpad
 {
     private const double Wide = 660, Head = 62, Row = 52, Most = 430, Room = 8;
     private readonly App _app; private readonly Native.MonitorInfo _mon; private readonly IntPtr _hwnd, _before = Native.GetForegroundWindow(); private readonly Finder _find; private readonly TextBox _box;
-    private readonly Border _panel; private readonly StackPanel _next = new() { Orientation = Orientation.Horizontal, Height = Row - 8, Margin = new Thickness(18, 0, 18, 8), Visibility = Visibility.Collapsed }; private double _high = Head; private bool _suggests;
+    private readonly Border _panel; private readonly StackPanel _next = new() { Margin = new Thickness(18, 0, 18, 8), Visibility = Visibility.Collapsed }; private double _high = Head; private int _lines;
     public bool Leaving { get; private set; }
 
     public SmallLaunchpad(App app, Native.MonitorInfo mon)
@@ -39,7 +39,7 @@ internal sealed class SmallLaunchpad : Window, ILaunchpad
         {
             if (app.Posing) return;
             Native.TakeKeyboard(_hwnd); Activate(); _box.Focus(); if (Moves) _panel.BeginAnimation(OpacityProperty, new DoubleAnimation(0, 1, TimeSpan.FromMilliseconds(120)) { FillBehavior = FillBehavior.Stop }.Paced());
-            if (app.Settings.Suggested) Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => { _suggests = _find.Suggest(_next); Fit(); });
+            if (app.Settings.Suggested || app.Closed != null) Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => { _lines = _find.Suggest(_next, Wide - 38); Fit(); });
         };
         Deactivated += (_, _) => { if (!_find.Busy) Finish(); };
     }
@@ -48,8 +48,8 @@ internal sealed class SmallLaunchpad : Window, ILaunchpad
     /// <summary>As high as the results need. It goes on from where it is just now, also in the middle of a movement.</summary>
     private void Fit()
     {
-        if (Leaving) return; bool searching = _find.Searching; _next.Visibility = _suggests && !searching ? Visibility.Visible : Visibility.Collapsed; _find.View.Visibility = searching ? Visibility.Visible : Visibility.Collapsed;
-        Native.GetWindowRect(_hwnd, out var r); double high = searching ? Math.Min(Head + _find.Height + 14, Math.Min(Head + Most, r.Height / _mon.Scale - 2 * Room)) : _suggests ? Head + Row : Head; if (Math.Abs(high - _high) < 0.5) return; _high = high;
+        if (Leaving) return; bool searching = _find.Searching; _next.Visibility = _lines > 0 && !searching ? Visibility.Visible : Visibility.Collapsed; _find.View.Visibility = searching ? Visibility.Visible : Visibility.Collapsed;
+        Native.GetWindowRect(_hwnd, out var r); double high = searching ? Math.Min(Head + _find.Height + 14, Math.Min(Head + Most, r.Height / _mon.Scale - 2 * Room)) : _lines > 0 ? Head + 8 + (Row - 8) * _lines : Head; if (Math.Abs(high - _high) < 0.5) return; _high = high;
         if (Moves) _panel.BeginAnimation(HeightProperty, new DoubleAnimation(high, TimeSpan.FromMilliseconds(150)) { EasingFunction = new CubicEase() }.Paced()); else { _panel.BeginAnimation(HeightProperty, null); _panel.Height = high; }
     }
     /// <summary>On to the full screen with all apps.</summary>

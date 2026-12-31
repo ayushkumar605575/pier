@@ -147,18 +147,25 @@ internal sealed class Finder
         if (beside) _app.Beside(a, Start); else Start();
     }
 
-    /// <summary>A line of apps that often come next. It is worked out once Launchpad can be seen. True if there are any.</summary>
-    public bool Suggest(Panel into)
+    /// <summary>A line of apps that often come next, and one of what was closed last. Worked out once Launchpad can be seen. It returns how many lines there are.</summary>
+    /// <param name="room">How wide a line may be: what doesn't fit is left out.</param>
+    public int Suggest(Panel into, double room)
     {
-        if (_ended) return false; var all = _app.Well.Suggested(5); if (all.Count == 0) return false;
-        var head = Line(L.T("Suggested"), 12.5, 0.65); head.VerticalAlignment = VerticalAlignment.Center; head.Margin = new Thickness(0, 0, 12, 0); into.Children.Add(head);
-        foreach (var a in all)
+        if (_ended) return 0; var next = _app.Settings.Suggested ? _app.Well.Suggested(5) : new(); var gone = _app.Closed?.Items.Where(i => i.Folder != null || next.All(a => a.Id != i.App.Id)).Take(5).ToList() ?? new();
+        return Chips(into, room, "Suggested", next.Select(a => (a.Name, a.ShellPath, (Action)(() => Run(a)), (AppEntry?)a, a.Name))) + Chips(into, room, "Recently closed", gone.Select(i => (i.Name, i.Folder ?? i.App.ShellPath, (Action)(() => { if (i.Folder != null) Reopen(i); else Run(i.App); }), i.Folder == null ? i.App : null, i.Folder ?? i.Name)));
+    }
+    private void Reopen(RecentlyClosed.Item i) { _host.Finish(); _app.Starting(i.App, _mon.Handle); Shell.Open(i.Folder!); }
+    private int Chips(Panel lines, double room, string title, IEnumerable<(string Name, string Path, Action Do, AppEntry? App, string Tip)> from)
+    {
+        var all = from.ToList(); if (all.Count == 0) return 0; var into = new StackPanel { Orientation = Orientation.Horizontal, Height = 44, HorizontalAlignment = lines.HorizontalAlignment }; lines.Children.Add(into);
+        var head = Line(L.T(title), 12.5, 0.65); head.VerticalAlignment = VerticalAlignment.Center; head.Margin = new Thickness(0, 0, 12, 0); into.Children.Add(head);
+        foreach (var (called, path, act, app, tip) in all)
         {
-            var im = new Image { Width = 26, Height = 26, Margin = new Thickness(0, 0, 9, 0) }; Load(im, a.ShellPath, a.Name, 26); var name = Line(a.Name, 13, 1); name.MaxWidth = 130; name.VerticalAlignment = VerticalAlignment.Center;
-            var b = Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { im, name } }, () => Run(a), new Thickness(11, 7, 13, 7), 12); _look.Chip(b); b.Margin = new Thickness(0, 0, 8, 0); b.MouseRightButtonUp += (_, e) => { e.Handled = true; Menu(a); };
-            AutomationProperties.SetName(b, L.T("Suggested") + ": " + a.Name); into.Children.Add(b);
+            var im = new Image { Width = 26, Height = 26, Margin = new Thickness(0, 0, 9, 0) }; Load(im, path, called, 26); var name = Line(called, 13, 1); name.MaxWidth = 130; name.VerticalAlignment = VerticalAlignment.Center;
+            var b = Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { im, name } }, act, new Thickness(11, 7, 13, 7), 12); _look.Chip(b); b.Margin = new Thickness(0, 0, 8, 0); b.VerticalAlignment = VerticalAlignment.Center; if (tip != called) b.ToolTip = tip; b.MouseRightButtonUp += (_, e) => { e.Handled = true; if (app != null) Menu(app); };
+            AutomationProperties.SetName(b, L.T(title) + ": " + called); into.Children.Add(b); into.Measure(new Size(double.PositiveInfinity, 44)); if (into.DesiredSize.Width - 8 /* the last margin */ <= room) continue; into.Children.Remove(b); break;
         }
-        return true;
+        return 1;
     }
 
     // ---- menus ---------------------------------------------------------------------------------------------

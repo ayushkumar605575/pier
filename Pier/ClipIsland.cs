@@ -27,6 +27,8 @@ internal sealed partial class IslandState
     public bool HasClips => _app.Settings.IslandClips && Copies.Any();
     /// <summary>Files and pictures go to the shelf, so that nothing is here twice.</summary>
     public bool Splits => _app.Settings.Shelves;
+    /// <summary>The shelf has a row for what came by itself, copies or screenshots, above what is kept.</summary>
+    public bool Both => Splits || _app.Settings.Shoots;
     /// <summary>What the island shows of the history. The list has all of it.</summary>
     public IEnumerable<Clip> Copies => Clips is not { Whole: true } c ? Enumerable.Empty<Clip>() : Splits ? c.Items.Where(x => x.Text != null) : c.Items;
     public Clip? Newest => Copies.FirstOrDefault();
@@ -39,7 +41,7 @@ internal sealed partial class IslandState
     /// <summary>The offer for the app in front is about the last copy. It then has the cards, too, so they need no place of their own. A picture that is on the shelf isn't among them.</summary>
     public bool ClipOffered => Fitting?.Clip is { } c && !Shelved(c);
     /// <summary>This copy is on the shelf and not among the cards.</summary>
-    public bool Shelved(Clip c) => Splits && c.Text == null;
+    public bool Shelved(Clip c) => c.Text == null && (Splits || c.Shot);
 
     public void Copied(Clip c, bool shelved)
     {
@@ -86,7 +88,9 @@ internal sealed partial class IslandWindow
         bool plain = !_app.Settings.OfferText; var b = new Border { Width = size, Height = size, CornerRadius = new CornerRadius(size / 4), HorizontalAlignment = HorizontalAlignment.Center, VerticalAlignment = VerticalAlignment.Center };
         if (!plain && ColourOf(c.Text) is { } colour) { b.CornerRadius = new CornerRadius(size / 2); b.Background = Solid(colour); b.BorderBrush = Grey; b.BorderThickness = new Thickness(1); return b; }
         if (!plain && c.Picture != null) { Fill(); return b; }
-        var t = Ui.Glyph(c.Files != null && _app.Settings.IslandShelf && !_state.Splits ? "\uE8C8" /* a folder is the sign of the shelf */ : Sign(c), size * 0.72); t.Foreground = Blue; t.HorizontalAlignment = HorizontalAlignment.Center; return t;
+        if (!plain && c.Shot) { Load(); return b; }
+        var t = Ui.Glyph(c.Shot ? "\uE91B" : c.Files != null && _app.Settings.IslandShelf && !_state.Splits ? "\uE8C8" /* a folder is the sign of the shelf */ : Sign(c), size * 0.72); t.Foreground = Blue; t.HorizontalAlignment = HorizontalAlignment.Center; return t;
+        async void Load() { if (await Icons.PictureAsync(c.Files![0], (int)Math.Ceiling(28 * _mon.Scale)) is { } img) b.Background = new ImageBrush(img) { Stretch = Stretch.UniformToFill }; }
         async void Fill() { if (_face.Of != c) _face = (c, await ClipWindow.Small(c.Picture!, (int)Math.Ceiling(28 * _mon.Scale))); if (_face.Of == c && _face.Img != null) b.Background = new ImageBrush(_face.Img) { Stretch = Stretch.UniformToFill }; }
     }
 
@@ -97,7 +101,7 @@ internal sealed partial class IslandWindow
     {
         var face = new Border { Width = 24, VerticalAlignment = VerticalAlignment.Center }; var text = Line(13, 270); text.Margin = new Thickness(10, 0, 0, 1); var where = Line(13, 110, "SubText"); where.Text = "·  " + L.T("on the shelf"); where.Margin = new Thickness(7, 0, 0, 1); var done = Ui.Glyph("\uE73E", 13); done.Foreground = Green; done.Margin = new Thickness(12, 0, 0, 0); Clip? had = null;
         return new View { Root = Row(38, new Thickness(14, 0, 17, 0), face, text, where, done), Fill = () => { if (_state.Now?.Clip is not { } c || c == had) return; had = c; face.Child = Token(c, 24); Set(text, Told(c)); bool shelved = _state.Shelved(c); text.MaxWidth = shelved ? 160 : 270; /* the signs beside it need room, too */ where.Visibility = shelved ? Visibility.Visible : Visibility.Collapsed; } };
-        string Told(Clip c) => _app.Settings.OfferText && c.Picture == null ? ClipWindow.Called(c) : L.T(c.Picture != null ? "Picture" : c.Files != null ? "Files" : c.IsLink ? "Link" : "Text");
+        string Told(Clip c) => c.Shot ? L.T("New screenshot") : _app.Settings.OfferText && c.Picture == null ? ClipWindow.Called(c) : L.T(c.Picture != null ? "Picture" : c.Files != null ? "Files" : c.IsLink ? "Link" : "Text");
     }
     private View ClipSmall()
     {

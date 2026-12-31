@@ -29,7 +29,7 @@ internal sealed class LaunchpadWindow : Window, ILaunchpad
     internal LaunchpadWindow(App app, Native.MonitorInfo mon)
     {
         _drop?.Stop(); _app = app; _mon = mon; IconDip = app.Settings.LaunchpadIcon;
-        Cols = Math.Clamp((int)((mon.Bounds.Width / mon.Scale - 120) / (IconDip + 100)), 4, 12); Rows = Math.Clamp((int)((mon.Bounds.Height / mon.Scale - (app.Settings.Suggested ? 220 : 160)) / (IconDip + 66)), 3, 8);
+        Cols = Math.Clamp((int)((mon.Bounds.Width / mon.Scale - 120) / (IconDip + 100)), 4, 12); Rows = Math.Clamp((int)((mon.Bounds.Height / mon.Scale - 160 - (app.Settings.Suggested ? 60 : 0) - (app.Closed?.Items.Count > 0 ? app.Settings.Suggested ? 44 : 60 : 0)) / (IconDip + 66)), 3, 8);
         _grid.RenderTransform = _slide; _grid.Columns = Cols; _grid.Rows = Rows; _ghost.Width = _ghost.Height = IconDip;
         Title = "Launchpad"; WindowStyle = WindowStyle.None; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; Topmost = true; UseLayoutRounding = true; Background = new SolidColorBrush(Color.FromRgb(0x20, 0x24, 0x2C));
         if (Wallpaper() is { } wall) _root.Children.Add(new Image { Source = wall, Stretch = Stretch.UniformToFill });
@@ -47,7 +47,7 @@ internal sealed class LaunchpadWindow : Window, ILaunchpad
         var h = Ui.Handle(this); Native.MakeOverlay(h, false);
         Ui.Put(h, mon.Bounds.Left, mon.Bounds.Top, mon.Bounds.Width, mon.Bounds.Height, 0);
         System.Windows.Interop.HwndSource.FromHwnd(h)!.AddHook((IntPtr _, int m, IntPtr w, IntPtr _, ref bool done) => { if (m == 0x20E) { done = true; Scroll(-(short)((long)w >> 16)); } return IntPtr.Zero; }); // sideways swipe on a touchpad
-        Loaded += (_, _) => { Native.TakeKeyboard(h); Activate(); _search.Focus(); if (app.Settings.Suggested) Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => _find.Suggest(_next)); };
+        Loaded += (_, _) => { Native.TakeKeyboard(h); Activate(); _search.Focus(); if (app.Settings.Suggested || app.Closed != null) Dispatcher.BeginInvoke(System.Windows.Threading.DispatcherPriority.Background, () => _find.Suggest(_next, mon.Bounds.Width / mon.Scale - 120)); };
         Deactivated += (_, _) => { if (!_find.Busy) Finish(); };
         MouseLeftButtonUp += (_, _) => { if (!_dragging && _press == null) { if (_overlay != null) CloseFolder(); else Finish(); } };
         Filter(); if (Looks.Lively(app.Settings) && _grid.Visibility == Visibility.Visible) { foreach (UIElement t in _grid.Children) t.Opacity = 0; _dots.Opacity = 0; ContentRendered += Wave; }
@@ -134,7 +134,7 @@ internal sealed class LaunchpadWindow : Window, ILaunchpad
         Draw();
     }
 
-    private readonly StackPanel _next = new() { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 10), MinHeight = 0 };
+    private readonly StackPanel _next = new() { HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 0, 0, 10), MinHeight = 0 };
     private int Pages => Math.Max(1, (_items.Count + Cols * Rows - 1) / (Cols * Rows));
     private void Draw()
     {

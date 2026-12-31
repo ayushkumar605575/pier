@@ -170,6 +170,12 @@ public sealed class Settings
     public bool ShelfOnce { get; set; } = true;        // a copy leaves the shelf once it was dragged out; what is kept stays
     /// <summary>Copied files, folders and pictures go to the shelf, and the clipboard in the island shows only text.</summary>
     internal bool Shelves => Island && IslandShelf && (ShelfCopies ?? ClipHistory);
+    /// <summary>New screenshots go there.</summary>
+    internal bool Shoots => Island && IslandShelf && IslandShots;
+    public bool IslandShots { get; set; }              // a new screenshot goes to the shelf (Shots.cs)
+    public bool IslandTodo { get; set; }               // a to-do list (Todo.cs). Its texts are in a file of their own
+    public double IconsAway { get; set; }              // seconds until the icons on the desktop go when nobody uses them; 0: they stay (DeskIcons.cs)
+    public bool ReopenList { get; set; } = true;       // Launchpad shows what was closed last (Closed.cs). In memory only
     public bool IslandDownloads { get; set; } = true;
     public bool IslandWork { get; set; } = true;       // the progress of other programs, such as a copy in Explorer (Works.cs). Only while the taskbar is hidden
     public bool IslandNext { get; set; } = true;       // a note with a time, half an hour before
@@ -338,7 +344,7 @@ public sealed class Settings
         if (!Pier.Grab.Keys.Any(k => k.Key == GrabKey)) GrabKey = "Alt"; GrabSkip ??= new(); PinSize = In(PinSize, 160, 900, 340);
         Scenes ??= new(); Scenes.RemoveAll(x => x?.Id == null || !x.Id.StartsWith(Pier.Scenes.Key)); foreach (var x in Scenes) { x.Name ??= ""; x.Layout ??= ""; x.Output ??= ""; x.OutputName ??= ""; x.Power ??= ""; x.Theme ??= ""; x.When ??= ""; x.Of ??= ""; x.OfName ??= ""; x.Days ??= ""; if (Schedule.Time(x.At) == null) x.At = "09:00"; x.Focus = In(x.Focus, 0, 180, 0); }
         if (Schedule.Time(WarmFrom) == null) WarmFrom = "21:00"; if (Schedule.Time(WarmTo) == null) WarmTo = "07:00"; WarmStrength = In(WarmStrength, 0.1, 1, 0.5);
-        IslandAway ??= new(); NotifyMuted ??= new(); AwakeApps ??= new(); if (IslandOpens is not ("slow" or "click")) IslandOpens = "point"; if (Schedule.Time(AwakeFrom) == null) AwakeFrom = "09:00"; if (Schedule.Time(AwakeTo) == null) AwakeTo = "18:00";
+        IconsAway = double.IsFinite(IconsAway) ? Math.Clamp(IconsAway, 0, 3600) : 0; IslandAway ??= new(); NotifyMuted ??= new(); AwakeApps ??= new(); if (IslandOpens is not ("slow" or "click")) IslandOpens = "point"; if (Schedule.Time(AwakeFrom) == null) AwakeFrom = "09:00"; if (Schedule.Time(AwakeTo) == null) AwakeTo = "18:00";
         SkipOutputs ??= new(); if (Schedule.Time(DarkFrom) == null) DarkFrom = "19:00"; if (Schedule.Time(LightFrom) == null) LightFrom = "07:00";
         Clocks ??= new(); Clocks.RemoveAll(string.IsNullOrWhiteSpace); if (Clocks.Count > 6) Clocks.RemoveRange(6, Clocks.Count - 6); Accent ??= ""; WeekStart ??= ""; Commands ??= new(); FolderView ??= new(); FolderSort ??= new(); NoAnimation ??= new(); ShowDelay = In(ShowDelay, 0, 1000, 0); PowerPlugged ??= ""; PowerBattery ??= ""; Language ??= ""; DockMode ??= "overlay"; DockEdge ??= "bottom"; Minimize ??= "genie";
         if (Look != Looks.Soft) Look = ""; WallColour ??= ""; if (Pier.Theme.Read(WallColour) == null) WallColour = ""; if (IconMiddle is not ("close" or "minimize")) IconMiddle = ""; static bool Tray(string? w) => w is "" or "news" or "bar"; if (!Tray(TrayOthers)) TrayOthers = ""; TrayPlaces ??= new(); foreach (var k in TrayPlaces.Where(x => !Tray(x.Value)).Select(x => x.Key).ToList()) TrayPlaces.Remove(k); TrayInBar ??= new(); AppRules ??= new(); Full(AppRules); foreach (var r in AppRules.Values) { r.Screen ??= ""; if (r.Place is not ("max" or "center") && !Snapper.Places.ContainsKey(r.Place ?? "") && !OwnPlaces.Exists(p => p.Id == r.Place)) r.Place = ""; }

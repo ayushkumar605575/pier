@@ -41,7 +41,7 @@ internal static class Search
 
     /// <summary>Everything Launchpad can do by name.</summary>
     private static IEnumerable<(string Name, Action Do, string Key)> Commands(App app) =>
-        Actions.CornerActions.Where(a => a is not ("launchpad" or "start") && (a is not ("taskshere" or "switchhere" or "desktophere" or "swapscreens" or "gather") || Native.Monitors().Count > 1)).Concat(new[] { "mute", "micmute", "stopwatch", "break", "bedtime", "awake", "ontop", "tidyback", "now", "next", "prompter", "mirror", "pin", "pinsaway", "tell", "saveplace" }).Where(a => Actions.On(app.Settings, a)).Concat(Actions.Names.Keys.Where(k => k.StartsWith("snap:") && Actions.On(app.Settings, k))).Select(a => (Actions.Names[a], (Action)(() => Actions.Run(a)), "do:" + a))
+        Actions.CornerActions.Where(a => a is not ("launchpad" or "start") && (a is not ("taskshere" or "switchhere" or "desktophere" or "swapscreens" or "gather") || Native.Monitors().Count > 1)).Concat(new[] { "mute", "micmute", "stopwatch", "break", "bedtime", "awake", "ontop", "tidyback", "now", "next", "todo", "prompter", "mirror", "pin", "pinsaway", "tell", "saveplace" }).Where(a => Actions.On(app.Settings, a)).Concat(Actions.Names.Keys.Where(k => k.StartsWith("snap:") && Actions.On(app.Settings, k))).Select(a => (Actions.Names[a], (Action)(() => Actions.Run(a)), "do:" + a))
         .Concat(new (string, Action, string)[] { (Theme.Dark ? "Switch Windows to light" : "Switch Windows to dark", Actions.ToggleDark, "do:theme"), ("Sleep", () => Native.SetSuspendState(false, false, false), "do:sleep"), ("Pier settings", app.ShowSettings, "do:settings"), ("What is using a file…", () => Who.Pick(app), "do:who"), ("Save the windows open now…", () => Layouts.Ask(app), "do:savelayout") })
         .Concat(Projection.Select(p => (Called(p.Name), (Action)(() => Project(p.Switch)), "do:project" + p.Switch)))
         .Concat(app.Settings.Layouts.Select(l => (L.T("Layout: {0}", l.Name), (Action)(() => Layouts.Open(app, l)), l.Id)))
@@ -64,7 +64,7 @@ internal static class Search
 
     /// <summary>A whole number in the digits of any script: \d in the patterns below also finds those of Hindi or Arabic, which int.Parse can't read.</summary>
     private static int Whole(string digits) => digits.Aggregate(0, (n, c) => n * 10 + (int)char.GetNumericValue(c));
-    private const string Words = "timer|awake|stopwatch|dark|light|mute|volume|vol|brightness|remind|break|bedtime|limit|extend|duplicate|main only|second only|now|next|quit|end|who uses";
+    private const string Words = "timer|awake|stopwatch|dark|light|mute|volume|vol|brightness|remind|break|bedtime|limit|extend|duplicate|main only|second only|now|next|todo|quit|end|who uses";
     /// <summary>True if a command begins with this word, so that it can't stand for a search of the user's own.</summary>
     internal static bool Reserved(string word) => Words.Split('|').Any(w => w.Split(' ')[0].Equals(word, StringComparison.OrdinalIgnoreCase));
     /// <summary>A whole command, such as "timer 25" or "remind 14:30 Call the dentist". It comes first in the list, so that Enter runs it.</summary>
@@ -95,6 +95,7 @@ internal static class Search
             case "extend": case "duplicate": case "main only": case "second only": { var how = Projection.First(x => x.Word == word); return rest.Length > 0 ? null : Do(Called(how.Name), "\uEBC6", () => Project(how.Switch)); }
             case "now": return !Actions.On(app.Settings, "now") ? null : rest.Length > 0 ? Do(L.T("In the top bar: {0}", rest), NowLine.Glyph, () => NowLine.Set(rest)) : NowLine.Text.Length > 0 ? Do(L.T("Tick off: {0}", NowLine.Text), NowLine.Glyph, NowLine.Done) : null;
             case "next": return !app.Settings.WhereWas || rest.Length == 0 ? null : Do(L.T("Show when I'm back: {0}", rest), WhereWas.Glyph, () => { WhereWas.Set(rest); Osd.Message(WhereWas.Glyph, L.T("Pier shows it when you come back"), null); });
+            case "todo": return !Actions.On(app.Settings, "todo") || rest.Length == 0 ? null : Do(L.T("To do: {0}", rest), Todo.Glyph, () => Todo.Add(rest));
             case "mute": return rest.Length > 0 ? null : Do(L.T("Mute"), "\uE74F", () => Actions.Run("mute"));
             case "volume": case "vol": return percent == null || !app.Status.Audio.Available ? null : Do(L.T("Volume: {0}%", percent), "\uE995", () => { var a = app.Status.Audio; if (a.Muted && percent > 0) a.Muted = false; a.Level = percent.Value / 100.0; });
             case "brightness" when percent != null && app.MonitorInUse() is { } d: return Do(L.T("Brightness: {0}%", percent), "\uE706", async () => { if (await Monitors.Set(d, percent.Value / 100.0)) Osd.Level("\uE706", percent.Value / 100.0); else App.NoAnswer(d); }, d.Name);

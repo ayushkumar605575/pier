@@ -107,6 +107,8 @@ Settings > Top bar.
 - **Next reminder**, 30 minutes before.
 - **File shelf.** *Use:* drop files on the island or the top bar, and drag them out later. The files themselves stay where they are. While Explorer copies a large one, Pier goes on as usual.
 - **Small jobs for a file on the shelf.** *Use:* right-click it: save a picture as JPG, make it smaller, remove its place and camera data, make a ZIP, copy its checksum, or take it off the shelf. The result is a new file; yours stays as it is. Settings > Island > *Right-click a file for small jobs* turns it off.
+- **New screenshots on the shelf (off).** *Use:* Settings > Island > *Put a new screenshot on the shelf, ready to drag out*, then take one with any tool that saves to your Screenshots folder.
+- **To-do list (off).** *Use:* type `todo Buy milk` in Launchpad, set a key for *Add to my to-do list*, or click *Add…* in the island. Point at the island and click a line to tick it off; again takes that back.
 - **What is using it?** *Use:* drop a file or folder on the right half of the island, right-click a file in Launchpad, or type `who uses`. Pier says which program has it open and goes there. Ejecting a stick that is still in use says so, too.
 - **Copied files, folders and pictures on the shelf.** On together with the clipboard history; without the history it is off at first. *Use:* copy something, point at the island and drag it out. The newest six stay until Pier closes; one that you drag out leaves the shelf when you drop it (Settings > Island turns that off). What you cut with Ctrl+X shows scissors and is moved instead of copied. The pin keeps one for good. *Clear all* leaves the kept ones. Settings > Island > *Put copied files and pictures on the shelf* turns it on or off.
 - **Notifications of all apps (off).** *Use:* click one to go to the app. Windows' own pop-ups stay away meanwhile, and Do Not Disturb is respected.
@@ -142,6 +144,7 @@ Settings > Launchpad.
 - **Short names.** *Use:* right-click a result and choose a few letters that always find it first.
 - **Learns what you use most.** *Use:* those results move up. *Forget what I used* clears it.
 - **Suggested apps (off).** Up to five apps that you usually use now. Needs Screen time.
+- **Recently closed.** *Use:* click one of up to five apps and folders that you closed last. Settings > Launchpad turns it off.
 - **Uninstall an app.** *Use:* right-click it > *Uninstall…*. Pier always asks first, then Windows or the app's own uninstaller does it.
 - **Hide apps.** *Use:* right-click an app. Settings brings hidden ones back.
 - **Do without it.** *Use:* turn off *Use Launchpad*.
@@ -192,6 +195,7 @@ Settings > Windows.
 - **Clicks go through pinned pictures (off).** *Use:* Settings > Windows. The same key or menu removes such a picture.
 - **Place windows by dragging (off).** *Use:* drag a window to a screen edge.
 - **Side by side, once.** *Use:* its key places the windows of the screen next to each other; press it again to put them back.
+- **Desktop icons that go by themselves (off).** *Use:* choose after how long in Settings > Windows. A click on the desktop brings them back.
 - **Drop-down app (off).** *Use:* choose an app, for example notes. One key slides it over your work and away again.
 - **Window layouts.** *Use:* arrange your windows, save them as a layout, and open it later from the quick settings, Launchpad or with a key.
 - **Keep a window on top.** *Use:* right-click its dock icon > *Keep on top*, or set a key.
@@ -343,6 +347,7 @@ Type one in Launchpad and press Enter.
 | `remind 14:30 Call the dentist` | Reminds you at that time |
 | `remind in 20 min Tea` | Reminds you in 20 minutes |
 | `now Finish the report` | Puts the line in the top bar |
+| `todo Buy milk` | Adds it to the to-do list in the island (needs *To-do list*) |
 | `next Check table 3` | Shows you that when you come back (needs *When I come back*) |
 | `awake 60`, `awake 2 h`, `awake off` | Keeps the PC awake, or stops it |
 | `awake while blender` | Keeps the PC awake until that app is closed |

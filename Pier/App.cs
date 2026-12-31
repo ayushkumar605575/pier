@@ -126,7 +126,7 @@ public sealed class App : Application
             if (args[i] == "--render") { DrawWithCard(args[i + 1] == "gpu"); _fixedDrawing = true; } // the same for every window, to compare
             if (args[i] == "--snapshot") _snapshot = Path.GetFullPath(args[i + 1]); // renders our own windows to PNG and exits
         }
-        if (args.Contains("--restore")) { using var turn = Turn(); if (args.Contains("--guarded") && Mutex.TryOpenExisting(@"Local\Pier.Dock", out var open)) { open.Dispose(); return 0; } /* Pier runs again already, and the settings are its own */ var s = Settings.Load(); Taskbar.Restore(s); Badges.Restore(); Banners.Restore(s); Genie.TakeOver(s, false); Snapper.TakeOver(s, false); Evening.TakeOver(s, false, false); Daylight.Restore(s); DropDown.Restore(s); OnTop.Restore(s); return 0; }
+        if (args.Contains("--restore")) { using var turn = Turn(); if (args.Contains("--guarded") && Mutex.TryOpenExisting(@"Local\Pier.Dock", out var open)) { open.Dispose(); return 0; } /* Pier runs again already, and the settings are its own */ var s = Settings.Load(); Taskbar.Restore(s); Badges.Restore(); Pier.DeskIcons.Restore(); Banners.Restore(s); Genie.TakeOver(s, false); Snapper.TakeOver(s, false); Evening.TakeOver(s, false, false); Daylight.Restore(s); DropDown.Restore(s); OnTop.Restore(s); return 0; }
         if (args.Contains("--quit")) { var open = Native.FindWindowW(null, "Pier Listener"); if (open != IntPtr.Zero) Native.PostMessageW(open, Native.RegisterWindowMessageW("PierQuit"), IntPtr.Zero, IntPtr.Zero); return 0; } // used by the installer // brings the taskbar back after a forced kill
         bool first; Mutex one; using (Turn()) one = new Mutex(true, @"Local\Pier.Dock", out first); using var held = one;
         if (!first) return 0;
@@ -193,7 +193,7 @@ public sealed class App : Application
         Tracker.AskingChanged += () => _docks.ForEach(d => d.UpdateMarks());
         Tracker.MinimizedChanged += () => { Homes(); Fit(); InSight(); _docks.ForEach(d => d.OnWindowsChanged()); _stages.ForEach(s => s.Update()); }; // a window that took a moment to come back
         Tracker.ForegroundChanged += () => { Desk(); Fit(); InSight(); Remember(); _stands = (Tracker.Foreground, Native.MonitorFromWindow(Tracker.Foreground, 2)); _docks.ForEach(d => { d.Alert(Tracker.ActiveApp?.Id, false); d.Front(); }); if (Settings.Stage && Settings.StageDesktop && Native.Class(Tracker.Foreground) is "Progman" or "WorkerW") DesktopClicked(); Taskbar.Rehide(); _bars.ForEach(b => { b.OnActive(); b.Fit(); }); FitIsland(); Visibility(); Carry(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
-        Tracker.Opening = Opening; Dropping(); Remembering(); Returning(); Leaving(); _ = System.Threading.Tasks.Task.Run(Shelf.Sweep); Clipping(); Hinting(); Offering(); Grabbing(); Guarding(); Colouring();
+        Tracker.Opening = Opening; Dropping(); Remembering(); Returning(); Leaving(); Reopening(); _ = System.Threading.Tasks.Task.Run(Shelf.Sweep); Clipping(); Hinting(); Offering(); Grabbing(); Guarding(); Colouring();
         Tracker.FilledChanged += () => { _bars.ForEach(b => b.Fit()); FitIsland(); Visibility(); Carry(); _docks.ForEach(d => d.Evaluate()); _stages.ForEach(s => s.Update()); };
         Status.Minute += () => { Power.Sample(); Notes.Remind(); Moving(); }; Power.Sample(); Notes.Remind(); Tracker.Raised += Focus.Follow; Tracker.ForegroundChanged += Focus.Follow; Tracker.Changed += Focus.Follow; Tracker.FilledChanged += Focus.Follow; if (!Posing) Focus.Apply();
         Tracker.Raised += () => Tray?.First(); Tracker.ForegroundChanged += () => Tray?.First(); Tracker.FilledChanged += () => Tray?.First(); Tracker.Changed += () => Tray?.Clean(); Status.Minute += () => Tray?.Join(); // the taskbar comes to the front at such moments
@@ -378,7 +378,7 @@ public sealed class App : Application
     private void Hinting() { if (Posing) return; if (Settings.Hints) Hints ??= new Hints(this); else { Hints?.Dispose(); Hints = null; if (Settings.HintNos.Count > 0) { Settings.HintNos.Clear(); Settings.Save(); } } }
     private void Clipping()
     {
-        if (Posing) return; bool all = Settings.ClipHistory, last = Offers.Copies(Settings) || Settings.Shelves; /* the island needs only the last copy */ if (!Settings.Shelves) Shelf.Forget();
+        if (Posing) return; bool all = Settings.ClipHistory, last = Offers.Copies(Settings) || Settings.Shelves; /* the island needs only the last copy */ if (!Settings.Shelves) if (Settings.Shoots) Shelf.Leave(c => !c.Shot); else Shelf.Forget();
         if (!all) ClipWindow.Shut(); if (Clips != null && (Clips.Whole != all || !all && !last)) { Clips.Changed -= Island.Told; Clips.End(); Clips = null; Island.Told(); } if (!all) Clips.Delete(); if (!all && !last) return;
         if (Clips == null) { Clips = new Clips(this, _listener!.Handle, all); if (all) Clips.Changed += Island.Told; } else Clips.Apply();
     }
@@ -389,6 +389,16 @@ public sealed class App : Application
     private WhereWas? _where;
     /// <summary>What was in use before a long break: made only while the setting is on.</summary>
     private void Leaving() { if (Posing) return; if (Settings.WhereWas) _where ??= new WhereWas(this); else { _where?.Dispose(); _where = null; } }
+    /// <summary>What was closed last, or null while that is off.</summary>
+    internal RecentlyClosed? Closed { get; private set; }
+    /// <summary>The icons on the desktop, or null while they stay.</summary>
+    internal DeskIcons? DeskIcons { get; private set; } private Shots? _shots;
+    private void Reopening()
+    {
+        if (Posing) return; if (Settings.ReopenList && Settings.Launchpad) Closed ??= new RecentlyClosed(this); else { Closed?.Dispose(); Closed = null; }
+        if (Settings.IconsAway > 0) DeskIcons ??= new DeskIcons(this); else { DeskIcons?.Dispose(); DeskIcons = null; }
+        if (Settings.Shoots) _shots ??= new Shots(this); else { _shots?.Dispose(); _shots = null; }
+    }
     private Comeback? _back;
     /// <summary>Open windows go back when a screen returns: made only while something would use it.</summary>
     private void Returning() { if (Posing) return; if (Comeback.Wanted(Settings)) _back ??= new Comeback(this); else { _back?.Dispose(); _back = null; } }
@@ -699,7 +709,7 @@ public sealed class App : Application
     /// <summary>Applies settings shortly after the last change, so dragging a slider rebuilds once.</summary>
     public void ApplySettings()
     {
-        if (_apply == null) { _apply = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) }; _apply.Tick += (_, _) => { _apply.Stop(); Settings.Save(); Moving(true); Well.Theme(); Theme.Apply(Settings); Status.Configure(Settings); L.Load(Settings.Language); PowerMode.Apply(Settings, true); DayWallpaper.Update(Settings); Notices(); Dropping(); Remembering(); Returning(); Clipping(); Hinting(); Offering(); Grabbing(); Guarding(); Colouring(); Pinned.Apply(); Build(); Focus.Apply(); }; }
+        if (_apply == null) { _apply = new DispatcherTimer { Interval = TimeSpan.FromMilliseconds(200) }; _apply.Tick += (_, _) => { _apply.Stop(); Settings.Save(); Moving(true); Well.Theme(); Theme.Apply(Settings); Status.Configure(Settings); L.Load(Settings.Language); PowerMode.Apply(Settings, true); DayWallpaper.Update(Settings); Notices(); Dropping(); Remembering(); Returning(); Leaving(); Reopening(); Clipping(); Hinting(); Offering(); Grabbing(); Guarding(); Colouring(); Pinned.Apply(); Build(); Focus.Apply(); }; }
         _apply.Stop(); _apply.Start();
     }
 
@@ -761,7 +771,7 @@ public sealed class App : Application
         foreach (var step in new Action[] // each on its own: if one fails, the others still count
         {
             () => Taskbar.Restore(Settings), () => { Directory.CreateDirectory(Settings.Dir); File.WriteAllText(Path.Combine(Settings.Dir, "crash.txt"), $"{DateTime.Now}\n{x}"); },
-            Badges.Restore, () => Banners.Restore(Settings), () => Genie.TakeOver(Settings, false), () => Snapper.TakeOver(Settings, false), () => Evening.TakeOver(Settings, false, false), () => Daylight.Restore(Settings), () => DropDown.Restore(Settings), () => OnTop.Restore(Settings), Unguard
+            Badges.Restore, Pier.DeskIcons.Restore, () => Banners.Restore(Settings), () => Genie.TakeOver(Settings, false), () => Snapper.TakeOver(Settings, false), () => Evening.TakeOver(Settings, false, false), () => Daylight.Restore(Settings), () => DropDown.Restore(Settings), () => OnTop.Restore(Settings), Unguard
         })
             try { step(); } catch (Exception) { }
     }
@@ -769,7 +779,7 @@ public sealed class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         SystemEvents.DisplaySettingsChanged -= OnDisplay; SystemEvents.UserPreferenceChanged -= OnPreference;
-        _grab?.Dispose(); Pinned?.Dispose(); _back?.Dispose(); _where?.Dispose(); FileJobs.Leave(); _drop?.Dispose(); Stay?.Dispose(); Pairs?.Dispose(); _places?.Dispose(); /* before the windows at the side come back */ Offers?.Dispose(); Clips?.Dispose(); if (!Posing) Shelf.Sweep(); Hints?.Dispose(); _bluetooth?.Dispose(); _charge?.Dispose(); _stages.ForEach(s => s.BringBack(_later)); CloseAll(); _press?.Dispose(); Snap?.Dispose(); Genie.TakeOver(Settings, false); Snapper.TakeOver(Settings, false);
+        _grab?.Dispose(); Pinned?.Dispose(); _back?.Dispose(); _where?.Dispose(); Closed?.Dispose(); DeskIcons?.Dispose(); _shots?.Dispose(); FileJobs.Leave(); _drop?.Dispose(); Stay?.Dispose(); Pairs?.Dispose(); _places?.Dispose(); /* before the windows at the side come back */ Offers?.Dispose(); Clips?.Dispose(); if (!Posing) Shelf.Sweep(); Hints?.Dispose(); _bluetooth?.Dispose(); _charge?.Dispose(); _stages.ForEach(s => s.BringBack(_later)); CloseAll(); _press?.Dispose(); Snap?.Dispose(); Genie.TakeOver(Settings, false); Snapper.TakeOver(Settings, false);
         _badges?.Leave(); Tray?.Dispose(); Tray = null; Spaces?.Dispose(); OnTop.Restore(Settings); Monitors.Leave(); _waits?.Dispose(); Awake.Dispose(); Well?.Dispose(); Island?.Dispose(); Focus?.Dispose(); Preview?.Close(); Tracker?.Dispose(); Status?.Dispose(); _listener?.Dispose();
         Taskbar.Restore(Settings); if (_later.Count > 0) BringAll(); Unguard();
         base.OnExit(e);
@@ -834,7 +844,7 @@ public sealed class App : Application
         {
             Settings.FocusDim = false; Island.Demo(); void Take(string name, bool open = false) { island.Pose(open, true); Save(island, "island-" + name); }
             Take("music"); Take("player", true); Focus.Start(25); Take("two"); Take("timer", true); Osd.Level("\uE994", 0.6); Take("volume"); Osd.Message("\uE702", L.T("{0} connected", "Headphones"), null); Take("message"); Island.Suggest(new Hints.Hint("\uE769", L.T("Pause the music?"), L.T("{0} is using the microphone", "Teams"), new[] { (L.T("Pause"), (Action)(() => { })) }, _ => { })); Take("hint"); Island.DismissHint(); Island.DemoOffer(true); Take("offer"); Island.DemoOffer(false); island.Choose(null); Take("offer-small"); island.Choose("offer"); Take("offer-open", true); island.Choose(null); Island.DemoOffer(null); island.Pose(false, true); Osd.Stay("\uEA8F", "14:00  Call the dentist about the appointment next week, and ask whether the earlier one is still free"); Take("reminder"); Island.DismissStays(); var copies = Pier.Clips.Demo(this); Island.DemoClips(copies, true); Take("copied"); Island.DemoClips(copies); island.Choose("clips"); await System.Threading.Tasks.Task.Delay(50); Take("clips"); island.Pose(true, true); await System.Threading.Tasks.Task.Delay(700); Take("clips-open", true); Island.DemoOffer(false); island.Choose("offer"); island.Pose(true, true); await System.Threading.Tasks.Task.Delay(700); Take("offer-clips", true); Island.DemoOffer(null); island.Choose(null); Island.DemoClips(null); island.Pose(false, true); Focus.Stop();
-            Island.DemoMore(true); Watch.Toggle(); await System.Threading.Tasks.Task.Delay(1300); Watch.Lap(); await System.Threading.Tasks.Task.Delay(700); Watch.Lap(); Take("many"); Island.DemoCode(); Take("code"); Island.DismissHint(); foreach (var item in new[] { "mic", "watch", "job", "bell", "down", "meet", "next", "shelf", "used" }) { island.Choose(item); await System.Threading.Tasks.Task.Delay(50); Take(item); island.Pose(true, true); await System.Threading.Tasks.Task.Delay(500); Take(item + "-open", true); }
+            Island.DemoMore(true); Watch.Toggle(); await System.Threading.Tasks.Task.Delay(1300); Watch.Lap(); await System.Threading.Tasks.Task.Delay(700); Watch.Lap(); Take("many"); Island.DemoCode(); Take("code"); Island.DismissHint(); foreach (var item in new[] { "mic", "watch", "job", "bell", "down", "meet", "next", "todo", "shelf", "used" }) { island.Choose(item); await System.Threading.Tasks.Task.Delay(50); Take(item); island.Pose(true, true); await System.Threading.Tasks.Task.Delay(500); Take(item + "-open", true); }
             Island.BeginPrompt("Good morning, and thank you for coming.\n\nToday I would like to show you three things: what we planned, what we learned, and what comes next.\n\nLet us begin with the plan."); Island.Reading!.At = 0.12; Take("prompter"); Island.EndPrompt(); Island.DemoMirror(true); Take("mirror"); Island.DemoMirror(true, Uri.UriSchemeHttps + "://example.com/menu/table-12"); Take("mirror-link"); Island.DemoMirror(true, "5901234123457"); Take("mirror-code"); Island.DemoMirror(false);
             Island.Offer(true); Take("drop"); Island.Offer(false); Watch.Stop(); Island.DemoMore(false); Well.Rules.FocusTimes = new Schedule { On = true, From = "00:00", To = "23:59" }; Island.Refresh(); island.Choose("calm"); Take("calm"); island.Pose(true, true); Take("calm-open", true); Well.Rules.FocusTimes.On = false; island.Choose(null);
         }
