@@ -175,13 +175,14 @@ internal sealed partial class IslandState : IDisposable
     public void DropDone(bool asked) { _away.Stop(); _drag.Stop(); Unhold(); _offered = Hovered = Asks = false; Questioned = asked; Tell(); }
 
     /// <summary>Music that was paused for a minute makes room: only its small picture stays, so that it can be continued here. It doesn't go back to the top bar.</summary>
+    private Player.Able? _able;
     private void Music(bool sure = false)
     {
         if (_demo) return; var s = _app.Status; bool playing = s.Playing;
         if (s.MediaTitle.Length > 0) _gap.Stop(); else if (HasMusic && !sure && _app.Settings.Island && _app.Settings.IslandMusic) { if (!_gap.IsEnabled) _gap.Start(); return; } // between two songs a player has none for a moment
         if (playing) { _rest.Stop(); _rested = false; } else if (_playing && !_rested) { _rest.Stop(); _rest.Start(); }
         bool has = _app.Settings.Island && _app.Settings.IslandMusic && s.MediaTitle.Length > 0, song = s.MediaTitle != _song;
-        if (has == HasMusic && !song && playing == _playing) return;
+        var able = s.MediaAble; bool more = able != _able; _able = able; if (has == HasMusic && !song && playing == _playing) { if (more && has) Tell(); return; } // shuffle or repeat
         if (playing && (song || !_playing)) Starts++;
         bool load = has && (song || !HasMusic); HasMusic = has; _playing = playing; _song = s.MediaTitle;
         if (load) { (Title, Artist) = (_song, ""); LoadSoon(); } else if (!has) { _load++; Title = Artist = ""; Cover = null; } // lets go of the picture
@@ -413,6 +414,7 @@ internal sealed partial class IslandWindow : Window
     {
         var m = _menu = new ContextMenu(); m.Items.Add(Ui.Item("Pier settings…", () => { _app.ShowSettings(); _app.OpenSettings("Island"); }));
         if (_state.Now?.From is { App.Length: > 0 } from) { int at = 0; foreach (var x in Hushes(from)) m.Items.Insert(at++, x); m.Items.Insert(at, new Separator()); }
+        if (_state.HasMusic && _view?.Key is "music" or "music+") { int at = 0; foreach (var x in _app.Status.MediaItems()) m.Items.Insert(at++, x); if (at > 0) m.Items.Insert(at, new Separator()); }
         if (_app.Tracker.ActiveApp is { IsProgram: true } used) m.Items.Add(Ui.Item(L.T("Hide it while I use {0}", used.Name), () => { if (!_app.Settings.IslandAway.Remove(used.Id)) _app.Settings.IslandAway.Add(used.Id); _app.ApplySettings(); }, true, _app.Settings.IslandAway.Contains(used.Id)));
         if (Shelf.Any) m.Items.Add(Ui.Item("Clear the shelf", Shelf.Clear)); foreach (var a in new[] { "stopwatch", "prompter", "mirror" }) if (Actions.On(_app.Settings, a)) m.Items.Add(Ui.Item(Actions.Names[a], () => Actions.Run(a))); m.Items.Add(Ui.Item("Hide the island", () => { _app.Settings.Island = false; _app.ApplySettings(); })); Ui.Open(this, m);
     }
@@ -458,20 +460,20 @@ internal sealed partial class IslandWindow : Window
     }
     private View Player()
     {
-        var s = _app.Status; var pic = Picture(58, 11); var title = Line(14, 236); title.FontWeight = FontWeights.SemiBold; var artist = Line(12.5, 236, "SubText"); artist.Margin = new Thickness(0, 2, 0, 0);
-        var head = new StackPanel { Orientation = Orientation.Horizontal, Children = { pic, new StackPanel { Margin = new Thickness(13, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Children = { title, artist } } } };
+        var s = _app.Status; var pic = Picture(58, 11); var open = Ui.Button(pic, s.MediaOpen, new Thickness(0), 11); var more = new MusicKeys(_app, new Thickness(8, 8, 8, 8), 17); var title = Line(14, 236); title.FontWeight = FontWeights.SemiBold; var artist = Line(12.5, 236, "SubText"); artist.Margin = new Thickness(0, 2, 0, 0);
+        var head = new StackPanel { Orientation = Orientation.Horizontal, Children = { open, new StackPanel { Margin = new Thickness(13, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Children = { title, artist } } } };
         var bar = new Slider { IsMoveToPointEnabled = true, Focusable = false }; bar.PreviewMouseLeftButtonUp += (_, _) => s.MediaSeek(bar.Value); var at = Line(11, 50, "SubText"); var end = Line(11, 50, "SubText"); at.MinWidth = end.MinWidth = 34; end.TextAlignment = TextAlignment.Right;
         var time = new DockPanel { Margin = new Thickness(0, 8, 0, 0) }; DockPanel.SetDock(end, Dock.Right); time.Children.Add(at); time.Children.Add(end); time.Children.Add(bar);
         bool violet = Looks.On; TextBlock play = Ui.Glyph("", violet ? 17 : 19); var toggle = Ui.Button(play, () => s.Media(0), violet ? new Thickness(12, 11, 12, 11) : new Thickness(13, 8, 13, 8), violet ? 20 : 17); var spot = new Border { Child = toggle, CornerRadius = new CornerRadius(20), Margin = new Thickness(violet ? 8 : 0, 0, violet ? 8 : 0, 0) }; if (violet) { spot.Background = Brushes.White; play.Foreground = Brushes.Black; } AutomationProperties.SetName(toggle, L.T("Play or pause"));
-        var keys = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 2, 0, 0), Children = { Do("\uE892", 15, "Previous song", () => s.Media(-1)), spot, Do("\uE893", 15, "Next song", () => s.Media(1)) } };
+        var keys = new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 2, 0, 0), Children = { more.Shuffle, more.Back, Do("\uE892", 15, "Previous song", () => s.Media(-1)), spot, Do("\uE893", 15, "Next song", () => s.Media(1)), more.On, more.Repeat } };
         void Tell()
         {
-            var p = s.MediaPosition(); time.Visibility = p == null ? Visibility.Collapsed : Visibility.Visible; if (p is not { } x || bar.IsMouseCaptureWithin) return;
+            more.Look(); var p = s.MediaPosition(); time.Visibility = p == null ? Visibility.Collapsed : Visibility.Visible; if (p is not { } x || bar.IsMouseCaptureWithin) return;
             static string Text(double t) => t >= 3600 ? $"{(int)t / 3600}:{(int)t / 60 % 60:00}:{(int)t % 60:00}" : $"{(int)t / 60}:{(int)t % 60:00}"; bar.Maximum = x.Length; bar.Value = x.At; Set(at, Text(x.At)); Set(end, Text(x.Length));
         }
         FrameworkElement card = new StackPanel { Width = 312, Margin = new Thickness(14, 14, 14, violet ? 14 : 8), Children = { head, time, keys } }; var glow = new Border { Margin = new Thickness(-24) }; if (violet) card = new Grid { Children = { glow, card } }; // behind it all, in the colour of the cover
         void Glow() { if (violet) glow.Background = _state.Tint is { } c ? new LinearGradientBrush(Color.FromArgb(0x8C, c.R, c.G, c.B), Color.FromArgb(0x14, c.R, c.G, c.B), new Point(0.06, 0.1), new Point(0.75, 0.95)) : null; }
-        return new View { Root = card, Second = Tell, Fill = () => { Paint(pic); Glow(); Set(title, _state.Title); Set(artist, _state.Artist); Set(play, _state.Playing ? "\uE769" : "\uE768"); AutomationProperties.SetName(bar, _state.Title); Tell(); } };
+        return new View { Root = card, Second = Tell, Fill = () => { Paint(pic); Glow(); Set(title, _state.Title); Set(artist, _state.Artist); Set(play, _state.Playing ? "\uE769" : "\uE768"); AutomationProperties.SetName(bar, _state.Title); AutomationProperties.SetName(open, L.T("Open {0}", s.MediaName)); Tell(); } };
     }
     private View Resting()
     {

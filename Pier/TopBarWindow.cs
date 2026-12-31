@@ -16,7 +16,7 @@ using Windows.Networking.Connectivity;
 namespace Pier;
 
 /// <summary>State shared by every top bar. Each part updates on a Windows event; the clock wakes once a minute.</summary>
-public sealed class Status : IDisposable
+public sealed partial class Status : IDisposable
 {
     private readonly Dispatcher _ui = Application.Current.Dispatcher;
     private readonly DispatcherTimer _clock = new(DispatcherPriority.Background), _meterTimer = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(5) };
@@ -119,16 +119,17 @@ public sealed class Status : IDisposable
         try
         {
             _media = await GlobalSystemMediaTransportControlsSessionManager.RequestAsync(); if (_disposed) return;
-            _media.CurrentSessionChanged += OnCurrent;
+            _media.CurrentSessionChanged += OnCurrent; _media.SessionsChanged += OnSessions;
             HookSession();
         }
         catch (Exception e) when (Player.Odd(e)) { }
     }
     private void OnCurrent(GlobalSystemMediaTransportControlsSessionManager m, CurrentSessionChangedEventArgs e) => _ui.BeginInvoke(HookSession);
+    private void OnSessions(GlobalSystemMediaTransportControlsSessionManager m, SessionsChangedEventArgs e) { if (_s.MusicSkip.Count > 0) _ui.BeginInvoke(HookSession); } // otherwise only the current one counts
     private void HookSession()
     {
         if (_disposed) return;
-        try { var s = _media?.GetCurrentSession(); if (s != null && s == _player?.Session) return; /* its events have told everything */ _player?.Dispose(); _player = null; if (s != null) _player = new Player(s, () => _ui.BeginInvoke(ReadMedia), () => _ui.BeginInvoke(() => { ReadMedia(); MediaChanged?.Invoke(); })); } catch (Exception e) when (Player.Odd(e)) { }
+        try { var s = _media?.GetCurrentSession(); if (s != null && Skipped(s.SourceAppUserModelId ?? "")) s = _media!.GetSessions().FirstOrDefault(x => !Skipped(x.SourceAppUserModelId ?? "")); if (s != null && s == _player?.Session) return; /* its events have told everything */ _player?.Dispose(); _player = null; if (s != null) _player = new Player(s, () => _ui.BeginInvoke(ReadMedia), () => _ui.BeginInvoke(() => { ReadMedia(); MediaChanged?.Invoke(); })); } catch (Exception e) when (Player.Odd(e)) { }
         ReadMedia();
     }
     private static string Song(GlobalSystemMediaTransportControlsSessionMediaProperties? p) => p == null ? "" : string.IsNullOrEmpty(p.Artist) ? p.Title ?? "" : $"{p.Title} – {p.Artist}";
@@ -146,6 +147,7 @@ public sealed class Status : IDisposable
         if (Catalog.Find(id) is { } a) return a.Name; string file = Path.GetFileName(id); var all = ((App)Application.Current).Tracker.Windows;
         return all.FirstOrDefault(w => w.App.Id.Equals(id, StringComparison.OrdinalIgnoreCase) || file.Length > 0 && file.Equals(Path.GetFileName(w.App.Exe), StringComparison.OrdinalIgnoreCase))?.App.Name ?? (file.EndsWith(".exe", StringComparison.OrdinalIgnoreCase) ? Path.GetFileNameWithoutExtension(file) : L.T("Music"));
     }
+    private Player.Able? _able;
     private async void ReadMedia()
     {
         var s = _player; string title = "";
@@ -153,8 +155,8 @@ public sealed class Status : IDisposable
         catch (Exception e) when (Player.Odd(e)) { } // the player just closed, or can't say
         bool playing = s?.Playing == true; if (_disposed || s != _player) return;
         if (title.Length > 0) _nameless = null; else if (s != null && _nameless == s) title = NameOf(s.Id); else if (s != null && playing) Unnamed(s);
-        if (title == MediaTitle && playing == Playing) return;
-        MediaTitle = title; Playing = playing; Raise();
+        if (title == MediaTitle && playing == Playing && s?.Can == _able) return;
+        _able = s?.Can; MediaTitle = title; Playing = playing; Raise();
     }
     /// <summary>Title, artist and cover from the player itself, read when the pop-up opens. No online lookup.</summary>
     internal async System.Threading.Tasks.Task<(string Title, string Artist, ImageSource? Cover)> MediaDetails(int size = 440)
@@ -173,7 +175,7 @@ public sealed class Status : IDisposable
         catch (Exception e) when (Player.Odd(e)) { return (_nameless != null && _nameless == _player ? MediaTitle : "", "", null); }
     }
     internal (double At, double Length)? MediaPosition() => _player?.Position;
-    internal async void MediaSeek(double seconds) { try { if (_player != null) await _player.Session.TryChangePlaybackPositionAsync((long)(seconds * 1e7)); } catch (Exception e) when (Player.Odd(e)) { } }
+    internal async void MediaSeek(double seconds) { try { if (_player is { } p && await p.Session.TryChangePlaybackPositionAsync((long)(seconds * 1e7))) p.Moved(seconds); } catch (Exception e) when (Player.Odd(e)) { } }
     /// <summary>The player of one app, whichever Windows thinks of as the current one: whether it tells Windows what it plays, whether it plays, and the song.</summary>
     internal async System.Threading.Tasks.Task<(bool Known, bool Playing, string Title)> PlayerOf(AppEntry app)
     {
@@ -194,12 +196,11 @@ public sealed class Status : IDisposable
     /// <summary>The player of an app. One that was asked about is kept as long as Windows lists it, so that it is told of changes and needn't be asked again.</summary>
     private Player? Of(AppEntry app)
     {
-        bool Its(string id) => id.Length > 0 && (id.Equals(app.Id, StringComparison.OrdinalIgnoreCase) || app.Exe != null && id.Equals(Path.GetFileName(app.Exe), StringComparison.OrdinalIgnoreCase) || Catalog.Match(id, null)?.Id == app.Id);
-        if (_disposed) return null; if (_player != null && Its(_player.Id)) return _player;
+        if (_disposed) return null; if (_player != null && Its(_player.Id, app)) return _player;
         try
         {
             var all = _media?.GetSessions(); if (all == null) return null; _others.RemoveAll(o => { if (all.Contains(o.Session)) return false; o.Dispose(); return true; });
-            if (all.FirstOrDefault(s => Its(s.SourceAppUserModelId ?? "")) is not { } one) return null; var p = _others.Find(o => o.Session == one); if (p == null) _others.Add(p = new Player(one)); return p;
+            if (all.FirstOrDefault(s => Its(s.SourceAppUserModelId ?? "", app)) is not { } one) return null; var p = _others.Find(o => o.Session == one); if (p == null) _others.Add(p = new Player(one)); return p;
         }
         catch (Exception e) when (Player.Odd(e)) { return null; } // it has just ended
     }
@@ -222,7 +223,7 @@ public sealed class Status : IDisposable
     {
         _disposed = true; _clock.Stop(); _meterTimer.Stop(); _inUse?.Dispose(); Mics?.Dispose(); Audio.Dispose();
         NetworkInformation.NetworkStatusChanged -= OnNet; Microsoft.Win32.SystemEvents.PowerModeChanged -= OnPower;
-        try { if (_media != null) _media.CurrentSessionChanged -= OnCurrent; } catch (Exception e) when (Player.Odd(e)) { } _player?.Dispose(); _others.ForEach(o => o.Dispose()); _others.Clear();
+        try { if (_media != null) { _media.CurrentSessionChanged -= OnCurrent; _media.SessionsChanged -= OnSessions; } } catch (Exception e) when (Player.Odd(e)) { } _player?.Dispose(); _others.ForEach(o => o.Dispose()); _others.Clear();
     }
 }
 
@@ -253,6 +254,7 @@ public sealed partial class TopBarWindow : Window
         Border drives = null!; drives = Ui.Button(Ui.Glyph("\uEDA2", 13), () => DriveMenu(drives)); Says(drives, "Drives"); left.Children.Add(drives); AddNow(left);
 
         Border song = null!; song = Ui.Button(_title, () => MediaPopup(song)); _mediaBox.Children.Add(song);
+        _mediaBox.MouseRightButtonUp += (_, e) => { var m = new ContextMenu(); foreach (var i in _app.Status.MediaItems()) m.Items.Add(i); if (m.Items.Count == 0) return; e.Handled = true; Ui.Open(this, m, song); };
         _mediaBox.Children.Add(Ui.Button(Ui.Glyph("\uE892", 11), () => _app.Status.Media(-1)));
         _mediaBox.Children.Add(Ui.Button(_play, () => _app.Status.Media(0)));
         _mediaBox.Children.Add(Ui.Button(Ui.Glyph("\uE893", 11), () => _app.Status.Media(1)));
@@ -616,7 +618,7 @@ public sealed partial class TopBarWindow : Window
     {
         var s = _app.Status; var (title, artist, cover) = await s.MediaDetails(); if (title.Length == 0 || _open) return;
         TextBlock Line(string t, double size, string color) => new TextBlock { Text = t, FontSize = size, TextTrimming = TextTrimming.CharacterEllipsis, TextAlignment = TextAlignment.Center }.Themed(TextBlock.ForegroundProperty, color);
-        var p = new StackPanel { Width = 220 }; var art = new Border { Width = 220, Height = 220, CornerRadius = Looks.R(10), Margin = new Thickness(0, 0, 0, 10) }; p.Children.Add(art); void Paint(ImageSource? c) { art.Visibility = c != null ? Visibility.Visible : Visibility.Collapsed; art.Background = c != null ? new ImageBrush(c) { Stretch = Stretch.UniformToFill } : null; } Paint(cover);
+        var p = new StackPanel { Width = 220 }; var art = new Border { Width = 220, Height = 220, CornerRadius = Looks.R(10), Margin = new Thickness(0, 0, 0, 10) }; Popup? own = null; var open = Ui.Button(art, () => { s.MediaOpen(); if (own != null) own.IsOpen = false; }, new Thickness(0)); System.Windows.Automation.AutomationProperties.SetName(open, L.T("Open {0}", s.MediaName)); p.Children.Add(open); void Paint(ImageSource? c) { open.Visibility = c != null ? Visibility.Visible : Visibility.Collapsed; art.Background = c != null ? new ImageBrush(c) { Stretch = Stretch.UniformToFill } : null; } Paint(cover);
         var name = Line(title, 14, "Text"); name.FontWeight = FontWeights.SemiBold; p.Children.Add(name); var by = Line(artist, 12, "SubText"); p.Children.Add(by);
         DispatcherTimer? timer = null; Slider? slide = null; bool told = false, shut = false; int asked = 0;
         if (s.MediaPosition() is { } pos)
@@ -624,10 +626,10 @@ public sealed partial class TopBarWindow : Window
             var bar = new Slider { Minimum = 0, Maximum = pos.Length, Value = pos.At, IsMoveToPointEnabled = true, Margin = new Thickness(0, 8, 0, 0) }; System.Windows.Automation.AutomationProperties.SetName(bar, title); slide = bar; bar.PreviewMouseLeftButtonUp += (_, _) => s.MediaSeek(bar.Value); bar.ValueChanged += (_, _) => { if (!told && !bar.IsMouseCaptureWithin && Mouse.LeftButton != MouseButtonState.Pressed) s.MediaSeek(bar.Value); /* with the keyboard */ }; p.Children.Add(bar);
             timer = new DispatcherTimer { Interval = TimeSpan.FromSeconds(1) }; timer.Tick += (_, _) => { if (!bar.IsMouseCaptureWithin && s.MediaPosition() is { } x) { told = true; bar.Maximum = x.Length; bar.Value = x.At; told = false; } }; timer.Start(); // only while the pop-up is open
         }
-        var play = Ui.Glyph(s.Playing ? "\uE769" : "\uE768", 18); void Mark() => Set(play, s.Playing ? "\uE769" : "\uE768"); s.Changed += Mark; s.MediaChanged += Again;
+        var play = Ui.Glyph(s.Playing ? "\uE769" : "\uE768", 18); var more = new MusicKeys(_app, new Thickness(7, 6, 7, 6), 5); void Mark() { Set(play, s.Playing ? "\uE769" : "\uE768"); more.Look(); } s.Changed += Mark; s.MediaChanged += Again;
         async void Again() { int turn = ++asked; var (t, a, c) = await s.MediaDetails(); if (shut || turn != asked || t.Length == 0) return; Set(name, t); Set(by, a); Paint(c); if (slide != null) System.Windows.Automation.AutomationProperties.SetName(slide, t); } // the next song
-        p.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 0), Children = { Ui.Button(Ui.Glyph("\uE892", 16), () => s.Media(-1), new Thickness(12, 6, 12, 6)), Ui.Button(play, () => s.Media(0), new Thickness(12, 6, 12, 6)), Ui.Button(Ui.Glyph("\uE893", 16), () => s.Media(1), new Thickness(12, 6, 12, 6)) } });
-        Popup(at, p, () => { shut = true; timer?.Stop(); s.Changed -= Mark; s.MediaChanged -= Again; });
+        p.Children.Add(new StackPanel { Orientation = Orientation.Horizontal, HorizontalAlignment = HorizontalAlignment.Center, Margin = new Thickness(0, 8, 0, 0), Children = { more.Shuffle, more.Back, Ui.Button(Ui.Glyph("\uE892", 16), () => s.Media(-1), new Thickness(8, 6, 8, 6)), Ui.Button(play, () => s.Media(0), new Thickness(8, 6, 8, 6)), Ui.Button(Ui.Glyph("\uE893", 16), () => s.Media(1), new Thickness(8, 6, 8, 6)), more.On, more.Repeat } });
+        own = Popup(at, p, () => { shut = true; timer?.Stop(); s.Changed -= Mark; s.MediaChanged -= Again; });
     }
     private void AppMenu(UIElement at)
     {

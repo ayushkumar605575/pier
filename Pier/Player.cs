@@ -1,5 +1,6 @@
 using System;
 using System.Runtime.InteropServices;
+using Windows.Media;
 using Windows.Media.Control;
 
 namespace Pier;
@@ -12,8 +13,10 @@ namespace Pier;
 internal sealed class Player : IDisposable
 {
     private sealed record Place(TimeSpan Start, TimeSpan End, TimeSpan At, DateTimeOffset Told);
+    /// <summary>What it lets others do, and what is on.</summary>
+    internal sealed record Able(bool Shuffle, bool Repeat, bool Seek, bool Mixed, MediaPlaybackAutoRepeatMode Round);
     internal readonly GlobalSystemMediaTransportControlsSession Session; internal readonly string Id = "";
-    private readonly Action? _state, _song; private readonly object _gate = new(); private volatile bool _hasState, _hasPlace, _playing, _closed; private volatile Place? _place;
+    private readonly Action? _state, _song; private readonly object _gate = new(); private volatile bool _hasState, _hasPlace, _playing, _closed; private volatile Place? _place; private volatile Able? _can;
 
     /// <summary>The two functions are called on a thread of Windows.</summary>
     public Player(GlobalSystemMediaTransportControlsSession s, Action? state = null, Action? song = null)
@@ -29,6 +32,9 @@ internal sealed class Player : IDisposable
     internal static bool Odd(Exception e) => e is COMException or UnauthorizedAccessException or ObjectDisposedException or OperationCanceledException or InvalidOperationException or ArgumentException or NotImplementedException or NotSupportedException or InvalidCastException or System.IO.IOException;
 
     public bool Playing { get { if (!_hasState && !_closed) try { ReadState(true); } catch (Exception e) when (Odd(e)) { } return _playing; } }
+    public Able? Can { get { _ = Playing; return _can; } } // the same question tells both
+    /// <summary>It was just moved there. The next event may come only after a second press, which would then count from the old place.</summary>
+    public void Moved(double seconds) { lock (_gate) if (_place is { } p) _place = p with { At = p.Start + TimeSpan.FromSeconds(seconds), Told = DateTimeOffset.Now }; }
     /// <summary>Where the song is and how long it is, in seconds.</summary>
     public (double At, double Length)? Position
     {
@@ -41,8 +47,9 @@ internal sealed class Player : IDisposable
     }
     private void ReadState(bool first)
     {
-        bool now = Session.GetPlaybackInfo()?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing;
-        lock (_gate) { if (first && _hasState) return; _hasState = true; _playing = now; } // an event that came meanwhile knows better
+        var i = Session.GetPlaybackInfo(); bool now = i?.PlaybackStatus == GlobalSystemMediaTransportControlsSessionPlaybackStatus.Playing; Able? can = null;
+        try { if (i?.Controls is { } c) can = new(c.IsShuffleEnabled, c.IsRepeatEnabled, c.IsPlaybackPositionEnabled, i.IsShuffleActive == true, i.AutoRepeatMode ?? MediaPlaybackAutoRepeatMode.None); } catch (Exception e) when (Odd(e)) { } // whether it plays is known all the same
+        lock (_gate) { if (first && _hasState) return; _hasState = true; _playing = now; _can = can; } // an event that came meanwhile knows better
     }
     private void ReadPlace(bool first)
     {
