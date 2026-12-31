@@ -115,7 +115,7 @@ internal sealed class Halves : Window
 
     private void Pick(Tile t)
     {
-        if (_at == t || _chosen != null) return; if (_soft) { var was = _at; _at = t; _glow!.Under(t.Box); if (was != null) { was.Name.Opacity = 0.7; was.Name.FontWeight = FontWeights.Normal; Ring(was); } t.Name.Opacity = 1; t.Name.FontWeight = FontWeights.SemiBold; Ring(t); return; }
+        if (_at == t || _chosen != null) return; if (_soft) { var was = _at; _at = t; _glow!.Under(t.Box, _rings); if (was != null) { was.Name.Opacity = 0.7; was.Name.FontWeight = FontWeights.Normal; Ring(was); } t.Name.Opacity = 1; t.Name.FontWeight = FontWeights.SemiBold; Ring(t); return; }
         if (_at != null) _at.Box.BorderBrush = Brushes.Transparent; _at = t; t.Box.SetResourceReference(Border.BorderBrushProperty, "Accent");
     }
     private void OnKey(object s, KeyEventArgs e)

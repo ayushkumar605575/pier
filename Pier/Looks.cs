@@ -118,10 +118,8 @@ internal static class Looks
     // ---- live pictures ------------------------------------------------------------------------------------------
 
     /// <summary>Behind this element of the same canvas, with the same size. Nowhere without one.</summary>
-    public static void Under(this Halo halo, FrameworkElement? e)
-    {
-        halo.Visibility = e == null ? Visibility.Collapsed : Visibility.Visible; if (e == null) return; halo.Width = e.Width; halo.Height = e.Height; System.Windows.Controls.Canvas.SetLeft(halo, System.Windows.Controls.Canvas.GetLeft(e)); System.Windows.Controls.Canvas.SetTop(halo, System.Windows.Controls.Canvas.GetTop(e));
-    }
+    /// <param name="by">Another one was chosen, so it goes there. Without: the one it is behind has moved.</param>
+    public static void Under(this Halo halo, FrameworkElement? e, Rims? by = null) => halo.Put(e == null ? null : new Rect(Canvas.GetLeft(e), Canvas.GetTop(e), e.Width, e.Height), by);
     /// <summary>The icon and name of a window as a pill, for a dark ground.</summary>
     public static Border Named(Settings s, UIElement inside) { var p = Night("Panel", High(s)); p.A = 0xB4; return new Border { Child = inside, CornerRadius = new CornerRadius(13), BorderThickness = new Thickness(1), BorderBrush = new SolidColorBrush(Color.FromArgb(0x33, 255, 255, 255)), Background = new SolidColorBrush(p), Padding = new Thickness(8, 0, 11, 0), HorizontalAlignment = HorizontalAlignment.Center }; }
 
@@ -211,15 +209,27 @@ internal static class Looks
 /// <summary>What lies behind the chosen picture or row: a tinted ground that glows a little. The glow is some fine lines, each fainter than the last, because the processor would blur a real one again for each choice.</summary>
 internal sealed class Halo : FrameworkElement
 {
-    private const int Lines = 9; private const double Step = 1.8; private readonly Brush _fill; private readonly Pen _edge; private readonly Pen[] _glow; private readonly double _round;
+    private const int Lines = 9; private const double Step = 1.8; private Rect _is; private Rims? _by; private System.Windows.Threading.DispatcherTimer? _wait; private readonly Color _high; private readonly Brush _fill; private readonly Pen _edge; private readonly Pen[] _glow; private readonly double _round;
     public Halo(Color high, double round, bool glows = true)
     {
-        _round = round; IsHitTestVisible = false; Visibility = Visibility.Collapsed; Brush Of(double a) { var b = new SolidColorBrush(Color.FromArgb((byte)a, high.R, high.G, high.B)); b.Freeze(); return b; }
+        _round = round; _high = high; IsHitTestVisible = false; Visibility = Visibility.Collapsed; Brush Of(double a) { var b = new SolidColorBrush(Color.FromArgb((byte)a, high.R, high.G, high.B)); b.Freeze(); return b; }
         _fill = Of(0x3C); _edge = new Pen(Of(0x78), 1); _edge.Freeze(); _glow = Enumerable.Range(0, glows ? Lines : 0).Select(i => { var p = new Pen(Of(0x30 * Math.Pow(1 - (i + 0.5) / Lines, 2)), Step + 0.1); p.Freeze(); return p; }).ToArray();
+    }
+    /// <summary>A shape that the ground leaves free: a picture that lies beneath instead of above. Counted from the corner of the light.</summary>
+    public Geometry? Hole;
+    /// <summary>Where it is, in its canvas. Null: nowhere.</summary>
+    /// <param name="by">Another one was chosen, and these carry the light there: Windows draws it on the way. Drawing it here for each frame took two thirds of a core in a window as large as the screen.</param>
+    public void Put(Rect? at, Rims? by = null)
+    {
+        _wait?.Stop(); if (at is not { } r) { _by?.Drop(); Visibility = Visibility.Collapsed; return; } double k = VisualTreeHelper.GetDpi(this).DpiScaleX; double On(double v) => Math.Round(v * k) / k; r = new Rect(new Point(On(r.Left), On(r.Top)), new Point(On(r.Right), On(r.Bottom)));
+        bool there = Visibility != Visibility.Collapsed && _is.Width > 0; var from = _is; if (_is != r || Hole != null) { _is = r; InvalidateVisual(); }
+        if (by == null || !there || !Looks.Lively(((App)Application.Current).Settings)) { _by?.Drop(); Visibility = Visibility.Visible; return; }
+        Visibility = Visibility.Hidden; _by = by; by.Carry(new Rect(from.X * k, from.Y * k, from.Width * k, from.Height * k), new Rect(r.X * k, r.Y * k, r.Width * k, r.Height * k), _round * k, _high);
+        if (_wait == null) { _wait = new(System.Windows.Threading.DispatcherPriority.Render); _wait.Tick += (_, _) => { _wait.Stop(); Visibility = Visibility.Visible; }; } _wait.Interval = TimeSpan.FromSeconds(Rims.Way * 0.85 * Motion.Length); _wait.Start();
     }
     protected override void OnRender(DrawingContext dc)
     {
-        double w = ActualWidth, h = ActualHeight; if (w < 4 || h < 4) return; for (int i = 0; i < _glow.Length; i++) { double by = (i + 0.5) * Step; dc.DrawRoundedRectangle(null, _glow[i], new Rect(-by, -by, w + 2 * by, h + 2 * by), _round + by, _round + by); }
-        dc.DrawRoundedRectangle(_fill, _edge, new Rect(0.5, 0.5, w - 1, h - 1), _round, _round);
+        double w = _is.Width, h = _is.Height; if (w < 4 || h < 4) return; dc.PushTransform(new TranslateTransform(_is.X, _is.Y)); for (int i = 0; i < _glow.Length; i++) { double by = (i + 0.5) * Step; dc.DrawRoundedRectangle(null, _glow[i], new Rect(-by, -by, w + 2 * by, h + 2 * by), _round + by, _round + by); }
+        var ground = new Rect(0.5, 0.5, w - 1, h - 1); if (Hole == null) dc.DrawRoundedRectangle(_fill, _edge, ground, _round, _round); else { dc.DrawGeometry(_fill, null, new GeometryGroup { FillRule = FillRule.EvenOdd, Children = { new RectangleGeometry(ground, _round, _round), Hole } }); dc.DrawRoundedRectangle(null, _edge, ground, _round, _round); } dc.Pop();
     }
 }

@@ -195,7 +195,7 @@ internal sealed class Overview
     private bool _clicked; // then the pointer is where the user wants it
     private void Pick(Tile? t)
     {
-        if (t == _at || _closing) return; if (_soft) { var was = _at; _at = t; foreach (var p in _panes) p.Glow?.Under(t?.On == p ? t.Box : null); if (was != null) Light(was, false); if (t != null) Light(t, true); return; }
+        if (t == _at || _closing) return; if (_soft) { var was = _at; _at = t; foreach (var p in _panes) p.Glow?.Under(t?.On == p ? t.Box : null, _landed == null && _ready ? p.Rings : null); if (was != null) Light(was, false); if (t != null) Light(t, true); return; }
         if (_at != null) { _at.Box.BorderBrush = Brushes.Transparent; _at.Shut.Visibility = Visibility.Hidden; } _at = t; if (t == null) return; t.Box.SetResourceReference(Border.BorderBrushProperty, "Accent"); t.Shut.Visibility = Visibility.Visible;
     }
     private void Light(Tile t, bool on)

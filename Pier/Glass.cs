@@ -70,8 +70,9 @@ internal sealed class Glass : IDisposable
     public void Shape(double x, double y, double w, double h, double radius, int which = 0)
     {
         if (_gone || which >= _panes.Count) return; if (which == 0) Still(); var (pane, shape) = _panes[which];
-        pane.Offset = new Vector3((float)x, (float)y, 0); pane.Size = shape.Size = new Vector2((float)w, (float)h); shape.CornerRadius = new Vector2((float)radius);
+        pane.Offset = new Vector3((float)x, (float)y, 0); pane.Size = shape.Size = new Vector2((float)w, (float)h); shape.CornerRadius = new Vector2((float)radius); if (which == 0) _round = (float)radius;
     }
+    private float _round;
     // ---- growing out of something (Frost.From) ----------------------------------------------------------------
     // Windows moves it from here on, as a spring: nothing is drawn by Pier meanwhile.
     private SpriteVisual? _tint; private bool _moves;
@@ -90,14 +91,38 @@ internal sealed class Glass : IDisposable
         using var big = c.CreateSpringVector2Animation(); big.FinalValue = size; big.Period = period; big.DampingRatio = damp; pane.StartAnimation("Size", big); shape.StartAnimation("Size", big);
         using var round = c.CreateSpringVector2Animation(); round.FinalValue = new Vector2((float)radius); round.Period = period; round.DampingRatio = 1; shape.StartAnimation("CornerRadius", round);
     }
+    // ---- going from place to place (Glider) ----------------------------------------------------------------------
+    // Two corners move, each as a spring of its own, and Windows works out place and size from them.
+    private CompositionPropertySet? _ends; private Vector2 _a, _b; private ShapeVisual? _edge; private CompositionSpriteShape? _line;
+    /// <summary>From where it is now to another place. The side in front goes ahead and the one behind follows, so it stretches a little on the way.</summary>
+    public void Glide(double x, double y, double w, double h, double radius)
+    {
+        if (_gone) return; var c = Compositor(); var (pane, shape) = _panes[0]; bool first = _ends == null; Vector2 a = new((float)x, (float)y), b = new((float)(x + w), (float)(y + h));
+        if (_ends == null)
+        {
+            var o = pane.Offset; _a = new Vector2(o.X, o.Y); _b = _a + pane.Size; _ends = c.CreatePropertySet(); _ends.InsertVector2("A", _a); _ends.InsertVector2("B", _b); _moves = true;
+            using var place = c.CreateExpressionAnimation("Vector3(p.A.X, p.A.Y, 0)"); place.SetReferenceParameter("p", _ends); pane.StartAnimation("Offset", place);
+            using var size = c.CreateExpressionAnimation("Max(p.B - p.A, Vector2(1, 1))"); size.SetReferenceParameter("p", _ends); pane.StartAnimation("Size", size); shape.StartAnimation("Size", size);
+        }
+        var way = a - _a + (b - _b); bool ahead = way.X + way.Y > 0; _a = a; _b = b; Go("A", a, !ahead); Go("B", b, ahead);
+        using var round = c.CreateVector2KeyFrameAnimation(); if (first) round.InsertKeyFrame(0, new Vector2(_round)); /* or it would begin where its last movement ended, although that was stopped */ round.InsertKeyFrame(1, new Vector2((float)radius)); round.Duration = TimeSpan.FromSeconds(0.2 * Motion.Length); shape.StartAnimation("CornerRadius", round);
+        void Go(string which, Vector2 to, bool front) { using var s = c.CreateSpringVector2Animation(); s.FinalValue = to; s.Period = TimeSpan.FromSeconds((front ? 0.038 : 0.056) * Motion.Length); s.DampingRatio = front ? 0.82f : 0.9f; _ends!.StartAnimation(which, s); }
+    }
+    /// <summary>A line along its edge, or none. It follows the shape by itself.</summary>
+    public void Edge(System.Windows.Media.Color? c, double thick = 1)
+    {
+        if (_gone) return; if (_edge != null) { _panes[0].Pane.Children.Remove(_edge); _line!.StrokeBrush?.Dispose(); _line.Dispose(); _edge.Dispose(); _edge = null; _line = null; } if (c is not { } x) return;
+        _edge = Compositor().CreateShapeVisual(); _edge.RelativeSizeAdjustment = Vector2.One; _line = Compositor().CreateSpriteShape(_panes[0].Shape); _line.StrokeBrush = Compositor().CreateColorBrush(Windows.UI.Color.FromArgb(x.A, x.R, x.G, x.B)); _line.StrokeThickness = (float)(2 * thick); _edge.Shapes.Add(_line); _panes[0].Pane.Children.InsertAtTop(_edge); // its outer half is cut off by the shape
+    }
     /// <summary>Where it is now is where it stays.</summary>
-    private void Still() { if (!_moves) return; _moves = false; var (pane, shape) = _panes[0]; pane.StopAnimation("Offset"); pane.StopAnimation("Size"); shape.StopAnimation("Size"); shape.StopAnimation("CornerRadius"); }
+    private void Still() { if (!_moves) return; _moves = false; _ends?.Dispose(); _ends = null; var (pane, shape) = _panes[0]; pane.StopAnimation("Offset"); pane.StopAnimation("Size"); shape.StopAnimation("Size"); shape.StopAnimation("CornerRadius"); }
     public void Show(bool on) { if (!_gone) Native.ShowWindow(_src.Handle, on ? 8 : 0); }
     /// <summary>Comes or goes in so many seconds. Windows does all of it.</summary>
-    public void Fade(bool on, double lasts)
+    /// <param name="fresh">It wasn't there. Otherwise it may still be on its way out, and comes back from there.</param>
+    public void Fade(bool on, double lasts, bool fresh = true)
     {
-        if (_gone) return; if (on) _root.Opacity = 0; using var move = Compositor().CreateScalarKeyFrameAnimation(); move.InsertKeyFrame(1, on ? 1 : 0); move.Duration = TimeSpan.FromSeconds(lasts); _root.StartAnimation("Opacity", move);
+        if (_gone) return; if (on && fresh) _root.Opacity = 0; using var move = Compositor().CreateScalarKeyFrameAnimation(); move.InsertKeyFrame(1, on ? 1 : 0); move.Duration = TimeSpan.FromSeconds(lasts); _root.StartAnimation("Opacity", move);
     }
     private bool _gone;
-    public void Dispose() { if (_gone) return; Still(); Tint(null); Panes(0); _gone = true; _root.Dispose(); _blur.Dispose(); _target.Dispose(); _src.Dispose(); }
+    public void Dispose() { if (_gone) return; Still(); Tint(null); Edge(null); Panes(0); _gone = true; _root.Dispose(); _blur.Dispose(); _target.Dispose(); _src.Dispose(); }
 }

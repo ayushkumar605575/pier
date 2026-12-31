@@ -156,7 +156,7 @@ public sealed class App : Application
         Motion.Look(Settings); DrawWithCard(false); Ui.DragSliders(); L.Load(Settings.Language); Theme.Apply(Settings); Monitors.Folder = Settings.Dir; bool monitorCrash = Monitors.Crashed(); if (monitorCrash) { Settings.MonitorBrightness = false; Settings.Save(); }
         await Catalog.RefreshAsync(); UseDay.Now = Catalog.Current; if (Settings.Rename(Catalog.Current)) Settings.Save();
         Tracker = new WindowTracker(); Tracker.Rescan();
-        Status = new Status(Settings); Focus = new FocusTimer(this); Well = new Wellbeing(this); if (Settings.Appearance == "system" && Theme.Dark != Theme.SystemIsDark()) Theme.Apply(Settings); /* bedtime mode just changed it */ Island = new IslandState(this); Island.Changed += () => _bars.ForEach(b => b.IslandChanged()); Preview = new PreviewWindow(this); Preview.Dismissed += () => _docks.ForEach(d => d.Evaluate()); // a hidden dock waits for its preview to close
+        Status = new Status(Settings); Focus = new FocusTimer(this); Well = new Wellbeing(this); if (Settings.Appearance == "system" && Theme.Dark != Theme.SystemIsDark()) Theme.Apply(Settings); /* bedtime mode just changed it */ Island = new IslandState(this); Island.Changed += () => _bars.ForEach(b => b.IslandChanged()); Previewing();
         uint restarted = Native.RegisterWindowMessageW("TaskbarCreated"), shell = Native.RegisterWindowMessageW("SHELLHOOK"), quit = Native.RegisterWindowMessageW("PierQuit"); // Explorer restarted; an app is flashing
         _listener = new HwndSource(new HwndSourceParameters("Pier Listener") { Width = 0, Height = 0, WindowStyle = 0, ExtendedWindowStyle = (int)Native.WS_EX_TOOLWINDOW });
         _listener.AddHook((IntPtr h, int m, IntPtr w, IntPtr l, ref bool done) =>
@@ -242,8 +242,10 @@ public sealed class App : Application
     internal static void Tidy() { Frost.Tidy(); GC.Collect(2, GCCollectionMode.Aggressive, true, true); }
 
     /// <summary>Creates the dock and bar for each chosen monitor.</summary>
+    private void Previewing() { Preview = new PreviewWindow(this); Preview.Dismissed += () => _docks.ForEach(d => d.Evaluate()); } // a hidden dock waits for its preview to close
     private void Build()
     {
+        if (Preview.Soft != Looks.On) { Preview.Dismiss(); Preview.Close(); Previewing(); } // the other look needs another kind of window
         if (_stages.Count == 0) Tracker.Kept.Clear(); // Stage Manager was just turned on: that is a choice for one app at a time
         Monitors.Forget(); var aside = _stages.SelectMany(s => s.PutAside).ToList(); bool own = _settingsWindow?.IsActive == true; if (!Settings.Stage) _stages.ForEach(s => s.BringBack(_later, !own)); else { aside.AddRange(_later); _later.Clear(); }
         _many = Native.Monitors().Count; _at = ScreenUsed()?.Handle ?? IntPtr.Zero; var screens = Native.Monitors().Where(m => On(Settings.BarWhere, m)).Select(m => m.Device).ToHashSet(); _dockAt = Native.Monitors().Where(m => On(Settings.DockWhere, m)).Select(m => m.Handle).ToHashSet(); var docks = Native.Monitors().Where(m => DockOn(m.Handle)).Select(m => m.Device).ToHashSet(); uint side = Settings.DockEdge switch { "left" => 0u, "right" => 2u, _ => 3u };
@@ -738,7 +740,7 @@ public sealed class App : Application
         _wall?.Dispose(); _wall = null; if (!want) return; _wall = new News.Watch(() => Microsoft.Win32.Registry.CurrentUser.OpenSubKey(@"Control Panel\Desktop"), Dispatcher, () => Looks.Look(this)); Looks.Look(this);
     }
     /// <summary>Another colour: what is on the screen takes it from the resources; the island keeps its own.</summary>
-    internal void Recolour() { Theme.Apply(Settings); if (Settings.Look == Looks.Soft) { _island?.Paint(); _docks.ForEach(d => d.Reset()); } }
+    internal void Recolour() { Theme.Apply(Settings); if (Settings.Look == Looks.Soft) { _island?.Paint(); _docks.ForEach(d => d.Reset()); _stages.ForEach(s => s.Recolour()); } }
     private volatile bool _asked;
     /// <summary>The theme or accent colour may have changed. Windows sends this for many other settings too, and often several times at once.</summary>
     private void OnPreference(object s, UserPreferenceChangedEventArgs e)

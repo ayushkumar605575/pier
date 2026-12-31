@@ -30,7 +30,7 @@ internal sealed class Rims : IDisposable
     }
     private Rims(IntPtr below, Native.RECT at, double k, bool own)
     {
-        _k = k; _below = below; if (own) { _live = Make("Pier Pictures", at, below); below = _live.Handle; } _src = Make("Pier Frames", at, below); _target = Glass.Target(_src.Handle); _target.Root = _root = Glass.Compositor().CreateContainerVisual();
+        _k = k; _below = below; if (own) { _live = Make("Pier Pictures", at, below); below = _live.Handle; } _src = Make("Pier Frames", at, below); _target = Glass.Target(_src.Handle); _target.Root = _root = Glass.Compositor().CreateContainerVisual(); _root.RelativeSizeAdjustment = Vector2.One;
     }
     private static HwndSource Make(string name, Native.RECT at, IntPtr below)
     {
@@ -63,6 +63,27 @@ internal sealed class Rims : IDisposable
         var c = Glass.Compositor(); var pane = c.CreateShapeVisual(); var shape = c.CreateRoundedRectangleGeometry(); var line = c.CreateSpriteShape(shape); var ink = c.CreateColorBrush(); line.StrokeBrush = ink; pane.Shapes.Add(line); _root.Children.InsertAtTop(pane); return new(pane, shape, line, ink);
     }
     public void Hide(int which) { if (!_gone && _rings.TryGetValue(which, out var r)) r.Pane.IsVisible = false; }
+    // ---- the light behind the chosen one (Halo), on its way to the next ------------------------------------------
+    internal const double Way = 0.24; private ShapeVisual? _light; private CompositionPropertySet? _ends; private readonly List<IDisposable> _parts = new(); private long _until; private Vector2 _a, _b;
+    /// <summary>The light goes from one place to another, over the pictures between them, and is gone at the end; the one behind the picture is there by then. All in pixels of the window.</summary>
+    public void Carry(Rect from, Rect to, double round, Color high)
+    {
+        if (_gone) return; var c = Glass.Compositor(); double length = Motion.Length; Vector2 a = new((float)to.Left, (float)to.Top), b = new((float)to.Right, (float)to.Bottom); if (_light == null) Light(round, high);
+        if (Environment.TickCount64 > _until) { Drop(); _a = new Vector2((float)from.Left, (float)from.Top); _b = new Vector2((float)from.Right, (float)from.Bottom); _ends!.InsertVector2("A", _a); _ends.InsertVector2("B", _b); } // otherwise from where it is just now
+        var way = a - _a + (b - _b); bool ahead = way.X + way.Y > 0; _a = a; _b = b; _until = Environment.TickCount64 + (long)(Way * 1000 * length); Go("A", a, !ahead); Go("B", b, ahead); // the side in front goes ahead, so it stretches a little
+        using var fade = c.CreateScalarKeyFrameAnimation(); fade.InsertKeyFrame(0, 1); fade.InsertKeyFrame(0.75f, 1); fade.InsertKeyFrame(1, 0); fade.Duration = TimeSpan.FromSeconds(Way * 1.3 * length); _light!.StartAnimation("Opacity", fade);
+        void Go(string which, Vector2 where, bool first) { using var ease = c.CreateCubicBezierEasingFunction(new Vector2(0.25f, 0.6f), new Vector2(0.3f, 1)); using var move = c.CreateVector2KeyFrameAnimation(); move.InsertKeyFrame(1, where, ease); move.Duration = TimeSpan.FromSeconds(Way * (first ? 0.68 : 1) * length); _ends!.StartAnimation(which, move); }
+    }
+    /// <summary>Not on its way any more.</summary>
+    public void Drop() { if (_gone || _light == null) return; _until = 0; _light.StopAnimation("Opacity"); _light.Opacity = 0; _ends!.StopAnimation("A"); _ends.StopAnimation("B"); }
+    private void Light(double round, Color high)
+    {
+        var c = Glass.Compositor(); _light = c.CreateShapeVisual(); _light.RelativeSizeAdjustment = Vector2.One; _light.Opacity = 0; _root.Children.InsertAtTop(_light); _ends = c.CreatePropertySet(); _ends.InsertVector2("A", Vector2.Zero); _ends.InsertVector2("B", Vector2.One);
+        var shape = c.CreateRoundedRectangleGeometry(); shape.CornerRadius = new Vector2((float)round); using var place = c.CreateExpressionAnimation("p.A"); place.SetReferenceParameter("p", _ends); shape.StartAnimation("Offset", place); using var size = c.CreateExpressionAnimation("Max(p.B - p.A, Vector2(1, 1))"); size.SetReferenceParameter("p", _ends); shape.StartAnimation("Size", size); _parts.Add(shape);
+        void Add(byte strong, double wide) { var ink = c.CreateColorBrush(Windows.UI.Color.FromArgb(strong, high.R, high.G, high.B)); var s = c.CreateSpriteShape(shape); if (wide == 0) s.FillBrush = ink; else { s.StrokeBrush = ink; s.StrokeThickness = (float)(wide * _k); } _light!.Shapes.Add(s); _parts.Add(s); _parts.Add(ink); }
+        if (!Motion.Simple) foreach (double wide in new[] { 26.0, 18, 11, 6 }) Add(0x0C, wide); Add(0x30, 0); Add(0x90, 1.2);
+    }
+
     /// <summary>All of them come softly, or are gone at once. Windows does the movement.</summary>
     public void Fade(bool on)
     {
@@ -70,6 +91,6 @@ internal sealed class Rims : IDisposable
     }
     public void Dispose()
     {
-        if (_gone) return; _gone = true; foreach (var r in _rings.Values) { r.Pane.Dispose(); r.Line.Dispose(); r.Shape.Dispose(); r.Ink.Dispose(); } _rings.Clear(); _root.Dispose(); _target.Dispose(); _src.Dispose(); _live?.Dispose();
+        if (_gone) return; _gone = true; foreach (var r in _rings.Values) { r.Pane.Dispose(); r.Line.Dispose(); r.Shape.Dispose(); r.Ink.Dispose(); } _rings.Clear(); _light?.Dispose(); foreach (var p in _parts) p.Dispose(); _ends?.Dispose(); _root.Dispose(); _target.Dispose(); _src.Dispose(); _live?.Dispose();
     }
 }

@@ -41,6 +41,10 @@ public static class Frost
     /// <summary>One is kept for the next menu, until nothing has moved for a while.</summary>
     internal static void Tidy() { _spare?.Dispose(); _spare = null; }
 
+    /// <summary>A sheet of glass for something else that needs one for a moment (Glider), and back again.</summary>
+    internal static Glass? Take() { var g = _spare ?? Glass.TryCreate(IntPtr.Zero); _spare = null; return g; }
+    internal static void Give(Glass g) { g.Show(false); g.Tint(null); g.Edge(null); Native.SetWindowPos(g.Handle, new IntPtr(-1), 0, 0, 0, 0, Native.SWP_NOACTIVATE | Native.SWP_NOMOVE | Native.SWP_NOSIZE); /* it may have been behind an ordinary window */ if (_spare == null) _spare = g; else g.Dispose(); ((App)Application.Current).Used(); }
+
     private sealed class Pane
     {
         public readonly Border Box; public readonly HwndSource Src; public readonly Glass Glass; private bool _shown, _over; private readonly Native.RECT? _from; private Native.RECT _whole; private Rect _is;
