@@ -30,6 +30,8 @@ public sealed class App : Application
     /// <summary>The island shows what is going on, on whichever screen it is. No top bar shows the same then: nothing is there twice, and the island comes first.</summary>
     internal bool IslandShows => _island?.Shows == true; private bool _showed;
     private void Share() { bool on = IslandShows; if (on == _showed) return; _showed = on; _bars.ForEach(b => b.IslandChanged()); }
+    internal (double Left, double Right)? IslandTakes(IntPtr screen) => _island is { } i && i.Monitor == screen ? i.Takes : null;
+    internal void MakeRoom() => _bars.ForEach(b => b.MakeRoom());
     internal void FitIsland() { _island?.Decide(); Share(); }
     /// <summary>There is an island, even if a full-screen app hides it now.</summary>
     internal bool HasIsland => _island != null; internal double IslandScale => _island?.Scale ?? 1;
@@ -689,7 +691,7 @@ public sealed class App : Application
     {
         if (_docks.Concat<Window>(_bars).Concat(_extras).Any(w => Ui.Live(w) == IntPtr.Zero)) return; // quitting: WPF closes the windows one after another, and a closed one can't be shown
         bool Free(IntPtr monitor) => !Tracker.FilledOn(monitor);
-        foreach (var d in _docks) d.SetVisible(Free(d.Monitor)); foreach (var b in _bars) b.SetVisible(Free(b.Monitor)); _island?.SetVisible(Free(_island.Monitor) || Island.Holds); Share();
+        foreach (var d in _docks) d.SetVisible(Free(d.Monitor)); foreach (var b in _bars) b.SetVisible(Free(b.Monitor)); _island?.SetVisible(Free(_island.Monitor) || Island.Holds); Share(); MakeRoom();
         foreach (var s in _stages) s.Show(Free(s.Monitor));
         foreach (var x in _extras) { bool on = Free((IntPtr)x.Tag); if (on != x.IsVisible) if (on) x.Show(); else x.Hide(); }
     }

@@ -263,6 +263,7 @@ public sealed class Settings
     public bool ShowBattery { get; set; } = true;
     public bool ShowDevices { get; set; }              // the batteries of Bluetooth devices in the top bar (Charge.cs)
     public List<string> BarOrder { get; set; } = new(); // the symbols on the right of the top bar, from left to right (BarSymbols); empty for the standard order
+    public bool BarGivesWay { get; set; } = true;      // what the island would cover goes to the other side of the bar meanwhile (MakeRoom.cs)
     public List<string> BarNeeded { get; set; } = new(); // of these and the meters, those shown only when they matter: meters, speed, network, volume, battery, devices
     public double LowBattery { get; set; } = 30;       // from here down, in percent, the battery matters
     public bool WeekNumbers { get; set; }             // in the calendar
