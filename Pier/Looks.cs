@@ -136,7 +136,7 @@ internal static class Looks
     /// <param name="up">It opens upwards, so it comes from below.</param>
     public static void Spring(Func<bool> open, UIElement inside, bool up = false)
     {
-        if (PresentationSource.FromVisual(inside) is not System.Windows.Interop.HwndSource src || !Native.GetWindowRect(src.Handle, out var at)) return; double scale = src.CompositionTarget?.TransformToDevice.M22 ?? 1, length = Lasts * Motion.Length; int drawn = 0, step = 0; long start = 0;
+        if (PresentationSource.FromVisual(inside) is not System.Windows.Interop.HwndSource src || !Native.GetWindowRect(src.Handle, out var at)) { inside.Opacity = 1; return; } double scale = src.CompositionTarget?.TransformToDevice.M22 ?? 1, length = Lasts * Motion.Length; int drawn = 0, step = 0; long start = 0;
         IEasingFunction ease = Motion.Simple ? new CubicEase { EasingMode = EasingMode.EaseOut } : new BackEase { EasingMode = EasingMode.EaseOut, Amplitude = 0.7 }; Pacer pace = null!; pace = new Pacer(Frame) { Limit = Motion.Rate() }; inside.Opacity = 0; Move(0); pace.Start();
         void Move(double t) { int y = (int)Math.Round((ease.Ease(t) - 1) * (up ? -Way : Way) * scale); if (y == drawn) return; drawn = y; Native.SetWindowPos(src.Handle, IntPtr.Zero, at.Left, at.Top + y, 0, 0, Native.SWP_NOSIZE | Native.SWP_NOZORDER | Native.SWP_NOACTIVATE); }
         void Frame()
@@ -149,7 +149,7 @@ internal static class Looks
     /// <summary>What is in a pop-up whose glass grows (Frost.From) appears once there is room for it, in as few steps as Spring takes.</summary>
     public static void Appear(Func<bool> open, UIElement inside)
     {
-        int step = 0; inside.Opacity = 0; var t = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Render) { Interval = TimeSpan.FromSeconds(0.17 * Motion.Length) }; // before that the glass isn't there yet, and it would stand beside it
+        int step = 0; inside.Opacity = 0; var t = new System.Windows.Threading.DispatcherTimer(System.Windows.Threading.DispatcherPriority.Render) { Interval = TimeSpan.FromSeconds(0.21 * Motion.Length) }; // before that the glass isn't there yet, and it would stand beside it
         t.Tick += (_, _) => { if (!open()) { t.Stop(); return; } t.Interval = TimeSpan.FromSeconds(Fades / Steps); inside.Opacity = (double)++step / Steps; if (step == Steps) t.Stop(); }; t.Start();
     }
 

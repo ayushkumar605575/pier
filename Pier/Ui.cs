@@ -136,7 +136,7 @@ internal static class Ui
         if (JustShut(below)) return; m.Closed += (_, _) => Shut(below);
         var back = Borrow(Handle(owner)); bool chosen = false; m.AddHandler(MenuItem.ClickEvent, new RoutedEventHandler((_, _) => chosen = true), true); m.Closed += (_, _) => back(() => chosen);
         if (below != null && Place(below) is var (root, spot)) { m.PlacementTarget = root; m.PlacementRectangle = spot; m.Placement = PlacementMode.Bottom; } else AtPointer(m, owner);
-        m.IsOpen = true; if (Looks.On && m.IsOpen && Looks.Springs(((App)Application.Current).Settings)) Looks.Spring(() => m.IsOpen, m, Above(m)); Opened(below, () => m.IsOpen); Owned(Handle(owner), () => m.IsOpen = false);
+        bool springs = Looks.On && Looks.Springs(((App)Application.Current).Settings); if (springs) m.Opacity = 0; /* before it opens, or it shows for a frame */ m.IsOpen = true; if (springs && m.IsOpen) Looks.Spring(() => m.IsOpen, m, Above(m)); Opened(below, () => m.IsOpen); Owned(Handle(owner), () => m.IsOpen = false);
     }
 
     /// <summary>It opened upwards, as over the dock.</summary>
