@@ -1,6 +1,6 @@
 # Pier: all features
 
-Every feature up to version 0.28.0, with how to use it. The finer details are in the [README](README.md#good-to-know).
+Every feature, with how to use it. Four are newer than version 0.28.0 and come with the next one: the to-do list, new screenshots on the shelf, *Recently closed*, and desktop icons that go by themselves. The finer details are in the [README](README.md#good-to-know).
 
 - **(off)** means the feature is off at first. Turn it on at the place given.
 - **Settings:** right-click an empty part of the dock > *Settings…*, or click the house in the top bar > *Pier settings…*.
