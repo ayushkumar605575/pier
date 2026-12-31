@@ -28,7 +28,7 @@ public sealed partial class SettingsWindow : Window
             var page = new StackPanel { Margin = new Thickness(28, 0, 24, 24), MaxWidth = 720 }; int i = _pages.Count;
             var tab = new RadioButton { Content = L.T(name), Tag = glyph, GroupName = "pages", FontSize = 13, Style = (Style)FindResource("Nav") }; tab.Checked += (_, _) => Open(i); tab.Click += (_, _) => { if (_find.Text.Length > 0) _find.Text = ""; /* back from the results, also to the page that was open */ }; tabs.Children.Add(tab); _pages.Add((name, tab, page, fill));
         }
-        Page("Dock", "\uE75B", DockPage); Page("Windows", "\uE737", WindowsPage); Page("Stage Manager", "\uE7C4", StagePage); Page("Top bar", "\uE8FD", BarPage); Page("Island", "\uEC11", IslandPage); Page("Launchpad", "\uF0E2", LaunchpadPage); Page("Clipboard", "\uF0E3", ClipPage); Page("Look", "\uE790", LookPage); Page("Shortcuts", "\uE765", ShortcutsPage); Page("Screen time", "\uE9D9", ScreenTimePage); Page("Wellbeing", Wellbeing.Glyph, WellbeingPage); Page("Scenes", Scenes.Glyph, ScenesPage); Page("Profiles", "\uE77B", ProfilesPage); Page("General", "\uE713", GeneralPage);
+        Page("Dock", "\uE75B", DockPage); Page("Windows", "\uE737", WindowsPage); Page("Stage Manager", "\uE7C4", StagePage); Page("Top bar", "\uE8FD", BarPage); Page("Island", "\uEC11", IslandPage); Page("Launchpad", "\uF0E2", LaunchpadPage); Page("Clipboard", "\uF0E3", ClipPage); Page("Look", "\uE790", LookPage); Page("Shortcuts", "\uE765", ShortcutsPage); Page("Screen time", "\uE9D9", ScreenTimePage); Page("Wellbeing", Wellbeing.Glyph, WellbeingPage); Page("Privacy", "\uEA18", PrivacyPage); Page("Scenes", Scenes.Glyph, ScenesPage); Page("Profiles", "\uE77B", ProfilesPage); Page("General", "\uE713", GeneralPage);
         SourceInitialized += (_, _) => Frame(); Activated += (_, _) => Frame(); Closed += (_, _) => _app.ChooseKeys(false); Steps(); Open(0);
     }
     /// <summary>Windows draws the title bar; this only tells it dark or light.</summary>
@@ -43,7 +43,7 @@ public sealed partial class SettingsWindow : Window
     }
     private void ShowPage()
     {
-        int i = _open; var page = _pages[i].Page; bool times = _pages[i].Fill == ScreenTimePage; if (_scroll.Content == page && !times) return; if (times) page.Children.Clear(); // what it shows has gone on since
+        int i = _open; var page = _pages[i].Page; bool times = _pages[i].Fill == ScreenTimePage || _pages[i].Fill == PrivacyPage; if (_scroll.Content == page && !times) return; if (times) page.Children.Clear(); // what it shows has gone on since
         if (page.Children.Count == 0) { _ready = false; Again(page, _pages[i].Fill); _ready = true; }
         _scroll.Content = page; _scroll.ScrollToTop(); _title.Text = L.T(_pages[i].Name);
     }
@@ -294,7 +294,7 @@ public sealed partial class SettingsWindow : Window
         Pick("Focus timer", new[] { ("on", "Always"), ("", "Only while it runs") }, S.ShowFocus ? "on" : "", v => S.ShowFocus = v.Length > 0);
         Pick("Workspaces", new[] { ("dots", "Dots"), ("numbers", "Numbers"), ("", "Never") }, S.BarSpaces, v => S.BarSpaces = v); Note("Workspaces are Windows' virtual desktops. They show once there is more than one; click one to go there. Pier then presses Windows' own shortcut for it, Ctrl+Win with an arrow key.");
         Note("Needed means: the battery is low, there is no connection, the sound is off, the processor or memory is very busy, or at least 1 MB a second is being transferred.");
-        Check("Keyboard language", S.ShowKeyboard, v => S.ShowKeyboard = v); Check("Microphone, camera or location in use", S.ShowInUse, v => S.ShowInUse = v, () => { Changed(); Again(here, BarPage); }); if (S.ShowInUse) { Check("Microphone as a lamp: green while it is on, red while it is off", S.MicLamp, v => S.MicLamp = v, () => { Changed(); Again(here, BarPage); }); if (S.MicLamp) { Check("Show how long the call lasts", S.MicTime, v => S.MicTime = v); Note("The lamp is there while an app uses a microphone, in the island or the top bar. A click turns all microphones off or on in Windows. The button in Teams or Zoom is separate, and Pier can't see it. Pier never listens."); } } Check("Battery time left", S.ShowBatteryTime, v => S.ShowBatteryTime = v);
+        Check("Keyboard language", S.ShowKeyboard, v => S.ShowKeyboard = v); Check("Battery time left", S.ShowBatteryTime, v => S.ShowBatteryTime = v);
         Head("Order of the symbols"); OrderList(); Note("From left to right in the bar, on every screen. Drag a line or use its arrows, then click \"Apply\". What isn't in the bar now keeps its place for later.");
         Head("Quick settings"); QuickList(); Note("The switches behind the symbol with the sliders. Drag a line or use its arrows, turn off what you don't need, and add actions and apps of your own, then click \"Apply\". Wi-Fi, Bluetooth and the sliders stay above them.");
         if (S.Island) { Check("Make room for the island", S.BarGivesWay, v => S.BarGivesWay = v, film: "room"); Note("Symbols that the island would cover go to the other side of the bar until it is smaller again. Without room there, they fade out meanwhile."); }

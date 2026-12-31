@@ -30,7 +30,7 @@ internal sealed class Calm : IDisposable
     private void Wait(double seconds) { _due.Stop(); if (_closed || After <= 0) return; _due.Interval = TimeSpan.FromSeconds(Math.Max(1, seconds)); _due.Start(); }
     private void Look() { double left = After - Native.Idle(); if (left > 0.3) Wait(left); else if (_locked || Busy) Wait(60); else Show(); }
     /// <summary>Someone is watching or talking, although nobody touches the PC.</summary>
-    private bool Busy => _app.Tracker.Filled || _app.Status.Playing || InUse.Read("microphone").Count > 0 || InUse.Read("webcam").Count > 0;
+    private bool Busy => _app.Tracker.Filled || _app.Status.Playing || _app.Status.Taken(InUse.Mic) || _app.Status.Taken(InUse.Cam);
     private void OnSession(object s, SessionSwitchEventArgs e) => _app.Dispatcher.BeginInvoke(() =>
     {
         if (_closed) return; if (e.Reason is SessionSwitchReason.SessionLock or SessionSwitchReason.ConsoleDisconnect or SessionSwitchReason.RemoteDisconnect) { _locked = true; Leave(); } else if (e.Reason is SessionSwitchReason.SessionUnlock or SessionSwitchReason.ConsoleConnect or SessionSwitchReason.RemoteConnect) _locked = false;

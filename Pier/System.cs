@@ -211,11 +211,15 @@ public sealed partial class Audio : IDisposable
         return list;
     }
     [ComImport, Guid("77AA99A0-1BD6-484F-8BC7-2C654C9A9B6F"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface ISessions { void A(); void B(); [PreserveSig] int GetSessionEnumerator(out ISessionList? list); }
+    private interface ISessions { void A(); void B(); [PreserveSig] int GetSessionEnumerator(out ISessionList? list); [PreserveSig] int RegisterSessionNotification(INewSession c); [PreserveSig] int UnregisterSessionNotification(INewSession c); }
     [ComImport, Guid("E2F5BB11-0570-40CA-ACDD-3AA01277DEE8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface ISessionList { [PreserveSig] int GetCount(out int n); [PreserveSig] int GetSession(int i, [MarshalAs(UnmanagedType.IUnknown)] out object? s); }
     [ComImport, Guid("BFB7FF88-7239-4FC9-8FA2-07C950BE9C6D"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
-    private interface ISession { [PreserveSig] int GetState(out int state); void B(); void C(); void D(); void E(); void F(); void G(); void H(); void I(); void J(); void K(); [PreserveSig] int GetProcessId(out uint pid); [PreserveSig] int IsSystemSounds(); }
+    private interface ISession { [PreserveSig] int GetState(out int state); void B(); void C(); void D(); void E(); void F(); void G(); [PreserveSig] int RegisterAudioSessionNotification(ISessionEvents c); [PreserveSig] int UnregisterAudioSessionNotification(ISessionEvents c); void J(); void K(); [PreserveSig] int GetProcessId(out uint pid); [PreserveSig] int IsSystemSounds(); }
+    [ComImport, Guid("641DD20B-4D41-49CC-ABA3-174B9477BB08"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface INewSession { [PreserveSig] int OnSessionCreated([MarshalAs(UnmanagedType.IUnknown)] object s); }
+    [ComImport, Guid("24918ACC-64B3-37C1-8CA9-74A66E9957A8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
+    private interface ISessionEvents { [PreserveSig] int A(IntPtr a, IntPtr b); [PreserveSig] int B(IntPtr a, IntPtr b); [PreserveSig] int C(float v, int m, IntPtr c); [PreserveSig] int D(uint n, IntPtr v, uint c, IntPtr x); [PreserveSig] int E(IntPtr a, IntPtr b); [PreserveSig] int OnStateChanged(int state); [PreserveSig] int OnSessionDisconnected(int why); }
     [ComImport, Guid("87CE5498-68D6-44E5-9215-6DA47EF883D8"), InterfaceType(ComInterfaceType.InterfaceIsIUnknown)]
     private interface ISessionVolume { [PreserveSig] int SetVolume(float v, IntPtr ctx); [PreserveSig] int GetVolume(out float v); [PreserveSig] int SetMute([MarshalAs(UnmanagedType.Bool)] bool m, IntPtr ctx); [PreserveSig] int GetMute([MarshalAs(UnmanagedType.Bool)] out bool m); }
 

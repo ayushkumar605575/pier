@@ -22,22 +22,39 @@ public sealed partial class Status : IDisposable
     private readonly DispatcherTimer _clock = new(DispatcherPriority.Background), _meterTimer = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(5) };
     private readonly Meters _meters = new(); private readonly NetSpeed _net = new(); private Settings _s;
     private GlobalSystemMediaTransportControlsSessionManager? _media; private Player? _player; private readonly System.Collections.Generic.List<Player> _others = new(); // the one Windows thinks of as the current one, and those that were asked about
-    private bool _disposed; private InUse? _inUse;
-    public string UseGlyphs { get; private set; } = ""; public string UseText { get; private set; } = "";
-    internal System.Collections.Generic.List<(string Kind, string Glyph, string Text)> Using { get; private set; } = new();
+    private bool _disposed, _cleared; private InUse? _inUse;
+    /// <summary>What is in use now and may be shown (InUse.cs), without Pier's own mirror, which can be seen anyway. A location only once it lasts: Windows asks for it for a moment now and then.</summary>
+    internal System.Collections.Generic.List<InUse.Use> Using { get; private set; } = new(); private Access? _access; private readonly DispatcherTimer _lasts = new() { Interval = TimeSpan.FromSeconds(5.3) };
+    /// <summary>The list of the last 24 hours, if the user wants it.</summary>
+    internal UseLog? Log { get; private set; }
+    /// <summary>In use by any app, whatever is shown of it.</summary>
+    internal bool Taken(string kind) => _inUse?.Now.Any(u => u.Kind == kind) == true;
     private void ReadUse()
     {
-        _shows = Shows(_s); var now = InUse.Kinds.Where(k => _shows || k.Key == "microphone").Select(k => (k.Key, k.Glyph, k.Name, Apps: InUse.Read(k.Key))).Where(k => k.Apps.Count > 0).ToList();
-        Mic = string.Join(", ", now.Where(k => k.Key == "microphone").SelectMany(k => k.Apps)); if (!_shows) now.Clear(); // the suggestions need only this
-        bool lamp = _s.MicLamp && _shows && Mic.Length > 0; if (lamp) { Mics ??= new Audio.Mics(a => _ui.BeginInvoke(a), Told); MicSince ??= InUse.Since("microphone") ?? DateTime.Now; } else { Mics?.Dispose(); Mics = null; MicSince = null; }
-        Using = now.Select(k => (k.Key, k.Glyph, $"{L.T(k.Name)}: {string.Join(", ", k.Apps)}")).ToList(); if (lamp) now.RemoveAll(k => k.Key == "microphone"); /* it has a lamp of its own */ UseGlyphs = string.Join(" ", now.Select(k => k.Glyph)); UseText = string.Join("\n", now.Select(k => $"{L.T(k.Name)}: {string.Join(", ", k.Apps)}")); Raise();
+        if (_disposed || _demo) return; var all = _inUse?.Now ?? new(); Mic = string.Join(", ", all.Where(u => u.Kind == InUse.Mic).Select(u => u.Name)); // the suggestions need only this
+        var early = DateTime.UtcNow.AddSeconds(-5); Using = _s.ShowInUse ? all.Where(u => !u.Own && (u.Kind != InUse.Place || u.Since <= early)).ToList() : new(); _lasts.Stop(); if (_s.ShowInUse && all.Any(u => u.Kind == InUse.Place && u.Since > early)) _lasts.Start();
+        Log?.Look(all, _inUse?.Over ?? new()); Raise();
     }
-    /// <summary>The microphones, while an app uses one and the user wants the lamp (Talk.cs).</summary>
-    internal Audio.Mics? Mics { get; private set; } internal bool Lamp => Mics?.Any == true; internal bool MicOff => Mics?.Off == true; internal DateTime? MicSince { get; private set; } internal void Told() => Raise();
-    /// <summary>A made-up call, for pictures only.</summary>
-    internal void DemoMic(bool on) { Mic = on ? "Teams" : ""; MicSince = on ? DateTime.Now.AddMinutes(-24.5) : null; }
+    /// <summary>The microphones, to turn them off and on for all apps (Talk.cs).</summary>
+    internal Audio.Mics? Mics { get; private set; } internal void Told() => Raise();
+    /// <summary>No app gets anything from the microphone, or from the camera: turned off in Pier or in Windows.</summary>
+    internal bool MicOff => _demo ? _demoOff == InUse.Mic : _access?.NoMicrophone == true || Mics?.Off == true; internal bool CamOff => _demo ? _demoOff == InUse.Cam : _access?.NoCamera == true; internal bool MicDenied => !_demo && _access?.NoMicrophone == true;
+    /// <summary>There is a sign for it: something is in use, or turned off.</summary>
+    internal bool Signs => Using.Count > 0 || _s.ShowInUse && Reds && (MicOff || CamOff);
+    /// <summary>What is off gets a red sign: always, or only while an app is there, which then hears or sees nothing.</summary>
+    internal bool Reds => _s.UseOff || Using.Count > 0;
+    /// <summary>Something can really be seen, heard or found at the moment.</summary>
+    internal bool Live => Using.Any(u => u.Kind == InUse.Mic ? !MicOff : u.Kind != InUse.Cam || !CamOff); internal DateTime? UseSince => Using.Count > 0 ? Using.Min(u => u.Since).ToLocalTime() : null;
+    private bool _demo; private string _demoOff = "";
+    /// <summary>A made-up call and day, for pictures only.</summary>
+    internal void DemoUse(bool on, string off = "")
+    {
+        _demo = on; _demoOff = off; var now = DateTime.UtcNow; InUse.Use One(string kind) => new(kind, "exe:teams", "Teams", now.AddMinutes(-24.5)); Using = !on ? new() : off.Length > 0 ? new() : new() { One(InUse.Cam), One(InUse.Mic) }; if (!on) { Log = null; Configure(_s); return; }
+        UseLog.Item Was(string kind, string name, double from, double to) => new() { Kind = kind, App = "exe:" + name, Name = name, From = now.AddHours(-from), To = to == 0 && off.Length == 0 ? null : now.AddHours(-to) };
+        Log = new(new() { Was(InUse.Cam, "Teams", 14.9, 13.7), Was(InUse.Mic, "Teams", 14.9, 13.7), Was(InUse.Place, "Maps", 18.6, 18.5), Was(InUse.Mic, "Voice Recorder", 9.3, 8.9), Was(InUse.Cam, "Camera", 12.4, 12.2), Was(InUse.Place, "Maps", 7.1, 7), Was(InUse.Cam, "Teams", 1.6, 0), Was(InUse.Mic, "Teams", 1.6, 0) }); Raise();
+    }
     /// <summary>The apps using the microphone, for the suggestions.</summary>
-    internal string Mic { get; private set; } = ""; private bool _shows; private static bool Shows(Settings s) => s.ShowInUse && (s.TopBar || s.Island);
+    internal string Mic { get; private set; } = "";
     public Audio Audio { get; }
     public string MediaTitle { get; private set; } = ""; public bool Playing { get; private set; }
     /// <summary>A VPN is connected. Told from the kind of network adapter; no names are read.</summary>
@@ -60,7 +77,7 @@ public sealed partial class Status : IDisposable
         _s = s;
         Audio = new Audio(a => _ui.BeginInvoke(a), () => { Raise(); if (!_disposed) VolumeChanged?.Invoke(); });
         _clock.Tick += (_, _) => Retime();
-        _meterTimer.Tick += (_, _) => ReadMeters();
+        _meterTimer.Tick += (_, _) => ReadMeters(); _lasts.Tick += (_, _) => ReadUse();
         Arm(); Configure(s);
         NetworkInformation.NetworkStatusChanged += OnNet; ReadNet();
         Microsoft.Win32.SystemEvents.PowerModeChanged += OnPower;
@@ -68,14 +85,15 @@ public sealed partial class Status : IDisposable
     }
     public void Configure(Settings s)
     {
-        _s = s; Arm(); ReadVpn(); if (Shows(s) || Hints.Listens(s)) { if (_inUse == null) { _inUse = new InUse(a => _ui.BeginInvoke(a), ReadUse); ReadUse(); } else if (_shows != Shows(s) || (Mics != null) != (s.MicLamp && _shows && Mic.Length > 0)) ReadUse(); } else { _inUse?.Dispose(); _inUse = null; Mics?.Dispose(); Mics = null; MicSince = null; UseGlyphs = UseText = Mic = ""; Using = new(); }
+        _s = s; Arm(); ReadVpn(); if (_demo) return; if (s.ShowInUse) { Mics ??= new Audio.Mics(a => _ui.BeginInvoke(a), Told); _access ??= new Access(() => _ui.BeginInvoke(Told)); } else { Mics?.Dispose(); Mics = null; _access?.Dispose(); _access = null; }
+        if (s.UseHistory) Log ??= new(); else { if (Log != null || !_cleared) UseLog.Delete(); Log = null; _cleared = true; } _inUse ??= new InUse(_ui, ReadUse); /* always: breaks and the calm screen must know of a call, too */ ReadUse();
         if ((s.ShowMeters || s.ShowNetSpeed) && s.TopBar) { ReadMeters(); _meterTimer.Start(); }
         else _meterTimer.Stop();
         Raise();
     }
     /// <summary>How often the meters and the network speed are read.</summary>
     internal void Pace() => _meterTimer.Interval = TimeSpan.FromSeconds(Motion.Simple ? 10 : 5);
-    internal void Retime() { if (_disposed) return; Arm(); Raise(); Minute?.Invoke(); }
+    internal void Retime() { if (_disposed) return; Arm(); Log?.Age(); Raise(); Minute?.Invoke(); }
     private void Raise() { if (!_disposed) Changed?.Invoke(); }
     private void Arm() { var n = DateTime.Now; bool seconds = _s.TopBar && _s.TimeFormat.Contains('s'); // wake every second only if seconds are shown
         _clock.Interval = TimeSpan.FromMilliseconds((seconds ? 1000 : 60_000 - n.Second * 1000) - n.Millisecond + 30); _clock.Start(); }
@@ -221,7 +239,7 @@ public sealed partial class Status : IDisposable
     }
     public void Dispose()
     {
-        _disposed = true; _clock.Stop(); _meterTimer.Stop(); _inUse?.Dispose(); Mics?.Dispose(); Audio.Dispose();
+        _disposed = true; _clock.Stop(); _meterTimer.Stop(); _lasts.Stop(); _inUse?.Dispose(); _access?.Dispose(); Mics?.Dispose(); Log?.End(); Audio.Dispose();
         NetworkInformation.NetworkStatusChanged -= OnNet; Microsoft.Win32.SystemEvents.PowerModeChanged -= OnPower;
         try { if (_media != null) { _media.CurrentSessionChanged -= OnCurrent; _media.SessionsChanged -= OnSessions; } } catch (Exception e) when (Player.Odd(e)) { } _player?.Dispose(); _others.ForEach(o => o.Dispose()); _others.Clear();
     }
@@ -237,8 +255,8 @@ public sealed partial class TopBarWindow : Window
     private readonly TextBlock _active = Ui.Label(""), _title = Ui.Label("", 12.5), _play = Ui.Glyph("", 11),
         _keys = Ui.Label("", 12), _net = Ui.Glyph(""), _waves = Waves(14), _vol = Ui.Glyph(""), _bat = Ui.Glyph("", 16), _batText = Ui.Label("", 12), _clock = Ui.Label("");
     private readonly StackPanel _mediaBox = new() { Orientation = Orientation.Horizontal }; private readonly TextBlock _focusText = Ui.Label("", 12); private readonly Border _focusBox, _batBox, _volBox, _keyBox, _netBox, _meterBox; private readonly DispatcherTimer _hide = new() { Interval = TimeSpan.FromMilliseconds(500) };
-    private readonly TextBlock _mic = Ui.Glyph("", 13), _micTime = Ui.Label("", 12); private readonly Border _micBox; private static readonly Brush Heard = new SolidColorBrush(Color.FromRgb(0x2F, 0xB8, 0x55)), Unheard = new SolidColorBrush(Color.FromRgb(0xF0, 0x45, 0x3A));
-    private readonly TextBlock _use; private readonly Border _useBox; private Slider? _slider; private readonly Glass? _glass; private readonly Graph _cpu = new("CPU"), _mem = new("MEM"); private readonly TextBlock _speed = Ui.Label("", 8.6); private readonly Border _eject, _awake;
+    private readonly StackPanel _use = new() { Orientation = Orientation.Horizontal, VerticalAlignment = VerticalAlignment.Center }; private readonly TextBlock _useTime = Ui.Label("", 12);
+    private readonly Border _useBox; private Slider? _slider; private readonly Glass? _glass; private readonly Graph _cpu = new("CPU"), _mem = new("MEM"); private readonly TextBlock _speed = Ui.Label("", 8.6); private readonly Border _eject, _awake;
 
     /// <param name="later">Takes its room only with Arrive.</param>
     internal TopBarWindow(App app, Native.MonitorInfo mon, bool later = false)
@@ -267,7 +285,7 @@ public sealed partial class TopBarWindow : Window
         _awake = Named(Ui.Button(Ui.Glyph(Awake.Glyph, 13), () => AwakeMenu(_awake!)), L.T("Keep the PC awake")); Put("awake", _awake); ShowAwake();
         _eject = Ui.Button(Ui.Glyph("\uF847", 13), () => EjectMenu(_eject!)); Put("eject", _eject);
         Put("keys", _keyBox = Ui.Button(_keys, () => LayoutMenu(_keyBox!)));
-        _use = Ui.Glyph("", 13); _use.Foreground = new SolidColorBrush(Color.FromRgb(0xFF, 0x9A, 0x3C)); _micTime.Margin = new Thickness(5, 0, 0, 0); Put("use", _micBox = Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { _mic, _micTime } }, () => Talk.Toggle(_app))); Put("use", _useBox = Ui.Button(_use, () => Shell.Open("ms-settings:privacy")));
+        _useTime.Margin = new Thickness(5, 0, 0, 0); Put("use", _useBox = Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { _use, _useTime } }, UsePopup));
         _volBox = Ui.Button(_vol, VolumePopup); Says(_volBox, "Volume"); Put("volume", _volBox);
         _volBox.MouseWheel += (_, e) => _app.Status.Audio.Level += e.Delta > 0 ? 0.02 : -0.02;
         Put("network", _netBox = Named(Ui.Button(new Grid { Children = { _waves, _net } }, WifiPopup), L.T("Network")));
@@ -277,7 +295,7 @@ public sealed partial class TopBarWindow : Window
         Border quick = null!; quick = Ui.Button(Ui.Glyph("\uE9E9", 13), () => QuickPopup(quick)); Says(quick, "Quick settings"); Put("quick", quick);
         Border clock = null!; clock = Ui.Button(new Grid { Children = { _clock } }, () => Popup(clock, new StackPanel { Children = { new Month(int.TryParse(_app.Settings.WeekStart, out int day) && day is >= 0 and < 7 ? (DayOfWeek)day : System.Globalization.CultureInfo.CurrentCulture.DateTimeFormat.FirstDayOfWeek, _app.Settings.WeekNumbers), new WorldClocks(_app) } })); Put("clock", clock);
 
-        var dock = new DockPanel(); DockPanel.SetDock(_right, Dock.Right); Arrange(); dock.Children.Add(_right); dock.Children.Add(left); Content = dock; Level(_micTime, _active, _title, _keys, _batText, _clock, _focusText, _timeText, _nowText);
+        var dock = new DockPanel(); DockPanel.SetDock(_right, Dock.Right); Arrange(); dock.Children.Add(_right); dock.Children.Add(left); Content = dock; Level(_useTime, _active, _title, _keys, _batText, _clock, _focusText, _timeText, _nowText);
         _hwnd = Ui.Handle(this); Native.MakeOverlay(_hwnd); _bar = new AppBar(_hwnd, _mon.Device); if (AllowsTransparency) _glass = Glass.TryCreate(_hwnd); if (_floats) { _left.Changed += Soon; _right.Changed += Soon; } _left.Changed += Moved; _right.Changed += Moved; if (AllowsTransparency && _app.Settings.TopBarTint) _tint = new BarTint(_glass?.Handle ?? _hwnd);
         HwndSource.FromHwnd(_hwnd)!.AddHook(Hook);
         _hide.Tick += (_, _) => { _hide.Stop(); Place(); };
@@ -437,9 +455,7 @@ public sealed partial class TopBarWindow : Window
         var s = _app.Status; var p = Power.Read();
         Rolls.To(_clock, Clock(_app.Settings), !_app.Settings.TimeFormat.Contains('s') && Looks.Lively(_app.Settings)); if (_app.Settings.NowTime) ShowNow();
         var opt = _app.Settings; Symbol(_meterBox, opt.ShowMeters, "meters", s.Busy); Symbol(_speed, opt.ShowNetSpeed, "speed", s.Flowing); if (opt.ShowNetSpeed) Set(_speed, s.Speed);
-        _useBox.Visibility = s.UseGlyphs.Length > 0 ? Visibility.Visible : Visibility.Collapsed; Set(_use, s.UseGlyphs); _useBox.ToolTip = s.UseText;
-        bool lamp = s.Lamp && !(_app.IslandShows && _app.Island.HasMic); _micBox.Visibility = lamp ? Visibility.Visible : Visibility.Collapsed;
-        if (lamp) { bool off = s.MicOff; Set(_mic, off ? Talk.Off : Talk.On); _mic.Foreground = off ? Unheard : Heard; string time = opt.MicTime ? Talk.Time(s) : ""; Set(_micTime, time); _micTime.Visibility = time.Length > 0 ? Visibility.Visible : Visibility.Collapsed; string says = L.T(off ? "Windows microphone: off" : "Windows microphone: on") + "  ·  " + s.Mic; _micBox.ToolTip = says + "\n" + L.T("Click to change it"); System.Windows.Automation.AutomationProperties.SetName(_micBox, says); }
+        ShowUse();
         _eject.Visibility = s.HasDisk ? Visibility.Visible : Visibility.Collapsed;
         _mediaBox.Visibility = s.MediaTitle.Length > 0 && !(_app.IslandShows && _app.Island.HasMusic) ? Visibility.Visible : Visibility.Collapsed;
         Set(_title, s.MediaTitle); Set(_play, s.Playing ? "\uE769" : "\uE768");
