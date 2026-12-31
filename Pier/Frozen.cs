@@ -18,7 +18,7 @@ internal static class Frozen
     /// <summary>Windows says so when a window hasn't looked at its messages for five seconds. This asks Windows, not the window, so it never waits.</summary>
     public static bool Is(Win w) => Native.IsHungAppWindow(w.Handle);
     /// <summary>These show the windows of others, or belong to Windows: ending one would take more along than the user means.</summary>
-    private static readonly HashSet<string> Shared = new(StringComparer.OrdinalIgnoreCase) { "explorer", "ApplicationFrameHost", "dwm", "sihost", "svchost", "csrss", "winlogon", "ShellExperienceHost", "StartMenuExperienceHost", "SearchHost" };
+    internal static readonly HashSet<string> Shared = new(StringComparer.OrdinalIgnoreCase) { "explorer", "ApplicationFrameHost", "dwm", "sihost", "svchost", "csrss", "winlogon", "ShellExperienceHost", "StartMenuExperienceHost", "SearchHost" };
     private static bool _asks;
 
     /// <summary>After a click on an app: says so if that did nothing because the app doesn't answer.</summary>
@@ -50,6 +50,8 @@ internal static class Frozen
         var w = new Window { WindowStyle = WindowStyle.None, ResizeMode = ResizeMode.NoResize, ShowInTaskbar = false, Topmost = true, Title = "Pier Question" }; var h = Ui.Handle(w); var b = app.InUse().Bounds;
         Ui.Put(h, (b.Left + b.Right) / 2, (b.Top + b.Bottom) / 2, 1, 1); w.Show(); Native.TakeKeyboard(h); return w;
     }
+    /// <summary>A question in front of everything. Only a clear yes counts.</summary>
+    internal static bool Sure(App app, string ask) { if (_asks) return false; _asks = true; var over = Over(app); try { return MessageBox.Show(over, ask, "Pier", MessageBoxButton.OKCancel, MessageBoxImage.Warning, MessageBoxResult.Cancel) == MessageBoxResult.OK; } finally { _asks = false; over.Close(); } }
     /// <summary>One window for each frozen program among these.</summary>
     public static List<Win> Of(IEnumerable<Win> wins) => wins.Where(Is).DistinctBy(w => { Native.GetWindowThreadProcessId(w.Handle, out uint pid); return pid; }).ToList();
 }
