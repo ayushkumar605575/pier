@@ -9,7 +9,7 @@ string[] bannedNamespaces =
 {
     "System.Net", "System.IO.Pipes", "Windows.Web", "Windows.Networking", "Windows.Devices.Geolocation",
     "Windows.UI.Notifications", "Windows.ApplicationModel.DataTransfer", "Windows.Media.Capture",
-    "Windows.Graphics.Capture", "Windows.Security.Credentials", "Windows.System.UserProfile",
+    "Windows.Devices.Radios", "Windows.Graphics.Capture", "Windows.Security.Credentials", "Windows.System.UserProfile",
     "Microsoft.VisualBasic", "System.Reflection.Emit"
 };
 string[] allowedNamespaces = { "Windows.Networking.Connectivity" }; // local connection status only
@@ -20,6 +20,10 @@ string[] allowedTypes =
     "Windows.UI.Notifications.UserNotification", "Windows.UI.Notifications.Notification", "Windows.UI.Notifications.NotificationVisual",
     "Windows.UI.Notifications.NotificationBinding", "Windows.UI.Notifications.AdaptiveNotificationText", "Windows.UI.Notifications.KnownNotificationBindings",
     "Windows.UI.Notifications.NotificationKinds",
+    // The switches for Bluetooth and the hotspot in the quick settings (Quick.cs, the only file that uses these). Left out on purpose: whatever reads or changes the name and password of the hotspot, or tells who uses it.
+    "Windows.Devices.Radios.Radio", "Windows.Devices.Radios.RadioKind", "Windows.Devices.Radios.RadioState", "Windows.Devices.Radios.RadioAccessStatus",
+    "Windows.Networking.NetworkOperators.NetworkOperatorTetheringManager", "Windows.Networking.NetworkOperators.NetworkOperatorTetheringOperationResult", "Windows.Networking.NetworkOperators.TetheringOperationStatus",
+    "Windows.Networking.NetworkOperators.TetheringOperationalState", "Windows.Networking.NetworkOperators.TetheringCapability",
     // The camera mirror, which the user has to turn on (Mirror.cs, the only file that uses these). They open a camera and hand over one picture after the other.
     // Left out on purpose: whatever takes photographs, records, or listens (LowLagPhotoCapture, LowLagMediaRecording, AppCapture and others).
     "Windows.Media.Capture.MediaCapture", "Windows.Media.Capture.MediaCaptureInitializationSettings", "Windows.Media.Capture.MediaCaptureSharingMode",

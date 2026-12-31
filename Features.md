@@ -1,6 +1,6 @@
 # Pier: all features
 
-Every feature, with how to use it. Four are newer than version 0.28.0 and come with the next one: the to-do list, new screenshots on the shelf, *Recently closed*, and desktop icons that go by themselves. The finer details are in the [README](README.md#good-to-know).
+Every feature, with how to use it. Some are newer than version 0.28.0 and come with the next one: the to-do list, new screenshots on the shelf, *Recently closed*, desktop icons that go by themselves, quick settings of your own, Bluetooth and hotspot switches, the paler dot, the calm screen, and the moving pictures in Settings. The finer details are in the [README](README.md#good-to-know).
 
 - **(off)** means the feature is off at first. Turn it on at the place given.
 - **Settings:** right-click an empty part of the dock > *Settings…*, or click the house in the top bar > *Pier settings…*.
@@ -35,6 +35,7 @@ Settings > Dock, unless another place is given.
 - **Progress and badges**, such as a download or unread messages. *Use:* they appear on the icons while the Windows taskbar is hidden.
 - **Question mark when a dialog waits** behind other windows, or in a minimized one. *Use:* click the icon to bring the dialog to the front.
 - **Tell me when it's done.** *Use:* right-click an app > *Tell me when it's done*, or set a key. Pier says when its progress ends, its title comes to rest, it asks for you or it closes. A small clock on the icon shows that Pier waits.
+- **A paler dot for apps that run on without a window (off).** *Use:* Settings > Dock. Right-click the icon > *Stop running…* ends the app. Pier always asks first.
 - **Apps that don't respond.** Pier says so when a click on a frozen app brings nothing. *Use:* click the message, or right-click the icon > *End this app…*. Pier always asks before it ends one.
 - **Minimized windows as live pictures (off).** *Use:* click a picture to bring the window back.
 - **One icon for each window (off)** instead of one for each app.
@@ -78,6 +79,8 @@ Settings > Top bar.
 - **Tray icons of other apps.** *Use:* click the small arrow. Left, right and double click work as on the taskbar. The button beside an icon keeps it in the bar.
 - **Tray icons that show themselves when they change (off).** *Use:* click that button twice, or choose it for all others in Settings > Top bar. The icon then stays in the bar for 20 seconds after each change. Launchpad finds tray icons by name.
 - **Quick settings.** *Use:* click the sliders symbol for brightness, light and dark, keeping the PC awake, window layouts, a second screen and more.
+- **Quick settings of your own.** *Use:* Settings > Top bar > *Quick settings*: drag a line or use its arrows, turn off what you don't need, add an action or an app, then click *Apply*. The picture beside the list shows the result.
+- **Bluetooth and the hotspot, on and off.** *Use:* click them in the quick settings. Pier asks before the hotspot goes on, and before Bluetooth goes off while a device is connected.
 - **Keyboard language (off).** *Use:* click it to switch.
 - **Microphone lamp.** *Use:* green while an app uses the microphone, with the length of the call; click it to turn the microphone off in Windows (red). The button in Teams or Zoom is separate.
 - **Microphone, camera or location in use.** *Use:* an orange symbol shows it; point at it to see which app.
@@ -195,6 +198,7 @@ Settings > Windows.
 - **Clicks go through pinned pictures (off).** *Use:* Settings > Windows. The same key or menu removes such a picture.
 - **Place windows by dragging (off).** *Use:* drag a window to a screen edge.
 - **Side by side, once.** *Use:* its key places the windows of the screen next to each other; press it again to put them back.
+- **Calm screen (off).** *Use:* choose after how many minutes in Settings > Windows, or click *Show it now* there. A soft picture of your wallpaper with a clock covers the screens until you touch the mouse or a key. It is no lock.
 - **Desktop icons that go by themselves (off).** *Use:* choose after how long in Settings > Windows. A click on the desktop brings them back.
 - **Drop-down app (off).** *Use:* choose an app, for example notes. One key slides it over your work and away again.
 - **Window layouts.** *Use:* arrange your windows, save them as a layout, and open it later from the quick settings, Launchpad or with a key.

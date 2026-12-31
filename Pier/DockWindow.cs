@@ -178,8 +178,10 @@ public sealed partial class DockWindow : Window
     private string Caption(Slot x)
     {
         string name = x.One?.Title is { Length: > 0 } title ? title : x.Label; if (x.App is not { IsProgram: true } && x.Win == null) return name;
-        return _app.Settings.HangNotices && Halted(x).Count > 0 ? name + "  ·  " + L.T("Not responding") : Asks(x) ? name + "  ·  " + L.T("A dialog is waiting") : name;
+        return _app.Settings.HangNotices && Halted(x).Count > 0 ? name + "  ·  " + L.T("Not responding") : Asks(x) ? name + "  ·  " + L.T("A dialog is waiting") : Behind(x) ? name + "  ·  " + L.T("Runs without a window") : name;
     }
+    /// <summary>It runs on without a window.</summary>
+    private bool Behind(Slot x) => x.App != null && _app.Still?.Has(x.App.Id) == true;
     /// <summary>One of its dialogs waits behind other windows.</summary>
     private bool Asks(Slot x) { var all = _app.Tracker.Asking; return all.Count > 0 && Of(x).Any(w => all.Contains(w.Handle)); }
     /// <summary>The windows of it that don't answer, one for each program. Asked only when its name or its menu is about to be shown.</summary>
@@ -275,10 +277,10 @@ public sealed partial class DockWindow : Window
         _day = DateTime.Now.Day; foreach (var x in _slots) if (x.App?.Id == "sys:calendar") LoadIcon(x, _app.Settings.Icons.GetValueOrDefault("sys:calendar")?.Image);
     }
 
-    private void UpdateDots()
+    internal void UpdateDots()
     {
         var running = _app.Settings.Dots ? Mine().Select(w => w.App.Id).ToHashSet() : new();
-        foreach (var x in _slots) if (x.Dot != null) x.Dot.Visibility = running.Contains(x.App!.Id) ? Visibility.Visible : Visibility.Collapsed;
+        foreach (var x in _slots) if (x.Dot != null) { bool open = running.Contains(x.App!.Id), behind = !open && Behind(x); x.Dot.Visibility = open || behind ? Visibility.Visible : Visibility.Collapsed; x.Dot.Opacity = behind ? 0.42 : 1; }
         Front(); UpdateMarks();
     }
 
@@ -702,6 +704,7 @@ public sealed partial class DockWindow : Window
             var wins = Of(x);
             foreach (var w in wins) { string t = w.Title; Add(Ui.Item(t.Length > 60 ? t[..57] + "…" : t, () => _app.Restore(w))); }
             if (wins.Count > 0) Add(new Separator());
+            if (Behind(x)) { Add(new MenuItem { Header = L.T("Runs without a window"), IsEnabled = false }); Add(Ui.Item("Stop running…", () => _app.Still?.Stop(a.Id))); Add(new Separator()); }
             var recent = _app.Settings.RecentFiles && a.IsProgram ? Actions.Recent(a.Id.StartsWith(AppEntry.ExePrefix) ? a.Exe! : a.Id, 8) : new();
             if (recent.Count > 0) { var sub = new MenuItem { Header = L.T("Recent files") }; foreach (var (n, p) in recent) sub.Items.Add(Ui.Item(n, () => Shell.Open(p))); Add(sub); }
             Add(Ui.Item(wins.Count > 0 ? "Open new" : "Open", () => { _app.Starting(a, _mon.Handle); a.Launch(); })); if (_app.Settings.Stage && a.IsProgram) Add(Ui.Item("Open beside the current app", () => _app.Beside(a, () => Launch(x), _app.DocksApart || x.One != null ? Of(x) : null)));

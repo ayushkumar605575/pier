@@ -156,17 +156,19 @@ internal static class Looks
     // ---- tiles --------------------------------------------------------------------------------------------------
 
     /// <summary>A wide tile: a round symbol, what it is and how it stands.</summary>
-    public static Border Wide(string glyph, string name, string state, bool on, Action act)
+    /// <param name="flip">What a click on the round symbol does, if that isn't the same.</param>
+    public static Border Wide(string glyph, string name, string state, bool on, Action act, Action? flip = null)
     {
-        var icon = Ui.Glyph(glyph, 15); icon.HorizontalAlignment = HorizontalAlignment.Center; if (on) icon.Themed(TextBlock.ForegroundProperty, "OnAccent"); var round = new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(17), Child = icon }.Themed(Border.BackgroundProperty, on ? "Accent" : "Track");
+        var icon = Ui.Glyph(glyph, 15); icon.HorizontalAlignment = HorizontalAlignment.Center; if (on) icon.Themed(TextBlock.ForegroundProperty, "OnAccent"); var round = new Border { Width = 34, Height = 34, CornerRadius = new CornerRadius(17), Child = icon }.Themed(Border.BackgroundProperty, on ? "Accent" : "Track"); FrameworkElement sign = round; if (flip != null) { round.Child = null; var k = Ui.Button(icon, flip, new Thickness(0), 17); k.Width = k.Height = 34; ((Knob)k).Filled = true; k.SetResourceReference(Border.BackgroundProperty, on ? "Accent" : "Track"); icon.VerticalAlignment = VerticalAlignment.Center; AutomationProperties.SetName(k, L.T(name) + ", " + L.T(on ? "On" : "Off")); k.ToolTip = L.T(on ? "Turn off" : "Turn on"); sign = k; }
         var title = Ui.Label(name, 12.5); title.FontWeight = FontWeights.SemiBold; title.TextTrimming = TextTrimming.CharacterEllipsis; var words = new StackPanel { Margin = new Thickness(10, 0, 0, 0), VerticalAlignment = VerticalAlignment.Center, Width = 88, Children = { title } };
-        if (state.Length > 0) words.Children.Add(new TextBlock { Text = state, FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis }.Themed(TextBlock.ForegroundProperty, "SubText")); return Tile(new StackPanel { Orientation = Orientation.Horizontal, Children = { round, words } }, act, new Thickness(9, 9, 6, 9), state.Length > 0 ? L.T(name) + ", " + state : L.T(name));
+        if (state.Length > 0) words.Children.Add(new TextBlock { Text = state, FontSize = 11, TextTrimming = TextTrimming.CharacterEllipsis }.Themed(TextBlock.ForegroundProperty, "SubText")); return Tile(new StackPanel { Orientation = Orientation.Horizontal, Children = { sign, words } }, act, new Thickness(9, 9, 6, 9), state.Length > 0 ? L.T(name) + ", " + state : L.T(name));
     }
     /// <summary>A small tile, filled while the thing is on.</summary>
-    public static Border Small(string glyph, string name, bool? on, Action act)
+    /// <param name="name">Translated already.</param>
+    public static Border Small(FrameworkElement icon, string name, bool? on, Action act)
     {
-        var icon = Ui.Glyph(glyph, 17); icon.HorizontalAlignment = HorizontalAlignment.Center; var text = Ui.Label(name, 10.5, "SubText"); text.TextAlignment = TextAlignment.Center; text.TextWrapping = TextWrapping.Wrap; text.MaxHeight = 28; text.TextTrimming = TextTrimming.CharacterEllipsis; text.Margin = new Thickness(0, 5, 0, 0); if (on == true) { icon.Themed(TextBlock.ForegroundProperty, "OnAccent"); text.Themed(TextBlock.ForegroundProperty, "OnAccent"); }
-        var t = Tile(new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { icon, text } }, act, new Thickness(3), on == null ? L.T(name) : L.T(name) + ", " + L.T(on == true ? "On" : "Off"), on == true); t.Height = 68; return t;
+        icon.HorizontalAlignment = HorizontalAlignment.Center; var text = Ui.Label("", 10.5, "SubText"); text.Text = name; text.TextAlignment = TextAlignment.Center; text.TextWrapping = TextWrapping.Wrap; text.MaxHeight = 28; text.TextTrimming = TextTrimming.CharacterEllipsis; text.Margin = new Thickness(0, 5, 0, 0); if (on == true) { if (icon is TextBlock) icon.SetResourceReference(TextBlock.ForegroundProperty, "OnAccent"); text.Themed(TextBlock.ForegroundProperty, "OnAccent"); }
+        var t = Tile(new StackPanel { VerticalAlignment = VerticalAlignment.Center, Children = { icon, text } }, act, new Thickness(3), on == null ? name : name + ", " + L.T(on == true ? "On" : "Off"), on == true); t.Height = 68; return t;
     }
     private static Border Tile(UIElement inside, Action act, Thickness pad, string says, bool full = false)
     {

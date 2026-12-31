@@ -520,30 +520,22 @@ public sealed partial class TopBarWindow : Window
         var p = new StackPanel { Width = 250 };
         if (BrightnessRow(205) is { } light) { light.Margin = new Thickness(0, 0, 0, 8); p.Children.Add(light); }
         if (_app.Settings.MonitorBrightness) foreach (var d in Monitors.External) p.Children.Add(MonitorRow(d, 205));
-        void Row(string g, string t, Action a) { var icon = Ui.Glyph(g); icon.Width = 26; p.Children.Add(Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { icon, Ui.Label(t) } }, a, new Thickness(7, 6, 7, 6))); }
-        Row("\uE793", Theme.SystemIsDark() ? "Switch Windows to light" : "Switch Windows to dark", Actions.ToggleDark);
-        Row("\uE7C4", _app.Settings.Stage ? "Turn off Stage Manager" : "Turn on Stage Manager", () => Actions.Run("stage"));
-        Row(Awake.Glyph, _app.Awake.On ? L.T("Keep the PC awake") + ": " + _app.Awake.Text : "Keep the PC awake", () => AwakeMenu(null));
-        Row(Layouts.Glyph, "Window layouts", () => { var m = new ContextMenu(); Layouts.Fill(m, _app); Ui.Open(this, m, null); });
-        Row("\uE701", "Wi-Fi networks", () => Shell.Open("ms-availablenetworks:")); Row("\uE702", "Bluetooth", () => Shell.Open("ms-settings:bluetooth")); var devices = new StackPanel(); devices.Margin = new Thickness(26, 0, 0, 4); p.Children.Add(devices); var end = Devices(devices);
-        Row("\uF08C", "Night light", () => Shell.Open("ms-settings:nightlight")); Row("\uE708", "Focus", () => Shell.Open("ms-settings:quiethours")); Row("\uE709", "Airplane mode", () => Shell.Open("ms-settings:network-airplanemode"));
-        var label = Ui.Label("Second screen", 12, "SubText"); label.Margin = new Thickness(7, 8, 0, 2); p.Children.Add(label); var row = new StackPanel { Orientation = Orientation.Horizontal };
-        foreach (var (_, t, a) in Search.Projection) row.Children.Add(Ui.Button(Ui.Label(t, 12), () => Search.Project(a)));
-        p.Children.Add(row); Popup(at, p, end);
+        var net = Ui.Glyph("\uE701"); net.Width = 26; p.Children.Add(Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { net, Ui.Label("Wi-Fi networks") } }, () => Shell.Open("ms-availablenetworks:"), new Thickness(7, 6, 7, 6)));
+        var teeth = Ui.Glyph("\uE702"); teeth.Width = 26; var flip = new CheckBox { Margin = new Thickness(6, 0, 4, 0), VerticalAlignment = VerticalAlignment.Center, Visibility = Visibility.Collapsed }; Says(flip, "Bluetooth"); DockPanel.SetDock(flip, Dock.Right);
+        p.Children.Add(new DockPanel { Children = { flip, Ui.Button(new StackPanel { Orientation = Orientation.Horizontal, Children = { teeth, Ui.Label("Bluetooth") } }, () => Shell.Open("ms-settings:bluetooth"), new Thickness(7, 6, 7, 6)) } }); Teeth();
+        var devices = new StackPanel(); devices.Margin = new Thickness(26, 0, 0, 4); p.Children.Add(devices); var end = Devices(devices); p.Children.Add(QuickOnes()); Popup(at, p, end);
+        async void Teeth() { if (await Switches.Bluetooth() is not { } on) return; flip.IsChecked = on; flip.Visibility = Visibility.Visible; Ui.Switched(flip, _ => { Ui.CloseOwned(_hwnd); Switches.FlipBluetooth(_app); }); }
     }
 
     /// <summary>The same as tiles, for the look "Soft".</summary>
     internal (UIElement, Action) QuickTiles(UIElement? at)
     {
         var s = _app.Settings; var p = new StackPanel { Width = 312 }; void Shut() { Ui.CloseOwned(_hwnd); } void Then(Action a) { Shut(); a(); }
-        p.Children.Add(Looks.Rows(2, Looks.Wide("\uE701", "Wi-Fi", _app.Status.NetText, !_app.Status.Offline, () => Then(() => Shell.Open("ms-availablenetworks:"))), Looks.Wide("\uE702", "Bluetooth", "", false, () => Then(() => Shell.Open("ms-settings:bluetooth")))));
+        var teeth = new Border(); Settle(null); p.Children.Add(Looks.Rows(2, Looks.Wide("\uE701", "Wi-Fi", _app.Status.NetText, !_app.Status.Offline, () => Then(() => Shell.Open("ms-availablenetworks:"))), teeth)); Teeth(); void Settle(bool? on) => teeth.Child = Looks.Wide("\uE702", "Bluetooth", on is { } o ? L.T(o ? "On" : "Off") : "", on == true, () => Then(() => Shell.Open("ms-settings:bluetooth")), on == null ? null : () => Then(() => Switches.FlipBluetooth(_app))); async void Teeth() => Settle(await Switches.Bluetooth());
         if (BrightnessRow(205) is { } row) { row.Children.Remove(_light!); p.Children.Add(Looks.Thick(_light!, "\uE706")); }
         var a = _app.Status.Audio; if (a.Available) { var v = _slider = new Slider { Minimum = 0, Maximum = 100, Value = a.Level * 100, IsMoveToPointEnabled = true }; System.Windows.Automation.AutomationProperties.SetName(v, L.T("Volume")); v.ValueChanged += (_, _) => { if (!_told) a.Level = v.Value / 100; }; v.Unloaded += (_, _) => { if (_slider == v) _slider = null; }; p.Children.Add(Looks.Thick(v, "\uE767")); }
         if (s.MonitorBrightness) foreach (var d in Monitors.External) { var one = MonitorRow(d, 262); one.Margin = new Thickness(3, 6, 3, 0); p.Children.Add(one); }
-        bool dark = Theme.SystemIsDark(); p.Children.Add(Looks.Rows(4,
-            Looks.Small("\uE793", "Dark", dark, () => Then(Actions.ToggleDark)), Looks.Small("\uE7C4", "Stage Manager", s.Stage, () => Then(() => Actions.Run("stage"))), Looks.Small(Awake.Glyph, "Keep the PC awake", _app.Awake.On, () => AwakeMenu(null)), Looks.Small(Layouts.Glyph, "Window layouts", null, () => { var m = new ContextMenu(); Layouts.Fill(m, _app); Ui.Open(this, m, null); }),
-            Looks.Small("\uF08C", "Night light", null, () => Then(() => Shell.Open("ms-settings:nightlight"))), Looks.Small("\uE708", "Focus", null, () => Then(() => Shell.Open("ms-settings:quiethours"))), Looks.Small("\uE709", "Airplane mode", null, () => Then(() => Shell.Open("ms-settings:network-airplanemode"))),
-            Looks.Small("\uEBC6", "Second screen", null, () => { var m = new ContextMenu(); foreach (var (_, t, how) in Search.Projection) m.Items.Add(Ui.Item(t, () => Search.Project(how))); Ui.Open(this, m, null); })));
+        p.Children.Add(QuickOnes());
         var devices = new StackPanel { Margin = new Thickness(0, 4, 0, 0) }; p.Children.Add(devices); return (p, Devices(devices));
     }
 

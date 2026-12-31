@@ -283,7 +283,7 @@ public sealed class App : Application
 
     private void CloseAll()
     {
-        Overview.Leave(); Halves.Leave(); _genie.Stop(); _carry?.Stop(); _island?.Close(); _island = null; /* before the bar that owns it */ foreach (var w in _leaving.ToList()) w.Close(); _leaving.Clear(); foreach (var d in _docks) d.Close(); foreach (var b in _bars) b.Close(); foreach (var s in _stages) s.Dispose(); foreach (var x in _extras) x.Close();
+        Calm?.Leave(); Overview.Leave(); Halves.Leave(); _genie.Stop(); _carry?.Stop(); _island?.Close(); _island = null; /* before the bar that owns it */ foreach (var w in _leaving.ToList()) w.Close(); _leaving.Clear(); foreach (var d in _docks) d.Close(); foreach (var b in _bars) b.Close(); foreach (var s in _stages) s.Dispose(); foreach (var x in _extras) x.Close();
         _docks.Clear(); _bars.Clear(); _stages.Clear(); _extras.Clear();
     }
 
@@ -393,10 +393,16 @@ public sealed class App : Application
     internal RecentlyClosed? Closed { get; private set; }
     /// <summary>The icons on the desktop, or null while they stay.</summary>
     internal DeskIcons? DeskIcons { get; private set; } private Shots? _shots;
+    /// <summary>Apps that run on without a window, or null while nobody wants to know.</summary>
+    internal StillOn? Still { get; private set; }
+    /// <summary>The picture over the screens while nobody is there, or null while that is off.</summary>
+    internal Calm? Calm { get; private set; }
     private void Reopening()
     {
         if (Posing) return; if (Settings.ReopenList && Settings.Launchpad) Closed ??= new RecentlyClosed(this); else { Closed?.Dispose(); Closed = null; }
         if (Settings.IconsAway > 0) DeskIcons ??= new DeskIcons(this); else { DeskIcons?.Dispose(); DeskIcons = null; }
+        if (Settings.Dots && Settings.DotsBehind) { if (Still == null) { Still = new StillOn(this); Still.Changed += () => _docks.ForEach(d => d.UpdateDots()); _docks.ForEach(d => d.UpdateDots()); } } else { var old = Still; Still = null; old?.Dispose(); }
+        if (Settings.CalmAfter > 0) { if (Calm == null) Calm = new Calm(this); else Calm.Arm(); } else { Calm?.Dispose(); Calm = null; }
         if (Settings.Shoots) _shots ??= new Shots(this); else { _shots?.Dispose(); _shots = null; }
     }
     private Comeback? _back;
@@ -662,7 +668,7 @@ public sealed class App : Application
         if (_raising || _extras.Count == 0) return; _raising = true;
         Dispatcher.BeginInvoke(DispatcherPriority.Render, () => { _raising = false; LiftCorners(); });
     }
-    /// <summary>The same at once. Whatever goes to the front stays just below the corners (KeepUnderCorners), so when a window on top covers them, they must go first.</summary>
+    /// <summary>The same at once. Whatever goes to the front stays just below the corners (KeepUnderCorners), or below the calm screen while that is there, so when a window on top covers them, they must go first.</summary>
     private void LiftCorners() { foreach (var x in _extras) if (Ui.Live(x) is var h && h != IntPtr.Zero) Native.SetWindowPos(h, Native.HWND_TOPMOST, 0, 0, 0, 0, Native.SWP_NOACTIVATE | Native.SWP_NOMOVE | Native.SWP_NOSIZE); }
     private static readonly int[] Again = { 150, 350, 1000, 2500, 6000 }; private DispatcherTimer? _again; private int _step;
     /// <summary>Looks again a few times. Opening Start lifts the taskbar above everything, and it comes down later, in front of the corners, without an event.</summary>
@@ -675,7 +681,7 @@ public sealed class App : Application
     /// <summary>Windows' events leave out Pier's own windows, so the bar and the dock tell when they moved up.</summary>
     private void KeepUnderCorners(Window w) => System.Windows.Interop.HwndSource.FromHwnd(Ui.Handle(w))?.AddHook((IntPtr h, int m, IntPtr p, IntPtr l, ref bool _) =>
     {
-        if (m == 0x46 && _extras.Count > 0 && (System.Runtime.InteropServices.Marshal.ReadInt32(l, 32) & 4) == 0 && Ui.Live(w is TopBarWindow bar && _island is { Ready: true } island && island.Monitor == bar.Monitor ? island : _extras[0]) is var top && top != IntPtr.Zero /* on quitting, WPF closes the windows one after another, and the corners of the first screen before the bar of the second */) System.Runtime.InteropServices.Marshal.WriteIntPtr(l, 8, top); // about to move up: only as far as just below the lowest corner, so that they never blink. The bar stays below its island too: an order given here is taken as it is, even if it puts a window in front of one it owns
+        if (m == 0x46 && (Calm?.Lowest ?? _extras.FirstOrDefault()) is { } low && (System.Runtime.InteropServices.Marshal.ReadInt32(l, 32) & 4) == 0 && Ui.Live(w is TopBarWindow bar && _island is { Ready: true } island && island.Monitor == bar.Monitor ? island : low) is var top && top != IntPtr.Zero /* on quitting, WPF closes the windows one after another, and the corners of the first screen before the bar of the second */) System.Runtime.InteropServices.Marshal.WriteIntPtr(l, 8, top); // about to move up: only as far as just below the lowest corner, so that they never blink. The bar stays below its island too: an order given here is taken as it is, even if it puts a window in front of one it owns
         if (m == 0x47 && (System.Runtime.InteropServices.Marshal.ReadInt32(l, 32) & 4) == 0) CornersOnTop(); // position changed, stacking order included
         return IntPtr.Zero;
     });
@@ -779,7 +785,7 @@ public sealed class App : Application
     protected override void OnExit(ExitEventArgs e)
     {
         SystemEvents.DisplaySettingsChanged -= OnDisplay; SystemEvents.UserPreferenceChanged -= OnPreference;
-        _grab?.Dispose(); Pinned?.Dispose(); _back?.Dispose(); _where?.Dispose(); Closed?.Dispose(); DeskIcons?.Dispose(); _shots?.Dispose(); FileJobs.Leave(); _drop?.Dispose(); Stay?.Dispose(); Pairs?.Dispose(); _places?.Dispose(); /* before the windows at the side come back */ Offers?.Dispose(); Clips?.Dispose(); if (!Posing) Shelf.Sweep(); Hints?.Dispose(); _bluetooth?.Dispose(); _charge?.Dispose(); _stages.ForEach(s => s.BringBack(_later)); CloseAll(); _press?.Dispose(); Snap?.Dispose(); Genie.TakeOver(Settings, false); Snapper.TakeOver(Settings, false);
+        _grab?.Dispose(); Pinned?.Dispose(); _back?.Dispose(); _where?.Dispose(); Closed?.Dispose(); DeskIcons?.Dispose(); Calm?.Dispose(); Still?.Dispose(); _shots?.Dispose(); FileJobs.Leave(); _drop?.Dispose(); Stay?.Dispose(); Pairs?.Dispose(); _places?.Dispose(); /* before the windows at the side come back */ Offers?.Dispose(); Clips?.Dispose(); if (!Posing) Shelf.Sweep(); Hints?.Dispose(); _bluetooth?.Dispose(); _charge?.Dispose(); _stages.ForEach(s => s.BringBack(_later)); CloseAll(); _press?.Dispose(); Snap?.Dispose(); Genie.TakeOver(Settings, false); Snapper.TakeOver(Settings, false);
         _badges?.Leave(); Tray?.Dispose(); Tray = null; Spaces?.Dispose(); OnTop.Restore(Settings); Monitors.Leave(); _waits?.Dispose(); Awake.Dispose(); Well?.Dispose(); Island?.Dispose(); Focus?.Dispose(); Preview?.Close(); Tracker?.Dispose(); Status?.Dispose(); _listener?.Dispose();
         Taskbar.Restore(Settings); if (_later.Count > 0) BringAll(); Unguard();
         base.OnExit(e);
