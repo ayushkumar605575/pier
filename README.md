@@ -2,30 +2,42 @@
 
 A macOS-style dock, top bar and app launcher for Windows 10/11. It never connects to the internet.
 
-![The dock, top bar and two open windows](screenshots/desktop.png)
+![The dock with the preview of a window over it, the top bar with the island, and four open windows](screenshots/desktop.png)
+
+The pictures show the look *Soft* (Settings > Look). At first Pier has a plainer one, with a dock in one piece and a black island.
 
 **Stage Manager** keeps one app in front and every other window at the side as a live picture, on a wheel you can turn. With several screens, each has its own: on or off, at the left or right.
 
 ![Stage Manager with five windows on a wheel at the side, one of them pointed at and showing its close button](screenshots/stage-manager.png)
 
-**The island** at the top centre shows music, timers, downloads and notifications, and offers what fits the app in front, such as pasting what you just copied. With the clipboard history on, it also has your recent copies as cards. Up to five things show side by side. It is off at first (Settings > Island).
+**All windows** spread out with one key. Click one, or type to find it.
 
-![The island with a song in the middle, a download and a question on either side, and a small dot further out on each side](screenshots/island-side.png)
+![The overview of all open windows as live pictures, the chosen one with a light around it](screenshots/overview.png)
+
+**The island** at the top centre shows music, timers, downloads and notifications, and offers what fits the app in front, such as pasting what you just copied. With the clipboard history on, it also has your recent copies as cards. Up to five things show side by side. It can also hold a to-do list, files, and each new screenshot, ready to drag out. It is off at first (Settings > Island).
+
+![The island with a song in the middle, a download and a question on either side, and a small dot for what else is going on](screenshots/island-side.png)
 
 ![The island at the top of the screen, offering to paste copied text into the Notes window](screenshots/island.png)
 
+| To-do list | Shelf for files and new screenshots |
+|---|---|
+| ![The open island with a to-do list of four lines, one of them ticked off](screenshots/island-todo.png) | ![The open island with three new screenshots and two kept folders](screenshots/island-shelf.png) |
+
 Also: a dock you can use with the keyboard, on every screen if you like, an overview of all open windows, a window switcher where you can type to find a window, an app that drops down over your work, small live pictures of windows that stay on top, moving a window from anywhere in it, window layouts and snapping, scenes, clipboard history, a file shelf, focus timer, screen time and wellbeing.
 
-| Launchpad | Settings |
+| Launchpad, full screen | Launchpad, small |
 |---|---|
-| ![Launchpad showing installed apps](screenshots/launchpad.png) | ![The Island page in Settings, with its four designs](screenshots/settings.png) |
+| ![Launchpad with the apps and folders closed last above all installed apps](screenshots/launchpad.png) | ![The small Launchpad: a search box with the apps and folders closed last](screenshots/launchpad-small.png) |
+
+![The Island page in Settings, with its four designs](screenshots/settings.png)
 
 ## Install
 
 Two installers on the [Releases page](https://github.com/ayushkumar605575/pier/releases/latest), for Windows 10 (2004 or later) and 11, 64-bit:
 
-- `Pier-Setup-Standalone.exe` (55 MB) includes everything. Choose this one if unsure.
-- `Pier-Setup.exe` (8 MB) needs Microsoft's free .NET 10 Desktop Runtime (x64). An older Pier is only updated once that is installed.
+- `Pier-Setup-Standalone.exe` (57 MB) includes everything. Choose this one if unsure.
+- `Pier-Setup.exe` (10 MB) needs Microsoft's free .NET 10 Desktop Runtime (x64). An older Pier is only updated once that is installed.
 
 They are not code-signed yet, so Windows may warn about an unknown publisher; `SHA256SUMS.txt` lets you check a download.
 
