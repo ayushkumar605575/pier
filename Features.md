@@ -62,7 +62,7 @@ Settings > Top bar.
 - **Week numbers (off)** in the calendar.
 - **World clocks.** *Use:* add up to six time zones; they stand under the calendar.
 - **Date and time format, first day of the week.** *Use:* write your own format, such as `ddd d MMM`.
-- **Music.** *Use:* click the song for its cover, buttons and position. If the island is on, music shows there instead.
+- **Music.** *Use:* click the song for its cover, buttons and position; a click on the cover opens the player. If the island is on, music shows there instead.
 - **Volume.** *Use:* click the speaker for the volume, one slider for each app that uses sound, and the sound output.
 - **Network.** *Use:* click it to turn Wi-Fi on or off and connect to saved networks.
 - **Battery.** *Use:* click it for the time left, the power in use and a graph. *Battery time left* **(off)** shows the time in the bar itself.
@@ -95,6 +95,9 @@ Settings > Top bar.
 - **Four designs.** Circle, U shape, Circle with the music free of the edge too, or Flower. *Use:* click one under *Design* in Settings > Island.
 - **A mark while nothing is going on (off).** A small dot, a small pill or a thin line where the island will appear. *Use:* click one under *While nothing is going on*; *Nothing* hides it completely.
 - **Music.** *Use:* cover, play, pause, next, previous and position. Swipe sideways to change the song.
+- **Shuffle, repeat, 15 seconds back and forward.** *Use:* the smaller buttons beside play. Each shows only if the player can do it. *Shuffle, repeat and 15 seconds back and forward beside the song* hides them all.
+- **Open the player.** *Use:* click the cover, or right-click the song.
+- **Never show a player.** *Use:* right-click the song > *Never show the music of…*. *Players that aren't shown* in Settings > Island brings it back.
 - **Focus timer.** *Use:* pause, add five minutes or stop.
 - **Stopwatch with laps.** *Use:* type `stopwatch` in Launchpad, or set a key. It needs the island.
 - **Downloads.** Shows browser downloads in your Downloads folder, and says when one is done.
@@ -134,6 +137,7 @@ Settings > Launchpad.
 - **Search.** *Use:* just type. It finds apps, open windows, Windows' settings, Pier's commands, file names and words inside files. Ctrl+Enter shows a file in its folder.
 - **Sums and conversions.** *Use:* type `15% of 240` or `5 km to miles`.
 - **Typed commands.** *Use:* see [the list below](#typed-commands).
+- **Searches of your own.** *Use:* under *Searches of my own*, choose a word such as `yt` and paste the address of a search on that site. Then type `yt cats`: your browser opens that search. `yt` alone opens the site.
 - **Short names.** *Use:* right-click a result and choose a few letters that always find it first.
 - **Learns what you use most.** *Use:* those results move up. *Forget what I used* clears it.
 - **Suggested apps (off).** Up to five apps that you usually use now. Needs Screen time.

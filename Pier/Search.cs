@@ -20,7 +20,7 @@ internal static class Search
     {
         var all = new List<Found>(); var s = app.Settings;
         int Rank(string? key, int score) => score < 30 ? 0 : score + (score >= 110 ? 45 : 0) + (int)(Learn.Bonus(s, key) * (score < 50 ? 0.5 : 1)); // a whole name typed out stays first
-        if (Typed(app, q) is { } typed) all.Add(typed);
+        if ((Typed(app, q) ?? Searches.Typed(s.Searches, q)) is { } typed) all.Add(typed);
         if (Calculator.Answer(q) is { } sum) all.Add(new("Calculator", sum, q, "\uE8EF", null, null, null));
         IEnumerable<(T Item, int Score)> Best<T>(IEnumerable<T> from, Func<T, int> score, int max) => from.Select(x => (x, s: score(x))).Where(x => x.s > 0).OrderByDescending(x => x.s).Take(max).Select(x => (x.x, x.s));
 
@@ -64,11 +64,14 @@ internal static class Search
 
     /// <summary>A whole number in the digits of any script: \d in the patterns below also finds those of Hindi or Arabic, which int.Parse can't read.</summary>
     private static int Whole(string digits) => digits.Aggregate(0, (n, c) => n * 10 + (int)char.GetNumericValue(c));
+    private const string Words = "timer|awake|stopwatch|dark|light|mute|volume|vol|brightness|remind|break|bedtime|limit|extend|duplicate|main only|second only|now|next|quit|end|who uses";
+    /// <summary>True if a command begins with this word, so that it can't stand for a search of the user's own.</summary>
+    internal static bool Reserved(string word) => Words.Split('|').Any(w => w.Split(' ')[0].Equals(word, StringComparison.OrdinalIgnoreCase));
     /// <summary>A whole command, such as "timer 25" or "remind 14:30 Call the dentist". It comes first in the list, so that Enter runs it.</summary>
     internal static Found? Typed(App app, string q)
     {
         static Found Do(string title, string glyph, Action run, string detail = "") => new("Commands", title, detail, glyph, null, null, run);
-        var m = Regex.Match(q.Trim(), @"^(timer|awake|stopwatch|dark|light|mute|volume|vol|brightness|remind|break|bedtime|limit|extend|duplicate|main only|second only|now|next|quit|end|who uses)(?:\s+(.+))?$", RegexOptions.IgnoreCase); if (!m.Success) return null; string word = m.Groups[1].Value.ToLowerInvariant(), rest = m.Groups[2].Value.Trim();
+        var m = Regex.Match(q.Trim(), "^(" + Words + @")(?:\s+(.+))?$", RegexOptions.IgnoreCase); if (!m.Success) return null; string word = m.Groups[1].Value.ToLowerInvariant(), rest = m.Groups[2].Value.Trim();
         int? percent = Regex.Match(rest, @"^(\d{1,3})\s*%?$") is { Success: true } p && Whole(p.Groups[1].Value) is var v and <= 100 ? v : null;
         switch (word)
         {

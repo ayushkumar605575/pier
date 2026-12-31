@@ -309,6 +309,7 @@ public sealed partial class SettingsWindow : Window
         Head("Apps in which the island steps aside"); foreach (var id in S.IslandAway.ToList()) AppRow(id, null, () => { S.IslandAway.Remove(id); Redo(); }); AddApp("Step aside in", S.IslandAway, id => { S.IslandAway.Add(id); Redo(); });
         Note("While you use one of these apps, the island shows only what is new, for a moment. What it otherwise shows is then in the top bar. You can also right-click the island in an app and choose \"Hide it while I use\".");
         Head("Show"); Check("Music", S.IslandMusic, v => S.IslandMusic = v); Check("Focus timer", S.IslandTimer, v => S.IslandTimer = v); Check("Downloads", S.IslandDownloads, v => S.IslandDownloads = v); Check("Progress of other programs, such as copying in Explorer", S.IslandWork, v => S.IslandWork = v); Check("Next reminder, 30 minutes before", S.IslandNext, v => S.IslandNext = v);
+        Check("Shuffle, repeat and 15 seconds back and forward beside the song", S.MusicMore, v => S.MusicMore = v); Note("Each button shows only if the player can do it. A click on the cover opens the player, and a right-click on the song offers to never show that player."); Unheard(Redo);
         if (!S.HideTaskbar) Note("Progress of other programs needs the Windows taskbar to be hidden (Settings > Dock).");
         Check("Tell me when Wi-Fi or a VPN connects or drops", S.IslandNetwork, v => S.IslandNetwork = v); Check("Focus at set times and bedtime mode", S.IslandCalm, v => S.IslandCalm = v);
         Check("Messages from your scripts and programs", S.IslandSignals, v => S.IslandSignals = v); Note("Any program on this PC can then leave a short message or its progress in a folder, and the island shows it. Pier never runs anything from there. The README has examples, also for Claude Code and how much of its plan is used.");
@@ -391,6 +392,22 @@ public sealed partial class SettingsWindow : Window
         add.DropDownClosed += (_, _) => { if (add.SelectedIndex < 0) return; string id = zones[add.SelectedIndex].Id; add.SelectedIndex = -1; if (S.Clocks.Contains(id)) return; S.Clocks.Add(id); Fill(); Changed(); };
         Fill(); Row("Add a time zone", add); Line(list);
     }
+    /// <summary>The players that the user doesn't want to see, to take them back.</summary>
+    private void Unheard(Action redo) { if (S.MusicSkip.Count == 0) return; Head("Players that aren't shown"); foreach (var id in S.MusicSkip.ToList()) AppRow(id, null, () => { S.MusicSkip.Remove(id); S.Save(); _app.Status.MediaAgain(); redo(); }); }
+    private void SearchList(StackPanel page)
+    {
+        Head("Searches of my own"); Note("Type a word of yours and what you look for, for example: yt cats. Your browser opens that search. Pier itself sends nothing, but the site gets the words, as if you had typed them there.");
+        foreach (var x in S.Searches.ToList()) NamedRow($"{x.Word}  ·  {x.Name}", Ui.Label(Searches.Page(x.Address, "x")?.Host ?? "", 12, "SubText"), () => { S.Searches.Remove(x); S.Save(); Again(page, LaunchpadPage); });
+        TextBox Box(int most) => new() { Width = 230, MaxLength = most }; TextBox word = Box(12), name = Box(40), address = Box(2000); Row("Word to type", word); Row("Name of the site", name); Row("Address", address);
+        Note("For the address, search for the word pier on the site, then copy the address from your browser and paste it here. Pier finds the place for your words by itself. You can also mark that place with {}.");
+        Push("Add this search", () =>
+        {
+            string w = word.Text.Trim(), n = name.Text.Trim(), a = address.Text; void Say(string text, TextBox at) { MessageBox.Show(this, L.T(text), "Pier"); at.Focus(); }
+            if (!Searches.Word(w)) { Say("Type one word of up to 12 letters and digits that isn't a command of Launchpad.", word); return; } if (S.Searches.Any(x => x.Word.Equals(w, StringComparison.CurrentCultureIgnoreCase))) { Say("You use this word already.", word); return; }
+            if (Searches.Taken(a) is not { } good) { Say("This address has no place for your words. Search for the word pier on the site and copy the whole address.", address); return; } if (S.Searches.Count >= 40) return;
+            S.Searches.Add(new WebSearch { Word = w, Name = n.Length > 0 ? n : Searches.Page(good, "x")!.Host, Address = good }); S.Save(); Again(page, LaunchpadPage);
+        });
+    }
     private void LaunchpadPage()
     {
         var page = _page; Check("Use Launchpad", S.Launchpad, v => S.Launchpad = v, () => { Changed(); Again(page, LaunchpadPage); }); if (!S.Launchpad) { Note("When it is off, its icon in the dock, the search button in the top bar and its menu entry are gone. Your folders and hidden apps are kept."); return; }
@@ -400,7 +417,7 @@ public sealed partial class SettingsWindow : Window
         Head("Learning"); Check("Show what I use most first", S.LearnSearch, v => S.LearnSearch = v); Note("Pier counts how often you open each app, command and settings page from Launchpad. The counts stay on this PC. What you type and which files you open are never kept.");
         if (Learn.Any) { Button f = null!; f = Push("Forget what I used", () => { if (Learn.Forget()) f.IsEnabled = false; }); }
         Head("Suggested apps"); Check("Show apps that often come next", S.Suggested, v => S.Suggested = v, () => { S.Save(); Again(page, LaunchpadPage); }); Note("A line above your apps, from what you usually use at this time and after the app in front. It is worked out on this PC from Screen time, and nothing more is recorded."); if (S.Suggested && !W.Rules.Record) Note("This needs Screen time, which is off.");
-        Head("Short names"); Note("Right-click a search result in Launchpad to give it a short name, such as \"ff\" for Firefox.");
+        SearchList(page); Head("Short names"); Note("Right-click a search result in Launchpad to give it a short name, such as \"ff\" for Firefox.");
         foreach (var (key, text) in S.Aliases.OrderBy(a => a.Value, StringComparer.CurrentCultureIgnoreCase).ToList()) { string name = Search.Keyed(_app, key)?.Title ?? key; var edit = new Button { Content = text, MinWidth = 70, Padding = new Thickness(12, 4, 12, 4) }; AutomationProperties.SetName(edit, L.T("Short name") + ": " + text); edit.Click += (_, _) => LaunchpadWindow.AskShortName(_app, key, name, () => Again(page, LaunchpadPage)); NamedRow(name, edit, () => { S.Aliases.Remove(key); S.Save(); Again(page, LaunchpadPage); }); }
         if (S.LaunchpadHidden.Count > 0) { Button b = null!; b = Push(L.T("Show {0} hidden apps again", S.LaunchpadHidden.Count), () => { S.LaunchpadHidden.Clear(); b.IsEnabled = false; Changed(); }); }
     }

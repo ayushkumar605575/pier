@@ -56,6 +56,9 @@ public sealed class Settings
     public bool MinimizedInDock { get; set; }          // minimized windows stand in the dock as live pictures
     public double ShowDelay { get; set; }              // milliseconds the pointer must wait before a hidden dock appears
     public Dictionary<string, DockCommand> Commands { get; set; } = new();
+    public List<WebSearch> Searches { get; set; } = new(); // "yt cats" in Launchpad
+    public bool MusicMore { get; set; } = true;        // shuffle, repeat and 15 seconds back and forward
+    public List<string> MusicSkip { get; set; } = new(); // players that aren't shown
     public Dictionary<string, string> FolderView { get; set; } = new(); // pinned folder -> grid, fan, list, open
     public Dictionary<string, string> FolderSort { get; set; } = new(); // pinned folder -> name, date, size
     public List<string> NoAnimation { get; set; } = new();     // apps that minimize without the animation
@@ -341,6 +344,7 @@ public sealed class Settings
         if (OpenOn is not ("" or "work")) OpenOn = "click"; LowBattery = In(LowBattery, 10, 80, 30); if (BarSpaces is not ("" or "numbers")) BarSpaces = "dots"; if (!Motion.Modes.Any(m => m.Key == Mode)) Mode = Motion.Balanced; if (!Motion.Modes.Any(m => m.Key == ModeBattery)) ModeBattery = ""; BarNeeded ??= new(); BarOrder = BarSymbols.Kept(BarOrder ?? new()); BarDouble ??= ""; BarMiddle ??= ""; DockDouble ??= ""; DockMiddle ??= ""; DimStrength = In(DimStrength, 0.1, 0.8, 0.55); FocusMinutes = In(FocusMinutes, 1, 180, 25); Profile ??= ""; ProfileOne ??= ""; ProfileMany ??= ""; ProfileScreens = Math.Clamp(ProfileScreens, 0, 2); SnapGap = In(SnapGap, 0, 40, 8); Pins ??= new(); Folders ??= new(); Theme ??= ""; Appearance ??= "system";
         static void Full<T>(Dictionary<string, T> d) where T : class { foreach (var k in d.Where(x => x.Value == null).Select(x => x.Key).ToList()) d.Remove(k); } // a file edited by hand may hold empty entries
         foreach (var l in new[] { Pins, NoAnimation, HiddenApps, LaunchpadHidden, NotifySkip, ClipSkip, HintsOff, OffersOff, OfferSkip, GrabSkip, SkipOutputs, StageExcluded, SavedOnTop, SavedAside, BarNeeded, TrayInBar, IslandAway, AwakeApps }.Concat(StageGroups)) l.RemoveAll(x => x == null); StageGroups.RemoveAll(g => g.Count < 2);
+        MusicSkip ??= new(); MusicSkip.RemoveAll(string.IsNullOrWhiteSpace); Searches ??= new(); Searches.RemoveAll(x => x == null); foreach (var x in Searches) { x.Word ??= ""; x.Name ??= ""; x.Address ??= ""; } if (Searches.Count > 40) Searches.RemoveRange(40, Searches.Count - 40);
         Full(Commands); Full(FolderView); Full(FolderSort); Full(Icons); Full(Corners); Full(Hotkeys); Folders.RemoveAll(f => f == null); foreach (var f in Folders) { f.Name ??= ""; (f.Apps ??= new()).RemoveAll(x => x == null); } foreach (var x in Commands.Values) { x.Name ??= ""; x.Target ??= ""; x.Args ??= ""; }
         return this;
     }
@@ -354,7 +358,7 @@ public sealed class Settings
         bool any = false; string To(string id) { string n = now(id); any |= n != id; return n; }
         void All(List<string> l) { var n = l.Select(To).ToList(); if (n.SequenceEqual(l)) return; l.Clear(); l.AddRange(n.Distinct()); }
         void Keys<T>(Dictionary<string, T> d, string before = "") { foreach (var k in d.Keys.Where(k => k.StartsWith(before, StringComparison.Ordinal)).ToList()) { string n = before + To(k[before.Length..]); if (n == k) continue; d.TryAdd(n, d[k]); d.Remove(k); } }
-        foreach (var l in new[] { Pins, NoAnimation, HiddenApps, LaunchpadHidden, StageExcluded, ClipSkip, GrabSkip, TrayInBar, IslandAway, AwakeApps }.Concat(StageGroups).Concat(StageSets.Select(x => x.Apps)).Concat(Folders.Select(f => f.Apps))) All(l); StageGroups.RemoveAll(g => g.Count < 2);
+        foreach (var l in new[] { Pins, NoAnimation, HiddenApps, LaunchpadHidden, StageExcluded, ClipSkip, GrabSkip, TrayInBar, IslandAway, AwakeApps, MusicSkip }.Concat(StageGroups).Concat(StageSets.Select(x => x.Apps)).Concat(Folders.Select(f => f.Apps))) All(l); StageGroups.RemoveAll(g => g.Count < 2);
         Keys(Icons); Keys(AppRules); Keys(Aliases); Keys(Hotkeys, "app:"); foreach (var w in Layouts.SelectMany(l => l.Windows)) w.App = To(w.App); DropApp = To(DropApp); foreach (var x in Scenes.Where(x => x.When is "app" or "gone")) x.Of = To(x.Of); return any;
     }
 
