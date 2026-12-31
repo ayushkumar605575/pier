@@ -24,6 +24,10 @@ The pictures show the look *Soft* (Settings > Look). At first Pier has a plainer
 |---|---|
 | ![The open island with a to-do list of four lines, one of them ticked off](screenshots/island-todo.png) | ![The open island with three new screenshots and two kept folders](screenshots/island-shelf.png) |
 
+While an app uses the camera or microphone, the island names it, then a green dot stays. Point at it for the app, the switches and the last 24 hours:
+
+![The open island naming the app that uses the camera and microphone, with a tile for each and timelines of the last 24 hours](screenshots/island-privacy.png)
+
 Also: a dock you can use with the keyboard, on every screen if you like, an overview of all open windows, a window switcher where you can type to find a window, an app that drops down over your work, small live pictures of windows that stay on top, moving a window from anywhere in it, window layouts and snapping, scenes, clipboard history, a file shelf, focus timer, screen time and wellbeing.
 
 | Launchpad, full screen | Launchpad, small |
