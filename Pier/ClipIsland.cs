@@ -162,7 +162,7 @@ internal sealed partial class IslandWindow
         }
         s.Row.Width = s.Long; s.Root.Width = Math.Clamp(s.Long, 2 * (CardWide + CardGap), StripWide); s.Root.Visibility = s.Order.Count > 0 ? Visibility.Visible : Visibility.Collapsed; double to = Math.Clamp(_belt.To, 0, s.Most); if (to != _belt.To) { _belt.To = to; Wake(); } s.Move(_belt.At, _mon.Scale);
     }
-    private void Scroll(double by) { if (_strip is not { } s) return; double to = Math.Clamp(_belt.To + by, 0, s.Most); if (to == _belt.To) return; _belt.To = to; Wake(); }
+    private void Scroll(double by) { if (_strip is not { } s) return; double to = Math.Clamp(_belt.To + by, 0, s.Most); if (to == _belt.To) return; _belt.To = to; Land(); Wake(); }
 
     private Border One(Clip c, Strip s)
     {
@@ -232,7 +232,7 @@ internal sealed partial class IslandWindow
         switch (key)
         {
             case 0x1B: Unask(); return; case 0x28: Unask(); ClipWindow.Toggle(_app); return; case 0x0D: var c = s.Picked; Unask(); if (c != null) Again(c); return;
-            default: at = Math.Clamp(at + (key == 0x27 ? 1 : -1), 0, s.Order.Count - 1); s.Picked = s.Order[at]; double x = at * (CardWide + CardGap), most = x - CardGap * 3, least = x + CardWide + CardGap * 3 - s.Root.Width; _belt.To = Math.Clamp(Math.Clamp(_belt.To, Math.Min(least, most), Math.Max(least, most)), 0, s.Most); Lay(s, null); Wake(); break;
+            default: at = Math.Clamp(at + (key == 0x27 ? 1 : -1), 0, s.Order.Count - 1); s.Picked = s.Order[at]; double x = at * (CardWide + CardGap), most = x - CardGap * 3, least = x + CardWide + CardGap * 3 - s.Root.Width; _belt.To = Math.Clamp(Math.Clamp(_belt.To, Math.Min(least, most), Math.Max(least, most)), 0, s.Most); Lay(s, null); Land(); Wake(); break;
         }
     }
     /// <summary>Gives the keys back. Without closing, when the island goes by itself.</summary>
