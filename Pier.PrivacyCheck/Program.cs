@@ -1,6 +1,7 @@
 // Runs after every build of Pier and fails the build if the app gains a network, keyboard hook, injection,
 // location or notification API, or one for the clipboard beyond what the history needs. Native imports are an allowlist:
 // anything not named here is rejected, so new ones need a deliberate edit to this file.
+using System.Reflection.Emit;
 using System.Reflection.Metadata;
 using System.Reflection.Metadata.Ecma335;
 using System.Reflection.PortableExecutable;
@@ -144,7 +145,7 @@ foreach (var h in md.MethodDefinitions)
         foreach (var target in md.MethodDefinitions)
         {
             var t = md.GetMethodDefinition(target); if (md.GetString(t.Name) != called) continue; var token = BitConverter.GetBytes(MetadataTokens.GetToken(target));
-            for (int i = 1; i + 4 <= code.Length; i++)
+            foreach (int i in Named(code))
             {
                 if (!code.AsSpan(i, 4).SequenceEqual(token)) continue;
                 bool fine = code[i - 1] == 0x28 && (called == "SetWindowsHookExW" ? code[0] == 0x1F && code[1] == 14 && code.Length < 40 : i >= 3 && code[i - 3] == 0x1F && code[i - 2] is 0x10 or 0x11 or 0x12 or 0x5B or 0x5C);
@@ -159,7 +160,7 @@ foreach (var h in md.MethodDefinitions)
     foreach (var target in md.MethodDefinitions)
     {
         if (md.GetString(md.GetMethodDefinition(target).Name) != "NtQueryInformationFile") continue; var token = BitConverter.GetBytes(MetadataTokens.GetToken(target));
-        for (int i = 1; i + 4 <= code.Length; i++) if (code.AsSpan(i, 4).SequenceEqual(token) && !(code[i - 1] == 0x28 && i >= 3 && code[i - 3] == 0x1F && code[i - 2] == 47)) problems.Add($"NtQueryInformationFile in {md.GetString(m.Name)}: only which programs use a file");
+        foreach (int i in Named(code)) if (code.AsSpan(i, 4).SequenceEqual(token) && !(code[i - 1] == 0x28 && i >= 3 && code[i - 3] == 0x1F && code[i - 2] == 47)) problems.Add($"NtQueryInformationFile in {md.GetString(m.Name)}: only which programs use a file");
     }
 }
 // Objects made by name appear in no type list, so their names are checked here. The only database connection allowed is the one to
@@ -198,4 +199,15 @@ if (problems.Count > 0)
 Console.WriteLine($"PrivacyCheck: OK ({md.TypeReferences.Count} type references, {imports} native imports checked)");
 return 0;
 
+// Where the instructions of a method name something (a function, a type, a field). Looking through the bare bytes finds a function's number by chance in other instructions, too. An instruction that isn't known stops the check.
+static IEnumerable<int> Named(byte[] code)
+{
+    for (int i = 0; i < code.Length;)
+    {
+        ushort value = code[i++]; if (value == 0xFE) value = (ushort)(0xFE00 | code[i++]); var kind = Ops.All[value].OperandType;
+        if (kind is OperandType.InlineMethod or OperandType.InlineTok or OperandType.InlineField or OperandType.InlineType or OperandType.InlineSig) yield return i;
+        i += kind switch { OperandType.InlineNone => 0, OperandType.ShortInlineBrTarget or OperandType.ShortInlineI or OperandType.ShortInlineVar => 1, OperandType.InlineVar => 2, OperandType.InlineI8 or OperandType.InlineR => 8, OperandType.InlineSwitch => 4 + 4 * BitConverter.ToInt32(code, i), _ => 4 };
+    }
+}
 static UserStringHandle MetadataTokens_FirstUserString() => System.Reflection.Metadata.Ecma335.MetadataTokens.UserStringHandle(1);
+static class Ops { public static readonly Dictionary<ushort, OpCode> All = typeof(OpCodes).GetFields().Select(f => (OpCode)f.GetValue(null)!).ToDictionary(o => (ushort)o.Value); }

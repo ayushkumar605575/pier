@@ -251,7 +251,7 @@ internal sealed partial class IslandWindow : Window
     private const double Wide = 460, Tall = 350; private static double Radius => Looks.On ? 28 : 24;
     private readonly App _app; private readonly IslandState _state; private Native.MonitorInfo _mon; private TopBarWindow? _bar; private readonly IntPtr _hwnd;
     private readonly Canvas _root = new() { Width = Wide, Height = Tall, HorizontalAlignment = HorizontalAlignment.Left, VerticalAlignment = VerticalAlignment.Top }, _inside = new() { Width = Wide, Height = Tall };
-    private readonly RectangleGeometry _shape = new(); private readonly Spot[] _spots = new Spot[4];
+    private readonly RectangleGeometry _shape = new(); private readonly Path _body = new(); private readonly Spot[] _spots = new Spot[4];
     private readonly DispatcherTimer _enter = new() { Interval = TimeSpan.FromMilliseconds(140) }, _leave = new() { Interval = TimeSpan.FromMilliseconds(320) }, _second = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(1) };
     private readonly DispatcherTimer _tidy = new(DispatcherPriority.Background) { Interval = TimeSpan.FromSeconds(8) }; private bool _used; private int _moves;
     private readonly Pacer _pacer; private bool _ticking, _allowed = true, _closed, _over, _open; private string? _pick; private List<string> _others = new(), _items = new(); private Point? _press; private bool _down, _sliding; private Rect _was; /* where it was when it became smaller under the pointer; until the pointer leaves that place too, it stays open */ private long _wasAt; private int _swiped; private long _swipeAt;
@@ -263,7 +263,7 @@ internal sealed partial class IslandWindow : Window
         _app = app; _state = app.Island; _mon = mon; _form = app.Settings.IslandShape; _idle = app.Settings.IslandIdle; _starts = _state.Starts; _pacer = new Pacer(Tick);
         Title = "Pier Island"; WindowStyle = WindowStyle.None; AllowsTransparency = true; Background = Brushes.Transparent; ResizeMode = ResizeMode.NoResize; ShowInTaskbar = false; ShowActivated = false; Topmost = true;
         Paint();
-        _inside.Clip = _shape; var rim = new Path { Data = _brim, Fill = Faint }; var body = new Path { Data = _shape }.Themed(System.Windows.Shapes.Shape.FillProperty, "Island"); foreach (var e in new UIElement[] { rim, _petals, body, _inside }) { _root.Children.Add(e); e.MouseEnter += (_, _) => { if (!_open) _pick = null; }; /* the pointer went on from a sign to the pill */ } Content = _root;
+        _inside.Clip = _shape; var rim = new Path { Data = _brim, Fill = Faint }; _body.Data = _shape; _body.Themed(System.Windows.Shapes.Shape.FillProperty, "Island"); foreach (var e in new UIElement[] { rim, _petals, _body, _inside }) { _root.Children.Add(e); e.MouseEnter += (_, _) => { if (!_open) _pick = null; }; /* the pointer went on from a sign to the pill */ } Content = _root;
         for (int i = 0; i < _spots.Length; i++) // the first beside the pill on the right, the second on the left, then a dot on each side
         {
             var s = _spots[i] = new Spot { Dot = i > 1, Side = i % 2 == 0 ? 1 : -1 }; s.Box = new Knob(() => { _pick = s.Item; _open = true; Decide(); _wasAt = Environment.TickCount64 + 8000; _leave.Start(); /* pressed by Narrator: no pointer will leave it */ }) { Background = Faint, RenderTransformOrigin = new Point(0.5, 0.5), RenderTransform = new TransformGroup { Children = { s.Zoom, s.At } }, Visibility = Visibility.Collapsed };
@@ -342,7 +342,7 @@ internal sealed partial class IslandWindow : Window
     {
         if (_next is not { } to || _closed) return; _next = null; _mon = to.Mon; Belong(to.Bar); _tall = _low + 12; _w.To = _low * 2; _w.Rest(); _h.To = 0; _h.Rest(); foreach (var s in _spots) { s.Size.To = 0; s.Size.Rest(); } Place(); Place(); /* unseen; twice, because of the other scale */ Decide();
     }
-    public void SetVisible(bool on) { if (on == _allowed) return; _allowed = on; if (on) Decide(); else { Take(); Stop(); Deaf(); _w.Rest(); _h.At = 0; _h.V = 0; Leave(); Hide(); Later(); Arrive(); } }
+    public void SetVisible(bool on) { if (on == _allowed) return; _allowed = on; if (on) Decide(); else { Take(); Stop(); Land(); Deaf(); _w.Rest(); _h.At = 0; _h.V = 0; Leave(); Hide(); Later(); Arrive(); } }
     private double _tall;
     /// <summary>Makes the window just high enough. Its picture in memory is as large as the window, so a resting island shouldn't keep a tall one.</summary>
     private void Fit(bool shrink) { double need = Math.Min(Tall, Math.Ceiling(Math.Max(shrink ? 0 : _h.At, _h.To) * 1.06 + 12)); if (need > _tall || shrink && need < _tall) { _tall = need; Place(); } }
@@ -380,7 +380,7 @@ internal sealed partial class IslandWindow : Window
         if (_closed || !_allowed) return;
         string key = Choose(); if (_state.Asked && key != "clips+") { Unask(false); if (!_over) { _open = false; _pick = null; } key = Choose(); } /* a reminder or the mirror took the place of the cards: the keys go back at once */ bool plain = Power.Read().Saver || !SystemParameters.ClientAreaAnimation;
         if (key == "prompt" && _app.Settings.PromptHide) Unseen(true); else if (_view?.Key != "prompt" && _old == null || key == "prompt") Unseen(false); // before it is drawn, and until it has faded away
-        if (key.Length == 0) { _second.Stop(); _h.To = 0; _w.To = _low * 2; Beside(); }
+        bool other = key.Length == 0 && _h.To > 0; if (key.Length == 0) { _second.Stop(); _h.To = 0; _w.To = _low * 2; Beside(); }
         else
         {
             bool fresh = !IsVisible; if (fresh) { _w.At = _low * 2; _h.At = 0; _w.V = _h.V = 0; _tall = _low + 12; Show(); Place(); }
@@ -388,7 +388,7 @@ internal sealed partial class IslandWindow : Window
             {
                 if (key.EndsWith('+')) { _used = true; _tidy.Stop(); } if (_view?.Key == "bell+") Dispatcher.BeginInvoke(() => _state.News?.Seen());
                 if (_old != null) _inside.Children.Remove(_old.Root); _old = _view; _strip = null; _roll = null; _view = Make(key); _view.Key = key; _mix = 0; _age = 0;
-                _view.Root.RenderTransformOrigin = new Point(0.5, 0); _view.Root.RenderTransform = _view.Zoom; _view.Root.Opacity = 0; _inside.Children.Add(_view.Root); if (_old != null) _old.Root.IsHitTestVisible = false;
+                _view.Root.RenderTransformOrigin = new Point(0.5, 0); _view.Root.RenderTransform = _view.Zoom; _view.Root.Opacity = 0; _inside.Children.Add(_view.Root); if (_old != null) _old.Root.IsHitTestVisible = false; other = true;
             }
             if (_said != _state.Now) { _said = _state.Now; if (_view.Enter != null) _age = 0; /* another message in the same place */ } _view.Fill(); if (_view.Enter != null && (plain || !_app.Settings.IslandLively)) _age = Arriving.Lasts; _view.Enter?.Move(_age, Rings, _mon.Scale); _view.Root.InvalidateMeasure(); _view.Root.Measure(new Size(Wide - 20, Tall - 20)); _view.Size = _view.Root.DesiredSize;
             double k = _mon.Scale; _view.Size.Width = (Wide * k - 2 * Math.Round((Wide - _view.Size.Width) * k / 2)) / k; // its edges, and so its signs, stand on whole pixels
@@ -401,7 +401,7 @@ internal sealed partial class IslandWindow : Window
         if (_starts != _state.Starts) { _starts = _state.Starts; if (key == "music" && !plain) _beatUntil = Stopwatch.GetTimestamp() + 4 * Stopwatch.Frequency; }
         Listen(key == "music" && !plain);
         if (plain) { _w.Rest(); _h.Rest(); _lift.Rest(); _nap.Rest(); foreach (var s in _spots) s.Size.Rest(); _side.Rest(); _belt.Rest(); }
-        if (_w.At != _w.To || _h.At != _h.To || _lift.At != _lift.To || _nap.At != _nap.To || _spots.Any(s => s.Size.At != s.Size.To) || _mix < 1 || Arrives || _beatUntil != 0 || Rolls || _strip != null && _belt.At != _belt.To) Wake(); else if (IsVisible) { Draw(); if (_h.To == 0) { Clear(); Hide(); } }
+        if (_w.At != _w.To || _h.At != _h.To || _lift.At != _lift.To || _nap.At != _nap.To || _spots.Any(s => s.Size.At != s.Size.To) || _mix < 1 || Arrives || _beatUntil != 0 || Rolls || _strip != null && _belt.At != _belt.To) { if (other) Fly(); else Land(); Wake(); } else if (IsVisible) { Land(); Draw(); if (_h.To == 0) { Clear(); Hide(); } }
     }
 
     private double _age = Arriving.Lasts; private IslandState.Brief? _said; private bool Arrives => _view?.Enter != null && _age < Arriving.Lasts;
@@ -541,31 +541,32 @@ internal sealed partial class IslandWindow : Window
         bool still = _w.Step(dt, grows ? 0.7 : 0.88, 0.25) & _h.Step(dt, _h.To == 0 ? 1 : grows ? 0.7 : 0.88, 0.25) & _side.Step(dt, 0.6, 0.2) & _lift.Step(dt, 1, 0.01) & _nap.Step(dt, 1, 0.01) & (_strip == null || _belt.Step(dt, 0.86, 0.25)); _mix = Math.Min(1, _mix + dt / 0.22); foreach (var s in _spots) still &= s.Size.Step(dt, 0.7, 0.01);
         if (_beatUntil != 0) { bool on = now < _beatUntil && _view?.Key == "music" && _state.Playing; if (!on) _beatUntil = 0; _beat?.Move(on ? now / (double)Stopwatch.Frequency : 0); }
         if (Rolls) { _roll!.Step(dt); _roll.Move(_mon.Scale); }
-        if (Arrives) { _age += dt / Motion.Length; _view!.Enter!.Move(_age, Rings, _mon.Scale); }
+        if (Arrives) { _age += dt / Motion.Length; if (_flight == null) _view!.Enter!.Move(_age, Rings, _mon.Scale); }
         Draw(); if (!still || _mix < 1 || Arrives || _beatUntil != 0 || Rolls) return;
-        Stop(); if (_view?.Key != "prompt") Unseen(false); if (_h.To == 0) { Clear(); Hide(); } else Fit(true); Later(); if (!IsVisible) Arrive();
+        Stop(); bool lands = Land(); if (_view?.Key != "prompt") Unseen(false); if (_h.To == 0) { Clear(); Hide(); } else if (!lands) Fit(true); Later(); if (!IsVisible) Arrive();
     }
     private void Clear() { _inside.Children.Clear(); foreach (var s in _spots) { s.Box.Child = null; s.Look = null; } _view = _old = null; _beat = null; _strip = null; _roll = null; Deaf(); Leave(); }
     /// <summary>A window that goes while the pointer is on it isn't told that the pointer left.</summary>
     private void Leave() { _was = default; _enter.Stop(); _leave.Stop(); _second.Stop(); Unask(false); Unpoint(); bool held = _over; _over = _open = false; _pick = null; Todo.Tidy(); if (held) _bar?.LetGo(); }
     private void Draw()
     {
-        double w = Math.Max(0, _w.At), h = Math.Max(0, _h.At), mid = Wide / 2 + _side.At, free = Math.Clamp(_lift.At, 0, 1); Shape(_shape, mid, w, h, _low, free, _form == "flower" ? 1 : 0, _mon.Scale); if (_nap.At > 0) Nap(_shape, Mark(_idle, mid, _low), Math.Min(1, _nap.At), Math.Min(1, h / _low)); _brim.Rect = free > 0 && _nap.To == 0 ? new Rect(mid - w / 2, 0, w, h) : Rect.Empty; Bloom(mid, w, free);
-        double fresh = Math.Clamp((_mix - 0.2) / 0.7, 0, 1);
+        double w = Math.Max(0, _w.At), h = Math.Max(0, _h.At), mid = Wide / 2 + _side.At, free = Math.Clamp(_lift.At, 0, 1), fresh = Math.Clamp((_mix - 0.2) / 0.7, 0, 1); if (_flight != null) { Fly(_flight, w, h, mid, free, fresh); return; } Shape(_shape, mid, w, h, _low, free, _form == "flower" ? 1 : 0, _mon.Scale); if (_nap.At > 0) Nap(_shape, Mark(_idle, mid, _low), Math.Min(1, _nap.At), Math.Min(1, h / _low)); _brim.Rect = free > 0 && _nap.To == 0 ? new Rect(mid - w / 2, 0, w, h) : Rect.Empty; Bloom(mid, w, free);
         if (_view != null) Put(_view, _h.To == 0 ? Math.Clamp(h / _low - 0.2, 0, 1) : fresh);
         if (_old != null) { if (_mix >= 1) { _inside.Children.Remove(_old.Root); _old = null; } else Put(_old, Math.Max(0, 1 - _mix * 2.6)); }
         foreach (var s in _spots)
         {
-            bool seen = s.Size.At > 0.01; s.Box.Visibility = seen ? Visibility.Visible : Visibility.Collapsed; if (!seen) continue; /* moving what isn't there costs as much */ s.Zoom.ScaleX = s.Zoom.ScaleY = s.Size.At; double from = w / 2 + 5 + (s.Dot ? _low + 4 : 0), k = _mon.Scale; s.At.X = Math.Round((mid + (s.Side > 0 ? from : -from - s.Wide)) * k) / k;
+            bool seen = s.Size.At > 0.01; s.Box.Visibility = seen ? Visibility.Visible : Visibility.Collapsed; if (!seen) continue; /* moving what isn't there costs as much */ s.Zoom.ScaleX = s.Zoom.ScaleY = s.Size.At; s.At.X = Place(s, mid, w);
         }
         _strip?.Move(_belt.At, _mon.Scale);
         void Put(View v, double seen) { v.Root.Opacity = seen; v.Zoom.ScaleX = v.Zoom.ScaleY = 0.92 + 0.08 * seen; Canvas.SetLeft(v.Root, mid - v.Size.Width / 2); Canvas.SetTop(v.Root, _lift.To * (Above - Below) / 2); /* in the middle of a free pill; where it is going, so that a frame needs no layout */ }
     }
 
+    private double Place(Spot s, double mid, double w) { double from = w / 2 + 5 + (s.Dot ? _low + 4 : 0), k = _mon.Scale; return Math.Round((mid + (s.Side > 0 ? from : -from - s.Wide)) * k) / k; }
+
     /// <summary>For pictures and measurements: opens or closes it, and goes straight to the end of the movement.</summary>
     internal void Choose(string? item) => _pick = item;
-    internal void Pose(bool open, bool settle) { _open = open; Decide(); if (!settle) return; Stop(); _w.Rest(); _h.Rest(); _lift.Rest(); _nap.Rest(); foreach (var s in _spots) s.Size.Rest(); _belt.Rest(); _mix = 1; _age = Arriving.Lasts; _view?.Enter?.Move(_age, false, _mon.Scale); _beatUntil = 0; Draw(); Fit(true); }
-    protected override void OnClosed(EventArgs e) { Unask(false); Unpoint(); _closed = true; Stop(); _enter.Stop(); _leave.Stop(); _second.Stop(); _tidy.Stop(); _state.Changed -= Decide; _app.Status.Audio.Switched -= Deaf; Deaf(); base.OnClosed(e); }
+    internal void Pose(bool open, bool settle) { _open = open; Decide(); if (!settle) return; Stop(); Land(); _w.Rest(); _h.Rest(); _lift.Rest(); _nap.Rest(); foreach (var s in _spots) s.Size.Rest(); _belt.Rest(); _mix = 1; _age = Arriving.Lasts; _view?.Enter?.Move(_age, false, _mon.Scale); _beatUntil = 0; Draw(); Fit(true); }
+    protected override void OnClosed(EventArgs e) { Unask(false); Unpoint(); _closed = true; Stop(); _enter.Stop(); _leave.Stop(); _second.Stop(); _tidy.Stop(); _state.Changed -= Decide; _app.Status.Audio.Switched -= Deaf; Deaf(); Fold(); base.OnClosed(e); }
 
     // ---- the bars that follow the sound --------------------------------------------------------------------
 
@@ -584,7 +585,7 @@ internal sealed partial class IslandWindow : Window
     private void Hear(double[] levels)
     {
         if (_beat is not { } b) return; if (!b.Hear(levels)) return; if (_ticking || !Glass.Works || App.Snapping || !b.IsVisible) { Lower(); return; }
-        try { _bars ??= new Beats(_hwnd); _bars.Draw(b.TransformToAncestor(this).Transform(default), b, _mon.Scale); } catch (Exception e) when (e is System.Runtime.InteropServices.COMException or InvalidOperationException or InvalidCastException) { Lower(); return; }
+        try { _bars ??= new Beats(Roof()); _bars.Draw(b.TransformToAncestor(this).Transform(default), b, _mon.Scale); } catch (Exception e) when (Refused(e)) { Lower(); return; }
         if (_raised != b) { Lower(false); _raised = b; b.Raised = true; }
     }
     private void Lower(bool all = true) { if (_raised is { } b) { _raised = null; b.Raised = false; } if (all) _bars?.Show(false); }
@@ -616,12 +617,12 @@ internal sealed class Beat : FrameworkElement
 /// <summary>The same bars, drawn by Windows over the window they are in.</summary>
 internal sealed class Beats : IDisposable
 {
-    private readonly Windows.UI.Composition.Desktop.DesktopWindowTarget _target; private readonly Windows.UI.Composition.ContainerVisual _root; private readonly Plate[] _all;
-    public Beats(IntPtr window) { _target = Glass.Target(window, true); _target.Root = _root = Glass.Compositor().CreateContainerVisual(); _all = Enumerable.Range(0, 4).Select(_ => new Plate(default, default, 0)).ToArray(); foreach (var b in _all) _root.Children.InsertAtTop(b.V); }
+    private readonly Windows.UI.Composition.ContainerVisual _root; private readonly Plate[] _all;
+    public Beats(Windows.UI.Composition.ContainerVisual over) { _root = Glass.Compositor().CreateContainerVisual(); over.Children.InsertAtTop(_root); _all = Enumerable.Range(0, 4).Select(_ => new Plate(default, default, 0)).ToArray(); foreach (var b in _all) _root.Children.InsertAtTop(b.V); }
     public void Draw(Point at, Beat of, double k)
     {
         var c = (of.Brush as SolidColorBrush)?.Color ?? Colors.White; for (int i = 0; i < 4; i++) { double h = of.High(i); _all[i].Fill = Windows.UI.Color.FromArgb(c.A, c.R, c.G, c.B); _all[i].Put((at.X + i * 3.8) * k, (at.Y + 6 - h / 2) * k, 2.2 * k, h * k, 1.1 * k); } Show(true);
     }
     public void Show(bool on) => _root.IsVisible = on;
-    public void Dispose() { foreach (var b in _all) b.Dispose(); _root.Dispose(); _target.Dispose(); }
+    public void Dispose() { foreach (var b in _all) b.Dispose(); _root.Dispose(); }
 }
