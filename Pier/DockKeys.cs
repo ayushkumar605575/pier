@@ -35,7 +35,7 @@ public sealed partial class DockWindow
     /// <param name="back">Give the keyboard to the window that had it before. Not if the user already went to another one.</param>
     private void LeaveKeys(bool back)
     {
-        if (!_keys) return; _keys = false; _chosen = null; if (_frame != null) _frame.Visibility = Visibility.Collapsed; _app.BindKeys(); if (_closed) return;
+        if (!_keys) return; _keys = false; _chosen = null; if (_art?.Frame is { } ring) ring.V.IsVisible = false; if (_frame != null) _frame.Visibility = Visibility.Collapsed; _app.BindKeys(); if (_closed) return;
         if (back) Native.SetForegroundWindow(Native.IsWindow(_before) && Native.IsWindowVisible(_before) && !Native.IsIconic(_before) ? _before : Native.FindWindowW("Progman", null));
         _over = IsMouseOver; if (_over) _mouse = Along(Mouse.GetPosition(_stage)); else { SetHover(null); Fade(false); } if (_unhid) { _unhid = false; if (!_forced) ToggleByUser(); }
         Wake(); Evaluate();
@@ -49,7 +49,7 @@ public sealed partial class DockWindow
     {
         _chosen = x; _aim = x.RestX + x.RestW / 2; if (double.IsNaN(_mouse)) _mouse = _aim;
         if (_frame == null) _frame = new Border { BorderThickness = new Thickness(2), IsHitTestVisible = false }.Themed(Border.CornerRadiusProperty, "R12").Themed(Border.BorderBrushProperty, "Accent").Themed(Border.BackgroundProperty, "Hover");
-        if (_frame.Parent == null) _stage.Children.Insert(_stage.Children.IndexOf(_mirrors) + 1, _frame); _frame.Visibility = Visibility.Visible;
+        if (_art == null && _frame.Parent == null) _stage.Children.Insert(_stage.Children.IndexOf(_mirrors) + 1, _frame); _frame.Visibility = Visibility.Visible;
         SetHover(x); _hoverTimer.Stop(); _tipText.Text = x.Label; _tip.Visibility = Visibility.Visible; _tip.UpdateLayout(); if (Native.GetForegroundWindow() == _hwnd) x.Stop?.Focus(); Wake(); // the name also when names are turned off: there is no pointer to tell what it is
     }
     /// <summary>The icons are new ones, because an app was opened or closed: the same one stays chosen, or the one that took its place.</summary>
@@ -64,7 +64,7 @@ public sealed partial class DockWindow
     private bool Glide(double dt) { if (!_keys || _mouse == _aim) return false; double d = _aim - _mouse; _mouse = Math.Abs(d) < 0.4 ? _aim : _mouse + d * (1 - Math.Exp(-dt / 0.045)); return true; }
     private void PlaceFrame(double floor)
     {
-        if (!_keys || _chosen is not { } x || _frame == null) return; double size = _unit * x.S + 6; var p = Map(x.X + _gap / 2 - 3, floor - 3, size); _frame.Width = _frame.Height = size; Canvas.SetLeft(_frame, p.X); Canvas.SetTop(_frame, p.Y);
+        if (!_keys || _chosen is not { } x || _frame == null) return; double size = _unit * x.S + 6; var p = Map(x.X + _gap / 2 - 3, floor - 3, size); if (_art?.Frame is { } ring) { double k = _mon.Scale; ring.V.IsVisible = true; ring.Put(p.X * k, p.Y * k, size * k, size * k, Looks.R(12).TopLeft * k); return; } _frame.Width = _frame.Height = size; Canvas.SetLeft(_frame, p.X); Canvas.SetTop(_frame, p.Y);
     }
 
     protected override void OnPreviewKeyDown(KeyEventArgs e)

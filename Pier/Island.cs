@@ -533,7 +533,7 @@ internal sealed partial class IslandWindow : Window
     private void Later() { if ((_used || _moves >= 6) && _view?.Key.EndsWith('+') != true) { _tidy.Stop(); _tidy.Start(); } }
     /// <summary>Set by measurements only; otherwise the charger decides.</summary>
     internal bool? Sparing; internal int Frames;
-    private void Wake() { if (_ticking || _closed) return; _ticking = true; _moves++; var p = Power.Read(); _pacer.Limit = Motion.Rate(Sparing ?? (p.HasBattery && !p.Charging) ? 60 : 0); _last = Stopwatch.GetTimestamp(); _pacer.Start(); }
+    private void Wake() { if (_ticking || _closed) return; _ticking = true; _moves++; Lower(); var p = Power.Read(); _pacer.Limit = Motion.Rate(Sparing ?? (p.HasBattery && !p.Charging) ? 60 : 0); _last = Stopwatch.GetTimestamp(); _pacer.Start(); }
     private void Stop() { _ticking = false; _pacer.Stop(); }
     private void Tick()
     {
@@ -574,10 +574,20 @@ internal sealed partial class IslandWindow : Window
     private void Listen(bool can)
     {
         if (!can || !_app.Settings.IslandBeat || !_state.Playing || !IsVisible || _app.Posing || _app.Well.Locked) { Deaf(); return; } if (_sound != null) return;
-        Sound? mine = null; mine = _sound = new Sound(v => Dispatcher.BeginInvoke(DispatcherPriority.Render, () => { if (_sound != mine) return; _beatUntil = 0; _beat?.Hear(v); mine!.Next(); }), Motion.Simple ? 10 : 20);
+        Sound? mine = null; mine = _sound = new Sound(v => Dispatcher.BeginInvoke(DispatcherPriority.Render, () => { if (_sound != mine) return; _beatUntil = 0; Hear(v); mine!.Next(); }), Motion.Simple ? 10 : 20);
     }
     /// <summary>Also when other speakers are chosen: the next look at the state listens to those.</summary>
-    private void Deaf() { if (_sound == null) return; _sound.Dispose(); _sound = null; _beat?.Hear(null); }
+    private void Deaf() { if (_sound == null) return; _sound.Dispose(); _sound = null; Lower(); _bars?.Dispose(); _bars = null; _beat?.Hear(null); }
+
+    // While the island rests, Windows draws the moving bars over it (see Paint): otherwise all of the island would be handed to Windows again 20 times a second. As soon as it moves, WPF has them back.
+    private Beats? _bars; private Beat? _raised;
+    private void Hear(double[] levels)
+    {
+        if (_beat is not { } b) return; if (!b.Hear(levels)) return; if (_ticking || !Glass.Works || App.Snapping || !b.IsVisible) { Lower(); return; }
+        try { _bars ??= new Beats(_hwnd); _bars.Draw(b.TransformToAncestor(this).Transform(default), b, _mon.Scale); } catch (Exception e) when (e is System.Runtime.InteropServices.COMException or InvalidOperationException or InvalidCastException) { Lower(); return; }
+        if (_raised != b) { Lower(false); _raised = b; b.Raised = true; }
+    }
+    private void Lower(bool all = true) { if (_raised is { } b) { _raised = null; b.Raised = false; } if (all) _bars?.Show(false); }
 }
 
 /// <summary>Four little bars beside a song. They move for a moment when it starts, then stand still. They follow the sound only if the user wants that (Sound.cs).</summary>
@@ -591,11 +601,27 @@ internal sealed class Beat : FrameworkElement
     public Color? Ink { set { if (_colour == value) return; _colour = value; _ink = null; if (value is { } c) { _ink = new SolidColorBrush(c); _ink.Freeze(); } InvalidateVisual(); } }
     private double[]? _heard;
     /// <summary>The four levels just now, or null to stand still again.</summary>
-    public void Hear(double[]? v) { if (v != null && _heard != null) { double most = 0; for (int i = 0; i < 4; i++) most = Math.Max(most, Math.Abs(v[i] - _heard[i])); if (most < 0.04) return; } else if (v == _heard) return; _heard = v; InvalidateVisual(); }
+    /// <returns>Whether they look different now.</returns>
+    public bool Hear(double[]? v) { if (v != null && _heard != null) { double most = 0; for (int i = 0; i < 4; i++) most = Math.Max(most, Math.Abs(v[i] - _heard[i])); if (most < 0.04) return false; } else if (v == _heard) return false; _heard = v; if (!_up) InvalidateVisual(); return true; }
+    /// <summary>Windows draws them just now.</summary>
+    public bool Raised { set { if (_up == value) return; _up = value; InvalidateVisual(); } }
+    private bool _up; internal Brush Brush => _ink ?? (Brush)FindResource("Accent"); internal double High(int i) => Math.Max(2, 12 * (!_playing ? 0.2 : _heard is { } heard ? 0.15 + 0.85 * heard[i] : _t == 0 ? Still[i] : 0.55 + 0.4 * Math.Sin(_t * (6.5 + i * 1.7) + i * 2)));
     public void Move(double t) { if (t != 0 && t - _drawn < 0.03) return; _t = _drawn = t; InvalidateVisual(); }
     protected override void OnRender(DrawingContext dc)
     {
-        var ink = _ink ?? (Brush)FindResource("Accent");
-        for (int i = 0; i < 4; i++) { double v = !_playing ? 0.2 : _heard is { } heard ? 0.15 + 0.85 * heard[i] : _t == 0 ? Still[i] : 0.55 + 0.4 * Math.Sin(_t * (6.5 + i * 1.7) + i * 2), h = Math.Max(2, 12 * v); dc.DrawRoundedRectangle(ink, null, new Rect(i * 3.8, 6 - h / 2, 2.2, h), 1.1, 1.1); }
+        if (_up) return; for (int i = 0; i < 4; i++) { double h = High(i); dc.DrawRoundedRectangle(Brush, null, new Rect(i * 3.8, 6 - h / 2, 2.2, h), 1.1, 1.1); }
     }
+}
+
+/// <summary>The same bars, drawn by Windows over the window they are in.</summary>
+internal sealed class Beats : IDisposable
+{
+    private readonly Windows.UI.Composition.Desktop.DesktopWindowTarget _target; private readonly Windows.UI.Composition.ContainerVisual _root; private readonly Plate[] _all;
+    public Beats(IntPtr window) { _target = Glass.Target(window, true); _target.Root = _root = Glass.Compositor().CreateContainerVisual(); _all = Enumerable.Range(0, 4).Select(_ => new Plate(default, default, 0)).ToArray(); foreach (var b in _all) _root.Children.InsertAtTop(b.V); }
+    public void Draw(Point at, Beat of, double k)
+    {
+        var c = (of.Brush as SolidColorBrush)?.Color ?? Colors.White; for (int i = 0; i < 4; i++) { double h = of.High(i); _all[i].Fill = Windows.UI.Color.FromArgb(c.A, c.R, c.G, c.B); _all[i].Put((at.X + i * 3.8) * k, (at.Y + 6 - h / 2) * k, 2.2 * k, h * k, 1.1 * k); } Show(true);
+    }
+    public void Show(bool on) => _root.IsVisible = on;
+    public void Dispose() { foreach (var b in _all) b.Dispose(); _root.Dispose(); _target.Dispose(); }
 }

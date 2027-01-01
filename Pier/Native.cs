@@ -33,6 +33,8 @@ internal static class Native
     [StructLayout(LayoutKind.Sequential)]
     public struct POWER { public byte AcLine, BatteryFlag, Percent, Status; public int LifeTime, FullLifeTime; }
     [StructLayout(LayoutKind.Sequential)]
+    public struct HEAPOPTIMIZE { public uint Version, Flags; }
+    [StructLayout(LayoutKind.Sequential)]
     public struct MEMORYSTATUSEX { public int Length; public uint Load; public ulong Total, Avail, TotalPage, AvailPage, TotalVirt, AvailVirt, AvailExt; }
     [StructLayout(LayoutKind.Sequential)]
     public struct BITMAP { public int Type, Width, Height, WidthBytes; public ushort Planes, BitsPixel; public IntPtr Bits; }
@@ -194,6 +196,8 @@ internal static class Native
     [DllImport("kernel32", ExactSpelling = true)] public static extern bool GetSystemPowerStatus(out POWER p);
     [DllImport("kernel32", ExactSpelling = true)] public static extern bool GetSystemTimes(out long idle, out long kernel, out long user);
     [DllImport("kernel32", ExactSpelling = true)] public static extern bool GlobalMemoryStatusEx(ref MEMORYSTATUSEX m);
+    [DllImport("d3d11", ExactSpelling = true)] public static extern int D3D11CreateDevice(IntPtr adapter, int kind, IntPtr software, uint flags, IntPtr levels, uint count, uint sdk, out IntPtr device, out int level, out IntPtr context);
+    [DllImport("kernel32", ExactSpelling = true)] public static extern bool HeapSetInformation(IntPtr heap /* zero: all */, int what, ref HEAPOPTIMIZE how, IntPtr size);
     [DllImport("dwmapi", ExactSpelling = true)] public static extern int DwmGetWindowAttribute(IntPtr h, int a, out int v, int size);
     [DllImport("dwmapi", ExactSpelling = true)] public static extern int DwmGetWindowAttribute(IntPtr h, int a, out RECT v, int size);
     [DllImport("dwmapi", ExactSpelling = true)] public static extern int DwmSetWindowAttribute(IntPtr h, int a, ref int v, int size);
