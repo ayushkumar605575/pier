@@ -92,7 +92,8 @@ internal sealed class MarkView : FrameworkElement
     private static Pen Line() { var p = new Pen(Fixed(0x90, 0xFF, 0xFF, 0xFF), 0.8); p.Freeze(); return p; }
     /// <param name="asks">One of its dialogs waits behind other windows.</param>
     /// <param name="waits">Pier tells the user when it is done (Waits.cs).</param>
-    public void Set((int State, double Value, BitmapSource? Icon) to, bool asks, bool waits) { if (_now == to && _asks == asks && _waits == waits) return; _now = to; _asks = asks; _waits = waits; InvalidateVisual(); }
+    /// <returns>Whether it looks different now.</returns>
+    public bool Set((int State, double Value, BitmapSource? Icon) to, bool asks, bool waits) { if (_now == to && _asks == asks && _waits == waits) return false; _now = to; _asks = asks; _waits = waits; InvalidateVisual(); return true; }
     protected override void OnRender(DrawingContext d)
     {
         double s = Width; if (_now.State != 0)

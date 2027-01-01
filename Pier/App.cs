@@ -97,8 +97,8 @@ public sealed class App : Application
     /// <param name="build">Everything is built again anyway.</param>
     private void Moving(bool build = false)
     {
-        bool blur = Glass.For(Settings); if (!Motion.Look(Settings)) { if (build) Ready(); return; } DrawWithCard(_launchpad is LaunchpadWindow); Status.Pace(); Icons.Shrink(); if (!Motion.Fine) LaunchpadWindow.DropLater(); Ready(); if (build) return;
-        if (blur != Glass.For(Settings)) { Theme.Apply(Settings); Build(); } else _docks.ForEach(d => d.Rebuild());
+        bool blur = Glass.For(Settings), drawn = DockWindow.ByWindows; if (!Motion.Look(Settings)) { if (build) Ready(); return; } DrawWithCard(_launchpad is LaunchpadWindow); Status.Pace(); Icons.Shrink(); if (!Motion.Fine) LaunchpadWindow.DropLater(); Ready(); if (build) return;
+        if (blur != Glass.For(Settings) || drawn != DockWindow.ByWindows) { Theme.Apply(Settings); Build(); } else _docks.ForEach(d => d.Rebuild());
     }
     private static bool _readying;
     /// <summary>"Performance" may use memory to answer faster: the names of files are read beforehand, a few seconds after the start. Not the icons of all apps as well: Windows needs 25 MB for that. Any other mode, or with the search for file names off, nothing is read, and what was read is dropped at once.</summary>
@@ -168,6 +168,7 @@ public sealed class App : Application
             if (m == restarted) { if (Tray?.Said(w) != true) Dispatcher.BeginInvoke(() => { AppBar.Forget(); Build(); Stay.Renew(); Tray?.Renew(); }); }
             else if (m == quit) Dispatcher.BeginInvoke(Shutdown);
             else if (m == 0x1E) Dispatcher.BeginInvoke(() => { TimeZoneInfo.ClearCachedData(); Appointments.Again(); Status?.Retime(); }); // the clock or the time zone was changed; .NET keeps the old zone otherwise
+            else if (m == 0x31E) Dispatcher.BeginInvoke(Build); // Windows' compositor was started anew, and what it drew for the dock is gone
             else if (m == 0x31D) Clips?.Arrived(); // something was copied; Windows says so only while the clipboard history is on
             else if (m == shell && (long)w is (4 or 0x8004)) Dispatcher.BeginInvoke(Tracker.UpdateForeground); // another window became active; the ordinary event for this doesn't always come
             else if (m == shell && (long)w == 0x8006 && Tracker.Windows.FirstOrDefault(x => x.Handle == l) is { } win && Tracker.ActiveApp != win.App && Environment.TickCount64 > _calmUntil) _docks.ForEach(d => d.Bounce(win));
@@ -241,12 +242,18 @@ public sealed class App : Application
         if (_cardFull || _fixedDrawing || RenderOptions.ProcessRenderMode == RenderMode.SoftwareOnly || Environment.TickCount64 - _cardAsked < 20_000) return;
         _cardAsked = Environment.TickCount64; if (await System.Threading.Tasks.Task.Run(Card.Used) > Motion.MostCard) { _cardFull = true; DrawWithCard(false); } // the question takes about 10 ms
     }
-    /// <summary>From any thread. The spare glass is a window, so only the interface's own thread may close it.</summary>
-    internal static void Tidy() { if (Current?.Dispatcher.CheckAccess() == true) Frost.Tidy(); GC.Collect(2, GCCollectionMode.Aggressive, true, true); }
+    private static int _tidies;
+    /// <summary>From any thread. The spare glass is a window, so only the interface's own thread may close it. What a window leaves behind is often let go only a moment later, so a second look follows, and then Windows' own memory for Pier gives its spare blocks back, too.</summary>
+    internal static void Tidy()
+    {
+        int mine = Interlocked.Increment(ref _tidies); if (Current?.Dispatcher.CheckAccess() == true) Frost.Tidy(); Once();
+        System.Threading.Tasks.Task.Delay(3000).ContinueWith(_ => { if (mine != _tidies) return; Once(); var all = new Native.HEAPOPTIMIZE { Version = 1 }; Native.HeapSetInformation(IntPtr.Zero, 3 /* optimize resources */, ref all, 8); }); // 1 to 2 ms
+        static void Once() => GC.Collect(2, GCCollectionMode.Aggressive, true, true);
+    }
 
     /// <summary>Creates the dock and bar for each chosen monitor.</summary>
     private void Previewing() { Preview = new PreviewWindow(this); Preview.Dismissed += () => _docks.ForEach(d => d.Evaluate()); } // a hidden dock waits for its preview to close
-    private void Build()
+    internal void Build()
     {
         if (Preview.Soft != Looks.On) { Preview.Dismiss(); Preview.Close(); Previewing(); } // the other look needs another kind of window
         if (_stages.Count == 0) Tracker.Kept.Clear(); // Stage Manager was just turned on: that is a choice for one app at a time
@@ -362,7 +369,7 @@ public sealed class App : Application
     /// <summary>The user went on to another app, so nobody is waited for any more.</summary>
     internal void NoGuest() => _guest = null;
     /// <summary>Only pictures or measurements are being made: nothing of the user's is read.</summary>
-    internal bool Posing => _snapshot != null || _bench != null;
+    internal bool Posing => _snapshot != null || _bench != null; internal static bool Snapping => _snapshot != null;
     private Badges? _badges;
     internal (int State, double Value, System.Windows.Media.Imaging.BitmapSource? Icon) MarkOf(string app, IntPtr one = default) => Settings.TaskBadges ? _badges?.For(app, one) ?? default : default;
     internal void Marked() => _docks.ForEach(d => d.UpdateMarks());

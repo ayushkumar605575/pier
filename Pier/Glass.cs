@@ -40,9 +40,10 @@ internal sealed class Glass : IDisposable
             Marshal.ThrowExceptionForHR(Native.CreateDispatcherQueueController(new Native.QUEUEOPTIONS { Size = 12, Thread = 2, Apartment = 0 }, out _queue));
         return _compositor = new Compositor();
     }
-    internal static DesktopWindowTarget Target(IntPtr window)
+    /// <param name="over">Above what the window itself draws, instead of beneath it.</param>
+    internal static DesktopWindowTarget Target(IntPtr window, bool over = false)
     {
-        Marshal.ThrowExceptionForHR(Compositor().As<ICompositorDesktopInterop>().CreateDesktopWindowTarget(window, false, out var t));
+        Marshal.ThrowExceptionForHR(Compositor().As<ICompositorDesktopInterop>().CreateDesktopWindowTarget(window, over, out var t));
         var target = DesktopWindowTarget.FromAbi(t); Marshal.Release(t); return target;
     }
 
@@ -64,7 +65,7 @@ internal sealed class Glass : IDisposable
         while (_panes.Count > n) { var (pane, shape) = _panes[^1]; _panes.RemoveAt(_panes.Count - 1); _root.Children.Remove(pane); pane.Dispose(); shape.Dispose(); }
     }
 
-    internal IntPtr Handle => _src.Handle;
+    internal IntPtr Handle => _src.Handle; internal Visual? Root => _gone ? null : _root;
     /// <summary>Covers the same area as its owner, just beneath it.</summary>
     public void Place(int x, int y, int w, int h, IntPtr under = default) { if (!_gone) Native.SetWindowPos(_src.Handle, under == IntPtr.Zero ? _owner : under, x, y, w, h, Native.SWP_NOACTIVATE | 0x40); }
     public void Shape(double x, double y, double w, double h, double radius, int which = 0, double seen = 1)

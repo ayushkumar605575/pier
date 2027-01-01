@@ -90,6 +90,8 @@ var allowedImports = new HashSet<string>(StringComparer.OrdinalIgnoreCase)
     "shcore!GetDpiForMonitor",
     "kernel32!OpenProcess", "kernel32!CloseHandle", "kernel32!QueryFullProcessImageNameW", "kernel32!GetApplicationUserModelId",
     "kernel32!GetSystemPowerStatus", "kernel32!GetSystemTimes", "kernel32!GlobalMemoryStatusEx",
+    "kernel32!HeapSetInformation", // gives memory that Pier no longer needs back to Windows (App.Tidy); reads nothing
+    "d3d11!D3D11CreateDevice", // carries finished pictures of icons to Windows' compositor (Paint.cs, the only file that may use it); it reads nothing from the screen
     "dxgi!CreateDXGIFactory1", // how much memory the graphics card holds for Pier (Card.cs, the only file that may use it). The same library can copy the screen: Pier declares none of those functions
     "dwmapi!DwmGetWindowAttribute", "dwmapi!DwmSetWindowAttribute", "dwmapi!DwmRegisterThumbnail",
     "dwmapi!DwmFlush", "dwmapi!DwmUnregisterThumbnail", "dwmapi!DwmUpdateThumbnailProperties", "dwmapi!DwmQueryThumbnailSourceSize",

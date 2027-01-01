@@ -20,7 +20,7 @@ internal struct Spring
 
 /// <summary>
 /// How much movement may cost: the one place that every animation asks. "Balanced" is Pier as it was made: all movement, drawn by the processor, at the speed of the screen.
-/// "Efficient" keeps short, simple movements at 30 frames a second. "Performance" lets the graphics card draw everything, which halves the processor time of the dock for about 45 MB more, up to a limit (Watch).
+/// "Efficient" keeps short, simple movements at 30 frames a second. "Performance" lets the graphics card draw everything, which takes less processor time for what WPF draws (the dock is drawn by Windows in both, see Paint) and some 25 MB more, up to a limit (Watch).
 /// More strips in the minimize animation or more columns in Stage Manager don't belong there: Windows draws each one separately, and the movement gets less smooth.
 /// Windows' battery saver goes further than Efficient: then nothing moves at all, and whoever moves something asks Power for that itself.
 /// </summary>
